@@ -44,13 +44,13 @@ jobs:
       HAS_KEY: ${{ secrets.XBPS_SIGNING_KEY != '' }}
     steps:
       - name: Checkout the commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0 # the package version counts the branch's commits
 
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
@@ -101,7 +101,7 @@ jobs:
               /usr/bin/toren version' 2>&1 | tee build/install.log
 
       - name: Upload the repository
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: toren-xbps-repo
           path: build/repo/
@@ -110,7 +110,7 @@ jobs:
 
       - name: Upload the repository for Pages
         if: env.HAS_KEY == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev-unstable'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build/repo/
 
@@ -149,4 +149,4 @@ jobs:
       - name: Deploy
         id: deploy
         if: env.HAS_KEY == 'true'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
