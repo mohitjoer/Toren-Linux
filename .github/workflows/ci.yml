@@ -160,7 +160,7 @@ jobs:
         run: sh shell/shell_test.sh
       - name: Desktop is byte-identical to its pin (shell-desktop)
         run: sh shell-desktop/toren/vendor.sh verify
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.mod
@@ -238,7 +238,7 @@ jobs:
           xbps-install -y bash git quickshell qt6-base qt6-declarative qt6-svg qt6-multimedia \
             qt6-wayland qt6-imageformats qt6-qt5compat qt6-position qt6-shadertools \
             kf6-kirigami kf6-syntax-highlighting
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: shell-desktop loads
         shell: sh
         run: sh tests/contract/load.sh shell-desktop
