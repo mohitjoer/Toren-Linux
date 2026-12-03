@@ -27,6 +27,10 @@ Item {
         Quickshell.execDetached(["quickshell", "ipc", "--path", bridge.configPath, "call", target, fn]);
     }
 
+    WindowSwitcher {
+        id: windowSwitcher
+    }
+
     // ── First login on this desktop ─────────────────────────────────────────
     // Once the desktop config has loaded: seed matugen and a palette from the
     // user's ASURA wallpaper (toren/first-run.sh, which never overwrites), and
@@ -59,7 +63,7 @@ Item {
     // own bar widgets, which set their own radii.
     Process {
         id: dockMarker
-        command: ["sh", "-c", "m=\"$1/desktop-layout-6\"; [ -e \"$m\" ] && exit 1; mkdir -p \"$1\" && touch \"$m\"", "sh", bridge.stateDir]
+        command: ["sh", "-c", "m=\"$1/desktop-layout-8\"; [ -e \"$m\" ] && exit 1; mkdir -p \"$1\" && touch \"$m\"", "sh", bridge.stateDir]
         onExited: (code) => {
             if (code !== 0)
                 return;
@@ -76,7 +80,7 @@ Item {
             // sidebar), not scrolling on the bar's corners.
             Config.options.sidebar.quickSliders.enable = true;
             // The left sidebar (AI chat, anime) is not part of ASURA
-            // (panelFamilies/IllogicalImpulseFamily.qml); its features are off.
+            // (panelFamilies/DesktopFamily.qml); its features are off.
             Config.options.policies.ai = 0;
             Config.options.policies.weeb = 0;
             Config.options.dock.enable = true;
@@ -104,12 +108,19 @@ Item {
                 GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
                 break;
             default:
+                GlobalStates.overviewWindowsMode = false;
                 GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
             }
         }
 
+        // Super+Tab: every workspace with its open windows; click one to go to it.
         function toggleOverview(): void {
-            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
+            if (GlobalStates.overviewOpen && GlobalStates.overviewWindowsMode) {
+                GlobalStates.overviewOpen = false;
+                return;
+            }
+            GlobalStates.overviewWindowsMode = true;
+            GlobalStates.overviewOpen = true;
         }
 
         // ASURA's desktops are blocks of workspaces: a
@@ -118,16 +129,15 @@ Item {
             HyprDispatch.run(delta >= 0 ? "workspace r+1" : "workspace r-1");
         }
 
-        // Alt+Tab. The compositor cycles.
+        // Alt+Tab. Ubuntu-style horizontal icon switcher.
         function advanceSwitcher(): void {
-            HyprDispatch.run("cyclenext");
-            HyprDispatch.run("bringactivetotop");
+            windowSwitcher.advance();
         }
         function reverseSwitcher(): void {
-            HyprDispatch.run("cyclenext prev");
-            HyprDispatch.run("bringactivetotop");
+            windowSwitcher.reverse();
         }
         function closeSwitcher(): void {
+            windowSwitcher.close();
         }
 
         function toggleCheatsheet(): void {
@@ -168,6 +178,13 @@ Item {
         // ASURA's settings live in GSettings; the desktop reads its own config
         // file and watches it, so there is nothing to reload here.
         function reloadSettings(): void {
+        }
+    }
+
+    IpcHandler {
+        target: "lifecycle"
+        function ready(): bool {
+            return true;
         }
     }
 }

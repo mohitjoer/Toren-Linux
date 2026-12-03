@@ -23,7 +23,7 @@ Item {
             maskSource: Rectangle {
                 width: listview.width
                 height: listview.height
-                radius: Appearance.rounding.normal
+                radius: 0
             }
         }
 
@@ -79,6 +79,7 @@ Item {
         NotificationStatusButton {
             enabled: false
             Layout.fillWidth: true
+            colBackground: "transparent"
             buttonText: Translation.tr("%1 notifications").arg(Notifications.list.length)
         }
         NotificationStatusButton {

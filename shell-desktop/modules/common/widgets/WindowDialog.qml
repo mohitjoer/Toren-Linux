@@ -33,7 +33,9 @@ Rectangle {
         dialogBackground.implicitHeight = show ? backgroundHeight : 0
     }
 
-    radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
+    property real dialogPadding: Appearance.rounding.large
+
+    radius: 0
 
     MouseArea { // Clicking outside the dialog should dismiss
         anchors.fill: parent
@@ -45,13 +47,15 @@ Rectangle {
     Rectangle {
         id: dialogBackground
         anchors.horizontalCenter: parent.horizontalCenter
-        radius: Appearance.rounding.large
-        color: Appearance.m3colors.m3surfaceContainerHigh // Use opaque version of layer3
+        radius: 0
+        color: Appearance.colors.colLayer0
+        border.width: 2
+        border.color: Appearance.colors.colPrimary
         
         property real targetY: root.height / 2 - root.backgroundHeight / 2
         y: root.show ? targetY : (targetY - root.backgroundAnimationMovementDistance)
         implicitWidth: root.backgroundWidth
-        implicitHeight: contentColumn.implicitHeight + dialogBackground.radius * 2
+        implicitHeight: contentColumn.implicitHeight + root.dialogPadding * 2
         Behavior on implicitHeight {
             NumberAnimation {
                 id: dialogBackgroundHeightAnimation
@@ -78,7 +82,7 @@ Rectangle {
             id: contentColumn
             anchors {
                 fill: parent
-                margins: dialogBackground.radius
+                margins: root.dialogPadding
             }
             spacing: 16
             opacity: root.show ? 1 : 0

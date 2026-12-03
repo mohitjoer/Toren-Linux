@@ -9,23 +9,36 @@ RippleButton {
     property string buttonIcon
     property string buttonText
     property bool keyboardDown: false
-    property real size: 120
+    property real tileWidth: 116
+    property real tileHeight: 100
 
-    buttonRadius: (button.focus || button.down) ? size / 2 : Appearance.rounding.verylarge
-    colBackground: button.keyboardDown ? Appearance.colors.colSecondaryContainerActive : 
-        button.focus ? Appearance.colors.colPrimary : 
-        Appearance.colors.colSecondaryContainer
-    colBackgroundHover: Appearance.colors.colPrimary
-    colRipple: Appearance.colors.colPrimaryActive
-    property color colText: (button.down || button.keyboardDown || button.focus || button.hovered) ?
-        Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer0
+    readonly property bool activeState: button.focus || button.hovered || button.down || button.keyboardDown
+
+    buttonRadius: 0
+    colBackground: button.keyboardDown
+        ? Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, 0.30)
+        : button.focus
+            ? Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, 0.18)
+            : Qt.rgba(1, 1, 1, 0.05)
+    colBackgroundHover: Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, 0.22)
+    colRipple: Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, 0.35)
+    property color colText: activeState ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer0
 
     Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-    background.implicitHeight: size
-    background.implicitWidth: size
+    background.implicitWidth: tileWidth
+    background.implicitHeight: tileHeight
 
-    Behavior on buttonRadius {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        border.width: 1
+        border.color: button.activeState
+            ? Appearance.colors.colPrimary
+            : Qt.rgba(1, 1, 1, 0.12)
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, button.activeState ? 0.08 : 0.04) }
+            GradientStop { position: 0.5; color: "transparent" }
+        }
     }
 
     Keys.onPressed: (event) => {
@@ -42,17 +55,31 @@ RippleButton {
         }
     }
 
-    contentItem: MaterialSymbol {
-        id: icon
-        anchors.fill: parent
-        color: button.colText
-        horizontalAlignment: Text.AlignHCenter
-        iconSize: 45
-        text: buttonIcon
+    contentItem: ColumnLayout {
+        anchors.centerIn: parent
+        spacing: 8
+        MaterialSymbol {
+            id: icon
+            Layout.alignment: Qt.AlignHCenter
+            color: button.colText
+            horizontalAlignment: Text.AlignHCenter
+            iconSize: 32
+            text: buttonIcon
+        }
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: button.tileWidth - 16
+            color: button.activeState ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            font.family: Appearance.font.family.main
+            font.pixelSize: Appearance.font.pixelSize.small
+            font.weight: button.activeState ? Font.Medium : Font.Normal
+            text: buttonText
+        }
     }
 
     StyledToolTip {
         text: buttonText
     }
-
 }

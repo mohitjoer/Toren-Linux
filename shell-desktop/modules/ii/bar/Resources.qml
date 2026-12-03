@@ -3,17 +3,20 @@ import qs.services
 import QtQuick
 import QtQuick.Layouts
 
-// ASURA overlay (shell-desktop/toren/vendor.sh OVERLAYS): the bar's resources,
+// Toren: The bar's resources,
 // at the right end of the bar. CPU and RAM are always shown, swap only while
 // it is in use, each as a labelled readout (Resource.qml). Hovering shows
-// end-4's detailed popup.
+// the detailed popup.
 MouseArea {
     id: root
     property bool borderless: Config.options.bar.borderless
     property bool alwaysShowAllResources: false
+    property bool pinnedOpen: false
     implicitWidth: rowLayout.implicitWidth + 12 * 2
     implicitHeight: Appearance.sizes.barHeight
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
+    cursorShape: Qt.PointingHandCursor
+    onClicked: pinnedOpen = !pinnedOpen
 
     RowLayout {
         id: rowLayout
@@ -43,5 +46,6 @@ MouseArea {
 
     ResourcesPopup {
         hoverTarget: root
+        forceOpen: root.pinnedOpen
     }
 }

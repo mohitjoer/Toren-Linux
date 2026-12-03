@@ -2,6 +2,8 @@ import qs.modules.ii.bar.weather
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.UPower
 import qs
 import qs.services
@@ -9,17 +11,43 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 
-// ASURA overlay (shell-desktop/toren/vendor.sh OVERLAYS): the bar's layout.
+// Toren: The bar's layout.
 // Left: the workspaces, then media while a player has a track (no active
 // window title).
 // Centre: the clock and date, alone. Right, from the end: the battery, the
 // resources, the status indicators (they open the control menu),
-// the tray, weather. end-4's util buttons (screen snip, keyboard, brightness)
+// the tray, weather. The original util buttons (screen snip, keyboard, brightness)
 // are not on the bar. Only the buttons open the sidebars.
 Item { // Bar content region
     id: root
 
     property var screen: root.QsWindow.window?.screen
+    readonly property HyprlandMonitor monitor: Hyprland.monitorFor(screen)
+    readonly property int activeWorkspaceId: monitor?.activeWorkspace?.id ?? 1
+    property var workspaceLayouts: ({})
+    readonly property string activeLayout: root.workspaceLayouts[String(root.activeWorkspaceId)] ?? ""
+    readonly property var layoutIconMap: ({
+        "tile": "dashboard", "scroll": "view_week", "master": "view_quilt",
+        "monocle": "crop_square", "float": "filter_none"
+    })
+    readonly property var layoutNameMap: ({
+        "tile": "Tiling", "scroll": "Scrolling", "master": "Master",
+        "monocle": "Monocle", "float": "Floating"
+    })
+    FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/layouts.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                root.workspaceLayouts = JSON.parse(text()).workspaces ?? {};
+            } catch (e) {
+                root.workspaceLayouts = {};
+            }
+        }
+        onLoadFailed: root.workspaceLayouts = {}
+    }
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
     property real useShortenedForm: (Appearance.sizes.barHellaShortenScreenWidthThreshold >= screen?.width) ? 2 : (Appearance.sizes.barShortenScreenWidthThreshold >= screen?.width) ? 1 : 0
     readonly property int centerSideModuleWidth: (useShortenedForm == 2) ? Appearance.sizes.barCenterSideModuleWidthHellaShortened : (useShortenedForm == 1) ? Appearance.sizes.barCenterSideModuleWidthShortened : Appearance.sizes.barCenterSideModuleWidth
@@ -352,6 +380,42 @@ Item { // Bar content region
                 Layout.rightMargin: 4
                 Resources {
                     alwaysShowAllResources: root.useShortenedForm === 2
+                }
+            }
+
+            BarGroup { // Per-workspace layout switcher (right side)
+                visible: root.activeLayout !== ""
+                Layout.alignment: Qt.AlignVCenter
+                Layout.rightMargin: 4
+                padding: 2
+
+                Rectangle {
+                    id: layoutMark
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: 4
+                    color: layoutMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: root.layoutIconMap[root.activeLayout] ?? "dashboard"
+                        iconSize: 15
+                        color: layoutMouse.containsMouse ? Appearance.colors.colOnLayer1 : Appearance.colors.colSubtext
+                    }
+
+                    MouseArea {
+                        id: layoutMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton
+                        onClicked: Quickshell.execDetached(["toren", "layout", "next"])
+                    }
+
+                    StyledToolTip {
+                        extraVisibleCondition: layoutMouse.containsMouse
+                        text: Translation.tr("%1 layout. Click for the next one").arg(root.layoutNameMap[root.activeLayout] ?? "")
+                    }
                 }
             }
 

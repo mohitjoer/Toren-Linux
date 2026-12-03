@@ -14,6 +14,7 @@ Item { // Notification item area
     property var notificationObject
     property bool expanded: false
     property bool onlyNotification: false
+    property bool sharp: true // square corners
     property real fontSize: Appearance.font.pixelSize.small
     property real padding: onlyNotification ? 0 : 8
     property real summaryElideRatio: 0.85
@@ -30,6 +31,20 @@ Item { // Notification item area
         dragIndexDiff == 2 ? (parentDragDistance * 0.1) : 0
 
     implicitHeight: background.implicitHeight
+
+    readonly property bool isCrashNotification: /\b(crash|crashed|coredump|core dump|segfault|sigsegv|sigabrt|panic|fatal)\b/i.test(
+        (root.notificationObject?.summary ?? "") + " " + (root.notificationObject?.body ?? "")
+    )
+
+    function diagnoseCrash() {
+        Quickshell.execDetached([
+            "toren-agent", "diagnose-crash",
+            "--app", root.notificationObject?.appName ?? "",
+            "--summary", root.notificationObject?.summary ?? "",
+            root.notificationObject?.body ?? ""
+        ]);
+        root.destroyWithAnimation();
+    }
 
     function destroyWithAnimation(left = false) {
         root.qmlParent.resetDrag()
@@ -73,6 +88,8 @@ Item { // Notification item area
         onClicked: (mouse) => {
             if (mouse.button === Qt.MiddleButton) {
                 root.destroyWithAnimation();
+            } else if (mouse.button === Qt.LeftButton && root.isCrashNotification) {
+                root.diagnoseCrash();
             }
         }
 
@@ -113,7 +130,7 @@ Item { // Notification item area
         id: background
         width: parent.width
         anchors.left: parent.left
-        radius: Appearance.rounding.small
+        radius: root.sharp ? 0 : Appearance.rounding.small
         anchors.leftMargin: root.xOffset
 
         Behavior on anchors.leftMargin {
@@ -219,7 +236,7 @@ Item { // Notification item area
                         maskSource: Rectangle {
                             width: actionsFlickable.width
                             height: actionsFlickable.height
-                            radius: Appearance.rounding.small
+                            radius: root.sharp ? 0 : Appearance.rounding.small
                         }
                     }
 
@@ -246,14 +263,26 @@ Item { // Notification item area
 
                         RowLayout {
                             id: actionRowLayout
+                            width: Math.max(actionsFlickable.width, actionRowLayout.implicitWidth)
                             Layout.alignment: Qt.AlignBottom
 
                             NotificationActionButton {
+
+                                buttonRadius: root.sharp ? 0 : Appearance.rounding.small
+                                visible: root.isCrashNotification
+                                Layout.fillWidth: true
+                                buttonText: Translation.tr("Diagnose")
+                                urgency: notificationObject.urgency
+                                onClicked: root.diagnoseCrash()
+                            }
+
+                            NotificationActionButton {
+
+                                buttonRadius: root.sharp ? 0 : Appearance.rounding.small
                                 Layout.fillWidth: true
                                 buttonText: Translation.tr("Close")
                                 urgency: notificationObject.urgency
-                                implicitWidth: (notificationObject.actions.length == 0) ? ((actionsFlickable.width - actionRowLayout.spacing) / 2) : 
-                                    (contentItem.implicitWidth + leftPadding + rightPadding)
+                                implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
 
                                 onClicked: {
                                     root.destroyWithAnimation()
@@ -272,6 +301,7 @@ Item { // Notification item area
                                 id: actionRepeater
                                 model: notificationObject.actions
                                 NotificationActionButton {
+                                    buttonRadius: root.sharp ? 0 : Appearance.rounding.small
                                     id: notifAction
                                     required property var modelData
                                     Layout.fillWidth: true
@@ -284,10 +314,11 @@ Item { // Notification item area
                             }
 
                             NotificationActionButton {
+
+                                buttonRadius: root.sharp ? 0 : Appearance.rounding.small
                                 Layout.fillWidth: true
                                 urgency: notificationObject.urgency
-                                implicitWidth: (notificationObject.actions.length == 0) ? ((actionsFlickable.width - actionRowLayout.spacing) / 2) : 
-                                    (contentItem.implicitWidth + leftPadding + rightPadding)
+                                implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
 
                                 onClicked: {
                                     Quickshell.clipboardText = notificationObject.body

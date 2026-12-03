@@ -100,8 +100,8 @@ terminal_command() {
 	local t
 	t="$(read_role terminal)"
 	[ -n "$t" ] && { printf '%s' "$t"; return 0; }
-	first_of ghostty x-terminal-emulator foot alacritty wezterm \
-		gnome-terminal ptyxis kgx konsole xterm
+	first_of ghostty kitty x-terminal-emulator foot alacritty wezterm \
+		gnome-terminal ptyxis kgx konsole tilix terminator xterm
 }
 
 cli_editor() {
@@ -129,7 +129,7 @@ fallback() {
 		;;
 
 	files)
-		first_of nautilus nemo thunar dolphin pcmanfm-qt pcmanfm caja && return 0
+		first_of nemo dolphin nautilus thunar pcmanfm-qt pcmanfm caja && return 0
 		have xdg-open && printf 'xdg-open %s' "${HOME:-/}"
 		;;
 	notes)

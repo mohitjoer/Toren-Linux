@@ -137,8 +137,11 @@ func recommendedAbsent(run runner.Func) ([]string, int, error) {
 				continue
 			}
 		case "ghostty":
-			if _, err := exec.LookPath("ghostty"); err == nil {
-				continue
+			for _, term := range []string{"ghostty", "kitty", "alacritty", "wezterm", "foot", "konsole", "gnome-terminal", "xterm"} {
+				if _, err := exec.LookPath(term); err == nil {
+					bin = term
+					break
+				}
 			}
 		}
 		if _, lookErr := exec.LookPath(bin); lookErr == nil {
@@ -371,7 +374,7 @@ func reportCoreServices(root string, fix bool) int {
 
 // reportUserAudioServices checks that PipeWire and WirePlumber user services
 // are configured or running under turnstiled.
-func reportUserAudioServices(root string, fix bool) int {
+func reportUserAudioServices(root string, _ bool) int {
 	fmt.Println()
 	fmt.Println("Audio Services (PipeWire & WirePlumber)")
 	audioServices := []string{"pipewire", "wireplumber"}
@@ -867,6 +870,9 @@ func reportAdoption(root string) int {
 	statePath := filepath.Join(root, "etc", "toren", "adopt", "state.json")
 	data, err := os.ReadFile(statePath)
 	if err != nil {
+		fmt.Println()
+		fmt.Println("Adoption Status")
+		fmt.Println("  type              standalone Toren Linux installation")
 		return exitOK
 	}
 
@@ -892,5 +898,38 @@ func reportAdoption(root string) int {
 	} else {
 		fmt.Println("  status            healthy (all session registrations active)")
 	}
+	return exitOK
+}
+
+// reportBareMetalReadiness checks sleep/wake mode, DRM GPUs, Xwayland, and
+// Wi-Fi/Bluetooth rfkill state so hybrid-GPU and laptop issues surface early.
+func reportBareMetalReadiness(root string) int {
+	fmt.Println()
+	fmt.Println("Bare-Metal Readiness")
+	r := root
+	if r == "" {
+		r = "/"
+	}
+
+	// Sleep mode
+	if raw, err := os.ReadFile(filepath.Join(r, "sys", "power", "mem_sleep")); err == nil {
+		fmt.Printf("  sleep             %s\n", strings.TrimSpace(string(raw)))
+	}
+
+	// DRM GPUs
+	if entries, err := filepath.Glob(filepath.Join(r, "dev", "dri", "card*")); err == nil && len(entries) > 0 {
+		fmt.Printf("  gpu devices       %d DRM card(s)\n", len(entries))
+	}
+
+	// Xwayland binary
+	if _, err := os.Stat(filepath.Join(r, "usr", "bin", "Xwayland")); err == nil {
+		fmt.Println("  xwayland          present")
+	}
+
+	// Crash capture sysctl
+	if _, err := os.Stat(filepath.Join(r, "etc", "sysctl.d", "99-toren-coredump.conf")); err == nil {
+		fmt.Println("  crash capture     configured (kernel.core_pattern)")
+	}
+
 	return exitOK
 }

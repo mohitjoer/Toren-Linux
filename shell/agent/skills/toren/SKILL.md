@@ -17,6 +17,9 @@ Toren Linux is Void Linux x86_64 (glibc) with **runit** (not systemd), the
 **Hyprland** compositor, and a **Quickshell** desktop. Packages come from
 **XBPS** (`xbps-install`, `xbps-query`); there is no apt, no pacman, no
 systemctl (see the `systemd-bridge` skill for the runit equivalents).
+Hyprland and its libraries are not in Void: they come from Toren's stack
+repository (`toren-linux.github.io/void-packages`), listed with Toren's own
+in `/etc/xbps.d/toren.conf`; `xbps-query -R hyprland` shows which one.
 
 ## Which desktop is running
 
@@ -38,7 +41,7 @@ desktops have different files and settings.
 
 1. **Never edit shipped files.** `/usr/share/toren/` is replaced on every
    `toren update`. Change things through the user's files:
-   - the desktop settings: `~/.config/illogical-impulse/config.json` (or the
+   - the desktop settings: `~/.config/toren/desktop/config.json` (or the
      settings window, Super+, → Desktop; the desktop reloads the file on change),
    - Hyprland: `~/.config/toren/hyprland/user.lua` (loaded after Toren's
      config, so it wins; `user.conf` only on a Hyprland older than 0.57),
@@ -69,11 +72,19 @@ desktops have different files and settings.
 | [`update.md`](update.md)                                           | `toren update`: how a machine follows dev-unstable, the CI gate, `--check`/`--wait`/`--force`, system packages, refreshing the desktop, rollback. |
 | [`store.md`](store.md)                                             | Installing and removing apps, themes, bar styles and plugins with `toren-store`.                                                                  |
 | [`diagnostics.md`](diagnostics.md)                                 | Something is broken: `toren doctor` (and `--json`), logs, services, a desktop that will not load.                                                 |
+| [`prowl.md`](prowl.md)                                             | `toren-prowl`: project search for coding agents, with secrets masked, over the CLI and MCP. |
+| [`create-skills.md`](create-skills.md)                             | Self-create new desktop apps, shell plugins, and themes from natural-language prompts.                                                            |
 | [`bar.md`](bar.md), [`gui.md`](gui.md), [`plugins.md`](plugins.md) | Only when `desktop-shell` is `toren`: Toren's own shell.                                                                                          |
 
 ## First look at a machine
 
+Start with the machine map, if the user has written it (Settings → AI & agents, or
+`toren map`): Markdown files in `~/.local/share/toren/machine/` describing this machine's
+hardware, installed software, services and the Toren files changed on it. Check the date
+in its `README.md`; run `toren map` to refresh it.
+
 ```sh
+cat ~/.local/share/toren/machine/README.md
 toren doctor --json          # every check, machine-readable
 toren version -v             # edition and the dev-unstable commit applied
 toren update --check         # is a newer Toren available?

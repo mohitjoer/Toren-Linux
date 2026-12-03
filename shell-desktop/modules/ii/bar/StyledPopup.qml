@@ -10,10 +10,11 @@ LazyLoader {
     id: root
 
     property Item hoverTarget
+    property bool forceOpen: false
     default property Item contentItem
     property real popupBackgroundMargin: 0
 
-    active: !!(hoverTarget && hoverTarget.containsMouse)
+    active: !!(hoverTarget && (hoverTarget.containsMouse || forceOpen))
 
     component: PanelWindow {
         id: popupWindow
@@ -93,12 +94,13 @@ LazyLoader {
             }
             implicitWidth: root.contentItem.implicitWidth + margin * 2
             implicitHeight: root.contentItem.implicitHeight + margin * 2
+            clip: true
             color: Appearance.colors.colLayer0
-            radius: Appearance.rounding.windowRounding
+            radius: 0
             children: [root.contentItem]
 
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
+            border.width: 2
+            border.color: Appearance.colors.colPrimary
         }
     }
 }

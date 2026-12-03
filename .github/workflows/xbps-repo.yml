@@ -1,7 +1,9 @@
 name: xbps-repo
 
-# ASURA's XBPS repository: the `toren` package (everything apply-repo.sh
-# installs) and its index.
+# Toren's XBPS repository: the `toren` package (everything apply-repo.sh
+# installs) and its index. The Hyprland stack it depends on is a second
+# repository, built and published by Toren-Linux/void-packages
+# (STACK_URL below); machines list both (system/xbps.d/toren.conf).
 #
 # - Every pull request and push builds the package and installs it in a clean
 #   Void container, so a change that breaks the package fails here.
@@ -21,6 +23,7 @@ on:
     paths:
       - "packaging/xbps/**"
       - "installation/apply-repo.sh"
+      - "system/xbps.d/**"
       - ".github/workflows/xbps-repo.yml"
   # Called by ci.yml as its last stage, after every required job passed on a
   # dev-unstable push.
@@ -30,6 +33,9 @@ on:
 permissions:
   contents: read
 
+env:
+  STACK_URL: https://toren-linux.github.io/void-packages/current
+
 concurrency:
   group: xbps-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -37,7 +43,8 @@ concurrency:
 jobs:
   build:
     name: XBPS — build and install the package
-    # The Hyprland stack compiles from source here.
+    # Long only when the stack repository is not published yet and the install
+    # test has to build the stack itself.
     timeout-minutes: 150
     runs-on: ubuntu-24.04
     env:
@@ -60,13 +67,69 @@ jobs:
           sh installation/apply-repo.sh --no-packages . build/stage
           test -x build/stage/usr/bin/toren
 
+      # Only runs that publish get the key. A pull request runs its own code
+      # (apply-repo.sh above, the build scripts below) in this job, so it must
+      # never find the private key on disk: its packages are built unsigned.
       - name: Write the signing key
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_KEY == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev-unstable'
         env:
           XBPS_SIGNING_KEY_PEM: ${{ secrets.XBPS_SIGNING_KEY }}
         run: |
           umask 077
           printf '%s\n' "$XBPS_SIGNING_KEY_PEM" > build/signing-key.pem
+
+      # The package needs Hyprland 0.57, which only the stack repository has.
+      # Until that repository is published, the stack is built here into this
+      # repository, as it was before the stack had its own, so a publish never
+      # leaves machines and the ISO without Hyprland. Once the stack
+      # repository answers, this repository holds only toren.
+      - name: Find the stack repository
+        id: stack
+        run: |
+          if curl -fsI "$STACK_URL/x86_64-repodata" >/dev/null; then
+            echo "repo=$STACK_URL" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Stack repository not published::$STACK_URL cannot be reached; building the stack into this repository"
+            echo "repo=/repo" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Compute stack cache key
+        id: stack-key
+        if: steps.stack.outputs.repo == '/repo'
+        run: |
+          vp_sha=$(git ls-remote https://github.com/Toren-Linux/void-packages.git refs/heads/Toren | awk '{print $1}' | head -n1)
+          jxl_ver=$(curl -fsSL https://repo-fastly.voidlinux.org/current/x86_64-repodata \
+            | zstd -d 2>/dev/null \
+            | python3 -c "import sys,plistlib,tarfile,io; tf=tarfile.open(fileobj=io.BytesIO(sys.stdin.buffer.read())); p=plistlib.load(tf.extractfile('index.plist')); print(p.get('libjxl',{}).get('pkgver','unknown'))" 2>/dev/null || echo "unknown")
+          echo "key=hypr-stack-${vp_sha:-none}-${jxl_ver:-unknown}-${{ hashFiles('packaging/xbps/build-stack.sh') }}" >>"$GITHUB_OUTPUT"
+
+      - name: Cache Hyprland stack
+        id: stack-cache
+        if: steps.stack.outputs.repo == '/repo'
+        uses: actions/cache@v4
+        with:
+          path: build/stack-cache
+          key: ${{ steps.stack-key.outputs.key }}
+
+      - name: Restore cached stack
+        if: steps.stack.outputs.repo == '/repo' && steps.stack-cache.outputs.cache-hit == 'true'
+        run: |
+          mkdir -p build/repo/current
+          cp -a build/stack-cache/. build/repo/current/
+
+      - name: Build the stack (only while the stack repository is not published)
+        if: steps.stack.outputs.repo == '/repo' && steps.stack-cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          key=""
+          [ -f build/signing-key.pem ] && key=/workspace/build/signing-key.pem
+          docker run --rm --privileged -v "$PWD":/workspace -w /workspace -e XBPS_SIGNING_KEY="$key" -e GITHUB_ACTIONS \
+            ghcr.io/void-linux/void-glibc-full:latest sh -euc '
+              xbps-install -Syu xbps >/dev/null && xbps-install -yu >/dev/null && xbps-install -y bash sudo curl git >/dev/null
+              sh packaging/xbps/build-stack.sh build/repo/current' 2>&1 | tee build/stack.log
+          sudo chown -R "$(id -u):$(id -g)" build
+          mkdir -p build/stack-cache
+          cp -a build/repo/current/. build/stack-cache/
 
       - name: Build the package and the index (Void container)
         run: |
@@ -81,20 +144,24 @@ jobs:
             ghcr.io/void-linux/void-glibc-full:latest sh -euc '
               xbps-install -Syu xbps >/dev/null && xbps-install -yu >/dev/null && xbps-install -y bash sudo curl git >/dev/null
               git config --global --add safe.directory /workspace
-              sh packaging/xbps/build-stack.sh build/repo/current
               sh packaging/xbps/build-repo.sh build/repo/current build/stage' 2>&1 | tee build/container.log
           rm -f build/signing-key.pem
           sudo chown -R "$(id -u):$(id -g)" build
 
       - name: Install the package in a clean Void container
+        env:
+          STACK_REPO: ${{ steps.stack.outputs.repo }}
         run: |
           set -o pipefail   # docker's exit status, not tee's
-          docker run --rm -v "$PWD/build/repo/current":/repo:ro \
+          docker run --rm -v "$PWD/build/repo/current":/repo:ro -e STACK_REPO \
             ghcr.io/void-linux/void-glibc-full:latest sh -euc '
               xbps-install -Syu xbps >/dev/null && xbps-install -yu >/dev/null
-              printf "y\n" | xbps-install -Sy \
+              # Both repositories, as /etc/xbps.d/toren.conf lists them.
+              printf "y\ny\n" | xbps-install -Sy \
                 --repository=/repo \
+                --repository="$STACK_REPO" \
                 toren
+              Hyprland --version | head -n1
               xbps-query toren | sed -n "s/^pkgver: //p"
               test -x /usr/bin/toren
               test -f /usr/share/toren/shell-desktop/shell.qml
@@ -122,6 +189,7 @@ jobs:
           # The install log if the install ran, else the build log.
           log=build/install.log
           [ -f "$log" ] || log=build/container.log
+          [ -f "$log" ] || log=build/stack.log
           [ -f "$log" ] || exit 0
           tail -n 40 "$log" | sed 's/\x1b\[[0-9;]*m//g' > build/tail.log
           { echo "### The last lines of $log"; echo '```'; cat build/tail.log; echo; echo '```'; } >>"$GITHUB_STEP_SUMMARY"

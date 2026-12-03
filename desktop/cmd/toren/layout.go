@@ -35,7 +35,7 @@ func init() {
 
 const layoutUsage = `Usage: toren layout [status]
        toren layout set tile|scroll|master|monocle|float|default [--workspace ID]
-       toren layout next|prev [--workspace ID]
+       toren layout next|prev|toggle-float [--workspace ID]
 
 Each workspace has its own layout. A workspace without one follows the default
 tiling layout (Settings -> Window Manager -> Layout).
@@ -188,7 +188,20 @@ type hyprWorkspace struct {
 type hyprClient struct {
 	Address   string        `json:"address"`
 	Floating  bool          `json:"floating"`
+	Monitor   int           `json:"monitor"`
+	At        [2]int        `json:"at"`
+	Size      [2]int        `json:"size"`
 	Workspace hyprWorkspace `json:"workspace"`
+}
+
+type hyprMonitor struct {
+	ID       int     `json:"id"`
+	X        int     `json:"x"`
+	Y        int     `json:"y"`
+	Width    int     `json:"width"`
+	Height   int     `json:"height"`
+	Scale    float64 `json:"scale"`
+	Reserved [4]int  `json:"reserved"`
 }
 
 func activeWorkspaceID(run runner.Func) (string, error) {
@@ -284,6 +297,11 @@ func layoutMain(args []string, out, errOut io.Writer, run runner.Func) int {
 			current = "tile"
 		}
 		return applyLayout(ws, nextLayout(current, step), st, out, errOut, run)
+	case "toggle-float":
+		if current == "float" {
+			return applyLayout(ws, "default", st, out, errOut, run)
+		}
+		return applyLayout(ws, "float", st, out, errOut, run)
 	case "set":
 		if len(rest) != 1 {
 			fmt.Fprint(errOut, layoutUsage)
@@ -368,14 +386,170 @@ func floatWindow(addr, action string, run runner.Func) {
 // floatWorkspace floats the workspace's tiled windows and remembers them.
 func floatWorkspace(ws string, run runner.Func) {
 	floated := loadFloated()
+	var mine []string
 	for _, c := range workspaceClients(ws, run) {
 		if c.Floating {
 			continue
 		}
 		floatWindow(c.Address, "enable", run)
 		floated[ws] = append(floated[ws], c.Address)
+		mine = append(mine, c.Address)
 	}
 	saveFloated(floated)
+	shrinkFloatedWindows(ws, mine, run)
+	clampFloatedWindows(ws, run)
+}
+
+// Floating keeps a window's tiled size, and a lone tiled window fills the
+// screen, so floating alone looks like nothing happened. The windows toren
+// floats get a window-sized box instead: this share of the usable area,
+// centred, each one stepped down and right so none hides another.
+const (
+	floatShareW = 0.60
+	floatShareH = 0.65
+	floatStep   = 32
+)
+
+// floatBox is where the i-th of n newly floated windows goes on a monitor
+// whose usable area starts at (x0, y0) and is w by h.
+func floatBox(i, n, x0, y0, w, h int) (bx, by, bw, bh int) {
+	bw = int(float64(w) * floatShareW)
+	bh = int(float64(h) * floatShareH)
+	spread := (n - 1) * floatStep
+	bx = x0 + (w-bw-spread)/2 + i*floatStep
+	by = y0 + (h-bh-spread)/2 + i*floatStep
+	if bx < x0 {
+		bx = x0
+	}
+	if by < y0 {
+		by = y0
+	}
+	return bx, by, bw, bh
+}
+
+// shrinkFloatedWindows gives the windows toren just floated (addrs) a
+// window-sized box. Windows an app floated itself keep their size.
+func shrinkFloatedWindows(ws string, addrs []string, run runner.Func) {
+	if len(addrs) == 0 {
+		return
+	}
+	mons := monitorMap(run)
+	if len(mons) == 0 {
+		return
+	}
+	order := map[string]int{}
+	for i, a := range addrs {
+		order[a] = i
+	}
+	for _, c := range workspaceClients(ws, run) {
+		i, ok := order[c.Address]
+		if !ok {
+			continue
+		}
+		mon, ok := mons[c.Monitor]
+		if !ok || mon.Width <= 0 || mon.Height <= 0 {
+			continue
+		}
+		scale := mon.Scale
+		if scale <= 0 {
+			scale = 1
+		}
+		x0 := mon.X + mon.Reserved[0]
+		y0 := mon.Y + mon.Reserved[1]
+		w := int(float64(mon.Width)/scale) - mon.Reserved[0] - mon.Reserved[2]
+		h := int(float64(mon.Height)/scale) - mon.Reserved[1] - mon.Reserved[3]
+		if w <= 0 || h <= 0 {
+			continue
+		}
+		bx, by, bw, bh := floatBox(i, len(addrs), x0, y0, w, h)
+		_, _ = run("hyprctl", "dispatch",
+			fmt.Sprintf("hl.dsp.window.resize({ x = %d, y = %d, window = %s })",
+				bw, bh, luaString("address:"+c.Address)))
+		_, _ = run("hyprctl", "dispatch",
+			fmt.Sprintf("hl.dsp.window.move({ x = %d, y = %d, window = %s })",
+				bx, by, luaString("address:"+c.Address)))
+	}
+}
+
+func monitorMap(run runner.Func) map[int]hyprMonitor {
+	outp, err := run("hyprctl", "-j", "monitors")
+	if err != nil {
+		return nil
+	}
+	var mons []hyprMonitor
+	if json.Unmarshal([]byte(outp), &mons) != nil {
+		return nil
+	}
+	m := make(map[int]hyprMonitor, len(mons))
+	for _, mon := range mons {
+		m[mon.ID] = mon
+	}
+	return m
+}
+
+// clampFloatedWindows ensures floated windows fit inside their monitor's usable work area.
+func clampFloatedWindows(ws string, run runner.Func) {
+	mons := monitorMap(run)
+	if len(mons) == 0 {
+		return
+	}
+	const pad = 16
+	for _, c := range workspaceClients(ws, run) {
+		if !c.Floating {
+			continue
+		}
+		mon, ok := mons[c.Monitor]
+		if !ok || mon.Width <= 0 || mon.Height <= 0 {
+			continue
+		}
+		scale := mon.Scale
+		if scale <= 0 {
+			scale = 1
+		}
+		monW := int(float64(mon.Width) / scale)
+		monH := int(float64(mon.Height) / scale)
+		minX := mon.X + mon.Reserved[0] + pad
+		minY := mon.Y + mon.Reserved[1] + pad
+		maxX := mon.X + monW - mon.Reserved[2] - pad
+		maxY := mon.Y + monH - mon.Reserved[3] - pad
+		maxW := maxX - minX
+		maxH := maxY - minY
+		if maxW <= 0 || maxH <= 0 {
+			continue
+		}
+
+		w, h := c.Size[0], c.Size[1]
+		if w > maxW || h > maxH {
+			if w > maxW {
+				w = maxW
+			}
+			if h > maxH {
+				h = maxH
+			}
+			_, _ = run("hyprctl", "dispatch",
+				fmt.Sprintf("hl.dsp.window.resize({ x = %d, y = %d, window = %s })",
+					w, h, luaString("address:"+c.Address)))
+		}
+
+		x, y := c.At[0], c.At[1]
+		if x+w > maxX {
+			x = maxX - w
+		}
+		if x < minX {
+			x = minX
+		}
+		if y+h > maxY {
+			y = maxY - h
+		}
+		if y < minY {
+			y = minY
+		}
+		if x != c.At[0] || y != c.At[1] {
+			_, _ = run("hyprctl", "dispatch",
+				fmt.Sprintf("hl.dsp.window.move({ x = %d, y = %d, window = %s })",
+					x, y, luaString("address:"+c.Address)))
+		}
+	}
 }
 
 // unfloatWorkspace tiles again the windows floatWorkspace floated.

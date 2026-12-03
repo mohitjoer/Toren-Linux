@@ -122,7 +122,10 @@ MouseArea { // Notification group area
         anchors.left: parent.left
         width: parent.width
         color: popup ? Appearance.colors.colBackgroundSurfaceContainer : Appearance.colors.colLayer2
-        radius: Appearance.rounding.normal
+        // Square corners across both pop-ups and the quick-settings panel.
+        radius: 0
+        border.width: 1
+        border.color: Appearance.colors.colOutlineVariant
         anchors.leftMargin: root.xOffset
 
         Behavior on anchors.leftMargin {
@@ -217,6 +220,7 @@ MouseArea { // Notification group area
                         count: root.notificationCount
                         expanded: root.expanded
                         fontSize: topRow.fontSize
+                        buttonRadius: 0
                         onClicked: { root.toggleExpanded() }
                         altAction: () => { root.toggleExpanded() }
 
@@ -246,6 +250,7 @@ MouseArea { // Notification group area
                         notificationObject: modelData
                         expanded: root.expanded
                         onlyNotification: (root.notificationCount === 1)
+                        sharp: true
                         opacity: (!root.expanded && index == 1 && root.notificationCount > 2) ? 0.5 : 1
                         visible: root.expanded || (index < 2)
                         anchors.left: parent?.left

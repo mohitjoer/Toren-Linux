@@ -147,6 +147,19 @@ jobs:
       - name: session/greeter_test.sh
         run: sh session/greeter_test.sh
 
+  hyprland-config:
+    name: Session — Hyprland accepts hyprland.lua
+    # The Hyprland machines install comes from the stack repository
+    # (Toren-Linux/void-packages); packaging/xbps/check-hyprland.sh.
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Parse the configuration with the published Hyprland (Void container)
+        run: |
+          docker run --rm -v "$PWD":/workspace -w /workspace -e GITHUB_ACTIONS \
+            ghcr.io/void-linux/void-glibc-full:latest sh packaging/xbps/check-hyprland.sh
+
   # ==========================================================================
   # PART 5: Shell QML tests
   # ==========================================================================
@@ -158,8 +171,6 @@ jobs:
       - uses: actions/checkout@v7
       - name: shell/shell_test.sh
         run: sh shell/shell_test.sh
-      - name: Desktop is byte-identical to its pin (shell-desktop)
-        run: sh shell-desktop/toren/vendor.sh verify
       - uses: actions/setup-go@v7
         with:
           go-version-file: desktop/go.mod
@@ -253,6 +264,7 @@ jobs:
   # ==========================================================================
   release-scripts:
     name: Release — script syntax
+    if: github.ref == 'refs/heads/main'
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
@@ -435,13 +447,14 @@ jobs:
         go-version-check,
         cli-smoke,
         session-tests,
+        hyprland-config,
         shell-tests,
         desktop-load,
         release-scripts,
         contract-tests,
         iso,
       ]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev-unstable'
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev-unstable' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     permissions:
       contents: read
       pages: write

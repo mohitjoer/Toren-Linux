@@ -423,10 +423,13 @@ func isUserConfig(relative string) bool {
 	if parts[0] == "current" || parts[0] == "agent" {
 		return true
 	}
+	if parts[0] == "desktop" && len(parts) == 2 && parts[1] == "config.json" {
+		return true
+	}
 	if parts[0] == "hyprland" && len(parts) == 2 {
 		switch parts[1] {
 		case "monitors-auto.conf", "monitors-user.conf", "settings.conf", "rebinds.conf", "toren.conf", "user.conf",
-			"shell.conf", "vm-perf.conf":
+			"shell.conf", "vm-perf.conf", "layouts.lua":
 			return true
 		}
 	}

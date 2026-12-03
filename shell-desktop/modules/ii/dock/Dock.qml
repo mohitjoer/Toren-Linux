@@ -7,7 +7,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 
-// Toren overlay (shell-desktop/toren/vendor.sh OVERLAYS): the desktop's dock as an
+// Toren: The desktop's dock as an
 // island. It holds only the apps (the desktop's DockApps: pinned apps and running
 // windows, with their previews), in a compact pill that floats above the
 // bottom edge.
@@ -74,9 +74,8 @@ Scope {
                 right: true
             }
 
-            // Shown for good: windows stop above the island. Auto-hidden:
-            // windows use the whole screen and the island floats over them.
-            exclusiveZone: root.autoHide ? 0 : implicitHeight - (Appearance.sizes.hyprlandGapsOut) - (Appearance.sizes.elevationMargin - Appearance.sizes.hyprlandGapsOut)
+            // Float over running applications without pushing tiled windows up.
+            exclusiveZone: 0
 
             implicitWidth: dockBackground.implicitWidth
             WlrLayershell.namespace: "quickshell:dock"
@@ -84,13 +83,26 @@ Scope {
 
             implicitHeight: (Config.options?.dock.height ?? 70) + Appearance.sizes.elevationMargin + Appearance.sizes.hyprlandGapsOut + root.islandLift
 
+            Item {
+                id: dockInputBounds
+                anchors {
+                    top: parent.top
+                    bottom: parent.bottom
+                    horizontalCenter: parent.horizontalCenter
+                }
+                width: dockBackground.width
+            }
+
+            Region {
+                id: islandMaskRegion
+                item: dockInputBounds
+            }
+
             // Input: the island while it is shown, and the strip at the edge;
             // the rest is click-through to underlying windows.
             mask: Region {
                 item: revealArea
-                Region {
-                    item: dockRoot.reveal ? dockBackground : null
-                }
+                regions: dockRoot.reveal ? [islandMaskRegion] : []
             }
 
             Item {
@@ -159,13 +171,8 @@ Scope {
                     }
                 }
 
-                // Overlay above buttons so child MouseAreas cannot steal hover.
-                Item {
-                    anchors.fill: parent
-                    z: 100
-                    HoverHandler {
-                        id: islandHover
-                    }
+                HoverHandler {
+                    id: islandHover
                 }
             }
         }

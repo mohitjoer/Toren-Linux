@@ -18,16 +18,46 @@ AbstractQuickPanel {
     Behavior on implicitHeight {
         animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
     }
-    property real spacing: 5
-    property real padding: 5
+    property real spacing: 6
+    property real padding: 6
     readonly property real baseCellWidth: {
         const availableWidth = root.width - (root.padding * 2) - (root.spacing * (root.columns - 1))
         return Math.floor(availableWidth / root.columns)
     }
     readonly property real baseCellHeight: 46
+    // Cell width for a row whose toggles fill `used` of the columns: a short
+    // last row widens its cells so it still spans the panel.
+    function rowCellWidth(used) {
+        if (root.editMode || used <= 0 || used >= root.columns) return root.baseCellWidth;
+        const fullWidth = root.baseCellWidth * root.columns + root.spacing * (root.columns - 1);
+        return Math.floor((fullWidth - root.spacing * (used - 1)) / used);
+    }
 
     // Toggles
-    readonly property list<string> availableToggleTypes: ["network", "bluetooth", "idleInhibitor", "easyEffects", "nightLight", "darkMode", "cloudflareWarp", "gameMode", "screenSnip", "colorPicker", "onScreenKeyboard", "mic", "audio", "notifications", "powerProfile","musicRecognition", "antiFlashbang"]
+    readonly property list<string> availableToggleTypes: ["network", "bluetooth", "idleInhibitor", "nightLight", "darkMode", "cloudflareWarp", "screenSnip", "onScreenKeyboard", "mic", "audio", "notifications", "powerProfile"]
+    // Toggles Toren no longer offers. They are dropped from a saved layout
+    // too, so an older config does not keep showing them.
+    readonly property list<string> removedToggleTypes: ["gameMode", "colorPicker", "musicRecognition", "antiFlashbang", "easyEffects"]
+    // The panel has no edit mode: every toggle Toren offers is shown. A saved
+    // layout keeps its order; any toggle missing from it is added at the end.
+    function syncToggles() {
+        const list = Config.options.sidebar.quickToggles.android.toggles;
+        for (let i = list.length - 1; i >= 0; i--) {
+            if (!list[i] || root.removedToggleTypes.includes(list[i].type))
+                list.splice(i, 1);
+        }
+        for (const type of root.availableToggleTypes) {
+            if (!list.some(t => t && t.type === type))
+                list.push({ type: type, size: 1 });
+        }
+    }
+    Component.onCompleted: if (Config.ready) root.syncToggles()
+    Connections {
+        target: Config
+        function onReadyChanged() {
+            if (Config.ready) root.syncToggles();
+        }
+    }
     readonly property int columns: Config.options.sidebar.quickToggles.android.columns
     readonly property list<var> toggles: Config.ready ? Config.options.sidebar.quickToggles.android.toggles : []
     readonly property list<var> toggleRows: toggleRowsForList(toggles)
@@ -86,6 +116,7 @@ AbstractQuickPanel {
                         }
                         return sum;
                     }
+                    readonly property int usedColumns: (modelData ?? []).reduce((sum, t) => sum + (t?.size ?? 1), 0)
                     spacing: root.spacing
 
                     Repeater {
@@ -96,7 +127,7 @@ AbstractQuickPanel {
                         delegate: AndroidToggleDelegateChooser {
                             startingIndex: toggleRow.startingIndex
                             editMode: root.editMode
-                            baseCellWidth: root.baseCellWidth
+                            baseCellWidth: root.rowCellWidth(toggleRow.usedColumns)
                             baseCellHeight: root.baseCellHeight
                             spacing: root.spacing
                             onOpenAudioOutputDialog: root.openAudioOutputDialog()

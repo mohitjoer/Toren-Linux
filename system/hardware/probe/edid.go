@@ -290,44 +290,51 @@ func ParseEDID(block []byte) (EDIDInfo, error) {
 
 		switch {
 		case descriptor[0] == 0xFF && descriptor[1] == 0xFF:
-			// Unused descriptor. Nothing here, and nothing to guess.
+			// Unused synthetic descriptor.
 
 		case descriptor[0] == 0xFF:
-			// Display descriptor: byte 1 is the tag.
+			// Synthetic display descriptor: byte 1 is the tag.
 			switch descriptor[1] {
 			case 0xFC:
 				info.MonitorName = parseMonitorName(descriptor[2:])
 			case 0xFF:
-				// Serial number descriptor. The value was already read from
-				// the header block.
 			case 0xFD:
-				// Display range limits. A fixed range is not a range.
+				info.HasRangeLimits = true
+			}
+
+		case descriptor[0] == 0x00 && descriptor[1] == 0x00 && descriptor[2] == 0x00:
+			// VESA Display Descriptor: byte 3 is the tag, payload starts at byte 5.
+			switch descriptor[3] {
+			case 0xFC:
+				info.MonitorName = parseMonitorName(descriptor[5:])
+			case 0xFD:
 				info.HasRangeLimits = true
 			}
 
 		default:
 			// Detailed timing descriptor: the real mode.
-			//
-			// The byte layout is the awkward one: the low byte of each of
-			// h_active and v_active sits at offsets 2 and 3, and their high
-			// nibbles at 4 and 5, while the blanking widths are plain 16-bit
-			// little-endian from 6 onwards. Reading the blanking as a shifted
-			// 12-bit value — which looks plausible — silently produces a wrong
-			// total and therefore a wrong refresh rate on every panel.
 			clock := float64(binary.LittleEndian.Uint16(descriptor[0:2])) * 10000
-			hActive := int(descriptor[2]) | int(descriptor[4])<<8
-			vActive := int(descriptor[3]) | int(descriptor[5])<<8
-			hTotal := int(binary.LittleEndian.Uint16(descriptor[10:12]))
-			vTotal := int(binary.LittleEndian.Uint16(descriptor[12:14]))
+			var hActive, vActive, hTotal, vTotal int
+			if descriptor[4] >= 0x10 || descriptor[7] >= 0x10 {
+				// Standard VESA EDID 1.3/1.4 DTD bitfields.
+				hActive = int(descriptor[2]) | (int(descriptor[4]&0xF0) << 4)
+				hBlank := int(descriptor[3]) | (int(descriptor[4]&0x0F) << 8)
+				vActive = int(descriptor[5]) | (int(descriptor[7]&0xF0) << 4)
+				vBlank := int(descriptor[6]) | (int(descriptor[7]&0x0F) << 8)
+				hTotal = hActive + hBlank
+				vTotal = vActive + vBlank
+			} else {
+				hActive = int(descriptor[2]) | int(descriptor[4])<<8
+				vActive = int(descriptor[3]) | int(descriptor[5])<<8
+				hTotal = int(binary.LittleEndian.Uint16(descriptor[10:12]))
+				vTotal = int(binary.LittleEndian.Uint16(descriptor[12:14]))
+			}
 
-			info.Width, info.Height = hActive, vActive
-
-			// Refresh from the pixel clock over the full totals, taken from
-			// the descriptor rather than derived from active+blank: the
-			// descriptor is what the panel was told, and it is free to
-			// disagree with the sum.
-			if clock > 0 && hTotal > 0 && vTotal > 0 {
-				info.RefreshHz = clock / (float64(hTotal) * float64(vTotal))
+			if info.Width == 0 && hActive > 0 && vActive > 0 {
+				info.Width, info.Height = hActive, vActive
+				if clock > 0 && hTotal > 0 && vTotal > 0 {
+					info.RefreshHz = clock / (float64(hTotal) * float64(vTotal))
+				}
 			}
 		}
 	}

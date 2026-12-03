@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Widgets
 
 import qs
 import qs.services
@@ -22,7 +23,74 @@ Item { // Wrapper
 
     property string searchingText: LauncherSearch.query
     property bool showResults: searchingText != "" || ((LauncherSearch.results?.length ?? 0) > 0)
-    readonly property real launcherWidth: 640
+    readonly property real launcherWidth: 880
+    readonly property int gridColumns: 8
+    readonly property real tileWidth: 102
+    readonly property real tileHeight: 90
+    property int gridSelectedIndex: 0
+
+    readonly property bool isAppGridMode: {
+        if (searchBar.searchPrefixType !== SearchBar.SearchPrefixType.DefaultSearch
+            && searchBar.searchPrefixType !== SearchBar.SearchPrefixType.App)
+            return false;
+        const res = LauncherSearch.results ?? [];
+        if (root.searchingText === "") return true;
+        return res.length === 0 || res.every(r => r && r.type === Translation.tr("App"));
+    }
+
+    readonly property var gridApps: {
+        const res = LauncherSearch.results ?? [];
+        return res.filter(r => r && r.type === Translation.tr("App"));
+    }
+
+    readonly property var pinnedGridApps: {
+        if (root.searchingText !== "") return [];
+        const pins = (Config.options?.dock?.pinnedApps ?? []).map(p => String(p).toLowerCase());
+        if (pins.length === 0) return [];
+        const out = [];
+        for (const p of pins) {
+            const match = root.gridApps.find(a => {
+                const idL = (a.id ?? "").toLowerCase();
+                return idL === p || idL.includes(p) || p.includes(idL);
+            });
+            if (match && out.indexOf(match) < 0) out.push(match);
+        }
+        return out;
+    }
+
+    readonly property var combinedGridApps: pinnedGridApps.concat(gridApps)
+
+    function isAppPinned(entry) {
+        if (!entry?.id) return false;
+        const idL = String(entry.id).toLowerCase();
+        const pins = Config.options?.dock?.pinnedApps ?? [];
+        return pins.some(p => {
+            const pL = String(p).toLowerCase();
+            return idL === pL || idL.includes(pL) || pL.includes(idL);
+        });
+    }
+
+    function launchGridIndex(idx) {
+        const list = root.combinedGridApps;
+        if (idx >= 0 && idx < list.length && list[idx]) {
+            GlobalStates.overviewOpen = false;
+            list[idx].execute();
+        }
+    }
+
+    function moveGridSelection(delta) {
+        const len = root.combinedGridApps.length;
+        if (len === 0) return;
+        let next = root.gridSelectedIndex + delta;
+        if (next < 0) next = 0;
+        if (next >= len) next = len - 1;
+        root.gridSelectedIndex = next;
+    }
+
+    onCombinedGridAppsChanged: {
+        if (gridSelectedIndex >= combinedGridApps.length)
+            gridSelectedIndex = 0;
+    }
     implicitWidth: launcherWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + Appearance.sizes.elevationMargin * 2
 
@@ -32,6 +100,7 @@ Item { // Wrapper
 
     function focusFirstItem() {
         appResults.currentIndex = 0;
+        root.gridSelectedIndex = 0;
     }
 
     function focusSearchInput() {
@@ -121,7 +190,7 @@ Item { // Wrapper
         clip: true
         implicitWidth: root.launcherWidth
         implicitHeight: columnLayout.implicitHeight
-        radius: Appearance.rounding.windowRounding
+        radius: 4
         color: Appearance.colors.colLayer0
         border.width: 1
         border.color: Appearance.colors.colLayer0Border
@@ -154,6 +223,10 @@ Item { // Wrapper
                 }
 
                 onAccepted: {
+                    if (root.isAppGridMode) {
+                        root.launchGridIndex(root.gridSelectedIndex);
+                        return;
+                    }
                     if (appResults.count > 0) {
                         let firstItem = appResults.itemAtIndex(0);
                         if (firstItem && firstItem.clicked) {
@@ -163,10 +236,29 @@ Item { // Wrapper
                 }
 
                 onNavigateDown: {
+                    if (root.isAppGridMode) {
+                        root.moveGridSelection(root.gridColumns);
+                        return;
+                    }
                     if (appResults.count > 0) {
                         appResults.forceActiveFocus();
                         appResults.currentIndex = 0;
                     }
+                }
+
+                onNavigateUp: {
+                    if (root.isAppGridMode)
+                        root.moveGridSelection(-root.gridColumns);
+                }
+
+                onNavigateLeft: {
+                    if (root.isAppGridMode)
+                        root.moveGridSelection(-1);
+                }
+
+                onNavigateRight: {
+                    if (root.isAppGridMode)
+                        root.moveGridSelection(1);
                 }
             }
 
@@ -178,36 +270,206 @@ Item { // Wrapper
                 color: Appearance.colors.colLayer0Border
             }
 
-            RowLayout {
-                visible: root.showResults && root.searchingText === ""
+            Flickable {
+                id: gridScroll
+                visible: root.showResults && root.isAppGridMode
                 Layout.fillWidth: true
-                Layout.preferredHeight: 26
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.topMargin: 4
-                spacing: 8
+                implicitHeight: Math.min(520, gridCol.implicitHeight + 24)
+                contentHeight: gridCol.implicitHeight + 24
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
 
-                StyledText {
-                    text: Translation.tr("INSTALLED APPLICATIONS")
-                    font.pixelSize: 10
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 1.2
-                    color: ColorUtils.transparentize(Appearance.colors.colSubtext, 0.3)
+                ScrollBar.vertical: ScrollBar {
+                    policy: gridScroll.contentHeight > gridScroll.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                    width: 6
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: 2
+                        color: ColorUtils.transparentize(Appearance.colors.colSubtext, 0.55)
+                    }
                 }
 
-                Item { Layout.fillWidth: true }
+                Column {
+                    id: gridCol
+                    x: 16
+                    y: 12
+                    width: root.launcherWidth - 32
+                    spacing: 14
 
-                StyledText {
-                    text: (resultModel.values?.length ?? 0) + " " + Translation.tr("apps")
-                    font.pixelSize: 10
-                    font.weight: Font.Medium
-                    color: ColorUtils.transparentize(Appearance.colors.colSubtext, 0.5)
+                    // PINNED section
+                    Column {
+                        visible: root.pinnedGridApps.length > 0
+                        width: parent.width
+                        spacing: 8
+
+                        StyledText {
+                            text: Translation.tr("PINNED") + "  " + root.pinnedGridApps.length
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.0
+                            color: Appearance.colors.colSubtext
+                        }
+
+                        Grid {
+                            columns: root.gridColumns
+                            columnSpacing: 4
+                            rowSpacing: 4
+
+                            Repeater {
+                                model: root.pinnedGridApps
+                                delegate: Rectangle {
+                                    id: pinnedTile
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool selected: root.gridSelectedIndex === index || pinnedArea.containsMouse
+
+                                    width: root.tileWidth
+                                    height: root.tileHeight
+                                    radius: 2
+                                    color: root.gridSelectedIndex === index
+                                        ? Appearance.colors.colLayer2
+                                        : (pinnedArea.containsMouse ? Appearance.colors.colLayer1Hover : "transparent")
+                                    border.width: root.gridSelectedIndex === index ? 1 : 0
+                                    border.color: Appearance.colors.colOutlineVariant
+
+                                    Column {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 10
+                                        spacing: 6
+
+                                        IconImage {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            source: Quickshell.iconPath(pinnedTile.modelData.iconName, "application-x-executable")
+                                            implicitSize: 40
+                                        }
+
+                                        StyledText {
+                                            width: parent.width
+                                            horizontalAlignment: Text.AlignHCenter
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
+                                            color: Appearance.colors.colOnLayer0
+                                            text: pinnedTile.modelData.name || ""
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: pinnedArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        cursorShape: Qt.PointingHandCursor
+                                        onEntered: root.gridSelectedIndex = pinnedTile.index
+                                        onClicked: (mouse) => {
+                                            if (mouse.button === Qt.RightButton) {
+                                                if (pinnedTile.modelData.id)
+                                                    TaskbarApps.togglePin(pinnedTile.modelData.id);
+                                                return;
+                                            }
+                                            GlobalStates.overviewOpen = false;
+                                            pinnedTile.modelData.execute();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ALL APPS section
+                    Column {
+                        width: parent.width
+                        spacing: 8
+
+                        StyledText {
+                            text: (root.searchingText === "" ? Translation.tr("ALL APPS") : Translation.tr("APPS")) + "  " + root.gridApps.length
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.0
+                            color: Appearance.colors.colSubtext
+                        }
+
+                        Grid {
+                            columns: root.gridColumns
+                            columnSpacing: 4
+                            rowSpacing: 4
+
+                            Repeater {
+                                model: root.gridApps
+                                delegate: Rectangle {
+                                    id: appTile
+                                    required property var modelData
+                                    required property int index
+                                    readonly property int globalIdx: root.pinnedGridApps.length + index
+                                    readonly property bool pinned: root.isAppPinned(modelData)
+
+                                    width: root.tileWidth
+                                    height: root.tileHeight
+                                    radius: 2
+                                    color: root.gridSelectedIndex === globalIdx
+                                        ? Appearance.colors.colLayer2
+                                        : (appArea.containsMouse ? Appearance.colors.colLayer1Hover : "transparent")
+                                    border.width: root.gridSelectedIndex === globalIdx ? 1 : 0
+                                    border.color: Appearance.colors.colOutlineVariant
+
+                                    MaterialSymbol {
+                                        visible: appTile.pinned
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.topMargin: 6
+                                        anchors.rightMargin: 6
+                                        iconSize: 11
+                                        text: "keep"
+                                        color: ColorUtils.transparentize(Appearance.colors.colSubtext, 0.35)
+                                    }
+
+                                    Column {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 10
+                                        spacing: 6
+
+                                        IconImage {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            source: Quickshell.iconPath(appTile.modelData.iconName, "application-x-executable")
+                                            implicitSize: 40
+                                        }
+
+                                        StyledText {
+                                            width: parent.width
+                                            horizontalAlignment: Text.AlignHCenter
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
+                                            color: Appearance.colors.colOnLayer0
+                                            text: appTile.modelData.name || ""
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: appArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        cursorShape: Qt.PointingHandCursor
+                                        onEntered: root.gridSelectedIndex = appTile.globalIdx
+                                        onClicked: (mouse) => {
+                                            if (mouse.button === Qt.RightButton) {
+                                                if (appTile.modelData.id)
+                                                    TaskbarApps.togglePin(appTile.modelData.id);
+                                                return;
+                                            }
+                                            GlobalStates.overviewOpen = false;
+                                            appTile.modelData.execute();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            ListView { // App results
+            ListView { // App results (special search prefixes: math, clipboard, emojis, etc.)
                 id: appResults
-                visible: root.showResults
+                visible: root.showResults && !root.isAppGridMode
                 Layout.fillWidth: true
                 implicitHeight: Math.min(480, appResults.contentHeight + topMargin + bottomMargin)
                 clip: true
@@ -318,7 +580,7 @@ Item { // Wrapper
                     font.pixelSize: Appearance.font.pixelSize.smallest
                     color: Appearance.colors.colSubtext
                     text: {
-                        let cnt = appResults.count;
+                        let cnt = root.isAppGridMode ? root.gridApps.length : appResults.count;
                         if (root.searchingText === "") {
                             return cnt + (cnt === 1 ? " application" : " applications");
                         }

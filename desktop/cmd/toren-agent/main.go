@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"toren/desktop/internal/prowl"
 )
 
 const usage = `toren-agent: Toren Linux local coding agent harness integration
@@ -12,10 +11,11 @@ Usage:
   toren-agent wire [agent]      Symlink the Toren skill suite into all or specified agent
   toren-agent unwire [agent]    Remove the Toren skill symlink from all or specified agent
   toren-agent status [--json]   Report detection in PATH and wiring status of local agents
+  toren-agent keys [--json]     Where AI API keys are set (file and line, never the value)
   toren-agent wire --installed  Wire every supported agent that is installed (run at login)
-  toren-agent ask QUESTION      Ask ASURA's assistant (opens OpenCode in a terminal)
+  toren-agent ask QUESTION      Ask Toren's assistant (opens OpenCode in a terminal)
   toren-agent chat MESSAGE      The same, for the shell's chat panel (JSON lines)
-  toren-agent prowl <cmd>       Run Prowl code index, MCP server, or Zero-LLM router (index|search|mcp|serve|route|setup)
+  toren-agent diagnose-crash    Hand an app crash dump to the default agent for diagnosis
 
 Supported agents:
   opencode    OpenCode CLI (~/.config/opencode/skills/toren)
@@ -67,16 +67,18 @@ func main() {
 			fmt.Fprintf(os.Stderr, "toren-agent status: %v\n", err)
 			os.Exit(1)
 		}
+	case "keys":
+		os.Exit(KeysMain(os.Args[2:], os.Stdout))
 	case "ask":
 		os.Exit(Ask(os.Args[2:], os.Stdout))
 	case "chat":
 		os.Exit(Chat(os.Args[2:], os.Stdout))
+	case "diagnose-crash":
+		os.Exit(DiagnoseCrash(os.Args[2:], os.Stdout))
+	case "_run-prompt":
+		os.Exit(RunPromptFile(os.Args[2:]))
 	case "agent":
 		os.Exit(0) // the chat panel's engine picker: OpenCode is the only one
-	case "prowl":
-		os.Exit(prowl.Run(os.Args[2:], os.Stdout, os.Stderr))
-	case "index", "search", "mcp", "serve", "route", "setup":
-		os.Exit(prowl.Run(os.Args[1:], os.Stdout, os.Stderr))
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		os.Exit(0)

@@ -44,11 +44,14 @@ essential:
     - btrfs-progs
     - e2fsprogs
     - dosfstools
+    - exfatprogs
+    - ntfs-3g
     - parted
     - cryptsetup
     - rsync
     - grub
     - grub-x86_64-efi
+    - os-prober
     - openssh
     - pciutils
     - usbutils
@@ -87,6 +90,7 @@ desktop:
     - xdg-desktop-portal-gtk
     - wl-clipboard
     - wlr-randr
+    - gammastep
     - grim
     - slurp
     # The region selector's text recognition: the engine and its English
@@ -103,6 +107,7 @@ desktop:
     - qt6-svg
     - qt6-multimedia
     - qt6-wayland
+    - qt6ct
     - qt6-imageformats
     - qt6-qt5compat
     - qt6-position
@@ -165,11 +170,13 @@ applications:
   packages:
     - chromium
     - flatpak
-    - Thunar
-    - thunar-volman
-    - thunar-archive-plugin
+    - nemo
+    - nemo-fileroller
+    - file-roller
+    - ffmpegthumbnailer
+    - unzip
     - gvfs
-    - tumbler
+    - gvfs-mtp
     - nano
     - xdg-user-dirs
 
@@ -270,7 +277,10 @@ fonts-and-icons:
 
 firmware:
   packages:
+    - void-repo-nonfree
+    - intel-ucode
     - linux-firmware-amd
     - linux-firmware-intel
+    - linux-firmware-nvidia
     - linux-firmware-network
     - sof-firmware

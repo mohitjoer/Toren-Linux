@@ -155,7 +155,7 @@ func torenDoctor(args []string) int {
 // where nothing else has gone wrong, which is the machine where a silently
 // misread portal configuration or a registration pointing at nothing would go
 // unnoticed.
-func reportSessionChecks(root string, paths overlay.Paths, fix bool) int {
+func reportSessionChecks(root string, _ overlay.Paths, fix bool) int {
 	code := exitOK
 	for _, check := range sessionChecks(root, fix) {
 		if c := check(); c != exitOK {
@@ -185,6 +185,7 @@ func sessionChecks(root string, fix bool) []func() int {
 		func() int { return reportHardwarePower(root, fix) },
 		func() int { return reportFingerprint(root) },
 		func() int { return reportHardwareQuirks(root) },
+		func() int { return reportBareMetalReadiness(root) },
 		func() int { return reportAdoption(root) },
 		func() int { return reportMigrationState(root) },
 		func() int { reportDeps(root, runner.Exec(10*time.Second)); return exitOK },
@@ -269,9 +270,15 @@ func reportShell(root string) int {
 	// the working directory instead, and the checks read nothing at all on
 	// the one machine they are meant for: a doctor that silently checks
 	// nothing looks exactly like a doctor that found nothing.
+	shellDir := "/usr/share/toren/shell-desktop"
+	ownsSettings := false
+	if _, err := os.Stat(filepath.Join(root, "/usr/share/toren/shell/shell.qml")); err == nil {
+		shellDir = "/usr/share/toren/shell"
+		ownsSettings = true
+	}
 	trees := []shell.Env{
-		{Root: root, Dir: "/usr/share/toren/shell", EntryPoint: "shell.qml",
-			OwnsSettings: true, SchemaDir: settingsDir,
+		{Root: root, Dir: shellDir, EntryPoint: "shell.qml",
+			OwnsSettings: ownsSettings, SchemaDir: settingsDir,
 			HyprlandConfig: "/usr/share/toren/hyprland/hyprland.conf",
 			BindsCatalogue: "/usr/share/toren/session/binds.json"},
 	}
@@ -281,51 +288,6 @@ func reportShell(root string) int {
 		for _, finding := range shell.Check(env) {
 			fmt.Printf("  %-22s %s: %s\n", finding.Rule, finding.Path, finding.Detail)
 			problems++
-		}
-	}
-
-	// The vendored tree, reported on its own.
-	//
-	// The rules above are about Toren's own code. The vendored tree is
-	// upstream's: it is a shipped file that is never edited in place, so it
-	// is checked against the manifest instead — every file byte for byte
-	// against the commit it was pinned to — and its state is a line of its
-	// own rather than another rule.
-	//
-	// The modules it imports are reported rather than failed for the same
-	// reason. A vendored component that imports a module this image does
-	// not carry is a fact about the image's package list, and the fix is a
-	// package in the image rather than an edit to a file nobody may edit.
-	vendor := shell.CheckVendored(trees[0])
-	switch {
-	case !vendor.Manifested:
-		fmt.Printf("  %-22s not installed; there is no manifest at %s\n",
-			"vendored tree", filepath.Join(trees[0].Dir, "vendor", "manifest.yaml"))
-	case vendor.Drifted == 0:
-		fmt.Printf("  %-22s %d file(s) byte-identical to their pinned "+
-			"upstream commits, and %d declared override(s)\n",
-			"vendored tree", vendor.Files, vendor.Declared)
-	default:
-		fmt.Printf("  %-22s %d file(s) checked against the manifest, %d of "+
-			"them drifted, and %d declared override(s)\n",
-			"vendored tree", vendor.Files, vendor.Drifted, vendor.Declared)
-	}
-	if len(vendor.Modules) > 0 {
-		fmt.Printf("  %-22s %d QML module(s) the vendored tree needs: %s\n",
-			"vendored imports", len(vendor.Modules),
-			strings.Join(vendor.Modules, ", "))
-		switch missing := vendor.Missing(); {
-		case !vendor.Packages:
-			fmt.Printf("  %-22s the image's package manifest is not in this "+
-				"tree; this is what the tree needs, not a gap in the image\n",
-				"vendored packages")
-		case len(missing) == 0:
-			fmt.Printf("  %-22s every one of them is carried by a package in "+
-				"the image's manifest\n", "vendored packages")
-		default:
-			fmt.Printf("  %-22s %d of them are not in the image's package "+
-				"manifest: %s\n", "vendored packages", len(missing),
-				strings.Join(missing, ", "))
 		}
 	}
 
@@ -434,7 +396,10 @@ func reportSession(root string) int {
 	// and the compositor cannot tell them apart. The older form of the call
 	// names the installed path plainly; both of them are the keybinds
 	// reaching a shell, and a configuration that reaches neither is the fault.
-	const shellDir = "/usr/share/toren/shell"
+	shellDir := "/usr/share/toren/shell-desktop"
+	if _, err := os.Stat(filepath.Join(root, "/usr/share/toren/shell/shell.qml")); err == nil {
+		shellDir = "/usr/share/toren/shell"
+	}
 	shellPath := filepath.Join(root, shellDir)
 	if _, err := os.Stat(filepath.Join(shellPath, "shell.qml")); err != nil {
 		fmt.Printf("  %-22s %s is not installed\n", "keybinds", shellDir)

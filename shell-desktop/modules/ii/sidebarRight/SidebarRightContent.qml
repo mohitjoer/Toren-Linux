@@ -2,6 +2,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -21,7 +22,7 @@ import qs.modules.ii.sidebarRight.wifiNetworks
 Item {
     id: root
     property int sidebarWidth: Appearance.sizes.sidebarWidth
-    property int sidebarPadding: 8
+    property int sidebarPadding: 10
     property bool showAudioOutputDialog: false
     property bool showAudioInputDialog: false
     property bool showBluetoothDialog: false
@@ -54,9 +55,10 @@ Item {
         implicitHeight: parent.height - Appearance.sizes.hyprlandGapsOut * 2
         implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
         color: Appearance.colors.colLayer0
-        border.width: 1
-        border.color: Appearance.colors.colLayer0Border
-        radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
+        // Hyprland style: square corners and an accent border, like a focused window.
+        border.width: 2
+        border.color: Appearance.colors.colPrimary
+        radius: 0
 
         ColumnLayout {
             anchors.fill: parent
@@ -66,9 +68,14 @@ Item {
             SystemButtonRow {
                 Layout.fillHeight: false
                 Layout.fillWidth: true
-                // Layout.margins: 10
-                Layout.topMargin: 5
+                Layout.topMargin: 2
                 Layout.bottomMargin: 0
+            }
+
+            Rectangle { // Divider under the header
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Appearance.colors.colOutlineVariant
             }
 
             Loader {
@@ -99,8 +106,10 @@ Item {
             Rectangle {
                 id: layoutCard
                 Layout.fillWidth: true
-                radius: Appearance.rounding.normal
+                radius: 0
                 color: Appearance.colors.colLayer1
+                border.width: 1
+                border.color: Appearance.colors.colOutlineVariant
                 implicitHeight: layoutCol.implicitHeight + 16
 
                 readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
@@ -149,10 +158,16 @@ Item {
 
                         StyledText {
                             Layout.fillWidth: true
-                            text: Translation.tr("Workspace %1 Layout").arg(layoutCard.workspaceId)
+                            text: Translation.tr("Window layout")
                             font.pixelSize: Appearance.font.pixelSize.small
                             font.weight: Font.DemiBold
                             color: Appearance.colors.colOnLayer1
+                        }
+
+                        StyledText {
+                            text: Translation.tr("Workspace %1 ·").arg(layoutCard.workspaceId)
+                            font.pixelSize: Appearance.font.pixelSize.smaller
+                            color: Appearance.colors.colSubtext
                         }
 
                         StyledText {
@@ -173,7 +188,7 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 4
+                        spacing: -1 // joined segments: neighbouring borders overlap
 
                         Repeater {
                             model: [
@@ -188,13 +203,16 @@ Item {
                                 required property var modelData
                                 required property int index
                                 Layout.fillWidth: true
-                                implicitHeight: 32
-                                radius: Appearance.rounding.small
+                                implicitHeight: 30
+                                radius: 0
+                                z: isSelected ? 1 : 0 // the accent border sits above its neighbours
                                 readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
 
                                 color: isSelected
-                                    ? Appearance.colors.colPrimary
-                                    : (btnMouse.containsMouse ? Appearance.colors.colLayer1Hover : Appearance.colors.colSecondaryContainer)
+                                    ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.82)
+                                    : (btnMouse.containsMouse ? Appearance.colors.colLayer2 : "transparent")
+                                border.width: 1
+                                border.color: isSelected ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
 
                                 Behavior on color {
                                     animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
@@ -206,13 +224,13 @@ Item {
                                     MaterialSymbol {
                                         text: modelData.icon
                                         iconSize: 15
-                                        color: btn.isSelected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
+                                        color: btn.isSelected ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
                                     }
                                     StyledText {
                                         text: modelData.label
                                         font.pixelSize: Appearance.font.pixelSize.smaller
                                         font.weight: btn.isSelected ? Font.Bold : Font.Normal
-                                        color: btn.isSelected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
+                                        color: btn.isSelected ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
                                     }
                                 }
 
@@ -341,40 +359,25 @@ Item {
     }
 
     component SystemButtonRow: Item {
-        implicitHeight: 32
+        implicitHeight: 36
 
-        Rectangle {
-            id: uptimeContainer
+        Column {
             anchors {
-                top: parent.top
-                bottom: parent.bottom
                 left: parent.left
+                leftMargin: 2
+                verticalCenter: parent.verticalCenter
             }
-            color: Appearance.colors.colLayer1
-            radius: height / 2
-            implicitWidth: uptimeRow.implicitWidth + 16
-            implicitHeight: 32
-            
-            Row {
-                id: uptimeRow
-                anchors.centerIn: parent
-                spacing: 6
-                CustomIcon {
-                    id: distroIcon
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 18
-                    height: 18
-                    source: SystemInfo.distroIcon
-                    colorize: true
-                    color: Appearance.colors.colOnLayer0
-                }
-                StyledText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Appearance.font.pixelSize.small
-                    color: Appearance.colors.colOnLayer0
-                    text: Translation.tr("Up %1").arg(DateTime.uptime)
-                    textFormat: Text.MarkdownText
-                }
+            spacing: 0
+            StyledText {
+                text: Translation.tr("Quick settings")
+                font.pixelSize: Appearance.font.pixelSize.normal
+                font.weight: Font.DemiBold
+                color: Appearance.colors.colOnLayer0
+            }
+            StyledText {
+                text: DateTime.longDate
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
             }
         }
 
@@ -385,19 +388,11 @@ Item {
                 bottom: parent.bottom
                 right: parent.right
             }
-            color: Appearance.colors.colLayer1
-            padding: 2
+            color: "transparent"
+            padding: 0
+            spacing: 2
             implicitHeight: 32
 
-            QuickToggleButton {
-                toggled: root.editMode
-                visible: Config.options.sidebar.quickToggles.style === "android"
-                buttonIcon: "edit"
-                onClicked: root.editMode = !root.editMode
-                StyledToolTip {
-                    text: Translation.tr("Edit quick toggles") + (root.editMode ? Translation.tr("\nLMB to enable/disable\nRMB to toggle size\nScroll to swap position") : "")
-                }
-            }
             QuickToggleButton {
                 toggled: false
                 buttonIcon: "restart_alt"

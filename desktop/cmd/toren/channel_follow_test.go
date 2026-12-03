@@ -64,7 +64,7 @@ func gateFixture(t *testing.T, states map[int]string) (clone string, commits []s
 	origin := t.TempDir()
 	git(t, origin, "init", "-q", "-b", "dev-unstable")
 	for i := 0; i < 3; i++ {
-		os.WriteFile(filepath.Join(origin, "f"), []byte(fmt.Sprint(i)), 0o644)
+		os.WriteFile(filepath.Join(origin, "f"), fmt.Append(nil, i), 0o644)
 		git(t, origin, "add", "f")
 		git(t, origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", fmt.Sprint("c", i))
 		commits = append(commits, strings.TrimSpace(git(t, origin, "rev-parse", "HEAD")))
@@ -208,5 +208,47 @@ func TestThePublishingStageDoesNotGateUpdates(t *testing.T) {
 		if publishingCheck(name) {
 			t.Errorf("%q must gate updates", name)
 		}
+	}
+}
+
+func TestCheckApplyableRefusesWhatCINeverSaw(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	if err := os.WriteFile(filepath.Join(dir, "apply.sh"), []byte("echo ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "apply.sh")
+	git("commit", "-q", "-m", "checked")
+	checked := git("rev-parse", "HEAD")
+
+	if err := checkApplyable(dir, checked, checked); err != nil {
+		t.Errorf("a clean checkout at the checked commit was refused: %v", err)
+	}
+
+	// A local change to a tracked file would run as root.
+	if err := os.WriteFile(filepath.Join(dir, "apply.sh"), []byte("echo pwned\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkApplyable(dir, checked, checked); err == nil {
+		t.Error("a checkout with a changed tracked file was accepted")
+	}
+	git("checkout", "--", "apply.sh")
+
+	// A commit on top of the checked one was never checked.
+	if err := os.WriteFile(filepath.Join(dir, "apply.sh"), []byte("echo later\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("commit", "-q", "-am", "unchecked")
+	if err := checkApplyable(dir, git("rev-parse", "HEAD"), checked); err == nil {
+		t.Error("a checkout ahead of the checked commit was accepted")
 	}
 }

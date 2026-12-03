@@ -108,10 +108,16 @@ Open **Install Toren Linux** from the launcher, or run this in a terminal:
 toren install
 ```
 
-The installer walks you through choosing the disk, the filesystem (Btrfs with snapshots, or
-ext4), full-disk encryption (LUKS2, on by default), your user account and hostname. It shows a
-summary and asks you to type `YES` before it erases anything. `toren install --dry-run` shows
-what it would do without touching the disk.
+The installer walks you through Wi-Fi, language, keyboard and time zone (detected for you when
+you're online), then the disk, the filesystem (Btrfs with snapshots, or ext4), full-disk
+encryption (LUKS2, on by default), your user account and hostname. It shows a summary and asks
+you to type `YES` before it erases anything. `toren install --dry-run` shows what it would do
+without touching the disk.
+
+To keep Windows or another system, choose **Install alongside**. Boot the USB stick in UEFI
+mode for this. Toren uses free space, or shrinks a partition you pick with a slider, and adds
+the other systems to its boot menu. Back up first; see
+[the installation guide](docs/installation.md#3-dual-boot-next-to-windows--other-os---alongside).
 
 When it finishes, reboot and remove the USB stick. If you chose encryption, you'll be asked for
 the disk passphrase at boot.
@@ -137,7 +143,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Control tools    | Go — `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-wallpaper`, and `apm`                             |
 | Settings store   | GSettings schemas + dconf, one writer per setting                                                                                                                                         |
 | GPU & Power      | `toren gpu` (PCI inspection & `prime-run` offload), `toren power` (profiles & NVIDIA RTX 3050 D3cold management)                                                                          |
-| Terminal         | Ghostty — strictly supported, configured by Toren, never kitty                                                                                                                            |
+| Terminal         | Ghostty (shipped default, configured by Toren), with full support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
 | User shell       | zsh + starship                                                                                                                                                                            |
 | Editor           | Neovim                                                                                                                                                                                    |
 | Boot chain       | GRUB EFI                                                                                                                                                                                  |
@@ -337,12 +343,10 @@ Toren is free software, but not under one licence, and not entirely free of prop
 disk. Both facts matter, so both are documented:
 
 - Toren's own code and Toren's own repository are **GPL-3.0** and entirely free.
-- The shell's **engine** is Quickshell, **LGPL-3.0-only**, shipped unmodified. The shell's
-  **surfaces** are a vendored open-source Quickshell configuration —
-  [`end-4/dots-hyprland`](https://github.com/end-4/dots-hyprland)'s "ii" config under
-  GPL-3.0 and [`end-4/rounded-polygon-qmljs`](https://github.com/end-4/rounded-polygon-qmljs)
-  under Apache-2.0 — kept byte-identical to their pinned commits and re-themed to Toren's
-  design language. The composed shell is GPL-3.0.
+- The shell's **engine** is Quickshell, **LGPL-3.0-only**, shipped unmodified. The desktop
+  on top is QML, much of it inherited GPL-3.0 code that Toren maintains as its own (and a
+  small Apache-2.0 widget kit); the composed desktop is GPL-3.0. `LICENSING.md` has the
+  notices.
 - Some laptop hardware needs proprietary firmware. Toren references the base layer's
   `linux-firmware-*` packages rather than redistributing firmware itself, and declares per
   machine what is needed.

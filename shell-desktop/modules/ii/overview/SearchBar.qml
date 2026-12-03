@@ -18,6 +18,9 @@ RowLayout {
 
     signal accepted()
     signal navigateDown()
+    signal navigateUp()
+    signal navigateLeft()
+    signal navigateRight()
 
     function forceFocus() {
         searchInput.forceActiveFocus();
@@ -99,7 +102,7 @@ RowLayout {
             case SearchBar.SearchPrefixType.Math: return Translation.tr("Calculate expression...");
             case SearchBar.SearchPrefixType.ShellCommand: return Translation.tr("Run shell command...");
             case SearchBar.SearchPrefixType.WebSearch: return Translation.tr("Search the web...");
-            default: return Translation.tr("Search apps, files, or run commands...");
+            default: return Translation.tr("Search apps...");
         }
         selectedTextColor: Appearance.colors.colOnSecondaryContainer
         selectionColor: Appearance.colors.colSecondaryContainer
@@ -127,6 +130,15 @@ RowLayout {
                 event.accepted = true;
             } else if (event.key === Qt.Key_Down) {
                 root.navigateDown();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Up) {
+                root.navigateUp();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Left && searchInput.cursorPosition === 0) {
+                root.navigateLeft();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Right && searchInput.cursorPosition === searchInput.text.length) {
+                root.navigateRight();
                 event.accepted = true;
             }
         }

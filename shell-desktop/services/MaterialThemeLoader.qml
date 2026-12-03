@@ -20,7 +20,15 @@ Singleton {
     }
 
     function applyColors(fileContent) {
-        const json = JSON.parse(fileContent)
+        const trimmed = (fileContent || "").trim()
+        if (!trimmed)
+            return
+        let json
+        try {
+            json = JSON.parse(trimmed)
+        } catch (e) {
+            return
+        }
         for (const key in json) {
             if (json.hasOwnProperty(key)) {
                 // Convert snake_case to CamelCase

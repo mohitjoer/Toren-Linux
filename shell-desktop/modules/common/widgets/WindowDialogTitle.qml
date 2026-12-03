@@ -6,11 +6,12 @@ import qs.modules.common.widgets
 
 StyledText {
     text: "Dialog Title"
-    color: Appearance.colors.colOnSurface
+    color: Appearance.colors.colOnLayer0
     wrapMode: Text.Wrap
     font {
-        family: Appearance.font.family.title
+        family: Appearance.font.family.main
         pixelSize: Appearance.font.pixelSize.title
-        variableAxes: Appearance.font.variableAxes.title
+        weight: Font.Medium
+        variableAxes: Appearance.font.variableAxes.main
     }
 }

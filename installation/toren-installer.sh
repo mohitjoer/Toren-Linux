@@ -6,6 +6,9 @@ set -eu
 
 DUAL_BOOT=0
 DRY_RUN=0
+PROBE_DISK=""
+SHRINK_PART=""
+SHRINK_TO_MB=""
 ENCRYPT_ARG=""
 TARGET_DISK_ARG=""
 CONFIG_ARG=""
@@ -44,6 +47,14 @@ while [ $# -gt 0 ]; do
 			CONFIG_ARG="${1#*=}"
 			shift
 			;;
+		--probe)
+			if [ $# -lt 2 ]; then
+				echo "Error: --probe requires a disk argument" >&2
+				exit 1
+			fi
+			PROBE_DISK="$2"
+			shift 2
+			;;
 		-h|--help|help)
 			echo "Usage: toren-installer [options] [TARGET_DISK]"
 			echo "Options:"
@@ -54,6 +65,12 @@ while [ $# -gt 0 ]; do
 			echo "  --dry-run              print installation plan without making changes"
 			echo "  --encrypt              enable LUKS2 root filesystem encryption"
 			echo "  --no-encrypt           disable encryption"
+			echo "  --probe DISK           describe DISK as JSON (other systems, free space,"
+			echo "                         partitions that can be shrunk) and change nothing"
+			echo ""
+			echo "Answer-file keys for alongside installs that make room first:"
+			echo "  shrink_partition: /dev/X   an NTFS or ext4 partition on the target disk"
+			echo "  shrink_to_mb: N            its new size in MiB; the space freed holds Toren"
 			exit 0
 			;;
 		-*)
@@ -115,6 +132,8 @@ if [ -n "$CONFIG_ARG" ]; then
 	CFG_LOCK_ROOT=$(get_answer_val "lock_root" "$CONFIG_ARG")
 	CFG_TIMEZONE=$(get_answer_val "timezone" "$CONFIG_ARG")
 	CFG_LOCALE=$(get_answer_val "locale" "$CONFIG_ARG")
+	SHRINK_PART=$(get_answer_val "shrink_partition" "$CONFIG_ARG")
+	SHRINK_TO_MB=$(get_answer_val "shrink_to_mb" "$CONFIG_ARG")
 	CFG_KEYMAP=$(get_answer_val "keyboard" "$CONFIG_ARG")
 	[ -z "$CFG_KEYMAP" ] && CFG_KEYMAP=$(get_answer_val "keymap" "$CONFIG_ARG")
 
@@ -127,6 +146,125 @@ if [ -n "$CONFIG_ARG" ]; then
 		yes|true|1) ENCRYPT_ARG=1 ;;
 		no|false|0) ENCRYPT_ARG=0 ;;
 	esac
+fi
+
+# ── Probe: what is on a disk, for the graphical installer ─────────────────────
+# Read-only. Prints one JSON object: the boot mode, the partition table, the
+# largest free gap, the other systems os-prober finds there, and the NTFS and
+# ext4 partitions with the smallest size each could be shrunk to.
+json_str() {
+	printf '"%s"' "$(printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')"
+}
+
+# The smallest size, in MiB, a partition's filesystem can be shrunk to, or
+# nothing (with the reason on stderr) when it cannot be shrunk.
+fs_min_mb() {
+	dev="$1"
+	fstype=$(blkid -s TYPE -o value "$dev" 2>/dev/null || true)
+	case "$fstype" in
+		ntfs)
+			command -v ntfsresize >/dev/null 2>&1 || { echo "ntfsresize is missing" >&2; return 1; }
+			info=$(ntfsresize --info --no-progress-bar "$dev" 2>&1) || {
+				if echo "$info" | grep -qiE "hibernat|unclean|fast restart|chkdsk|inconsistent"; then
+					echo "Windows did not shut down fully: turn off Fast Startup, then shut down Windows" >&2
+				else
+					echo "ntfsresize cannot read this partition" >&2
+				fi
+				return 1
+			}
+			bytes=$(echo "$info" | sed -n 's/.*resize at \([0-9][0-9]*\) bytes.*/\1/p' | head -n1)
+			[ -n "$bytes" ] || { echo "ntfsresize gave no minimum size" >&2; return 1; }
+			echo $(((bytes + 1048575) / 1048576))
+			;;
+		ext4)
+			command -v resize2fs >/dev/null 2>&1 || { echo "resize2fs is missing" >&2; return 1; }
+			blocks=$(resize2fs -P "$dev" 2>/dev/null | sed -n 's/.*minimum size of the filesystem: \([0-9][0-9]*\).*/\1/p')
+			bsize=$(dumpe2fs -h "$dev" 2>/dev/null | sed -n 's/^Block size:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+			[ -n "$blocks" ] && [ -n "$bsize" ] || { echo "resize2fs gave no minimum size" >&2; return 1; }
+			echo $(((blocks * bsize + 1048575) / 1048576))
+			;;
+		*)
+			echo "only NTFS and ext4 partitions can be shrunk" >&2
+			return 1
+			;;
+	esac
+}
+
+# Room left above the smallest size, so the other system still has space to
+# work in after the shrink: 10% of what it holds, and never under 2 GiB.
+shrink_headroom_mb() {
+	h=$(($1 / 10))
+	[ "$h" -lt 2048 ] && h=2048
+	echo "$h"
+}
+
+probe_disk() {
+	disk="$1"
+	if [ ! -b "$disk" ]; then
+		echo "{\"error\": $(json_str "not a block device: $disk")}"
+		return 1
+	fi
+	uefi=false
+	[ -d /sys/firmware/efi ] && uefi=true
+	ptable=$(parted -s "$disk" print 2>/dev/null | awk -F': ' '/^Partition Table:/ {print $2}')
+	free_mb=$(parted -s "$disk" unit MiB print free 2>/dev/null | awk '/Free Space/ { sz = $3; sub(/MiB/, "", sz); if (sz + 0 > m) m = sz + 0 } END { printf "%d", m }')
+
+	# Other systems on this disk (os-prober finds them on every disk; keep this one's).
+	systems=""
+	if command -v os-prober >/dev/null 2>&1; then
+		os-prober 2>/dev/null | while IFS= read -r line; do
+			pdev=${line%%:*}
+			pdev=${pdev%%@*}
+			case "$(lsblk -no PKNAME "$pdev" 2>/dev/null | head -n1)" in
+				"${disk##*/}") ;;
+				*) continue ;;
+			esac
+			rest=${line#*:}
+			long=${rest%%:*}
+			kind=${line##*:}
+			printf '{"device": %s, "name": %s, "kind": %s}\n' "$(json_str "$pdev")" "$(json_str "$long")" "$(json_str "$kind")"
+		done >"/tmp/toren-probe-os.$$" || true
+		systems=$(paste -sd, "/tmp/toren-probe-os.$$" 2>/dev/null || true)
+		rm -f "/tmp/toren-probe-os.$$"
+	fi
+
+	# Partitions that could make room.
+	parts=""
+	for name in $(lsblk -lno NAME,TYPE "$disk" 2>/dev/null | awk '$2 == "part" {print $1}'); do
+		dev="/dev/$name"
+		fstype=$(blkid -s TYPE -o value "$dev" 2>/dev/null || true)
+		case "$fstype" in ntfs | ext4) ;; *) continue ;; esac
+		size_mb=$(($(cat "/sys/class/block/$name/size" 2>/dev/null || echo 0) * 512 / 1048576))
+		label=$(blkid -s LABEL -o value "$dev" 2>/dev/null || true)
+		mounted=false
+		[ -n "$(lsblk -no MOUNTPOINTS "$dev" 2>/dev/null | tr -d '[:space:]')" ] && mounted=true
+		reason=""
+		min_mb=0
+		if [ "$mounted" = true ]; then
+			reason="it is in use (mounted)"
+		elif ! min_mb=$(fs_min_mb "$dev" 2>"/tmp/toren-probe-err.$$"); then
+			reason=$(cat "/tmp/toren-probe-err.$$" 2>/dev/null)
+			min_mb=0
+		fi
+		rm -f "/tmp/toren-probe-err.$$"
+		keep_mb=0
+		[ "$min_mb" -gt 0 ] && keep_mb=$((min_mb + $(shrink_headroom_mb "$min_mb")))
+		if [ -z "$reason" ] && [ $((size_mb - keep_mb)) -lt 20480 ]; then
+			reason="not enough free room inside it for Toren (needs 20 GiB)"
+		fi
+		entry=$(printf '{"device": %s, "fs": %s, "label": %s, "sizeMiB": %d, "keepMiB": %d, "shrinkable": %s, "reason": %s}' \
+			"$(json_str "$dev")" "$(json_str "$fstype")" "$(json_str "$label")" "$size_mb" "$keep_mb" \
+			"$([ -z "$reason" ] && echo true || echo false)" "$(json_str "$reason")")
+		parts="${parts:+$parts,}$entry"
+	done
+
+	printf '{"uefi": %s, "ptable": %s, "largestFreeMiB": %d, "systems": [%s], "partitions": [%s]}\n' \
+		"$uefi" "$(json_str "$ptable")" "${free_mb:-0}" "$systems" "$parts"
+}
+
+if [ -n "$PROBE_DISK" ]; then
+	probe_disk "$PROBE_DISK"
+	exit $?
 fi
 
 BOLD=$(printf '\033[1m')
@@ -230,7 +368,7 @@ if [ "$(id -u)" -ne 0 ] && [ "$DRY_RUN" -eq 0 ]; then
 fi
 
 # Pre-flight dependency check
-REQUIRED_TOOLS="rsync parted mkfs.vfat mkfs.ext4 grub-install grub-mkconfig blkid"
+REQUIRED_TOOLS="rsync parted mkfs.vfat mkfs.ext4 mkfs.btrfs grub-install grub-mkconfig blkid"
 MISSING_TOOLS=""
 for tool in $REQUIRED_TOOLS; do
 	if ! command -v "$tool" >/dev/null 2>&1; then
@@ -251,6 +389,15 @@ else
 	IS_UEFI=1
 fi
 
+# Alongside needs UEFI. Say so now, before any question is asked, rather than
+# after the user has answered them all (check_alongside_safety repeats it).
+if [ "$DUAL_BOOT" -eq 1 ] && [ "$IS_UEFI" -ne 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+	printf "${RED}Error: Alongside / dual-boot installation requires UEFI mode, and this live session started in Legacy BIOS mode.${RESET}\n" >&2
+	printf "  Restart, open the firmware boot menu and pick the USB entry marked UEFI, with CSM/Legacy boot turned off.\n" >&2
+	printf "  In a virtual machine, enable UEFI (EFI/OVMF) firmware. Or choose to erase the disk instead.\n" >&2
+	exit 1
+fi
+
 # ── STEP 1: Interactive Drive Selection ─────────────────────────────────────
 printf "${WHITE}╭──────────────────────────────────────────────────────────────╮
 │  ${BOLD}[ STEP 1/5 ]  Target Drive Selection${RESET}${WHITE}                        │
@@ -260,11 +407,21 @@ rm -f "$DISKS_FILE"
 touch "$DISKS_FILE"
 idx=1
 
+# The disk the live system runs from (the USB stick), so it is never offered
+# or erased. Empty on a system that did not boot from Toren's live image.
+LIVE_DISK=""
+live_src=$(findmnt -no SOURCE /run/initramfs/live 2>/dev/null | head -n1 || true)
+[ -n "$live_src" ] || live_src=$(blkid -L TOREN_LIVE 2>/dev/null | head -n1 || true)
+if [ -n "$live_src" ] && [ -b "$live_src" ]; then
+	LIVE_DISK=$(lsblk -rsno NAME,TYPE "$live_src" 2>/dev/null | awk '$2 == "disk" { print "/dev/" $1; exit }')
+fi
+
 lsblk -d -n -o NAME,SIZE,MODEL 2>/dev/null | grep -v '^zram' | while read -r dname dsize dmodel; do
 	[ -z "$dname" ] && continue
 	case "$dname" in
 		zram*|loop*|sr*|dm-*) continue ;;
 	esac
+	[ "/dev/$dname" = "$LIVE_DISK" ] && continue
 	echo "/dev/$dname" >> "$DISKS_FILE"
 	rec_tag=""
 	[ "$idx" -eq 1 ] && rec_tag="${DIM}[Recommended]${RESET}"
@@ -304,6 +461,11 @@ fi
 
 if [ ! -b "$TARGET_DISK" ] && [ "$DRY_RUN" -eq 0 ]; then
 	printf "${RED}Error: %s is not a valid block device.${RESET}\n" "$TARGET_DISK" >&2
+	exit 1
+fi
+
+if [ -n "$LIVE_DISK" ] && [ "$TARGET_DISK" = "$LIVE_DISK" ]; then
+	printf "${RED}Error: %s is the USB drive Toren is running from; choose the drive to install on.${RESET}\n" "$TARGET_DISK" >&2
 	exit 1
 fi
 
@@ -560,17 +722,22 @@ check_alongside_safety() {
 		fi
 	done
 
-	# 5. Discover existing ESP
+	# 5. Discover existing ESP: by its GPT type, so a FAT data partition is not
+	# mistaken for it; the first FAT partition only when no type says so.
 	EXISTING_ESP=""
+	first_vfat=""
 	for part in $(lsblk -l -n -o NAME,TYPE "$disk" 2>/dev/null | grep 'part' | awk '{print $1}'); do
 		pdev="/dev/$part"
 		[ -b "$pdev" ] || continue
-		btype=$(blkid -s TYPE -o value "$pdev" 2>/dev/null || true)
-		if [ "$btype" = "vfat" ]; then
+		ptype_guid=$(blkid -p -s PART_ENTRY_TYPE -o value "$pdev" 2>/dev/null | tr 'A-Z' 'a-z' || true)
+		if [ "$ptype_guid" = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]; then
 			EXISTING_ESP="$pdev"
 			break
 		fi
+		btype=$(blkid -s TYPE -o value "$pdev" 2>/dev/null || true)
+		[ -z "$first_vfat" ] && [ "$btype" = "vfat" ] && first_vfat="$pdev"
 	done
+	[ -n "$EXISTING_ESP" ] || EXISTING_ESP="$first_vfat"
 
 	if [ -z "$EXISTING_ESP" ] && [ "$DRY_RUN" -eq 0 ]; then
 		printf "${RED}Error: No existing EFI System Partition (ESP) found on %s.${RESET}\n" "$disk" >&2
@@ -605,6 +772,103 @@ if [ "$DUAL_BOOT" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
 	check_alongside_safety "$TARGET_DISK"
 fi
 
+# ── Making room: shrink one partition so the freed space holds Toren ─────────
+# Checked here, before anything is confirmed; done at the partitioning step.
+# The installer works the numbers out again rather than trusting the answer
+# file: the new size must leave the partition's data plus headroom, and free
+# at least 20 GiB.
+check_shrink_plan() {
+	[ -n "$SHRINK_PART" ] || return 0
+	fail_shrink() {
+		printf "${RED}Error: cannot shrink %s: %s${RESET}\n" "$SHRINK_PART" "$1" >&2
+		exit 1
+	}
+	[ "$DUAL_BOOT" -eq 1 ] || fail_shrink "shrinking is only for installing alongside another system"
+	[ -b "$SHRINK_PART" ] || fail_shrink "no such partition"
+	case "$SHRINK_TO_MB" in '' | *[!0-9]*) fail_shrink "shrink_to_mb must be a whole number of MiB" ;; esac
+	shrink_name=${SHRINK_PART##*/}
+	[ "$(lsblk -no PKNAME "$SHRINK_PART" 2>/dev/null | head -n1)" = "${TARGET_DISK##*/}" ] \
+		|| [ -e "/sys/class/block/${TARGET_DISK##*/}/$shrink_name" ] \
+		|| fail_shrink "it is not on $TARGET_DISK"
+	[ -z "$(lsblk -no MOUNTPOINTS "$SHRINK_PART" 2>/dev/null | tr -d '[:space:]')" ] || fail_shrink "it is mounted"
+	SHRINK_NUM=$(cat "/sys/class/block/$shrink_name/partition" 2>/dev/null || echo "")
+	[ -n "$SHRINK_NUM" ] || fail_shrink "cannot read its partition number"
+	shrink_cur_mb=$(($(cat "/sys/class/block/$shrink_name/size") * 512 / 1048576))
+	SHRINK_FS=$(blkid -s TYPE -o value "$SHRINK_PART" 2>/dev/null || true)
+	shrink_min_mb=$(fs_min_mb "$SHRINK_PART") || fail_shrink "its filesystem cannot be shrunk"
+	shrink_keep_mb=$((shrink_min_mb + $(shrink_headroom_mb "$shrink_min_mb")))
+	[ "$SHRINK_TO_MB" -ge "$shrink_keep_mb" ] || fail_shrink "it must stay at least ${shrink_keep_mb} MiB to keep its data and some room"
+	[ $((shrink_cur_mb - SHRINK_TO_MB)) -ge 20480 ] || fail_shrink "that frees less than the 20 GiB Toren needs"
+}
+
+# Shrinks the filesystem, then the partition, and checks the partition really
+# changed. NTFS is shrunk to the new partition size exactly, as GParted does:
+# ntfsresize marks the volume for a check afterwards (Windows runs chkdsk once
+# at its next start), and that mark stops any second resize. ext4 is shrunk a
+# little below the target and grown to fill the partition. If the partition
+# step fails, the filesystem is grown back, so the disk is left as it was.
+shrink_partition() {
+	part="$SHRINK_PART"
+	name=${part##*/}
+	start_s=$(cat "/sys/class/block/$name/start")
+	new_s=$((SHRINK_TO_MB * 2048))
+	end_s=$((start_s + new_s - 1))
+	fs_bytes=$((SHRINK_TO_MB * 1048576))
+	[ "$SHRINK_FS" = ext4 ] && fs_bytes=$(((SHRINK_TO_MB - 16) * 1048576))
+	printf "  Shrinking %s (%s) to %s MiB to make room...\n" "$part" "$SHRINK_FS" "$SHRINK_TO_MB"
+
+	case "$SHRINK_FS" in
+		ntfs)
+			ntfsresize --no-action --no-progress-bar --size "$fs_bytes" "$part" >/dev/null \
+				|| { echo "ERROR: ntfsresize refused the new size (nothing was changed)" >&2; exit 1; }
+			printf 'y\n' | ntfsresize --no-progress-bar --size "$fs_bytes" "$part" >/dev/null \
+				|| { echo "ERROR: ntfsresize failed while shrinking $part" >&2; exit 1; }
+			;;
+		ext4)
+			rc=0; e2fsck -f -y "$part" >/dev/null 2>&1 || rc=$?
+			[ "$rc" -lt 4 ] || { echo "ERROR: e2fsck found errors on $part it could not fix (nothing was changed)" >&2; exit 1; }
+			resize2fs "$part" "$((fs_bytes / 1024))K" >/dev/null 2>&1 \
+				|| { echo "ERROR: resize2fs failed while shrinking $part" >&2; exit 1; }
+			;;
+	esac
+
+	grow_back() {
+		case "$SHRINK_FS" in
+			ntfs) printf 'y\n' | ntfsresize --force --no-progress-bar "$part" >/dev/null 2>&1 || true ;;
+			ext4) resize2fs "$part" >/dev/null 2>&1 || true ;;
+		esac
+	}
+
+	printf 'Yes\n' | parted ---pretend-input-tty "$TARGET_DISK" unit s resizepart "$SHRINK_NUM" "${end_s}s" >/dev/null 2>&1 || true
+	partx -u "$TARGET_DISK" 2>/dev/null || true
+	command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=10 2>/dev/null || true
+	got_s=$(cat "/sys/class/block/$name/size" 2>/dev/null || echo 0)
+	if [ "$got_s" -ne "$new_s" ]; then
+		echo "ERROR: the partition table did not take the new size of $part; growing its filesystem back" >&2
+		grow_back
+		exit 1
+	fi
+	# ext4 was left 16 MiB short: fill the partition exactly.
+	[ "$SHRINK_FS" = ext4 ] && grow_back
+	printf "  %s now %s MiB.\n" "$part" "$SHRINK_TO_MB"
+}
+
+if [ "$DRY_RUN" -eq 0 ]; then
+	check_shrink_plan
+fi
+
+# The other systems on the target disk, found from the live system (where
+# os-prober sees every partition) before anything changes. After GRUB is set
+# up, any Windows it missed from inside the chroot is added by hand.
+OTHER_OSES=""
+if [ "$DUAL_BOOT" -eq 1 ] && command -v os-prober >/dev/null 2>&1; then
+	OTHER_OSES=$(os-prober 2>/dev/null | while IFS= read -r line; do
+		pdev=${line%%:*}
+		pdev=${pdev%%@*}
+		[ "$(lsblk -no PKNAME "$pdev" 2>/dev/null | head -n1)" = "${TARGET_DISK##*/}" ] && printf '%s\n' "$line"
+	done || true)
+fi
+
 # ── STEP 5: Review & Final Confirmation ────────────────────────────────────
 FS_DISPLAY="Btrfs (subvolumes @, @home, @snapshots, compress=zstd:1)"
 [ "$FS_CHOICE" = "2" ] && FS_DISPLAY="ext4 (defaults, noatime)"
@@ -632,6 +896,19 @@ printf "${WHITE}│${RESET} Filesystem:     ${BOLD}%-44s${RESET} ${WHITE}│${RE
 printf "${WHITE}│${RESET} Hostname:       ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$HOSTNAME_INPUT"
 printf "${WHITE}│${RESET} User Account:   ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$USERNAME_INPUT (wheel, toren-hw)"
 printf "${WHITE}│${RESET} Root Account:   ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$ROOT_STATUS"
+if [ -n "$SHRINK_PART" ]; then
+	printf "${WHITE}│${RESET} Make room:      ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "shrink $SHRINK_PART to $SHRINK_TO_MB MiB"
+fi
+if [ "$DUAL_BOOT" -eq 1 ]; then
+	if [ -n "$OTHER_OSES" ]; then
+		printf '%s\n' "$OTHER_OSES" | while IFS= read -r line; do
+			rest=${line#*:}
+			printf "${WHITE}│${RESET} Boot menu adds: ${BOLD}%-44.44s${RESET}${WHITE}│${RESET}\n" "${rest%%:*}"
+		done
+	else
+		printf "${WHITE}│${RESET} Other systems:  ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "none found on this disk"
+	fi
+fi
 printf "${WHITE}╰──────────────────────────────────────────────────────────────╯${RESET}\n\n"
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -702,10 +979,21 @@ if [ -z "$CONFIG_ARG" ]; then
 fi
 
 # ── EXECUTION: Partitioning, Formatting, Deployment ────────────────────────
+# How long each step took, printed after it, so a slow install shows where.
+INSTALL_T0=$(date +%s)
+STEP_T0=$INSTALL_T0
+step_done() {
+	now=$(date +%s)
+	printf "${DIM}  took %s s${RESET}\n" "$((now - STEP_T0))"
+	STEP_T0=$now
+}
 printf "\n${WHITE}${BOLD}[1/5] Partitioning target disk (%s)...${RESET}\n" "$TARGET_DISK"
 
 if [ "$DUAL_BOOT" -eq 1 ]; then
 	# Alongside mode: Never wipefs, never mklabel!
+	if [ -n "$SHRINK_PART" ]; then
+		shrink_partition
+	fi
 	slice_info=$(find_unallocated_slice "$TARGET_DISK" || echo "")
 	slice_start=$(echo "$slice_info" | awk '{print $1}')
 	slice_end=$(echo "$slice_info" | awk '{print $2}')
@@ -714,22 +1002,31 @@ if [ "$DUAL_BOOT" -eq 1 ]; then
 		exit 1
 	fi
 
+	# The partition parted just made: the one not there before. parted takes the
+	# lowest free number, so "the last one listed" can be another system's.
+	disk_parts() { lsblk -l -n -o NAME,TYPE "$TARGET_DISK" 2>/dev/null | awk '$2 == "part" {print $1}' | sort; }
+	new_part() {
+		partx -u "$TARGET_DISK" 2>/dev/null || true
+		command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=10 2>/dev/null || true
+		disk_parts >"/tmp/toren-parts-after.$$"
+		name=$(comm -13 "/tmp/toren-parts-before.$$" "/tmp/toren-parts-after.$$" | head -n1)
+		cp "/tmp/toren-parts-after.$$" "/tmp/toren-parts-before.$$"
+		[ -n "$name" ] || { echo "ERROR: could not find the partition just created on $TARGET_DISK" >&2; exit 1; }
+		echo "/dev/$name"
+	}
+	disk_parts >"/tmp/toren-parts-before.$$"
 	if [ "$ENCRYPT_DISK" -eq 1 ]; then
 		boot_end=$((slice_start + 1024))
 		parted -s "$TARGET_DISK" mkpart "TOREN_BOOT" ext4 "${slice_start}MiB" "${boot_end}MiB"
+		PART_BOOT=$(new_part)
 		parted -s "$TARGET_DISK" mkpart "TorenRoot" "${boot_end}MiB" "${slice_end}MiB"
-		# Find newly created partition names
-		new_parts=$(lsblk -l -n -o NAME,TYPE "$TARGET_DISK" 2>/dev/null | grep 'part' | awk '{print $1}' | tail -n2)
-		p_boot_name=$(echo "$new_parts" | head -n1)
-		p_root_name=$(echo "$new_parts" | tail -n1)
-		PART_BOOT="/dev/$p_boot_name"
-		PART_ROOT_RAW="/dev/$p_root_name"
+		PART_ROOT_RAW=$(new_part)
 	else
 		parted -s "$TARGET_DISK" mkpart "TorenRoot" "${slice_start}MiB" "${slice_end}MiB"
-		new_part_name=$(lsblk -l -n -o NAME,TYPE "$TARGET_DISK" 2>/dev/null | grep 'part' | awk '{print $1}' | tail -n1)
-		PART_ROOT_RAW="/dev/$new_part_name"
+		PART_ROOT_RAW=$(new_part)
 		PART_BOOT=""
 	fi
+	rm -f "/tmp/toren-parts-before.$$" "/tmp/toren-parts-after.$$"
 else
 	# Clean install: wipe entire disk
 	wipefs -a "$TARGET_DISK"
@@ -794,6 +1091,7 @@ else
 fi
 printf "${GREEN}✓ Partition table generated.${RESET}\n"
 
+step_done
 printf "${WHITE}${BOLD}[2/5] Formatting filesystems...${RESET}\n"
 if [ "$IS_UEFI" -eq 1 ]; then
 	if [ "$DUAL_BOOT" -eq 1 ]; then
@@ -856,20 +1154,114 @@ if [ "$IS_UEFI" -eq 1 ]; then
 fi
 printf "${GREEN}✓ Filesystems ready and mounted.${RESET}\n"
 
+step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
-rsync -aAX --info=progress2 \
-	--exclude='/dev/*' \
-	--exclude='/proc/*' \
-	--exclude='/sys/*' \
-	--exclude='/tmp/*' \
-	--exclude='/run/*' \
-	--exclude='/mnt/*' \
-	--exclude='/media/*' \
-	--exclude='/lost+found' \
-	--exclude='/var/cache/*' \
-	/ "$TARGET_DIR/"
+deploy_rootfs_fast() {
+	COPY_JOBS=$(nproc 2>/dev/null || echo 4)
+	[ "$COPY_JOBS" -gt 8 ] && COPY_JOBS=8
+	[ "$COPY_JOBS" -lt 2 ] && COPY_JOBS=2
+
+	mkdir -p \
+		"$TARGET_DIR/dev" "$TARGET_DIR/proc" "$TARGET_DIR/sys" \
+		"$TARGET_DIR/tmp" "$TARGET_DIR/run" "$TARGET_DIR/mnt" \
+		"$TARGET_DIR/media" "$TARGET_DIR/var/cache" \
+		"$TARGET_DIR/boot" "$TARGET_DIR/usr"
+	chmod 1777 "$TARGET_DIR/tmp"
+
+	[ -d /usr/lib ] && [ ! -L /usr/lib ] && mkdir -p "$TARGET_DIR/usr/lib"
+	[ -d /usr/share ] && [ ! -L /usr/share ] && mkdir -p "$TARGET_DIR/usr/share"
+	[ -d /usr/share/icons ] && [ ! -L /usr/share/icons ] && mkdir -p "$TARGET_DIR/usr/share/icons"
+	[ -d /usr/share/locale ] && [ ! -L /usr/share/locale ] && mkdir -p "$TARGET_DIR/usr/share/locale"
+
+	printf "  Deploying rootfs using %s parallel workers...\n" "$COPY_JOBS"
+
+	# Two passes. The heavy folders (the firmware above all, then the kernel
+	# modules, fonts, icons and translations) are split into their children and
+	# handed out one piece at a time (-n 1), so they are shared across every
+	# worker instead of landing on one while the others sit idle. Everything
+	# else then goes in batches of 64, which keeps the cost of starting a
+	# process per item down. Measured from a zstd squashfs with a cold cache,
+	# this is about 11% quicker than one pass in batches of 24.
+	SPLIT=" /usr/lib/firmware /usr/lib/modules /usr/share/fonts /usr/share/icons /usr/share/locale "
+	for kdir in /usr/lib/modules/*/kernel /usr/lib/modules/*/kernel/drivers; do
+		[ -d "$kdir" ] && [ ! -L "$kdir" ] && SPLIT="$SPLIT$kdir "
+	done
+	is_split() { case "$SPLIT" in *" $1 "*) return 0 ;; esac; return 1; }
+	# The pieces of a split folder: split folders inside it are opened in turn.
+	emit() {
+		for child in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+			[ -e "$child" ] || [ -L "$child" ] || continue
+			if [ -d "$child" ] && [ ! -L "$child" ] && is_split "$child"; then
+				mkdir -p "$TARGET_DIR$child"
+				emit "$child"
+			else
+				printf '%s\0' "$child"
+			fi
+		done
+	}
+	copy_items() {
+		xargs -0 -P "$COPY_JOBS" -n "$1" sh -c '
+			set -eu
+			dest="$1"
+			shift
+			for src in "$@"; do
+				parent="${src%/*}"
+				mkdir -p "$dest$parent"
+				cp -a "$src" "$dest$parent/"
+			done
+		' _ "$TARGET_DIR"
+	}
+
+	# Pass 1: the heavy folders, piece by piece.
+	for heavy in /usr/lib/firmware /usr/lib/modules /usr/share/fonts /usr/share/icons /usr/share/locale; do
+		[ -d "$heavy" ] && [ ! -L "$heavy" ] && { mkdir -p "$TARGET_DIR$heavy"; emit "$heavy"; }
+	done | copy_items 1
+
+	# Pass 2: everything else.
+	{
+		find / -mindepth 1 -maxdepth 1 \
+			! -name dev ! -name proc ! -name sys ! -name tmp \
+			! -name run ! -name mnt ! -name media ! -name lost+found \
+			! -name boot ! -name usr ! -name var -print0
+		[ -d /boot ] && find /boot -mindepth 1 -maxdepth 1 ! -name efi -print0
+		[ -d /var ] && find /var -mindepth 1 -maxdepth 1 ! -name cache -print0
+		if [ -d /usr ] && [ ! -L /usr ]; then
+			for top in /usr/* /usr/lib/* /usr/share/*; do
+				[ -e "$top" ] || [ -L "$top" ] || continue
+				case "$top" in /usr/lib | /usr/share) continue ;; esac
+				is_split "$top" && continue
+				printf '%s\0' "$top"
+			done
+		fi
+	} | copy_items 64
+
+	# The split folders were made with mkdir; give them their owners, modes and
+	# times from the source, as cp -a does for everything else.
+	for d in /usr /usr/lib /usr/share $SPLIT /usr/lib/modules/*; do
+		[ -d "$d" ] && [ -d "$TARGET_DIR$d" ] || continue
+		chown --reference="$d" "$TARGET_DIR$d" 2>/dev/null || true
+		chmod --reference="$d" "$TARGET_DIR$d" 2>/dev/null || true
+		touch -r "$d" "$TARGET_DIR$d" 2>/dev/null || true
+	done
+}
+
+if ! deploy_rootfs_fast; then
+	printf "  Parallel copy fallback to rsync...\n"
+	rsync -aW \
+		--exclude='/dev/*' \
+		--exclude='/proc/*' \
+		--exclude='/sys/*' \
+		--exclude='/tmp/*' \
+		--exclude='/run/*' \
+		--exclude='/mnt/*' \
+		--exclude='/media/*' \
+		--exclude='/lost+found' \
+		--exclude='/var/cache/*' \
+		/ "$TARGET_DIR/"
+fi
 printf "${GREEN}✓ System image copied.${RESET}\n"
 
+step_done
 printf "${WHITE}${BOLD}[4/5] Configuring system services, fstab, and identity...${RESET}\n"
 ROOT_UUID=$(blkid -s UUID -o value "$PART_ROOT_FS")
 if [ -z "$ROOT_UUID" ]; then
@@ -968,23 +1360,22 @@ BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 EOF
 
 # Purge live installer artifacts and markers
-rm -f "$TARGET_DIR/etc/toren-live" "$TARGET_DIR/etc/toren-live"
+rm -f "$TARGET_DIR/etc/toren-live"
 rm -f "$TARGET_DIR/usr/bin/toren-installer"
 rm -f "$TARGET_DIR/usr/bin/void-installer"
-rm -f "$TARGET_DIR/usr/share/applications/toren-installer.desktop" "$TARGET_DIR/usr/share/applications/toren-installer.desktop"
-rm -f "$TARGET_DIR/home"/*/Desktop/toren-installer.desktop "$TARGET_DIR/home"/*/Desktop/toren-installer.desktop 2>/dev/null || true
-rm -f "$TARGET_DIR/etc/skel/Desktop/toren-installer.desktop" "$TARGET_DIR/etc/skel/Desktop/toren-installer.desktop" 2>/dev/null || true
+rm -f "$TARGET_DIR/usr/share/applications/toren-installer.desktop"
+rm -f "$TARGET_DIR/home"/*/Desktop/toren-installer.desktop 2>/dev/null || true
+rm -f "$TARGET_DIR/etc/skel/Desktop/toren-installer.desktop" 2>/dev/null || true
 
 # Ensure dedicated hardware and docker groups exist on target
-chroot "$TARGET_DIR" getent group toren-hw >/dev/null 2>&1 || chroot "$TARGET_DIR" groupadd -r toren-hw || true
 chroot "$TARGET_DIR" getent group toren-hw >/dev/null 2>&1 || chroot "$TARGET_DIR" groupadd -r toren-hw
 chroot "$TARGET_DIR" getent group docker >/dev/null 2>&1 || chroot "$TARGET_DIR" groupadd -r docker || true
 
 # Record live user hash from running environment to verify against later
-LIVE_SHADOW_HASH=$(grep -E '^(toren|toren):' /etc/shadow 2>/dev/null | head -n 1 | cut -d: -f2 || true)
+LIVE_SHADOW_HASH=$(grep -E '^(anon|toren):' /etc/shadow 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 
 # Completely purge live user account, credentials, and live home directory from target
-for live_user in toren toren; do
+for live_user in anon toren; do
 	if chroot "$TARGET_DIR" id -u "$live_user" >/dev/null 2>&1 && [ "$live_user" != "$USERNAME_INPUT" ]; then
 		chroot "$TARGET_DIR" userdel -r "$live_user" >/dev/null 2>&1 || true
 	fi
@@ -1020,10 +1411,38 @@ if [ -n "${CFG_TIMEZONE:-}" ] && [ -f "$TARGET_DIR/usr/share/zoneinfo/$CFG_TIMEZ
 	sed -i "s/^#\?TIMEZONE=.*/TIMEZONE=\"$CFG_TIMEZONE\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
 fi
 if [ -n "${CFG_KEYMAP:-}" ]; then
-	sed -i "s/^#\?KEYMAP=.*/KEYMAP=\"$CFG_KEYMAP\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
+	# The answer is an XKB layout name (what the desktop uses). The text console
+	# names a few differently, so translate for rc.conf.
+	case "$CFG_KEYMAP" in
+		gb | uk) console_map=uk xkb_layout=gb ;;
+		jp) console_map=jp106 xkb_layout=jp ;;
+		*) console_map="$CFG_KEYMAP" xkb_layout="$CFG_KEYMAP" ;;
+	esac
+	sed -i "s/^#\?KEYMAP=.*/KEYMAP=\"$console_map\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
+
+	# The desktop: Hyprland reads the layout from the user's generated settings,
+	# which toren-hubd renders from desktop.json. Seed both, so the first login
+	# already types in the chosen layout and the Hub's Input page shows it.
+	user_home="$TARGET_DIR/home/$USERNAME_INPUT"
+	if [ -d "$user_home" ] && [ "$xkb_layout" != "us" ]; then
+		mkdir -p "$user_home/.config/toren/hyprland"
+		if [ ! -s "$user_home/.config/toren/desktop.json" ]; then
+			printf '{\n  "desktop": {\n    "input": { "kbLayout": "%s" }\n  }\n}\n' "$xkb_layout" >"$user_home/.config/toren/desktop.json"
+		fi
+		printf 'input {\n    kb_layout = %s\n}\n' "$xkb_layout" >>"$user_home/.config/toren/hyprland/settings.conf"
+		printf 'hl.config({ input = { kb_layout = "%s" } })\n' "$xkb_layout" >>"$user_home/.config/toren/hyprland/settings.lua"
+		chroot "$TARGET_DIR" chown -R "$USERNAME_INPUT:$USERNAME_INPUT" "/home/$USERNAME_INPUT/.config" 2>/dev/null || true
+	fi
 fi
 if [ -n "${CFG_LOCALE:-}" ]; then
 	echo "LANG=\"$CFG_LOCALE\"" > "$TARGET_DIR/etc/locale.conf"
+	# glibc only knows a locale once it is generated: enable it in Void's list
+	# and rebuild, or a non-English choice falls back to C.
+	if [ -f "$TARGET_DIR/etc/default/libc-locales" ]; then
+		loc_line=$(printf '%s' "$CFG_LOCALE" | sed 's/\.UTF-8$//; s/\.utf8$//')
+		sed -i "s/^#[[:space:]]*\(${loc_line}\.UTF-8 UTF-8\)/\1/" "$TARGET_DIR/etc/default/libc-locales" 2>/dev/null || true
+		chroot "$TARGET_DIR" xbps-reconfigure -f glibc-locales >/dev/null 2>&1 || true
+	fi
 fi
 
 # Configure root password or lock root account
@@ -1113,27 +1532,36 @@ cat >"$TARGET_DIR/etc/sudoers.d/zz-toren-session" <<'SUDOERS'
 # granted because sudo resolves a bare name through secure_path, where
 # /usr/sbin precedes /usr/bin. The file name sorts after "wheel" because
 # sudo applies the last matching sudoers entry.
-Cmnd_Alias TOREN_SESSION_PLYMOUTH = /usr/bin/plymouth --quit, /usr/sbin/plymouth --quit, /usr/bin/killall -9 plymouthd, /usr/sbin/killall -9 plymouthd, /usr/bin/pkill -9 -x plymouthd, /usr/sbin/pkill -9 -x plymouthd
+Cmnd_Alias TOREN_SESSION_PLYMOUTH = /usr/bin/plymouth deactivate, /usr/sbin/plymouth deactivate, /usr/bin/plymouth --quit, /usr/sbin/plymouth --quit, /usr/bin/plymouth --quit --wait, /usr/sbin/plymouth --quit --wait, /usr/bin/killall -9 plymouthd, /usr/sbin/killall -9 plymouthd, /usr/bin/pkill -9 -x plymouthd, /usr/sbin/pkill -9 -x plymouthd
 %wheel ALL=(root) NOPASSWD: TOREN_SESSION_PLYMOUTH
 SUDOERS
 chmod 0440 "$TARGET_DIR/etc/sudoers.d/zz-toren-session"
 
 # Enable core system runit services
 mkdir -p "$TARGET_DIR/etc/runit/runsvdir/default"
-for svc in dbus seatd elogind udevd NetworkManager acpid turnstiled tlp zramen ananicy-cpp chronyd nftables cupsd toren-sysd toren-boot-guard; do
+for svc in dbus seatd elogind udevd NetworkManager bluetoothd acpid turnstiled tlp zramen ananicy-cpp chronyd nftables cupsd toren-sysd toren-boot-guard socklog-unix nanoklogd earlyoom toren-maintenance thermald; do
 	if [ -d "$TARGET_DIR/etc/sv/$svc" ]; then
 		ln -sf "/etc/sv/$svc" "$TARGET_DIR/etc/runit/runsvdir/default/$svc"
 	fi
 done
+if [ -x "$TARGET_DIR/usr/bin/scx_lavd" ] && [ -d "$TARGET_DIR/etc/sv/scx-lavd" ]; then
+	ln -sf /etc/sv/scx-lavd "$TARGET_DIR/etc/runit/runsvdir/default/scx-lavd"
+fi
 
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
 
 # The quickest Void mirror for this machine (toren mirror; updates keep it).
-# Best effort: offline, or no mirror answering, keeps ASURA's default.
-if [ -x "$TARGET_DIR/usr/bin/toren" ]; then
+# Best effort: offline, or no mirror answering, keeps the default, and
+# toren-maintenance tries again on the installed system once it is online.
+# Every mirror is timed at once with a 5 s limit each, so 15 s is room enough;
+# 4 s (the old limit) cut the run off whenever any mirror was slow.
+if [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
 	echo "Choosing the quickest package mirror..."
-	timeout 60 chroot "$TARGET_DIR" /usr/bin/toren mirror fastest >/dev/null 2>&1 || true
+	if timeout 15 chroot "$TARGET_DIR" /usr/bin/toren mirror fastest >/dev/null 2>&1; then
+		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
+		date +%s >"$TARGET_DIR/var/lib/toren/maintenance/mirror"
+	fi
 fi
 
 # Layer 3 Tuning: Configure zramen zstd compression
@@ -1149,13 +1577,16 @@ rm -f "$TARGET_DIR/etc/ld.so.preload"
 
 # Configure GRUB bootloader identity
 mkdir -p "$TARGET_DIR/etc/default"
-cat >"$TARGET_DIR/etc/default/grub" <<'GRUBDEF'
+OS_PROBER_DISABLE="true"
+GRUB_WAIT=3
+[ "$DUAL_BOOT" -eq 1 ] && OS_PROBER_DISABLE="false" && GRUB_WAIT=5
+cat >"$TARGET_DIR/etc/default/grub" <<GRUBDEF
 GRUB_DISTRIBUTOR="Toren Linux"
 GRUB_DEFAULT=saved
 GRUB_SAVEDEFAULT=true
-GRUB_TIMEOUT=3
-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 vt.global_cursor_default=0 fbcon=nodefer console=ttyS0,115200 console=tty0"
-GRUB_DISABLE_OS_PROBER=false
+GRUB_TIMEOUT=$GRUB_WAIT
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0 console=ttyS0,115200"
+GRUB_DISABLE_OS_PROBER=$OS_PROBER_DISABLE
 GRUBDEF
 
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
@@ -1166,6 +1597,8 @@ fi
 
 # Ensure Plymouth theme and dracut configuration exist on installed target
 mkdir -p "$TARGET_DIR/etc/plymouth" "$TARGET_DIR/etc/dracut.conf.d"
+rm -f "$TARGET_DIR/usr/lib/plymouth/renderers/drm.so"
+printf 'compress="zstd -3 -T0"\n' >"$TARGET_DIR/etc/dracut.conf.d/10-toren-zstd.conf"
 cat >"$TARGET_DIR/etc/plymouth/plymouthd.conf" <<'EOF'
 [Daemon]
 Theme=toren
@@ -1176,7 +1609,7 @@ EOF
 cat >"$TARGET_DIR/etc/dracut.conf.d/50-plymouth.conf" <<'EOF'
 add_dracutmodules+=" plymouth "
 add_drivers+=" vboxvideo vmwgfx bochs virtio_gpu qxl simpledrm "
-install_optional_items+=" /usr/lib/plymouth/script.so /usr/lib/plymouth/label.so /usr/lib/plymouth/label-pango.so /usr/lib/plymouth/renderers/drm.so /usr/lib/plymouth/renderers/frame-buffer.so /etc/fonts/fonts.conf /etc/fonts/local.conf /usr/share/fonts/TTF/DejaVuSans.ttf /usr/share/fonts/TTF/DejaVuSans-Bold.ttf /usr/share/fonts/TTF/DejaVuSansMono.ttf "
+install_optional_items+=" /usr/lib/plymouth/script.so /usr/lib/plymouth/label.so /usr/lib/plymouth/label-pango.so /usr/lib/plymouth/renderers/frame-buffer.so /etc/fonts/fonts.conf /etc/fonts/local.conf /usr/share/fonts/TTF/DejaVuSans.ttf /usr/share/fonts/TTF/DejaVuSans-Bold.ttf /usr/share/fonts/TTF/DejaVuSansMono.ttf "
 EOF
 
 if [ -d "$TARGET_DIR/usr/share/plymouth/themes/toren" ]; then
@@ -1196,14 +1629,51 @@ fi
 
 printf "${GREEN}✓ Host, services, and accounts configured.${RESET}\n"
 
+step_done
 printf "${WHITE}${BOLD}[4.5/5] Regenerating initramfs for installed kernel...${RESET}\n"
 KERNEL_PKG=$(chroot "$TARGET_DIR" xbps-query -l 2>/dev/null | grep -E '^ii linux[0-9]' | awk '{print $2}' | cut -d- -f1 | head -n1 || echo "linux")
 [ -z "$KERNEL_PKG" ] && KERNEL_PKG="linux"
 
-if chroot "$TARGET_DIR" xbps-reconfigure -f "$KERNEL_PKG" >/dev/null 2>&1; then
-	printf "  Regenerated initramfs via xbps-reconfigure.\n"
-elif chroot "$TARGET_DIR" dracut --force >/dev/null 2>&1; then
-	printf "  Regenerated initramfs via dracut.\n"
+# Host-only: the initramfs holds the drivers this machine uses, not every
+# driver there is, so it builds in a fraction of the time, is a fraction of the
+# size, and boots faster; the setting stays for later kernel updates. dracut
+# runs once, directly: xbps-reconfigure -f also reran every kernel hook,
+# grub-mkconfig among them, which step 5 runs anyway.
+# The modules between the root disk and the CPU (NVMe, AHCI, USB storage...),
+# read from sysfs and named for dracut, so host-only never leaves out what it
+# takes to reach the disk. Built-in drivers have no module and are skipped.
+DISK_MODULES=$(
+	d=$(readlink -f "/sys/class/block/${TARGET_DISK##*/}" 2>/dev/null || true)
+	while [ -n "$d" ] && [ "$d" != "/" ] && [ "$d" != "/sys" ]; do
+		[ -L "$d/driver/module" ] && basename "$(readlink -f "$d/driver/module")"
+		d=${d%/*}
+	done | sort -u | tr '\n' ' '
+)
+cat >"$TARGET_DIR/etc/dracut.conf.d/20-toren-hostonly.conf" <<HOSTONLY
+hostonly="yes"
+hostonly_cmdline="no"
+add_drivers+=" $DISK_MODULES "
+HOSTONLY
+# dracut reads udev's view of the devices from /run; give the chroot the live one.
+mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0
+INITRD_OK=0
+for kver_dir in "$TARGET_DIR"/usr/lib/modules/*; do
+	[ -d "$kver_dir" ] || continue
+	kver=${kver_dir##*/}
+	if chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
+		INITRD_OK=1
+		printf "  Built a host-only initramfs for %s (disk drivers: %s).\n" "$kver" "${DISK_MODULES:-built in}"
+	fi
+done
+[ "$RUN_BOUND" -eq 1 ] && umount "$TARGET_DIR/run" 2>/dev/null || true
+if [ "$INITRD_OK" -eq 0 ]; then
+	# Fall back to the generic image the old way.
+	rm -f "$TARGET_DIR/etc/dracut.conf.d/20-toren-hostonly.conf"
+	if chroot "$TARGET_DIR" xbps-reconfigure -f "$KERNEL_PKG" >/dev/null 2>&1; then
+		printf "  Regenerated initramfs via xbps-reconfigure.\n"
+	elif chroot "$TARGET_DIR" dracut --force >/dev/null 2>&1; then
+		printf "  Regenerated initramfs via dracut.\n"
+	fi
 fi
 
 # Verify kernel and initramfs exist
@@ -1215,6 +1685,7 @@ if [ -z "$KERNEL_IMG" ] || [ -z "$INITRD_IMG" ]; then
 fi
 printf "${GREEN}✓ Kernel and initramfs verified in /boot.${RESET}\n"
 
+step_done
 printf "${WHITE}${BOLD}[5/5] Installing bootloader (%s)...${RESET}\n" "$BOOT_DISPLAY"
 
 # The Toren snapshot GRUB snippet goes into /etc/grub.d before grub-mkconfig
@@ -1222,7 +1693,7 @@ printf "${WHITE}${BOLD}[5/5] Installing bootloader (%s)...${RESET}\n" "$BOOT_DIS
 if [ -d "$TARGET_DIR/usr/share/toren/session/grub" ]; then
 	mkdir -p "$TARGET_DIR/etc/grub.d"
 	cp "$TARGET_DIR/usr/share/toren/session/grub"/* "$TARGET_DIR/etc/grub.d/" 2>/dev/null || true
-	chmod +x "$TARGET_DIR/etc/grub.d"/40_toren_snapshots "$TARGET_DIR/etc/grub.d"/40_toren_snapshots 2>/dev/null || true
+	chmod +x "$TARGET_DIR/etc/grub.d"/40_toren_snapshots 2>/dev/null || true
 fi
 
 if [ "$IS_UEFI" -eq 1 ]; then
@@ -1242,6 +1713,40 @@ if [ "$IS_UEFI" -eq 1 ]; then
 		printf "  Dual-boot mode: preserving existing fallback bootloader at EFI/BOOT/BOOTX64.EFI\n"
 	fi
 	chroot "$TARGET_DIR" grub-mkconfig -o /boot/grub/grub.cfg
+
+	# os-prober inside the chroot can miss Windows. Each EFI system found from
+	# the live system that grub.cfg does not chainload gets its own entry in
+	# custom.cfg, which GRUB's 41_custom reads at boot (and keeps across updates).
+	if [ "$DUAL_BOOT" -eq 1 ] && [ -n "$OTHER_OSES" ]; then
+		: >"$TARGET_DIR/boot/grub/custom.cfg.new"
+		printf '%s\n' "$OTHER_OSES" | while IFS= read -r line; do
+			kind=${line##*:}
+			[ "$kind" = "efi" ] || continue
+			loc=${line%%:*}
+			esp_dev=${loc%%@*}
+			efi_path=${loc#*@}
+			[ "$efi_path" != "$loc" ] || continue
+			grep -qiF "$efi_path" "$TARGET_DIR/boot/grub/grub.cfg" 2>/dev/null && continue
+			esp_uuid=$(blkid -s UUID -o value "$esp_dev" 2>/dev/null || true)
+			[ -n "$esp_uuid" ] || continue
+			rest=${line#*:}
+			title=$(printf '%s' "${rest%%:*}" | tr -d "'")
+			cat >>"$TARGET_DIR/boot/grub/custom.cfg.new" <<CUSTOM
+menuentry '$title' --class windows --class os {
+	insmod part_gpt
+	insmod fat
+	search --no-floppy --fs-uuid --set=root $esp_uuid
+	chainloader $efi_path
+}
+CUSTOM
+			printf "  Added to the boot menu: %s\n" "$title"
+		done
+		if [ -s "$TARGET_DIR/boot/grub/custom.cfg.new" ]; then
+			mv "$TARGET_DIR/boot/grub/custom.cfg.new" "$TARGET_DIR/boot/grub/custom.cfg"
+		else
+			rm -f "$TARGET_DIR/boot/grub/custom.cfg.new"
+		fi
+	fi
 else
 	chroot "$TARGET_DIR" grub-install --target=i386-pc --recheck "$TARGET_DISK"
 	chroot "$TARGET_DIR" grub-mkconfig -o /boot/grub/grub.cfg
@@ -1249,6 +1754,8 @@ fi
 
 
 printf "${GREEN}✓ Bootloader successfully installed.${RESET}\n"
+step_done
+printf "  Whole install took %s s.\n" "$(($(date +%s) - INSTALL_T0))"
 
 # ── POST-INSTALLATION VERIFICATION ─────────────────────────────────────────
 printf "\n${WHITE}╭──────────────────────────────────────────────────────────────╮
@@ -1292,8 +1799,6 @@ if [ "$ENCRYPT_DISK" -eq 1 ]; then
 	V_CRYPT="FAIL"
 	if [ -s "$TARGET_DIR/etc/crypttab" ] && grep -q "$LUKS_UUID" "$TARGET_DIR/etc/crypttab"; then
 		if lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
-			V_CRYPT="PASS"
-		elif [ -f "$TARGET_DIR/etc/dracut.conf.d/40-toren-crypt.conf" ]; then
 			V_CRYPT="PASS"
 		fi
 	fi
@@ -1349,6 +1854,12 @@ ${GREEN}╭───────────────────────
 ╰──────────────────────────────────────────────────────────────╯${RESET}
 
 EOF
+
+# Run by the graphical installer (no terminal): it shows its own "Restart now"
+# button, so never reboot from here while the user is still reading.
+if [ ! -t 0 ]; then
+	exit 0
+fi
 
 printf "Would you like to reboot into Toren Linux now? [Y/n]: "
 read -r REBOOT_CHOICE || REBOOT_CHOICE="y"
