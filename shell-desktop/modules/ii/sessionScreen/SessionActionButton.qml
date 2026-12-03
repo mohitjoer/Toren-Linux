@@ -23,8 +23,6 @@ RippleButton {
     Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
     background.implicitHeight: size
     background.implicitWidth: size
-    background.border.width: 1
-    background.border.color: button.focus ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
 
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
