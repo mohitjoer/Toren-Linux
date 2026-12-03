@@ -107,6 +107,8 @@ StyledPopup {
     }
 
     ColumnLayout {
+        anchors.centerIn: parent
+        implicitWidth: 400
         width: 400
         spacing: 10
 

@@ -94,6 +94,7 @@ LazyLoader {
             }
             implicitWidth: root.contentItem.implicitWidth + margin * 2
             implicitHeight: root.contentItem.implicitHeight + margin * 2
+            clip: true
             color: Appearance.colors.colLayer0
             radius: 0
             children: [root.contentItem]
