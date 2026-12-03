@@ -1031,7 +1031,7 @@ Rectangle {
                             FieldBox {
                                 width: parent.width
                                 echoMode: TextInput.Password
-                                placeholderText: I18n.tr("Encryption passphrase (min 4 characters)")
+                                placeholderText: I18n.tr("Encryption passphrase (min 8 characters)")
                                 text: root.luksPass
                                 onTextEdited: root.luksPass = text
                             }
@@ -1043,7 +1043,12 @@ Rectangle {
                                 onTextEdited: root.luksConfirm = text
                             }
                             Text {
-                                visible: root.luksPass.length > 0 && root.luksPass !== root.luksConfirm
+                                visible: root.luksPass.length > 0 && root.luksPass.length < 8
+                                text: I18n.tr("Passphrase must be at least 8 characters.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
+                            }
+                            Text {
+                                visible: root.luksPass.length >= 8 && root.luksPass !== root.luksConfirm
                                 text: I18n.tr("Passphrases do not match.")
                                 color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
                             }
