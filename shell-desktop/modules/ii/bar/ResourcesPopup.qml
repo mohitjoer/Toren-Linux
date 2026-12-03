@@ -106,11 +106,15 @@ StyledPopup {
         }
     }
 
-    ColumnLayout {
+    Item {
         anchors.centerIn: parent
         implicitWidth: 400
-        width: 400
-        spacing: 10
+        implicitHeight: mainCol.implicitHeight
+
+        ColumnLayout {
+            id: mainCol
+            anchors.fill: parent
+            spacing: 10
 
         // Header
         RowLayout {
@@ -461,6 +465,7 @@ StyledPopup {
                     StatPair { label: Translation.tr("Driver"); value: ResourceUsage.gpuDriver || "--" }
                 }
             }
+        }
         }
     }
 }
