@@ -870,6 +870,9 @@ func reportAdoption(root string) int {
 	statePath := filepath.Join(root, "etc", "toren", "adopt", "state.json")
 	data, err := os.ReadFile(statePath)
 	if err != nil {
+		fmt.Println()
+		fmt.Println("Adoption Status")
+		fmt.Println("  type              standalone Toren Linux installation")
 		return exitOK
 	}
 
@@ -903,24 +906,28 @@ func reportAdoption(root string) int {
 func reportBareMetalReadiness(root string) int {
 	fmt.Println()
 	fmt.Println("Bare-Metal Readiness")
+	r := root
+	if r == "" {
+		r = "/"
+	}
 
 	// Sleep mode
-	if raw, err := os.ReadFile(filepath.Join(root, "sys", "power", "mem_sleep")); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(r, "sys", "power", "mem_sleep")); err == nil {
 		fmt.Printf("  sleep             %s\n", strings.TrimSpace(string(raw)))
 	}
 
 	// DRM GPUs
-	if entries, err := filepath.Glob(filepath.Join(root, "dev", "dri", "card*")); err == nil && len(entries) > 0 {
+	if entries, err := filepath.Glob(filepath.Join(r, "dev", "dri", "card*")); err == nil && len(entries) > 0 {
 		fmt.Printf("  gpu devices       %d DRM card(s)\n", len(entries))
 	}
 
 	// Xwayland binary
-	if _, err := os.Stat(filepath.Join(root, "usr", "bin", "Xwayland")); err == nil {
+	if _, err := os.Stat(filepath.Join(r, "usr", "bin", "Xwayland")); err == nil {
 		fmt.Println("  xwayland          present")
 	}
 
 	// Crash capture sysctl
-	if _, err := os.Stat(filepath.Join(root, "etc", "sysctl.d", "99-toren-coredump.conf")); err == nil {
+	if _, err := os.Stat(filepath.Join(r, "etc", "sysctl.d", "99-toren-coredump.conf")); err == nil {
 		fmt.Println("  crash capture     configured (kernel.core_pattern)")
 	}
 

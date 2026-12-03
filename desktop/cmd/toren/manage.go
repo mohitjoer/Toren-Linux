@@ -270,9 +270,15 @@ func reportShell(root string) int {
 	// the working directory instead, and the checks read nothing at all on
 	// the one machine they are meant for: a doctor that silently checks
 	// nothing looks exactly like a doctor that found nothing.
+	shellDir := "/usr/share/toren/shell-desktop"
+	ownsSettings := false
+	if _, err := os.Stat(filepath.Join(root, "/usr/share/toren/shell/shell.qml")); err == nil {
+		shellDir = "/usr/share/toren/shell"
+		ownsSettings = true
+	}
 	trees := []shell.Env{
-		{Root: root, Dir: "/usr/share/toren/shell", EntryPoint: "shell.qml",
-			OwnsSettings: true, SchemaDir: settingsDir,
+		{Root: root, Dir: shellDir, EntryPoint: "shell.qml",
+			OwnsSettings: ownsSettings, SchemaDir: settingsDir,
 			HyprlandConfig: "/usr/share/toren/hyprland/hyprland.conf",
 			BindsCatalogue: "/usr/share/toren/session/binds.json"},
 	}
@@ -390,7 +396,10 @@ func reportSession(root string) int {
 	// and the compositor cannot tell them apart. The older form of the call
 	// names the installed path plainly; both of them are the keybinds
 	// reaching a shell, and a configuration that reaches neither is the fault.
-	const shellDir = "/usr/share/toren/shell"
+	shellDir := "/usr/share/toren/shell-desktop"
+	if _, err := os.Stat(filepath.Join(root, "/usr/share/toren/shell/shell.qml")); err == nil {
+		shellDir = "/usr/share/toren/shell"
+	}
 	shellPath := filepath.Join(root, shellDir)
 	if _, err := os.Stat(filepath.Join(shellPath, "shell.qml")); err != nil {
 		fmt.Printf("  %-22s %s is not installed\n", "keybinds", shellDir)

@@ -9,24 +9,22 @@ RippleButton {
     property string buttonIcon
     property string buttonText
     property bool keyboardDown: false
-    property real size: 120
+    property real size: 112
 
-    buttonRadius: (button.focus || button.down) ? size / 2 : Appearance.rounding.verylarge
-    colBackground: button.keyboardDown ? Appearance.colors.colSecondaryContainerActive : 
-        button.focus ? Appearance.colors.colPrimary : 
-        Appearance.colors.colSecondaryContainer
-    colBackgroundHover: Appearance.colors.colPrimary
+    buttonRadius: 0
+    colBackground: button.keyboardDown ? Appearance.colors.colPrimaryActive :
+        button.focus ? Appearance.colors.colPrimary :
+        Appearance.colors.colLayer1
+    colBackgroundHover: button.focus ? Appearance.colors.colPrimaryHover : Appearance.colors.colLayer1Hover
     colRipple: Appearance.colors.colPrimaryActive
-    property color colText: (button.down || button.keyboardDown || button.focus || button.hovered) ?
+    property color colText: (button.down || button.keyboardDown || button.focus) ?
         Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer0
 
     Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
     background.implicitHeight: size
     background.implicitWidth: size
-
-    Behavior on buttonRadius {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-    }
+    background.border.width: 1
+    background.border.color: button.focus ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
 
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -42,13 +40,28 @@ RippleButton {
         }
     }
 
-    contentItem: MaterialSymbol {
-        id: icon
-        anchors.fill: parent
-        color: button.colText
-        horizontalAlignment: Text.AlignHCenter
-        iconSize: 45
-        text: buttonIcon
+    contentItem: ColumnLayout {
+        anchors.centerIn: parent
+        spacing: 8
+        MaterialSymbol {
+            id: icon
+            Layout.alignment: Qt.AlignHCenter
+            color: button.colText
+            horizontalAlignment: Text.AlignHCenter
+            iconSize: 36
+            text: buttonIcon
+        }
+        StyledText {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: button.size - 16
+            color: button.colText
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            font.family: Appearance.font.family.main
+            font.pixelSize: Appearance.font.pixelSize.small
+            font.weight: button.focus ? Font.Medium : Font.Normal
+            text: buttonText
+        }
     }
 
     StyledToolTip {

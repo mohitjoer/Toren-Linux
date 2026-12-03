@@ -1000,7 +1000,9 @@ Rectangle {
                                 Text {
                                     width: parent.width
                                     wrapMode: Text.WordWrap
-                                    text: I18n.tr("Back up anything important first. Windows checks its disk once the next time it starts; that is expected.")
+                                    text: (root.probe && root.probe.systems && root.probe.systems.some(s => /windows/i.test(String(s.name || ""))))
+                                        ? I18n.tr("Back up anything important first. Windows checks its disk once the next time it starts; that is expected.")
+                                        : I18n.tr("Back up anything important first.")
                                     color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                                 }
                             }

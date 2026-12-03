@@ -11,9 +11,12 @@ MouseArea {
     id: root
     property bool borderless: Config.options.bar.borderless
     property bool alwaysShowAllResources: false
+    property bool pinnedOpen: false
     implicitWidth: rowLayout.implicitWidth + 12 * 2
     implicitHeight: Appearance.sizes.barHeight
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
+    cursorShape: Qt.PointingHandCursor
+    onClicked: pinnedOpen = !pinnedOpen
 
     RowLayout {
         id: rowLayout
@@ -43,5 +46,6 @@ MouseArea {
 
     ResourcesPopup {
         hoverTarget: root
+        forceOpen: root.pinnedOpen
     }
 }

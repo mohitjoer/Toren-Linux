@@ -7,7 +7,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
@@ -64,10 +63,24 @@ Scope {
                 }
             }
 
-            ColumnLayout { // Content column
-                id: contentColumn
+            Rectangle {
+                id: sessionCard
                 anchors.centerIn: parent
-                spacing: 15
+                implicitWidth: contentColumn.implicitWidth + 48
+                implicitHeight: contentColumn.implicitHeight + 48
+                radius: 0
+                color: Appearance.colors.colLayer0
+                border.width: 2
+                border.color: Appearance.colors.colPrimary
+
+                MouseArea {
+                    anchors.fill: parent
+                }
+
+                ColumnLayout { // Content column
+                    id: contentColumn
+                    anchors.centerIn: parent
+                    spacing: 16
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Escape) {
@@ -82,10 +95,12 @@ Scope {
                         // Title
                         Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
+                        color: Appearance.colors.colOnLayer0
                         font {
-                            family: Appearance.font.family.title
+                            family: Appearance.font.family.main
                             pixelSize: Appearance.font.pixelSize.title
-                            variableAxes: Appearance.font.variableAxes.title
+                            weight: Font.Medium
+                            variableAxes: Appearance.font.variableAxes.main
                         }
                         text: Translation.tr("Session")
                     }
@@ -94,15 +109,17 @@ Scope {
                         // Small instruction
                         Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
-                        font.pixelSize: Appearance.font.pixelSize.normal
-                        text: Translation.tr("Arrow keys to navigate, Enter to select\nEsc or click anywhere to cancel")
+                        color: Appearance.colors.colSubtext
+                        font.family: Appearance.font.family.main
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        text: Translation.tr("Arrow keys to navigate, Enter to select · Esc to cancel")
                     }
                 }
 
                 GridLayout {
-                    columns: 4
-                    columnSpacing: 15
-                    rowSpacing: 15
+                    columns: 3
+                    columnSpacing: 12
+                    rowSpacing: 12
 
                     SessionActionButton {
                         id: sessionLock
@@ -149,22 +166,6 @@ Scope {
                                 sessionRoot.subtitle = buttonText;
                         }
                         KeyNavigation.left: sessionSleep
-                        KeyNavigation.right: sessionTaskManager
-                        KeyNavigation.down: sessionReboot
-                    }
-                    SessionActionButton {
-                        id: sessionTaskManager
-                        buttonIcon: "browse_activity"
-                        buttonText: Translation.tr("Task Manager")
-                        onClicked: {
-                            Session.launchTaskManager();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.left: sessionLogout
                         KeyNavigation.down: sessionFirmwareReboot
                     }
 
@@ -219,7 +220,7 @@ Scope {
                     SessionActionButton {
                         id: sessionFirmwareReboot
                         buttonIcon: "settings_applications"
-                        buttonText: Translation.tr("Reboot to firmware settings")
+                        buttonText: Translation.tr("Firmware")
                         onClicked: {
                             Session.rebootToFirmware();
                             sessionRoot.hide();
@@ -228,70 +229,8 @@ Scope {
                             if (focus)
                                 sessionRoot.subtitle = buttonText;
                         }
-                        KeyNavigation.up: sessionTaskManager
+                        KeyNavigation.up: sessionLogout
                         KeyNavigation.left: sessionReboot
-                    }
-                }
-
-                // Toren: this workspace's layout (toren layout). Each workspace
-                // keeps its own; Default follows Settings -> Window Manager.
-                ColumnLayout {
-                    id: layoutPicker
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 10
-                    spacing: 8
-                    readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
-                    property var layouts: ({})
-                    readonly property string current: layoutPicker.layouts[String(layoutPicker.workspaceId)] ?? "default"
-
-                    FileView {
-                        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/layouts.json"
-                        watchChanges: true
-                        printErrors: false
-                        onFileChanged: reload()
-                        onLoaded: {
-                            try {
-                                layoutPicker.layouts = JSON.parse(text()).workspaces ?? {};
-                            } catch (e) {
-                                layoutPicker.layouts = {};
-                            }
-                        }
-                        onLoadFailed: layoutPicker.layouts = {}
-                    }
-
-                    StyledText {
-                        Layout.alignment: Qt.AlignHCenter
-                        color: Appearance.colors.colOnLayer0
-                        font.pixelSize: Appearance.font.pixelSize.normal
-                        text: Translation.tr("Layout of workspace %1").arg(layoutPicker.workspaceId)
-                    }
-
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 4
-                        Repeater {
-                            model: [
-                                { id: "default", icon: "restart_alt", label: Translation.tr("Default") },
-                                { id: "tile", icon: "dashboard", label: Translation.tr("Tiling") },
-                                { id: "scroll", icon: "view_week", label: Translation.tr("Scrolling") },
-                                { id: "master", icon: "view_quilt", label: Translation.tr("Master") },
-                                { id: "monocle", icon: "crop_square", label: Translation.tr("Monocle") },
-                                { id: "float", icon: "filter_none", label: Translation.tr("Floating") }
-                            ]
-                            delegate: SelectionGroupButton {
-                                required property var modelData
-                                required property int index
-                                buttonIcon: modelData.icon
-                                buttonText: modelData.label
-                                leftmost: index === 0
-                                rightmost: index === 5
-                                toggled: layoutPicker.current === modelData.id
-                                onClicked: {
-                                    Quickshell.execDetached(["toren", "layout", "set", modelData.id]);
-                                    sessionRoot.hide();
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -300,10 +239,11 @@ Scope {
                     text: sessionRoot.subtitle
                 }
             }
+            }
 
             ColumnLayout {
                 anchors {
-                    top: contentColumn.bottom
+                    top: sessionCard.bottom
                     topMargin: 10
                     horizontalCenter: contentColumn.horizontalCenter
                 }
@@ -340,7 +280,9 @@ Scope {
         property color textColor: Appearance.colors.colOnTooltip
         color: Appearance.colors.colTooltip
         clip: true
-        radius: Appearance.rounding.normal
+        radius: 0
+        border.width: 1
+        border.color: Appearance.colors.colOutlineVariant
         implicitHeight: descriptionLabelText.implicitHeight + 10 * 2
         implicitWidth: descriptionLabelText.implicitWidth + 15 * 2
 
