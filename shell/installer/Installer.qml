@@ -983,11 +983,58 @@ Rectangle {
                                 Slider {
                                     id: shrinkSlider
                                     width: parent.width
+                                    implicitHeight: 24
                                     from: 20480
                                     to: root.shrinkInfo ? Math.max(20480, root.shrinkInfo.sizeMiB - root.shrinkInfo.keepMiB) : 20480
                                     stepSize: 1024
                                     value: root.shrinkTorenMiB
                                     onMoved: root.shrinkTorenMiB = value
+
+                                    background: Rectangle {
+                                        x: shrinkSlider.leftPadding
+                                        y: shrinkSlider.topPadding + shrinkSlider.availableHeight / 2 - height / 2
+                                        implicitWidth: 200
+                                        implicitHeight: 6
+                                        width: shrinkSlider.availableWidth
+                                        height: implicitHeight
+                                        radius: 3
+                                        color: Tokens.tint10
+                                        border.width: 1
+                                        border.color: Tokens.line
+
+                                        Rectangle {
+                                            width: shrinkSlider.visualPosition * parent.width
+                                            height: parent.height
+                                            radius: 3
+                                            color: Tokens.ink
+                                        }
+                                    }
+
+                                    handle: Rectangle {
+                                        x: shrinkSlider.leftPadding + shrinkSlider.visualPosition * (shrinkSlider.availableWidth - width)
+                                        y: shrinkSlider.topPadding + shrinkSlider.availableHeight / 2 - height / 2
+                                        implicitWidth: 16
+                                        implicitHeight: 16
+                                        radius: 8
+                                        color: Tokens.ink
+                                        border.width: 2
+                                        border.color: Tokens.bg
+                                    }
+                                }
+                                Item {
+                                    width: parent.width
+                                    height: minLbl.implicitHeight
+                                    Text {
+                                        id: minLbl
+                                        anchors.left: parent.left
+                                        text: root.gib(shrinkSlider.from)
+                                        color: Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro
+                                    }
+                                    Text {
+                                        anchors.right: parent.right
+                                        text: root.gib(shrinkSlider.to)
+                                        color: Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro
+                                    }
                                 }
                                 Text {
                                     width: parent.width
