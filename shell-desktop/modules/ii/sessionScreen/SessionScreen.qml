@@ -45,7 +45,7 @@ Scope {
             WlrLayershell.namespace: "quickshell:session"
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-            color: ColorUtils.transparentize(Appearance.m3colors.m3background, Appearance.m3colors.darkmode ? 0.05 : 0.12)
+            color: Qt.rgba(0, 0, 0, 0.42)
 
             anchors {
                 top: true
@@ -67,12 +67,23 @@ Scope {
             Rectangle {
                 id: sessionCard
                 anchors.centerIn: parent
-                implicitWidth: contentColumn.implicitWidth + 48
-                implicitHeight: contentColumn.implicitHeight + 48
+                implicitWidth: contentColumn.implicitWidth + 44
+                implicitHeight: contentColumn.implicitHeight + 40
                 radius: 0
-                color: Appearance.colors.colLayer0
-                border.width: 2
-                border.color: Appearance.colors.colPrimary
+                color: Qt.rgba(Appearance.colors.colLayer0.r, Appearance.colors.colLayer0.g, Appearance.colors.colLayer0.b, 0.56)
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.18)
+
+                // Glossy top-edge sheen
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.10) }
+                        GradientStop { position: 0.42; color: Qt.rgba(1, 1, 1, 0.02) }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
 
                 MouseArea {
                     anchors.fill: parent
@@ -81,7 +92,7 @@ Scope {
                 ColumnLayout { // Content column
                     id: contentColumn
                     anchors.centerIn: parent
-                    spacing: 16
+                    spacing: 18
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Escape) {
@@ -90,37 +101,36 @@ Scope {
                 }
 
                 ColumnLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: 0
+                    Layout.fillWidth: true
+                    spacing: 3
                     StyledText {
-                        // Title
                         Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
                         color: Appearance.colors.colOnLayer0
                         font {
                             family: Appearance.font.family.main
-                            pixelSize: Appearance.font.pixelSize.title
-                            weight: Font.Medium
+                            pixelSize: 16
+                            weight: Font.DemiBold
                             variableAxes: Appearance.font.variableAxes.main
                         }
                         text: Translation.tr("Session")
                     }
 
                     StyledText {
-                        // Small instruction
                         Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
                         color: Appearance.colors.colSubtext
                         font.family: Appearance.font.family.main
-                        font.pixelSize: Appearance.font.pixelSize.small
-                        text: Translation.tr("Arrow keys to navigate, Enter to select · Esc to cancel")
+                        font.pixelSize: 11
+                        text: Translation.tr("Arrows to navigate · Enter to select · Esc to cancel")
                     }
                 }
 
                 GridLayout {
+                    Layout.alignment: Qt.AlignHCenter
                     columns: 3
-                    columnSpacing: 12
-                    rowSpacing: 12
+                    columnSpacing: 10
+                    rowSpacing: 10
 
                     SessionActionButton {
                         id: sessionLock
@@ -136,7 +146,7 @@ Scope {
                                 sessionRoot.subtitle = buttonText;
                         }
                         KeyNavigation.right: sessionSleep
-                        KeyNavigation.down: sessionHibernate
+                        KeyNavigation.down: sessionShutdown
                     }
                     SessionActionButton {
                         id: sessionSleep
@@ -152,7 +162,7 @@ Scope {
                         }
                         KeyNavigation.left: sessionLock
                         KeyNavigation.right: sessionLogout
-                        KeyNavigation.down: sessionShutdown
+                        KeyNavigation.down: sessionReboot
                     }
                     SessionActionButton {
                         id: sessionLogout
@@ -171,22 +181,6 @@ Scope {
                     }
 
                     SessionActionButton {
-                        id: sessionHibernate
-                        visible: Session.canHibernate
-                        buttonIcon: "downloading"
-                        buttonText: Translation.tr("Hibernate")
-                        onClicked: {
-                            Session.hibernate();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.up: sessionLock
-                        KeyNavigation.right: sessionShutdown
-                    }
-                    SessionActionButton {
                         id: sessionShutdown
                         buttonIcon: "power_settings_new"
                         buttonText: Translation.tr("Shutdown")
@@ -198,9 +192,8 @@ Scope {
                             if (focus)
                                 sessionRoot.subtitle = buttonText;
                         }
-                        KeyNavigation.left: sessionHibernate
                         KeyNavigation.right: sessionReboot
-                        KeyNavigation.up: sessionSleep
+                        KeyNavigation.up: sessionLock
                     }
                     SessionActionButton {
                         id: sessionReboot
@@ -233,11 +226,6 @@ Scope {
                         KeyNavigation.up: sessionLogout
                         KeyNavigation.left: sessionReboot
                     }
-                }
-
-                DescriptionLabel {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: sessionRoot.subtitle
                 }
             }
             }
