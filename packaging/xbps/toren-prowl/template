@@ -1,0 +1,16 @@
+# Template file for 'toren-prowl'
+pkgname=toren-prowl
+version=0.2.0
+revision=1
+build_style=go
+go_import_path="github.com/Toren-Linux/prowl"
+go_package="./cmd/toren-prowl"
+short_desc="Project search for AI coding tools, with secrets masked"
+maintainer="Toren Linux <dev@torenos.dev>"
+license="GPL-3.0-only"
+homepage="https://github.com/Toren-Linux/Toren-prowl"
+changelog="https://raw.githubusercontent.com/Toren-Linux/Toren-prowl/main/README.md"
+# The repository has no release tags yet, so pin the commit this version was
+# cut from. Replace with refs/tags/v${version}.tar.gz once it is tagged.
+distfiles="https://github.com/Toren-Linux/Toren-prowl/archive/e5915ecd6be06b3d56d67d355547a9fcbbf74cc4.tar.gz"
+checksum=6887ce00b5b59bf9b607a89e784c520213e6be42bc2f6089243a9b3a0fbd67bd

@@ -649,28 +649,11 @@ echo "build-iso-void: building Toren Go binaries..."
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-vm-ssh" ./cmd/toren-vm/remote
 	cp -f "$REPO_ROOT/desktop/cmd/toren-vm/toren-vmd" "$INCLUDE_DIR/usr/bin/toren-vmd"
 
-	# Build Prowl from standalone org repository (https://github.com/Toren-Linux/Toren-prowl)
-	PROWL_SRC="${TOREN_PROWL_SRC:-}"
-	PROWL_TMP=""
-	if [ -z "$PROWL_SRC" ]; then
-		for cand in "$REPO_ROOT/../Toren-prowl" "$REPO_ROOT/../toren-prowl" "$REPO_ROOT/../prowl"; do
-			if [ -d "$cand" ]; then
-				PROWL_SRC="$cand"
-				break
-			fi
-		done
-	fi
-	if [ -z "$PROWL_SRC" ]; then
-		PROWL_TMP=$(mktemp -d)
-		if git clone --depth 1 https://github.com/Toren-Linux/Toren-prowl.git "$PROWL_TMP/toren-prowl" 2>/dev/null; then
-			PROWL_SRC="$PROWL_TMP/toren-prowl"
-		fi
-	fi
-	if [ -n "$PROWL_SRC" ] && [ -d "$PROWL_SRC/cmd/toren-prowl" ]; then
-		echo "build-iso-void: building toren-prowl from standalone repo ($PROWL_SRC)..."
-		( cd "$PROWL_SRC" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$INCLUDE_DIR/usr/bin/toren-prowl" ./cmd/toren-prowl )
-	fi
-	[ -n "$PROWL_TMP" ] && rm -rf "$PROWL_TMP" || true
+	# Build Prowl from its standalone org repository (https://github.com/Toren-Linux/Toren-prowl).
+	# The same helper builds the binary apply-repo.sh puts on an installed
+	# machine; packaging/xbps/toren-prowl/template builds it as a package.
+	sh "$REPO_ROOT/packaging/xbps/build-prowl.sh" "$INCLUDE_DIR/usr/bin" ||
+		echo "build-iso-void: toren-prowl did not build; the image will not ship it" >&2
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks

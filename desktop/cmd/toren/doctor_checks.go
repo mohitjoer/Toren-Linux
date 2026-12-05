@@ -80,6 +80,29 @@ func reportCommands(root string) int {
 	return exitOK
 }
 
+// reportProwl checks the masked project search every wired coding agent starts
+// over MCP. It is a separate package (packaging/xbps/toren-prowl) and its
+// absence is quiet: the assistant still answers, and only its search tool
+// fails when it is first called. toren-session runs `toren-prowl wire
+// --installed` at login, so an installed binary is also a wired one.
+func reportProwl(root string) int {
+	fmt.Println()
+	fmt.Println("Coding agents")
+
+	bin := filepath.Join(root, "/usr/bin/toren-prowl")
+	info, err := os.Stat(bin)
+	switch {
+	case err != nil:
+		fmt.Printf("  %-24s not installed; coding agents have no masked project search\n", "toren-prowl")
+		return exitFail
+	case info.Mode().Perm()&0111 == 0:
+		fmt.Printf("  %-24s /usr/bin/toren-prowl is not executable\n", "toren-prowl")
+		return exitFail
+	}
+	fmt.Printf("  %-24s installed; toren-session registers it in coding agents at login\n", "toren-prowl")
+	return exitOK
+}
+
 // recommendedAbsent returns the recommended packages of the toren packages
 // that are not installed on Void Linux via xbps-query.
 func recommendedAbsent(run runner.Func) ([]string, int, error) {

@@ -293,6 +293,14 @@ if command -v toren-agent >/dev/null 2>&1; then
     toren-agent wire --installed >/dev/null 2>&1 || true
 fi
 
+# Register prowl's MCP search in the same assistants, so they read a project
+# through it (cited, secrets masked) instead of opening files raw. It only
+# changes tools that are installed, and a failure here must not keep the
+# desktop from starting.
+if command -v toren-prowl >/dev/null 2>&1; then
+    toren-prowl wire --installed >/dev/null 2>&1 || true
+fi
+
 # Fire user post-login extension hooks in background
 if command -v toren >/dev/null 2>&1; then
     toren hook run post-login >/dev/null 2>&1 &

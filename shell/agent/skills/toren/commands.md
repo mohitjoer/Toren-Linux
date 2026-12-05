@@ -22,6 +22,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren map [--out DIR]` | Write the machine map: hardware, software, services and changed Toren files as Markdown in `~/.local/share/toren/machine/`. |
 | `toren-agent status\|wire\|unwire [agent]` | Toren's skills in coding tools (OpenCode, Pi, Claude Code, Gemini). |
 | `toren-agent keys [--json]` | Which AI API key variables are set, and the file and line that set them (never the value). |
+| `toren-prowl search\|read\|files\|wire\|status` | Masked project search for coding agents, over the CLI and MCP: [`prowl.md`](prowl.md). The session wires it at login. |
 | `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open keybinds`. |
 
 ## Power and hardware
