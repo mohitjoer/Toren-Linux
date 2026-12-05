@@ -214,48 +214,26 @@ func WireInstalled() (int, error) {
 // DiagnoseCrash formats an app crash dump/notification and hands it directly
 // to the user's default coding agent to diagnose and help report the bug.
 func DiagnoseCrash(args []string, out io.Writer) int {
-	var app, summary, dumpFile string
-	var rest []string
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--app":
-			if i+1 < len(args) {
-				i++
-				app = args[i]
-			}
-		case "--summary":
-			if i+1 < len(args) {
-				i++
-				summary = args[i]
-			}
-		case "--file":
-			if i+1 < len(args) {
-				i++
-				dumpFile = args[i]
-			}
-		default:
-			rest = append(rest, args[i])
-		}
-	}
+	a := parseHandoffArgs(args)
 
 	var b strings.Builder
 	b.WriteString("Diagnose this app crash on Toren Linux, explain the root cause, suggest a fix, and draft a concise bug report:\n")
-	if app != "" {
-		fmt.Fprintf(&b, "App: %s\n", app)
+	if a.App != "" {
+		fmt.Fprintf(&b, "App: %s\n", a.App)
 	}
-	if summary != "" {
-		fmt.Fprintf(&b, "Summary: %s\n", summary)
+	if a.Summary != "" {
+		fmt.Fprintf(&b, "Summary: %s\n", a.Summary)
 	}
-	if len(rest) > 0 {
-		fmt.Fprintf(&b, "Details:\n%s\n", strings.Join(rest, " "))
+	if len(a.Rest) > 0 {
+		fmt.Fprintf(&b, "Details:\n%s\n", strings.Join(a.Rest, " "))
 	}
-	if dumpFile != "" {
-		if raw, err := os.ReadFile(dumpFile); err == nil {
+	if a.DumpFile != "" {
+		if raw, err := os.ReadFile(a.DumpFile); err == nil {
 			const maxDump = 16 * 1024
 			if len(raw) > maxDump {
 				raw = raw[:maxDump]
 			}
-			fmt.Fprintf(&b, "Crash dump (%s):\n%s\n", dumpFile, string(raw))
+			fmt.Fprintf(&b, "Crash dump (%s):\n%s\n", a.DumpFile, string(raw))
 		}
 	}
 

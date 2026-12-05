@@ -8,14 +8,16 @@ import (
 const usage = `toren-agent: Toren Linux local coding agent harness integration
 
 Usage:
-  toren-agent wire [agent]      Symlink the Toren skill suite into all or specified agent
-  toren-agent unwire [agent]    Remove the Toren skill symlink from all or specified agent
-  toren-agent status [--json]   Report detection in PATH and wiring status of local agents
-  toren-agent keys [--json]     Where AI API keys are set (file and line, never the value)
-  toren-agent wire --installed  Wire every supported agent that is installed (run at login)
-  toren-agent ask QUESTION      Ask Toren's assistant (opens OpenCode in a terminal)
-  toren-agent chat MESSAGE      The same, for the shell's chat panel (JSON lines)
-  toren-agent diagnose-crash    Hand an app crash dump to the default agent for diagnosis
+  toren-agent wire [agent]     Symlink the Toren skill suite into all or specified agent
+  toren-agent unwire [agent]   Remove the Toren skill symlink from all or specified agent
+  toren-agent status [--json]  Report detection in PATH and wiring status of local agents
+  toren-agent keys [--json]    Where AI API keys are set (file and line, never the value)
+  toren-agent wire --installed Wire every supported agent that is installed (run at login)
+  toren-agent ask QUESTION     Ask Toren's assistant (opens OpenCode in a terminal)
+  toren-agent chat MESSAGE     The same, for the shell's chat panel (JSON lines)
+  toren-agent diagnose         First-boot / crash triage: doctor report + recent logs, to the agent
+  toren-agent diagnose-crash  Hand an app crash dump to the default agent for diagnosis
+  toren-agent vault            Generate the resident agent knowledge vault (OKF) and ACP config
 
 Supported agents:
   opencode    OpenCode CLI (~/.config/opencode/skills/toren)
@@ -73,8 +75,21 @@ func main() {
 		os.Exit(Ask(os.Args[2:], os.Stdout))
 	case "chat":
 		os.Exit(Chat(os.Args[2:], os.Stdout))
+	case "diagnose":
+		os.Exit(Diagnose(os.Args[2:], os.Stdout))
 	case "diagnose-crash":
 		os.Exit(DiagnoseCrash(os.Args[2:], os.Stdout))
+	case "vault":
+		home := getHome()
+		paths, err := GenerateResident(home)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "toren-agent vault: %v\n", err)
+			os.Exit(1)
+		}
+		for _, p := range paths {
+			fmt.Printf("generated %s\n", tildeAbbrev(p))
+		}
+		fmt.Printf("engine config %s\n", tildeAbbrev(ACPConfigPath(home)))
 	case "_run-prompt":
 		os.Exit(RunPromptFile(os.Args[2:]))
 	case "agent":
