@@ -10,3 +10,7 @@ it runs commands; read them before you agree, especially anything with sudo.
 
 `toren-agent status` shows which assistants on this machine have Toren's
 knowledge; they are set up at every login.
+
+`toren-agent diagnose` triages a first boot or a crash: it collects the `toren doctor` report
+and the recent logs, then asks the default agent to explain the root cause and suggest a fix.
+`toren-agent vault` generates the resident agent knowledge vault the assistant reads.

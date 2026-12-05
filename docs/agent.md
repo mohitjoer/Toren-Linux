@@ -25,6 +25,12 @@ toren-agent wire --installed
 
 # Remove the Toren skill symlink from all or a specific agent
 toren-agent unwire [agent]
+
+# Generate the resident agent knowledge vault (OKF v0.1) and the ACP engine config
+toren-agent vault
+
+# First-boot / crash triage: doctor report + recent logs, handed to the default agent
+toren-agent diagnose [--app] [--summary] [--file]
 ```
 
 `toren-agent` is installed with the system (`/usr/bin/toren-agent`), and every login wires the
@@ -35,6 +41,11 @@ the box. Assistants that are not installed get no folders.
 (`prowl_search`, `prowl_read`, `prowl_files`) in those same installed tools. It is idempotent,
 leaves tools that are not installed alone, and never starts a server: a tool starts
 `toren-prowl mcp` when it needs it and stops it with itself.
+
+`toren-agent vault` writes the resident agent knowledge vault under `~/.local/share/toren/agent/`
+and the pluggable ACP engine config at `~/.config/toren/agent/config.json`.
+`toren-agent diagnose` collects the machine evidence a first boot or a crash leaves behind (the
+`toren doctor` report and the recent logs) and hands the triage brief to the default agent.
 
 ### The shell panels (`ask`, `chat`)
 
@@ -84,13 +95,17 @@ subcommand or `toren-*` tool that does not exist, so the skills cannot drift fro
 
 ---
 
-## Planned Architecture: Resident ACP Daemon
+## The Resident Agent
 
-A resident knowledge vault and Agent Client Protocol (ACP) daemon are planned for future
-milestones:
+The resident half of `toren-agent` implements the planned architecture:
 
 - **Google Open Knowledge Format (OKF v0.1)**: Structured markdown vault generated under
-  `~/.local/share/toren/agent/` (`index.md`, `system.md`, `desktop.md`, `packages.md`, `habits.md`).
+  `~/.local/share/toren/agent/` (`index.md`, `system.md`, `desktop.md`, `packages.md`, `habits.md`)
+  by `toren-agent vault`.
 - **Pluggable ACP Engine**: Connecting agents via JSON-RPC 2.0 through `engine.command` in
-  `~/.config/toren/agent/config.json`.
-- **Launcher & Terminal Integration**: Quick ask from the launcher and terminal command safety tiers.
+  `~/.config/toren/agent/config.json`, written by `toren-agent vault`.
+- **Crash and first-boot triage**: `toren-agent diagnose [--app] [--summary] [--file]` collects the
+  `toren doctor` report and the recent logs, and hands the brief to the default agent.
+
+The launcher and terminal integration (quick ask from the launcher and the terminal command safety
+tiers) remain planned.
