@@ -12,17 +12,7 @@ set -eu
 REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR=${1:-"$REPO_ROOT/build/iso-void"}
 ARCH=${TOREN_ARCH:-${ASURA_ARCH:-x86_64}}
-case "$ARCH" in
-	x86_64|aarch64) ;;
-	*)
-		echo "build-iso-void: unsupported ARCH '$ARCH' (expected x86_64 or aarch64)" >&2
-		exit 2
-		;;
-esac
 MIRROR=${TOREN_MIRROR:-${ASURA_MIRROR:-https://repo-fastly.voidlinux.org/current}}
-if [ "$ARCH" = "aarch64" ] && [ "$MIRROR" = "https://repo-fastly.voidlinux.org/current" ]; then
-	MIRROR="https://repo-fastly.voidlinux.org/current/aarch64"
-fi
 TOREN_VERSION=${TOREN_VERSION:-${ASURA_VERSION:-}}
 case "$TOREN_VERSION" in
 	*[!0-9A-Za-z.+-]*)
@@ -31,11 +21,11 @@ case "$TOREN_VERSION" in
 		;;
 esac
 if [ -n "$TOREN_VERSION" ]; then
-	ISO_NAME="toren-linux-${TOREN_VERSION}-${ARCH}"
+	ISO_NAME="toren-linux-${TOREN_VERSION}-x86_64"
 else
-	ISO_NAME="toren-linux-${ARCH}"
+	ISO_NAME=toren-linux-x86_64
 fi
-ISO_TITLE="Toren Linux ${ARCH}"
+ISO_TITLE="Toren Linux x86_64"
 export GOWORK=off
 
 # Pinned binary versions and checksum verification file

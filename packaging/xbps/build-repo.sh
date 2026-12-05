@@ -17,7 +17,7 @@ OUT_DIR=${1:?usage: build-repo.sh OUT_DIR STAGE_DIR}
 STAGE=${2:?usage: build-repo.sh OUT_DIR STAGE_DIR}
 STAGE=$(CDPATH='' cd -- "$STAGE" && pwd)
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-ARCH=${TOREN_ARCH:-${ASURA_ARCH:-x86_64}}
+ARCH=x86_64
 
 if [ -n "${ASURA_PKG_VERSION:-}" ]; then
 	VERSION=$ASURA_PKG_VERSION

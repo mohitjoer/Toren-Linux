@@ -553,4 +553,3 @@ it is the answer.
 - A package index for the shell's plugins (the plugin mechanism itself is built)
 - `toren benchmark` so performance regressions are visible rather than anecdotal
 - A second base release, once hardware profiles justify it
-- Multi-architecture (`aarch64` / ARM64, Snapdragon & Apple Silicon) ISOs and XBPS stack builds (`TOREN_ARCH=aarch64` parameterization landed in `build-iso-void.sh` and `build-repo.sh`; remaining work is cross/native `aarch64` Hyprland stack builds in `Toren-Linux/void-packages` and ARM64 bootloader/kernel integration)
