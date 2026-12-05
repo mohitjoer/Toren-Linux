@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Toren monochrome ASCII/terminal screensaver.
+# Launches ghostty fullscreen and exits on any keypress.
+set -euo pipefail
+
+render_saver() {
+    tput civis 2>/dev/null || true
+    trap 'tput cnorm 2>/dev/null || true' EXIT
+    clear
+
+    local cols rows art_lines start_row
+    cols=$(tput cols 2>/dev/null || echo 80)
+    rows=$(tput lines 2>/dev/null || echo 24)
+    art_lines=9
+    start_row=$(( (rows - art_lines) / 2 ))
+    [ "$start_row" -lt 1 ] && start_row=1
+
+    tput cup "$start_row" 0 2>/dev/null || true
+    printf '\033[1;37m'
+    cat <<'EOF'
+  _____ ___  ____  _____ _   _
+ |_   _/ _ \|  _ \| ____| \ | |
+   | || | | | |_) |  _| |  \| |
+   | || |_| |  _ <| |___| |\  |
+   |_| \___/|_| \_\_____|_| \_|
+EOF
+    printf '\033[0;37m\n'
+    printf '%*s\n' $(( (${#1} + cols) / 2 )) "${1:-untouchable · dominating}"
+    printf '\033[0;90m'
+    local hint="Press any key to exit"
+    printf '\n%*s\033[0m\n' $(( (${#hint} + cols) / 2 )) "$hint"
+
+    IFS= read -r -n 1 -s _ || true
+}
+
+if [ "${1:-}" = "--inner" ]; then
+    render_saver "$(date '+%H:%M · %a %d %b')"
+    exit 0
+fi
+
+# Avoid stacking multiple screensaver windows from idle/keybind triggers.
+if pgrep -f 'toren-cmd-screensaver --inner' >/dev/null 2>&1; then
+    exit 0
+fi
+
+if ! command -v ghostty >/dev/null 2>&1; then
+    exit 0
+fi
+
+config_file="$(mktemp /tmp/toren-screensaver-ghostty-config.XXXXXX)"
+trap 'rm -f "$config_file"' EXIT
+cat >"$config_file" <<'EOF'
+fullscreen = true
+background = #000000
+foreground = #e5e5e5
+cursor-opacity = 0
+window-decoration = false
+confirm-close-surface = false
+EOF
+
+self="$(realpath "$0")"
+exec ghostty --config-file="$config_file" -e "$self" --inner
