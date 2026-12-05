@@ -17,6 +17,12 @@ Package build instructions are stored as templates in `packaging/xbps/`:
 | `toren-shell.template`     | Quickshell UI surfaces, theme tokens, widgets, icons, wallpapers, and Hub backend.                          |
 | `toren-installer.template` | Guided system installer script, desktop launcher, and partition utilities.                                  |
 | `toren-store.template`     | Software store CLI data plane (`toren-store`) and catalog manifests.                                        |
+| `toren-prowl/template`     | `toren-prowl`, the masked project search served to coding agents over MCP. Built from Toren-Linux/Toren-prowl. |
+
+The `toren` package also carries `toren-prowl`; `installation/apply-repo.sh` builds it from the
+standalone repository (or a checkout beside this one) into the package's staging tree through
+`packaging/xbps/build-prowl.sh`. The template is for building it as its own package in a
+void-packages checkout.
 
 ---
 

@@ -31,6 +31,11 @@ toren-agent unwire [agent]
 skills into the assistants that are on PATH, so OpenCode (shipped in the ISO) knows Toren out of
 the box. Assistants that are not installed get no folders.
 
+`toren-session` then runs `toren-prowl wire --installed`, which registers prowl's MCP search
+(`prowl_search`, `prowl_read`, `prowl_files`) in those same installed tools. It is idempotent,
+leaves tools that are not installed alone, and never starts a server: a tool starts
+`toren-prowl mcp` when it needs it and stops it with itself.
+
 ### The shell panels (`ask`, `chat`)
 
 Toren's own shell has a quick-ask panel and a chat panel that run `toren-agent ask` and
@@ -48,8 +53,10 @@ failing. `toren-agent chat --skills` lists the wired skills.
 | **Claude Code**              | `~/.claude/skills/toren`          |
 | **Gemini CLI / Antigravity** | `~/.gemini/skills/toren`          |
 
-When wired, the agent gains direct access to the Toren skill suite (`shell/agent/skills/toren`)
-and runit system shims (`shell/agent/skills/systemd-bridge`).
+When wired, the agent gains direct access to the Toren skill suite (`shell/agent/skills/toren`),
+the self-creation guide (`shell/agent/skills/toren-create`), prowl's code-intelligence skill
+(`shell/agent/skills/toren-prowl`) and runit system shims
+(`shell/agent/skills/systemd-bridge`).
 
 ---
 
@@ -65,7 +72,10 @@ installed systems) expose deep OS integration to coding agents:
   - `update.md`: `toren update`, the CI gate, `--check`/`--wait`/`--force`, rollback.
   - `store.md`: installing apps, themes and plugins with `toren-store`.
   - `diagnostics.md`: `toren doctor --json`, logs, runit services, a desktop that will not load.
+  - `prowl.md`: `toren-prowl` and the masked project search the session wires into coding tools.
   - `bar.md`, `gui.md`, `plugins.md`: Toren's own shell (`desktop-shell` = `toren`) only.
+- **`toren-prowl`**: The `toren-prowl` command and its MCP tools (`prowl_search`,
+  `prowl_read`, `prowl_files`), with the rules for using a masked search.
 - **`systemd-bridge`**: Bridges traditional `systemctl` and `journalctl` invocations to native
   Void Linux `runit` (`sv`) and `svlogd` logging structures.
 

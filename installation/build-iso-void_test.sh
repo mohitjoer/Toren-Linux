@@ -63,8 +63,16 @@ grep -Fq 'DejaVuSans.ttf' "$SCRIPT"
 grep -Fq 'plymouth --quit' "$SCRIPT"
 grep -Fq 'toren-store' "$SCRIPT"
 grep -Fq 'toren-prowl' "$SCRIPT"
+grep -Fq 'packaging/xbps/build-prowl.sh' "$SCRIPT"
 test -s "$REPO_ROOT/shell/agent/skills/toren/prowl.md"
 test -s "$REPO_ROOT/shell/agent/skills/toren-prowl/SKILL.md"
+test -s "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+grep -Fq 'build_style=go' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+grep -Fq 'go_import_path="github.com/Toren-Linux/prowl"' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+if ! sh -n "$REPO_ROOT/packaging/xbps/build-prowl.sh"; then
+	echo "build-iso-void_test: shell syntax check failed on packaging/xbps/build-prowl.sh" >&2
+	exit 1
+fi
 grep -Fq 'toren-store.desktop' "$SCRIPT"
 grep -Fq 'toren-store' "$REPO_ROOT/shell/Services/Dock.qml"
 test -s "$REPO_ROOT/session/applications/toren-store.desktop"

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -45,6 +47,31 @@ func TestRecommendedAbsent(t *testing.T) {
 	// xdg-desktop-portal-hyprland is the only missing one in this mock
 	if want := []string{"xdg-desktop-portal-hyprland"}; !reflect.DeepEqual(absent, want) || total != 8 {
 		t.Errorf("absent %v of %d, want %v of 8", absent, total, want)
+	}
+}
+
+func TestReportProwl(t *testing.T) {
+	root := t.TempDir()
+
+	if got := reportProwl(root); got != exitFail {
+		t.Fatalf("reportProwl(empty tree) = %d, want %d", got, exitFail)
+	}
+
+	bin := filepath.Join(root, "usr", "bin", "toren-prowl")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := reportProwl(root); got != exitFail {
+		t.Fatalf("reportProwl(not executable) = %d, want %d", got, exitFail)
+	}
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := reportProwl(root); got != exitOK {
+		t.Fatalf("reportProwl(executable) = %d, want %d", got, exitOK)
 	}
 }
 

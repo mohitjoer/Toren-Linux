@@ -32,6 +32,7 @@ PKGVER="toren-${VERSION}_1"
 for f in \
 	usr/bin/toren \
 	usr/bin/toren-session \
+	usr/bin/toren-prowl \
 	usr/share/toren/session/toren-activate \
 	usr/share/toren/shell-desktop/shell.qml \
 	usr/share/toren/hyprland/hyprland.lua \
@@ -42,7 +43,7 @@ for f in \
 		exit 1
 	fi
 done
-for f in usr/bin/toren usr/bin/toren-session usr/share/toren/session/toren-activate; do
+for f in usr/bin/toren usr/bin/toren-session usr/bin/toren-prowl usr/share/toren/session/toren-activate; do
 	[ -x "$STAGE/$f" ] || { echo "build-repo: $f is not executable" >&2; exit 1; }
 done
 
