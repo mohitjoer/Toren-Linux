@@ -13,7 +13,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren layout next\|prev` | Cycle the current workspace's layout. |
 | `toren theme set [NAME]` | Switch to a named look (wallpaper, light or dark, colours); no NAME lists them. |
 | `toren theme current` | The palette in use. |
-| `toren brightness get\|set V\|up\|down [--device panel\|kbd]` | Screen and keyboard backlight. |
+| `toren brightness get\|set V\|up\|down [--device panel\|kbd\|external\|ddc-N]` | Screen, keyboard backlight, and DDC/CI external monitors. |
 | `toren ipc call toren FUNCTION [ARGS]` | Call the desktop the way a keybinding does (see [`desktop.md`](desktop.md)). |
 | `toren binds` | The keybinding catalogue as JSON (what the cheatsheet and the Keybinds page show). |
 | `toren wm status` / `toren wm act ID [ARGS]` | The compositor seam: version, capabilities, one action. |

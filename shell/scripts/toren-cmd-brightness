@@ -7,5 +7,7 @@
 #
 # The write goes through systemd-logind (see `toren brightness --help`). The
 # archive's brightnessctl cannot do it: its sysfs file is group video, the user is
-# not in video, and that build has no logind support of its own.
+# not in video, and that build has no logind support of its own. With no internal
+# panel (a desktop), `toren brightness` falls back to the first external DDC/CI
+# monitor, so the same keys work there too.
 exec toren brightness set "${1:?usage: toren-cmd-brightness <+N|-N|N%>}"

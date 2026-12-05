@@ -45,7 +45,7 @@ toren <command> [flags]
 | `share`       | `toren share send\|receive\|devices`                           | Tailscale Taildrop file transfer: send files to peers, receive into `~/Downloads`, and notify desktop.                    |
 | `enable`      | `toren enable [service]`                                       | Enables an optional service (`fingerprint`, `docker`, `bluetooth`, `printing`, `ssh`, `libvirt`, `tailscale`).            |
 | `disable`     | `toren disable [service]`                                      | Disables an optional service and safely rolls back its configuration.                                                     |
-| `brightness`  | `toren brightness [set\|get\|list] [value]`                    | Direct backlight control for screens and keyboard illumination without group permission friction.                         |
+| `brightness`  | `toren brightness [set\|get\|list] [value] [--device panel\|kbd\|external]` | Direct backlight control for screens, keyboard illumination and DDC/CI monitors without group permission friction. |
 
 ---
 

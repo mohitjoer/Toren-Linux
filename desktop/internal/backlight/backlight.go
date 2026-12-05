@@ -27,11 +27,15 @@ import (
 const (
 	ClassBacklight = "backlight"
 	ClassLEDs      = "leds"
+	// ClassDDC is not a sysfs class: it is an external monitor reached over
+	// DDC/CI through ddcutil and an i2c bus.
+	ClassDDC = "ddc"
 )
 
 // What a device lights.
 const (
 	KindPanel    = "panel"
+	KindExternal = "external"
 	KindKeyboard = "keyboard"
 )
 
@@ -51,19 +55,28 @@ const Gamma = 3.0
 // less than one.
 const MinPercent = 1.0
 
-// Device is one backlight or keyboard backlight.
+// Device is one backlight, keyboard backlight or DDC/CI monitor.
 type Device struct {
-	Class      string `json:"class"`          // ClassBacklight or ClassLEDs
-	Name       string `json:"name"`           // intel_backlight, asus::kbd_backlight
-	Kind       string `json:"kind"`           // KindPanel or KindKeyboard
-	Type       string `json:"type,omitempty"` // raw, firmware or platform (screens only)
+	Class      string `json:"class"`          // ClassBacklight, ClassLEDs or ClassDDC
+	Name       string `json:"name"`           // intel_backlight, asus::kbd_backlight, ddc-7
+	Kind       string `json:"kind"`           // KindPanel, KindExternal or KindKeyboard
+	Type       string `json:"type,omitempty"` // raw, firmware, platform or ddc
 	Brightness int    `json:"brightness"`
 	Max        int    `json:"max"`
-	Dir        string `json:"-"` // the sysfs directory the values were read from
+	Bus        int    `json:"bus,omitempty"`    // i2c bus of a DDC/CI monitor
+	Label      string `json:"label,omitempty"`  // ddcutil's DRM connector, e.g. card1-DP-2
+	Unread     bool   `json:"unread,omitempty"` // the current DDC level is unknown
+	Dir        string `json:"-"`                // the sysfs directory the values were read from
 }
 
-// File is the attribute a sysfs write goes to.
-func (d Device) File() string { return filepath.Join(d.Dir, "brightness") }
+// File is the attribute a sysfs write goes to. A DDC/CI monitor has no sysfs
+// brightness file, so the empty string keeps a careless writer from touching one.
+func (d Device) File() string {
+	if d.Class == ClassDDC {
+		return ""
+	}
+	return filepath.Join(d.Dir, "brightness")
+}
 
 // Percent is the linear level, 0..100: what a slider and the OSD show.
 func (d Device) Percent() float64 {
