@@ -62,6 +62,12 @@ Every pull request that touches the packaging, and every `dev-unstable` commit
 whose `ci` workflow passed, runs this. The built repository is kept as the
 `toren-xbps-repo` artifact for seven days.
 
+The signing pipeline is verified end to end by `tests/xbps-repo-e2e.sh`: it
+builds and signs a repository with `build-repo.sh`, serves it locally, and
+confirms `xbps-install` accepts the signed repository/package when the key is
+trusted and refuses it when it is not. It skips on machines without xbps and
+runs in the Void CI container.
+
 ## Turning publishing on (once, by the owner)
 
 Nothing is published until these are done. An unsigned repository is never

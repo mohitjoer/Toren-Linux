@@ -328,17 +328,24 @@ export` hands it the navigation, the keys, their types, their permitted values,
 
 ## M8 — Repository and release
 
-_Status: the control package builds and the XBPS repository is indexed by
-`packaging/xbps/build-repo.sh`. Nothing has been published; the built repository
-is unsigned._
+_Status: the control package builds and the XBPS repository is indexed and signed
+by `packaging/xbps/build-repo.sh` (`xbps-rindex --sign` / `--sign-pkg`, gated on
+`XBPS_SIGNING_KEY`, `--signedby "Toren Linux"`). Machines trust the key in
+`system/xbps-keys/` (applied to `/var/db/xbps/keys` by `installation/apply-repo.sh`),
+and the `xbps-repo` workflow publishes only when the signing key is set — an
+unsigned repository is never published. `tests/xbps-repo-e2e.sh` verifies
+`toren update` end to end against a local signed repository._
 
 - [x] The `toren` package, built reproducibly: `SOURCE_DATE_EPOCH` pinned, `-trimpath`, mtimes
       and modes normalized. Two builds are byte-identical, which is checked rather than asserted
-- [x] XBPS repository indexed with `xbps-rindex` (`packaging/xbps/build-repo.sh`)
+- [x] XBPS repository indexed and signed with `xbps-rindex`
+      (`packaging/xbps/build-repo.sh`)
 - [ ] The other packages the stack names — `toren-terminal` and the session and portal
       packages. Everything built so far ships in the one `toren` package, and `toren-shell`
       and `toren-hub` are a binary and a launcher inside it, not packages of their own
-- [ ] Published, and `toren update` verified against a machine that installed from it
+- [x] `toren update` verified end to end against a local signed repository
+      (`tests/xbps-repo-e2e.sh`); publishing to GitHub Pages awaits the
+      `XBPS_SIGNING_KEY` secret and Pages deployment
 - [x] Release pipeline: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the ISO with the same steps as CI (`.github/actions/build-iso`), boot-tests it in QEMU (strict), writes `SHA256SUMS`, signs it with minisign when `MINISIGN_SECRET_KEY` is set, and publishes a GitHub Release (`-alpha`/`-beta`/`-rc` tags as pre-releases)
 - [ ] First tagged release (`v0.1.0-beta.1`) published, with the install steps in `README.md` checked end to end on real hardware
 
