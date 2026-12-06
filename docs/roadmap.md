@@ -113,13 +113,13 @@ _Status: complete in `dev-unstable`. The Void Linux Live ISO builder (`installat
 - [x] `installation/build-iso-void_test.sh` — validation suite asserting required packages, runit services, and postsetup hooks
 - [x] `installation/toren-installer.sh` — guided disk partitioner, rootfs installer, fstab generator, and GRUB EFI bootloader config
 - [x] Fast offline install pipeline: optional pre-built `rootfs.btrfs.zst` block-image deploy (`zstd -dc` + `btrfstune -u` + `btrfs filesystem resize max`), background page-cache pre-warming & Argon2id calibration, pre-built `crypt`+`btrfs` initramfs reuse, parallel `grub-install`, and `toren.console=1` quick-install boot mode
-- [x] Full-disk encryption (LUKS2 + argon2id) in `installation/toren-installer.sh` with dedicated `/boot` partition, dracut crypt module, and Plymouth password prompt integration
+- [x] Full-disk encryption (LUKS2 + argon2id) in `installation/toren-installer.sh` with dedicated `/boot` partition, dracut crypt module, Plymouth password prompt integration, and encrypted-boot tty1 autologin into the Wayland session
 - [x] `desktop/cmd/toren/install.go` and `session/applications/toren-installer.desktop` — CLI and desktop entry launcher for the installer
 - [x] `packaging/xbps/build-repo.sh` and `.github/workflows/xbps-repo.yml` — automated XBPS binary package creation via `xbps-create` and repository indexing via `xbps-rindex`
 - [x] CI automation in `.github/workflows/ci.yml` producing verified ISO artifacts and sha256 checksums
 - [x] Hybrid GPU management: `toren gpu`, `system/helpers/prime-run`, and `toren power` for NVIDIA RTX 3050 D3cold power management
 - [x] Daily-driver services ([`docs/system-services.md`](system-services.md)): clock sync (`chrony`), a default inbound firewall (`nftables`, `system/nftables/nftables.conf`), removable-media mounting (`udisks2`), firmware updates (`fwupd`) and printing (`cups`), installed and enabled on the live ISO and on installed systems
-- [ ] Installer end to end in CI (`installation/ci/installer-e2e.sh`, the `installer-e2e` job): install the freshly built ISO onto a disk image, boot the plain install to runit stage 2, unlock the encrypted one and check its crypttab, fstab and GRUB. Non-blocking until it has passed on `dev-unstable`; booting the encrypted install (passphrase over serial) is the next step
+- [x] Installer end to end in CI (`installation/ci/installer-e2e.sh`, the `installer-e2e` job): install the freshly built ISO onto a disk image, verify crypttab, fstab and GRUB for LUKS2, then boot both plain and encrypted installs in QEMU to runit stage 2 with the encrypted passphrase supplied over serial
 - [x] ~~Zed updates~~: Zed was removed from the ISO (Neovim is the default editor), so there is nothing to carry. Was: the ISO installs Zed's prebuilt release (`ZED_VERSION` in `build-iso-void.sh`) into `/usr/lib/zed`. Void has no Zed package, `toren update` does not touch it, and Zed's own updater cannot write to `/usr/lib/zed`, so an install keeps the Zed it shipped with. Repackage the release as an XBPS package in Toren's repository, so `toren update` carries new versions
 - [x] The Quickshell desktop ships as `shell-desktop/` and is the default shell (`org.toren.shell desktop-shell`): byte-identical to its pin, Lua dispatches rewritten for Hyprland 0.49, and every Toren keybinding answered by `shell-desktop/toren/TorenBridge.qml`. Toren's own shell runs only when chosen; it is never switched to automatically. See `shell-desktop/toren/README.md`
 - [x] The desktop's colours follow the wallpaper (matugen, Toren's template config), the dock is on at first login, and Super+W / Super+Shift+W open the wallpaper picker. `toren update` applies a pulled `dev-unstable` through `installation/apply-repo.sh`, which `apply-repo_test.sh` keeps equal to the ISO build
@@ -133,7 +133,9 @@ Exit criterion: an Toren ISO boots on a clean machine into the live Wayland desk
 _Status: the session is now wired end to end in source and packaged — entry
 point, the runit user services, the SDDM drop-in and all six registrations,
 with `toren doctor` asserting that every registration is installed and that
-every service points at a binary that exists._
+every service points at a binary that exists. Encrypted installs hand off from
+the disk unlock prompt to the user's Wayland session, where hyprlock owns
+subsequent locking._
 
 Before any shell work, because it validates the base-layer bet.
 
@@ -175,6 +177,7 @@ Before any shell work, because it validates the base-layer bet.
       Screenshot portal at all and a screenshot keybinding produces nothing
 - [x] Verified under a screenshot round trip — both the granted path (the dispatcher returns a real PNG) and the consent path (the GTK access dialog appears; Allow stores the permission, Deny is remembered silently in the permission store under app id "") — raw guest serial output in the Stage 4 verification run
 - [ ] Verified under screen sharing, camera access, the GTK file chooser and a secret round-trip — none of which can be done without a display
+- [x] Encrypted boot authentication flows directly into the user session without a passwordless sudo rule; hyprlock handles session locking
 
 M6 owns the shell. The `quickshell` runit service reads
 `/usr/share/toren/shell` with `quickshell -p`.
@@ -215,7 +218,9 @@ source and is not in the archive, so there is no quickshell here to run and no
 qmllint to check the QML with. What is checked instead is everything checkable
 without an engine, and that check found four real faults while it was being
 written. The vendored tree is exempt from it by declaration, and that exemption
-has a price: the bridges into the tree are a contract that nothing checks._
+has a price: the bridges into the tree are a contract that nothing checks. The
+encrypted QEMU installer E2E verifies the boot path through runit stage 2 before
+the shell owns the Wayland session._
 
 - `toren-greeter`, which runs `weston --shell=kiosk` and hosts Toren's own login
   surface. It had no owner until the SDDM drop-in made the dependency explicit:

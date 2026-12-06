@@ -989,7 +989,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 		printf "  5. Deploy rootfs via rsync to /mnt/toren-target\n"
 		printf "  6. Configure /etc/crypttab, dracut crypt module, fstab with persistent UUIDs, and GRUB rd.luks.uuid\n"
 		printf "  7. Set credentials: user '%s' password, root: %s\n" "$USERNAME_INPUT" "$ROOT_STATUS"
-		printf "  8. Remove live-only configs (agetty autologin, NOPASSWD, live session files)\n"
+		printf "  8. Configure encrypted-boot tty1 autologin and remove live-only configs\n"
 		printf "  9. Run post-installation verification check (verifying /etc/crypttab and initramfs crypt support).\n\n"
 	else
 		printf "  1. Partition %s (GPT for UEFI with 512MB ESP, or MBR for BIOS)\n" "$TARGET_DISK"
@@ -1544,6 +1544,22 @@ rm -f "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
 rm -f "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
 
+# An encrypted boot already authenticates the user at the disk unlock prompt.
+# Start the installed user's Wayland session directly after tty1 login.
+if [ "$ENCRYPT_DISK" -eq 1 ]; then
+	mkdir -p "$TARGET_DIR/etc/sv/agetty-tty1" "$TARGET_DIR/etc/profile.d"
+	printf 'GETTY_ARGS="--autologin %s --noclear"\n' "$USERNAME_INPUT" > "$TARGET_DIR/etc/sv/agetty-tty1/conf"
+	cat >"$TARGET_DIR/etc/profile.d/toren-autologin.sh" <<'PROFILE'
+if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+	exec /usr/share/toren/session/toren-session
+fi
+PROFILE
+	chmod 0755 "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
+	if [ -f "$TARGET_DIR/etc/zsh/zprofile" ] && ! grep -q 'toren-autologin.sh' "$TARGET_DIR/etc/zsh/zprofile"; then
+		printf '%s\n' "[ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'" >> "$TARGET_DIR/etc/zsh/zprofile"
+	fi
+fi
+
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
        #                    #         Toren Linux Beta 001
@@ -1598,23 +1614,6 @@ chmod 0440 "$TARGET_DIR/etc/sudoers.d/wheel"
 if [ -f "$TARGET_DIR/etc/sudoers" ]; then
 	sed -i '/NOPASSWD/d' "$TARGET_DIR/etc/sudoers"
 fi
-
-# The session dismisses the boot splash before the compositor claims KMS, and
-# plymouthd runs as root, so the wheel group gets exactly these commands without
-# a password. Every other sudo call still asks for one. The drop-in name sorts
-# after "wheel" on purpose: sudo applies the LAST matching entry, so a file
-# sorted before wheel would be overridden by wheel's password rule.
-cat >"$TARGET_DIR/etc/sudoers.d/zz-toren-session" <<'SUDOERS'
-# Toren's session: the boot splash is dismissed by toren-session before the
-# compositor claims KMS. plymouthd runs as root, so these exact commands are
-# the only passwordless privileges the session needs. Both spellings are
-# granted because sudo resolves a bare name through secure_path, where
-# /usr/sbin precedes /usr/bin. The file name sorts after "wheel" because
-# sudo applies the last matching sudoers entry.
-Cmnd_Alias TOREN_SESSION_PLYMOUTH = /usr/bin/plymouth deactivate, /usr/sbin/plymouth deactivate, /usr/bin/plymouth --quit, /usr/sbin/plymouth --quit, /usr/bin/plymouth --quit --wait, /usr/sbin/plymouth --quit --wait, /usr/bin/killall -9 plymouthd, /usr/sbin/killall -9 plymouthd, /usr/bin/pkill -9 -x plymouthd, /usr/sbin/pkill -9 -x plymouthd
-%wheel ALL=(root) NOPASSWD: TOREN_SESSION_PLYMOUTH
-SUDOERS
-chmod 0440 "$TARGET_DIR/etc/sudoers.d/zz-toren-session"
 
 # Enable core system runit services
 mkdir -p "$TARGET_DIR/etc/runit/runsvdir/default"
