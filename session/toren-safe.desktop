@@ -11,5 +11,5 @@ Name=Toren Linux (safe mode)
 Comment=Toren Linux minimal recovery session
 TryExec=/usr/share/toren/session/toren-session-safe
 Exec=/usr/share/toren/session/toren-session-safe
-DesktopNames=Toren
+DesktopNames=ASURA
 Keywords=Hyprland;Recovery;SafeMode;Toren;

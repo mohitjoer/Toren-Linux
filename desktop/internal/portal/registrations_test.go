@@ -70,7 +70,7 @@ func mkdirAll(t *testing.T, path string) {
 func TestEveryRegistrationIsSanctioned(t *testing.T) {
 	allowed := map[string]bool{
 		"/usr/share/wayland-sessions/toren.desktop":                 true,
-		"/usr/share/xdg-desktop-portal/toren-portals.conf":          true,
+		"/usr/share/xdg-desktop-portal/asura-portals.conf":          true,
 		"/usr/share/glib-2.0/schemas/org.toren.shell.gschema.xml":   true,
 		"/usr/share/glib-2.0/schemas/org.toren.desktop.gschema.xml": true,
 	}
@@ -130,14 +130,14 @@ func TestMissingRegistrationIsNamed(t *testing.T) {
 func TestRegistrationWithMissingTargetIsNamed(t *testing.T) {
 	env := installedTree(t)
 	if err := os.RemoveAll(filepath.Join(env.Root,
-		"/usr/share/toren/session/toren-portals.conf")); err != nil {
+		"/usr/share/toren/session/asura-portals.conf")); err != nil {
 		t.Fatal(err)
 	}
 
 	findings := CheckRegistrations(env)
 	found := false
 	for _, finding := range findings {
-		if finding.Path == "/usr/share/xdg-desktop-portal/toren-portals.conf" {
+		if finding.Path == "/usr/share/xdg-desktop-portal/asura-portals.conf" {
 			found = true
 			if !finding.Installed {
 				t.Error("a registration whose target is missing was reported as " +

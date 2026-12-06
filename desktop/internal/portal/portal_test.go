@@ -7,29 +7,15 @@ import (
 	"testing"
 )
 
-const goodConfig = `[default]
-use=hyprland;
-
-[org.gnome.impl.portal.ScreenCast]
-use=hyprland;
-
-[org.gnome.impl.portal.Screenshot]
-use=hyprland;
-
-[org.gnome.impl.portal.FileChooser]
-use=gtk;
-
-[org.gnome.impl.portal.OpenURI]
-use=gtk;
-
-[org.gnome.impl.portal.Print]
-use=gtk;
-
-[org.gnome.impl.portal.Secret]
-use=lxqt;
-
-[org.gnome.impl.portal.Access]
-use=gtk;
+const goodConfig = `[preferred]
+default=hyprland;gtk;
+org.freedesktop.impl.portal.ScreenCast=hyprland;
+org.freedesktop.impl.portal.Screenshot=hyprland;
+org.freedesktop.impl.portal.FileChooser=gtk;
+org.freedesktop.impl.portal.OpenURI=gtk;
+org.freedesktop.impl.portal.Print=gtk;
+org.freedesktop.impl.portal.Secret=lxqt;
+org.freedesktop.impl.portal.Access=gtk;
 `
 
 // machine is a synthetic machine with a portal configuration on disk.
@@ -101,7 +87,7 @@ func (m *machine) writeUser(body string) {
 }
 
 // writeUserNamed writes a configuration under a specific file name, which is how
-// the silent failure is staged: adoption writes toren-portals.conf, and the
+// the silent failure is staged: adoption writes asura-portals.conf, and the
 // session identity is then wrong, so the dispatcher never looks at that file.
 func (m *machine) writeUserNamed(name, body string) {
 	m.t.Helper()
@@ -135,10 +121,10 @@ func (m *machine) writeAt(relative, body string) {
 // nothing complains.
 func TestConfigFileDerivation(t *testing.T) {
 	tests := []struct{ desktop, want string }{
-		{"Toren", "toren-portals.conf"},
-		{"toren", "toren-portals.conf"},
-		{"TOREN", "toren-portals.conf"},
-		{" Toren ", "toren-portals.conf"},
+		{"ASURA", "asura-portals.conf"},
+		{"asura", "asura-portals.conf"},
+		{"ASURA", "asura-portals.conf"},
+		{" ASURA ", "asura-portals.conf"},
 		{"GNOME", "gnome-portals.conf"},
 		{"", "-portals.conf"},
 	}
@@ -212,7 +198,7 @@ func TestWrongDesktopIdentityIsTheRootCause(t *testing.T) {
 func TestLowercaseIdentityFindsTheFileButIsStillWrong(t *testing.T) {
 	m := newMachine(t)
 	m.writeUser(goodConfig)
-	m.desktop = "toren"
+	m.desktop = "asura"
 
 	resolution := Resolve(m.env())
 
@@ -236,7 +222,8 @@ func TestLowercaseIdentityFindsTheFileButIsStillWrong(t *testing.T) {
 // machine, and it produces a dispatcher error rather than a fallback.
 func TestStaleGNOMEPreferenceIsNamed(t *testing.T) {
 	m := newMachine(t)
-	m.writeUser(strings.ReplaceAll(goodConfig, "use=hyprland;", "use=gnome;"))
+	m.writeUser(strings.Replace(goodConfig,
+		"default=hyprland;gtk;", "default=gnome;", 1))
 
 	resolution := Resolve(m.env())
 
@@ -277,8 +264,8 @@ func TestInterfaceNamedToABackendThatCannotServeIt(t *testing.T) {
 	// The configuration as it was: Secret named gtk. Every other interface
 	// names the backend that serves it, so this is a file that reads correctly.
 	m.writeUser(strings.Replace(goodConfig,
-		"[org.gnome.impl.portal.Secret]\nuse=lxqt;",
-		"[org.gnome.impl.portal.Secret]\nuse=gtk;", 1))
+		"org.freedesktop.impl.portal.Secret=lxqt;",
+		"org.freedesktop.impl.portal.Secret=gtk;", 1))
 
 	// gtk is installed, its descriptor is readable, and it does not implement
 	// Secret. That is the whole failure.
@@ -391,8 +378,8 @@ func TestNoConfigurationAtAll(t *testing.T) {
 // TestParseHandlesCommentsAndSpacing covers the INI details.
 func TestParseHandlesCommentsAndSpacing(t *testing.T) {
 	config, err := Parse("# a comment\n; another\n\n" +
-		"  [default]  \n  use = hyprland ;\n" +
-		"[org.gnome.impl.portal.Print]\nuse=gtk;\n")
+		"  [preferred]  \n  default = hyprland ;\n" +
+		"org.freedesktop.impl.portal.Print=gtk;\n")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -400,7 +387,7 @@ func TestParseHandlesCommentsAndSpacing(t *testing.T) {
 	if backend, ok := config.Backend("default"); !ok || backend != "hyprland" {
 		t.Errorf("default backend = %q, %v", backend, ok)
 	}
-	if backend, ok := config.Backend("org.gnome.impl.portal.Print"); !ok || backend != "gtk" {
+	if backend, ok := config.Backend("org.freedesktop.impl.portal.Print"); !ok || backend != "gtk" {
 		t.Errorf("Print backend = %q, %v", backend, ok)
 	}
 	if _, ok := config.Backend("org.gnome.impl.portal.Nothing"); ok {
@@ -411,7 +398,7 @@ func TestParseHandlesCommentsAndSpacing(t *testing.T) {
 // TestBackendTrimsTheListSemicolon covers `use=hyprland;` being a single
 // backend in a list rather than a name with a semicolon in it.
 func TestBackendTrimsTheListSemicolon(t *testing.T) {
-	config, err := Parse("[default]\nuse=hyprland;\n")
+	config, err := Parse("[preferred]\ndefault=hyprland;\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +411,7 @@ func TestBackendTrimsTheListSemicolon(t *testing.T) {
 // the two files this project actually ships.
 //
 // They are two different files with two different authors. The package installs
-// /usr/share/xdg-desktop-portal/toren-portals.conf, which is the location and
+// /usr/share/xdg-desktop-portal/asura-portals.conf, which is the location and
 // name portals.conf(5) prescribes for a desktop's default — the same directory
 // gnome-portals.conf sits in. `toren adopt` writes the user's generic
 // portals.conf, because it needs no root. Resolve only ever looked for the
@@ -440,7 +427,7 @@ func TestConfigurationLocations(t *testing.T) {
 		{
 			name: "the file the package ships",
 			write: func(m *machine) {
-				m.writeAt("root/usr/share/xdg-desktop-portal/toren-portals.conf", goodConfig)
+				m.writeAt("root/usr/share/xdg-desktop-portal/asura-portals.conf", goodConfig)
 			},
 			wantSource: SourceSystem,
 		},
@@ -492,7 +479,7 @@ func TestConfigurationLocations(t *testing.T) {
 // The shipped configuration is what doctor reads on a real machine: it has to
 // satisfy the check, with sections spelled as the backends declare them.
 func TestShippedPortalConfigSatisfiesTheCheck(t *testing.T) {
-	body, err := os.ReadFile("../../../session/toren-portals.conf")
+	body, err := os.ReadFile("../../../session/asura-portals.conf")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +488,7 @@ func TestShippedPortalConfigSatisfiesTheCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	if problems := checkBackends(*config); len(problems) != 0 {
-		t.Errorf("session/toren-portals.conf fails doctor: %v", problems)
+		t.Errorf("session/asura-portals.conf fails doctor: %v", problems)
 	}
 }
 

@@ -257,7 +257,7 @@ func runAdoptExecute(root string) int {
 		"/etc/issue",
 		"/etc/motd",
 		"/usr/share/wayland-sessions/toren.desktop",
-		"/usr/share/xdg-desktop-portal/toren-portals.conf",
+		"/usr/share/xdg-desktop-portal/asura-portals.conf",
 	}
 
 	fmt.Println("Creating atomic backup of existing configurations...")
@@ -313,7 +313,7 @@ Keywords=wayland;hyprland;desktop;toren;toren;
 	// 4. Deploy XDG Desktop Portal configuration
 	portalDir := filepath.Join(root, "usr", "share", "xdg-desktop-portal")
 	_ = os.MkdirAll(portalDir, 0755)
-	portalConfPath := filepath.Join(portalDir, "toren-portals.conf")
+	portalConfPath := filepath.Join(portalDir, "asura-portals.conf")
 	portalConf := `[preferred]
 default=hyprland;gtk
 org.freedesktop.impl.portal.Screenshot=hyprland
@@ -323,7 +323,7 @@ org.freedesktop.impl.portal.ScreenCast=hyprland
 		fmt.Fprintf(os.Stderr, "toren adopt: failed to write %s: %v\n", portalConfPath, err)
 		return exitFail
 	}
-	state.CreatedFiles = append(state.CreatedFiles, "/usr/share/xdg-desktop-portal/toren-portals.conf")
+	state.CreatedFiles = append(state.CreatedFiles, "/usr/share/xdg-desktop-portal/asura-portals.conf")
 
 	// 5. Run apply-repo.sh if available
 	applyScript := filepath.Join(root, "usr", "share", "toren", "installation", "apply-repo.sh")
@@ -508,7 +508,7 @@ func generateRestoreScript(_ string, backedUp []string) string {
 
 	b.WriteString("# 1. Remove ASURA session registrations\n")
 	b.WriteString("rm -f /usr/share/wayland-sessions/toren.desktop\n")
-	b.WriteString("rm -f /usr/share/xdg-desktop-portal/toren-portals.conf\n\n")
+	b.WriteString("rm -f /usr/share/xdg-desktop-portal/asura-portals.conf\n\n")
 
 	b.WriteString("# 2. Restore original files\n")
 	for _, f := range backedUp {
