@@ -6,7 +6,6 @@ set -eu
 
 DUAL_BOOT=0
 DRY_RUN=0
-PREWARM_ONLY=0
 PROBE_DISK=""
 SHRINK_PART=""
 SHRINK_TO_MB=""
@@ -34,10 +33,6 @@ while [ $# -gt 0 ]; do
 			;;
 		--no-encrypt)
 			ENCRYPT_ARG=0
-			shift
-			;;
-		--prewarm)
-			PREWARM_ONLY=1
 			shift
 			;;
 		--config)
@@ -91,54 +86,6 @@ while [ $# -gt 0 ]; do
 			;;
 	esac
 done
-
-ROOTFS_BTRFS_IMAGE="/usr/share/toren/rootfs.btrfs.zst"
-ROOTFS_BTRFS_FAST=0
-SHA256_CHECK_PID=""
-ARGON2_BENCH_PID=""
-
-start_background_speedups() {
-	[ "$DRY_RUN" -eq 0 ] || return 0
-
-	if [ "$PREWARM_ONLY" -eq 1 ] && [ "$(awk '/^MemTotal:/ {print ($2 >= 4194304) ? 1 : 0}' /proc/meminfo 2>/dev/null || echo 0)" -eq 1 ]; then
-		PREWARM_IMAGE=""
-		[ -f /run/initramfs/live/LiveOS/squashfs.img ] && PREWARM_IMAGE=/run/initramfs/live/LiveOS/squashfs.img
-		[ -n "$PREWARM_IMAGE" ] || [ ! -f "$ROOTFS_BTRFS_IMAGE" ] || PREWARM_IMAGE="$ROOTFS_BTRFS_IMAGE"
-		if [ -n "$PREWARM_IMAGE" ]; then
-			cat "$PREWARM_IMAGE" >/dev/null 2>&1 &
-		fi
-	fi
-
-	if [ -f /usr/share/toren/SHA256SUM ] && [ -f "$ROOTFS_BTRFS_IMAGE" ] && command -v sha256sum >/dev/null 2>&1; then
-		(
-			cd /usr/share/toren || exit 1
-			sha256sum -c SHA256SUM >/dev/null 2>&1
-		) &
-		SHA256_CHECK_PID=$!
-	fi
-	if command -v cryptsetup >/dev/null 2>&1; then
-		cryptsetup benchmark --pbkdf argon2id >/dev/null 2>&1 &
-		ARGON2_BENCH_PID=$!
-	fi
-}
-
-wait_for_sha256_check() {
-	[ -n "$SHA256_CHECK_PID" ] || return 0
-	if wait "$SHA256_CHECK_PID"; then
-		printf "  Root image checksum verified.\n"
-	else
-		printf "  Warning: root image checksum failed; using the copy fallback.\n" >&2
-		SHA256_CHECK_PID=""
-		return 1
-	fi
-	SHA256_CHECK_PID=""
-}
-
-start_background_speedups
-if [ "$PREWARM_ONLY" -eq 1 ]; then
-	wait
-	exit 0
-fi
 
 # Answer file parsing (unattended configuration)
 CFG_DISK=""
@@ -1023,7 +970,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 		printf "  5. Deploy rootfs via rsync to /mnt/toren-target\n"
 		printf "  6. Configure /etc/crypttab, dracut crypt module, fstab with persistent UUIDs, and GRUB rd.luks.uuid\n"
 		printf "  7. Set credentials: user '%s' password, root: %s\n" "$USERNAME_INPUT" "$ROOT_STATUS"
-		printf "  8. Configure encrypted-boot tty1 autologin and remove live-only configs\n"
+		printf "  8. Remove live-only configs (agetty autologin, NOPASSWD, live session files)\n"
 		printf "  9. Run post-installation verification check (verifying /etc/crypttab and initramfs crypt support).\n\n"
 	else
 		printf "  1. Partition %s (GPT for UEFI with 512MB ESP, or MBR for BIOS)\n" "$TARGET_DISK"
@@ -1193,15 +1140,13 @@ fi
 
 mkdir -p "$TARGET_DIR"
 
-mount_btrfs_subvolumes() {
-	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@" "$PART_ROOT_FS" "$TARGET_DIR"
-	mkdir -p "$TARGET_DIR/home" "$TARGET_DIR/.snapshots"
-	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@home" "$PART_ROOT_FS" "$TARGET_DIR/home"
-	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@snapshots" "$PART_ROOT_FS" "$TARGET_DIR/.snapshots"
-}
-
-format_btrfs_target() {
+if [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
+	printf "  Formatting root with Btrfs and creating subvolumes (@, @home, @snapshots)...\n"
 	mkfs.btrfs -f -L "TOREN_ROOT" "$PART_ROOT_FS"
+	FS_TYPE="btrfs"
+	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
+	
+	# Temporary mount to create subvolumes
 	TMP_BTRFS="/mnt/toren-subvols.$$"
 	mkdir -p "$TMP_BTRFS"
 	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS"
@@ -1210,39 +1155,29 @@ format_btrfs_target() {
 	btrfs subvolume create "$TMP_BTRFS/@snapshots"
 	umount "$TMP_BTRFS"
 	rmdir "$TMP_BTRFS"
-	mount_btrfs_subvolumes
-}
 
-mount_boot_and_efi() {
-	if [ "$ENCRYPT_DISK" -eq 1 ]; then
-		mkdir -p "$TARGET_DIR/boot"
-		mount "$PART_BOOT" "$TARGET_DIR/boot"
-	fi
-	if [ "$IS_UEFI" -eq 1 ]; then
-		mkdir -p "$TARGET_DIR/boot/efi"
-		mount "$PART_EFI" "$TARGET_DIR/boot/efi"
-	fi
-}
-
-if [ "$FS_CHOICE" != "2" ] && [ -f "$ROOTFS_BTRFS_IMAGE" ] && command -v zstd >/dev/null 2>&1 && command -v btrfstune >/dev/null 2>&1 && command -v btrfs >/dev/null 2>&1; then
-	printf "  Using compressed Btrfs image fast path.\n"
-	FS_TYPE="btrfs"
-	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
-	ROOTFS_BTRFS_FAST=1
-elif [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
-	printf "  Formatting root with Btrfs and creating subvolumes (@, @home, @snapshots)...\n"
-	FS_TYPE="btrfs"
-	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
-	format_btrfs_target
-	mount_boot_and_efi
+	# Mount subvolumes into target tree
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@" "$PART_ROOT_FS" "$TARGET_DIR"
+	mkdir -p "$TARGET_DIR/home" "$TARGET_DIR/.snapshots"
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@home" "$PART_ROOT_FS" "$TARGET_DIR/home"
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@snapshots" "$PART_ROOT_FS" "$TARGET_DIR/.snapshots"
 else
 	printf "  Formatting root with ext4...\n"
 	mkfs.ext4 -F -L "TOREN_ROOT" "$PART_ROOT_FS"
 	FS_TYPE="ext4"
 	mount -t ext4 -o defaults,noatime "$PART_ROOT_FS" "$TARGET_DIR"
-	mount_boot_and_efi
 fi
-printf "${GREEN}✓ Filesystems ready.${RESET}\n"
+
+if [ "$ENCRYPT_DISK" -eq 1 ]; then
+	mkdir -p "$TARGET_DIR/boot"
+	mount "$PART_BOOT" "$TARGET_DIR/boot"
+fi
+
+if [ "$IS_UEFI" -eq 1 ]; then
+	mkdir -p "$TARGET_DIR/boot/efi"
+	mount "$PART_EFI" "$TARGET_DIR/boot/efi"
+fi
+printf "${GREEN}✓ Filesystems ready and mounted.${RESET}\n"
 
 step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
@@ -1323,7 +1258,7 @@ deploy_rootfs_fast() {
 				printf '%s\0' "$top"
 			done
 		fi
-	} | copy_items 256
+	} | copy_items 64
 
 	# The split folders were made with mkdir; give them their owners, modes and
 	# times from the source, as cp -a does for everything else.
@@ -1335,48 +1270,7 @@ deploy_rootfs_fast() {
 	done
 }
 
-
-deploy_rootfs_btrfs_image() {
-	[ "$ROOTFS_BTRFS_FAST" -eq 1 ] || return 1
-	wait_for_sha256_check || return 1
-	printf "  Streaming compressed Btrfs image to %s...\n" "$PART_ROOT_FS"
-	zstd -dc "$ROOTFS_BTRFS_IMAGE" >"$PART_ROOT_FS" || return 1
-	btrfstune -u "$PART_ROOT_FS" || return 1
-	TMP_BTRFS="/mnt/toren-image.$$"
-	mkdir -p "$TMP_BTRFS"
-	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS" || { rmdir "$TMP_BTRFS"; return 1; }
-	btrfs filesystem resize max "$TMP_BTRFS" || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
-	if [ ! -d "$TMP_BTRFS/@" ]; then
-		umount "$TMP_BTRFS" 2>/dev/null || true
-		rmdir "$TMP_BTRFS" 2>/dev/null || true
-		return 1
-	fi
-	umount "$TMP_BTRFS"
-	rmdir "$TMP_BTRFS"
-	mount_btrfs_subvolumes
-}
-
-if deploy_rootfs_btrfs_image; then
-	if [ "$ENCRYPT_DISK" -eq 1 ] && [ -d "$TARGET_DIR/boot" ]; then
-		BOOT_TMP="/mnt/toren-boot.$$"
-		mkdir -p "$BOOT_TMP"
-		mount "$PART_BOOT" "$BOOT_TMP"
-		cp -a "$TARGET_DIR/boot/." "$BOOT_TMP/" 2>/dev/null || true
-		umount "$BOOT_TMP"
-		rmdir "$BOOT_TMP"
-		rm -rf "$TARGET_DIR/boot"/*
-	fi
-	mount_boot_and_efi
-else
-	if [ "$ROOTFS_BTRFS_FAST" -eq 1 ]; then
-		printf "  Btrfs image fast path unavailable; formatting and using the copy fallback.\n"
-		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
-		umount "$TARGET_DIR/home" 2>/dev/null || true
-		umount "$TARGET_DIR" 2>/dev/null || true
-		format_btrfs_target
-		mount_boot_and_efi
-	fi
-	if ! deploy_rootfs_fast; then
+if ! deploy_rootfs_fast; then
 	printf "  Parallel copy fallback to rsync...\n"
 	rsync -aW \
 		--exclude='/dev/*' \
@@ -1389,7 +1283,6 @@ else
 		--exclude='/lost+found' \
 		--exclude='/var/cache/*' \
 		/ "$TARGET_DIR/"
-	fi
 fi
 printf "${GREEN}✓ System image copied.${RESET}\n"
 
@@ -1413,7 +1306,7 @@ if [ "$ENCRYPT_DISK" -eq 1 ]; then
 		exit 1
 	fi
 	# Match dracut's default /dev/mapper/luks-<UUID> name so runit stage 1
-	# sees the mapping already open and does not prompt a second time.
+	# cryptsetup and dracut agree on the mapped device name.
 	echo "luks-$LUKS_UUID UUID=$LUKS_UUID none luks,discard" > "$TARGET_DIR/etc/crypttab"
 	chmod 0600 "$TARGET_DIR/etc/crypttab"
 
@@ -1600,22 +1493,6 @@ rm -f "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
 rm -f "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
 
-# An encrypted boot already authenticates the user at the disk unlock prompt.
-# Start the installed user's Wayland session directly after tty1 login.
-if [ "$ENCRYPT_DISK" -eq 1 ]; then
-	mkdir -p "$TARGET_DIR/etc/sv/agetty-tty1" "$TARGET_DIR/etc/profile.d"
-	printf 'GETTY_ARGS="--autologin %s --noclear"\n' "$USERNAME_INPUT" > "$TARGET_DIR/etc/sv/agetty-tty1/conf"
-	cat >"$TARGET_DIR/etc/profile.d/toren-autologin.sh" <<'PROFILE'
-if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
-	exec /usr/share/toren/session/toren-session
-fi
-PROFILE
-	chmod 0755 "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
-	if [ -f "$TARGET_DIR/etc/zsh/zprofile" ] && ! grep -q 'toren-autologin.sh' "$TARGET_DIR/etc/zsh/zprofile"; then
-		printf '%s\n' "[ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'" >> "$TARGET_DIR/etc/zsh/zprofile"
-	fi
-fi
-
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
        #                    #         Toren Linux Beta 001
@@ -1671,6 +1548,23 @@ if [ -f "$TARGET_DIR/etc/sudoers" ]; then
 	sed -i '/NOPASSWD/d' "$TARGET_DIR/etc/sudoers"
 fi
 
+# The session dismisses the boot splash before the compositor claims KMS, and
+# plymouthd runs as root, so the wheel group gets exactly these commands without
+# a password. Every other sudo call still asks for one. The drop-in name sorts
+# after "wheel" on purpose: sudo applies the LAST matching entry, so a file
+# sorted before wheel would be overridden by wheel's password rule.
+cat >"$TARGET_DIR/etc/sudoers.d/zz-toren-session" <<'SUDOERS'
+# Toren's session: the boot splash is dismissed by toren-session before the
+# compositor claims KMS. plymouthd runs as root, so these exact commands are
+# the only passwordless privileges the session needs. Both spellings are
+# granted because sudo resolves a bare name through secure_path, where
+# /usr/sbin precedes /usr/bin. The file name sorts after "wheel" because
+# sudo applies the last matching sudoers entry.
+Cmnd_Alias TOREN_SESSION_PLYMOUTH = /usr/bin/plymouth deactivate, /usr/sbin/plymouth deactivate, /usr/bin/plymouth --quit, /usr/sbin/plymouth --quit, /usr/bin/plymouth --quit --wait, /usr/sbin/plymouth --quit --wait, /usr/bin/killall -9 plymouthd, /usr/sbin/killall -9 plymouthd, /usr/bin/pkill -9 -x plymouthd, /usr/sbin/pkill -9 -x plymouthd
+%wheel ALL=(root) NOPASSWD: TOREN_SESSION_PLYMOUTH
+SUDOERS
+chmod 0440 "$TARGET_DIR/etc/sudoers.d/zz-toren-session"
+
 # Enable core system runit services
 mkdir -p "$TARGET_DIR/etc/runit/runsvdir/default"
 for svc in dbus seatd elogind udevd NetworkManager bluetoothd acpid turnstiled tlp zramen ananicy-cpp chronyd nftables cupsd toren-sysd toren-boot-guard socklog-unix nanoklogd earlyoom toren-maintenance thermald; do
@@ -1685,20 +1579,12 @@ fi
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
 
-# Enable the default Flatpak source when the installed image has Flatpak and
-# networking is available. Failure is non-fatal so offline installs succeed.
-if [ "${TOREN_ENABLE_FLATHUB:-1}" = 1 ] &&
-	[ -x "$TARGET_DIR/usr/bin/flatpak" ] &&
-	ip route show default 2>/dev/null | grep -q .; then
-	timeout 15 chroot "$TARGET_DIR" /usr/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
-fi
-
 # The quickest Void mirror for this machine (toren mirror; updates keep it).
 # Best effort: offline, or no mirror answering, keeps the default, and
 # toren-maintenance tries again on the installed system once it is online.
 # Every mirror is timed at once with a 5 s limit each, so 15 s is room enough;
 # 4 s (the old limit) cut the run off whenever any mirror was slow.
-if [ "${TOREN_INSTALL_MIRROR:-0}" = 1 ] && [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
+if [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
 	echo "Choosing the quickest package mirror..."
 	if timeout 15 chroot "$TARGET_DIR" /usr/bin/toren mirror fastest >/dev/null 2>&1; then
 		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
@@ -1799,21 +1685,10 @@ HOSTONLY
 # dracut reads udev's view of the devices from /run; give the chroot the live one.
 mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0
 INITRD_OK=0
-initramfs_has_crypt_btrfs() {
-	initrd="$1"
-	[ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] && return 0
-	command -v lsinitrd >/dev/null 2>&1 || return 1
-	contents=$(lsinitrd "$initrd" 2>/dev/null || true)
-	echo "$contents" | grep -qE '(^|/)(crypt|cryptsetup)(/|$)' || echo "$contents" | grep -q 'cryptsetup' || return 1
-	echo "$contents" | grep -qE '(^|/)btrfs(\.ko|/|$)' || return 1
-}
 for kver_dir in "$TARGET_DIR"/usr/lib/modules/*; do
 	[ -d "$kver_dir" ] || continue
 	kver=${kver_dir##*/}
-	if initramfs_has_crypt_btrfs "$TARGET_DIR/boot/initramfs-$kver.img"; then
-		INITRD_OK=1
-		printf "  Reusing existing initramfs for %s (crypt+btrfs present).\n" "$kver"
-	elif chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
+	if chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
 		INITRD_OK=1
 		printf "  Built a host-only initramfs for %s (disk drivers: %s).\n" "$kver" "${DISK_MODULES:-built in}"
 	fi
@@ -1854,10 +1729,22 @@ if [ "$IS_UEFI" -eq 1 ]; then
 		mkdir -p "$TARGET_DIR/sys/firmware/efi/efivars"
 		mount -t efivarfs efivarfs "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
 	fi
-	# Install GRUB while the final boot-entry provisioning is prepared.
-	chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck &
-	GRUB_INSTALL_PID=$!
+	chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck
 	mkdir -p "$TARGET_DIR/boot/efi/EFI/BOOT"
+	if [ "$DUAL_BOOT" -eq 0 ]; then
+		if [ -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" ]; then
+			cp -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" "$TARGET_DIR/boot/efi/EFI/BOOT/BOOTX64.EFI"
+		elif [ -f "$TARGET_DIR/boot/efi/EFI/toren/grubx64.efi" ]; then
+			cp -f "$TARGET_DIR/boot/efi/EFI/toren/grubx64.efi" "$TARGET_DIR/boot/efi/EFI/BOOT/BOOTX64.EFI"
+		fi
+	else
+		printf "  Dual-boot mode: preserving existing fallback bootloader at EFI/BOOT/BOOTX64.EFI\n"
+	fi
+	chroot "$TARGET_DIR" grub-mkconfig -o /boot/grub/grub.cfg
+
+	# os-prober inside the chroot can miss Windows. Each EFI system found from
+	# the live system that grub.cfg does not chainload gets its own entry in
+	# custom.cfg, which GRUB's 41_custom reads at boot (and keeps across updates).
 	if [ "$DUAL_BOOT" -eq 1 ] && [ -n "$OTHER_OSES" ]; then
 		: >"$TARGET_DIR/boot/grub/custom.cfg.new"
 		printf '%s\n' "$OTHER_OSES" | while IFS= read -r line; do
@@ -1867,9 +1754,7 @@ if [ "$IS_UEFI" -eq 1 ]; then
 			esp_dev=${loc%%@*}
 			efi_path=${loc#*@}
 			[ "$efi_path" != "$loc" ] || continue
-			if [ -f "$TARGET_DIR/boot/grub/grub.cfg" ] && grep -qiF "$efi_path" "$TARGET_DIR/boot/grub/grub.cfg" 2>/dev/null; then
-				continue
-			fi
+			grep -qiF "$efi_path" "$TARGET_DIR/boot/grub/grub.cfg" 2>/dev/null && continue
 			esp_uuid=$(blkid -s UUID -o value "$esp_dev" 2>/dev/null || true)
 			[ -n "$esp_uuid" ] || continue
 			rest=${line#*:}
@@ -1890,28 +1775,8 @@ CUSTOM
 			rm -f "$TARGET_DIR/boot/grub/custom.cfg.new"
 		fi
 	fi
-	if ! wait "$GRUB_INSTALL_PID"; then
-		echo "ERROR: grub-install failed" >&2
-		exit 1
-	fi
-	if [ "$DUAL_BOOT" -eq 0 ]; then
-		if [ -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" ]; then
-			cp -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" "$TARGET_DIR/boot/efi/EFI/BOOT/BOOTX64.EFI"
-		elif [ -f "$TARGET_DIR/boot/efi/EFI/toren/grubx64.efi" ]; then
-			cp -f "$TARGET_DIR/boot/efi/EFI/toren/grubx64.efi" "$TARGET_DIR/boot/efi/EFI/BOOT/BOOTX64.EFI"
-		fi
-	else
-		printf "  Dual-boot mode: preserving existing fallback bootloader at EFI/BOOT/BOOTX64.EFI\n"
-	fi
-	chroot "$TARGET_DIR" grub-mkconfig -o /boot/grub/grub.cfg
-
 else
-	chroot "$TARGET_DIR" grub-install --target=i386-pc --recheck "$TARGET_DISK" &
-	GRUB_INSTALL_PID=$!
-	if ! wait "$GRUB_INSTALL_PID"; then
-		echo "ERROR: grub-install failed" >&2
-		exit 1
-	fi
+	chroot "$TARGET_DIR" grub-install --target=i386-pc --recheck "$TARGET_DISK"
 	chroot "$TARGET_DIR" grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
@@ -1961,7 +1826,7 @@ V_CRYPT="N/A"
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
 	V_CRYPT="FAIL"
 	if [ -s "$TARGET_DIR/etc/crypttab" ] && grep -q "$LUKS_UUID" "$TARGET_DIR/etc/crypttab"; then
-		if [ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] || lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
+		if lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
 			V_CRYPT="PASS"
 		fi
 	fi

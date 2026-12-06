@@ -344,12 +344,7 @@ Rectangle {
         installProc.running = true;
     }
 
-    Component.onCompleted: { prewarmProc.running = true; refreshDisks(); refreshNetwork(); }
-
-    Process {
-        id: prewarmProc
-        command: ["sh", "-c", "BIN=/usr/bin/toren-installer; [ -x \"$BIN\" ] || BIN=/usr/share/toren/installation/toren-installer.sh; [ -x \"$BIN\" ] && \"$BIN\" --prewarm >/dev/null 2>&1 || true"]
-    }
+    Component.onCompleted: { refreshDisks(); refreshNetwork(); }
 
     Process {
         id: netStateProc
