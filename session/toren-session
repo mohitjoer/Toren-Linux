@@ -289,7 +289,7 @@ fi
 # never clobbers a user's choice (which replaces the symlink).
 USER_WALLPAPER_DIR="$HOME/.config/toren/current"
 USER_WALLPAPER_LINK="$USER_WALLPAPER_DIR/background"
-DEFAULT_WALLPAPER="/usr/share/toren/backgrounds/eva-berserk.jpg"
+DEFAULT_WALLPAPER="/usr/share/toren/backgrounds/wallhaven-jeeq.png"
 if [ ! -e "$USER_WALLPAPER_LINK" ]; then
     mkdir -p "$USER_WALLPAPER_DIR"
     ln -sf "$DEFAULT_WALLPAPER" "$USER_WALLPAPER_LINK"
@@ -299,7 +299,7 @@ fi
 # skills, so it knows this desktop from the first question. Idempotent, and
 # assistants that are not installed get nothing.
 if command -v toren-agent >/dev/null 2>&1; then
-    toren-agent wire --installed >/dev/null 2>&1 || true
+    toren-agent wire --installed >/dev/null 2>&1 &
 fi
 
 # Register prowl's MCP search in the same assistants, so they read a project
@@ -307,7 +307,7 @@ fi
 # changes tools that are installed, and a failure here must not keep the
 # desktop from starting.
 if command -v toren-prowl >/dev/null 2>&1; then
-    toren-prowl wire --installed >/dev/null 2>&1 || true
+    toren-prowl wire --installed >/dev/null 2>&1 &
 fi
 
 # Fire user post-login extension hooks in background
