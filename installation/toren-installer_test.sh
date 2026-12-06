@@ -51,6 +51,11 @@ if grep -Fq 'zz-toren-session' "$INSTALLER"; then
 	exit 1
 fi
 
+grep -Fq -- '--prewarm' "$INSTALLER" || {
+	echo "toren-installer_test: missing --prewarm background mode" >&2
+	exit 1
+}
+
 TMP_DIR=$(mktemp -d 2>/dev/null || echo "/tmp/toren-test.$$")
 cleanup() {
 	rm -rf "$TMP_DIR"
