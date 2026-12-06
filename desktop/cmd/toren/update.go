@@ -19,6 +19,33 @@ import (
 	"toren/desktop/internal/runner"
 )
 
+// resolveUpdateBranch picks the git branch for `toren update`, defaulting to
+// "main" unless flags, pinned channel, or the installed XBPS channel select
+// another branch.
+func resolveUpdateBranch(unstable bool, branch, channel, root string) string {
+	switch {
+	case unstable:
+		return "dev-unstable"
+	case branch != "":
+		return branch
+	case channel == "unstable" || channel == "dev-unstable":
+		return "dev-unstable"
+	case channel == "stable":
+		return "main"
+	}
+	if ch := pinnedChannel(root); ch != "" {
+		if b := channelBranches[ch]; b != "" {
+			return b
+		}
+	}
+	if ch, err := xbpsChannel(root); err == nil {
+		if ch == "unstable" || ch == "dev-unstable" {
+			return "dev-unstable"
+		}
+	}
+	return "main"
+}
+
 // torenUpdate runs the complete Void Linux system update lifecycle.
 //
 // Lifecycle sequence:
@@ -36,7 +63,7 @@ func torenUpdate(args []string) int {
 		dryRun     = set.Bool("dry-run", false, "do the snapshot and preserve steps, fetch nothing")
 		noSnapshot = set.Bool("no-snapshot", false, "skip the config snapshot")
 		unstable   = set.Bool("unstable", false, "pull the latest code from the dev-unstable branch")
-		branch     = set.String("branch", "", "git branch to pull code updates from (default: dev-unstable)")
+		branch     = set.String("branch", "", "git branch to pull code updates from (default: main)")
 		channel    = set.String("channel", "", "channel to update from (stable, unstable, dev-unstable)")
 		system     = set.Bool("system", false, "force update of all system packages (XBPS)")
 		torenOnly  = set.Bool("toren-only", false, "only update Toren packages and desktop components")
@@ -48,33 +75,12 @@ func torenUpdate(args []string) int {
 		return exitUsage
 	}
 
-	targetBranch := ""
-	if *unstable {
-		targetBranch = "dev-unstable"
-	} else if *branch != "" {
-		targetBranch = *branch
-	} else if *channel == "unstable" || *channel == "dev-unstable" {
-		targetBranch = "dev-unstable"
-	} else if *channel == "stable" {
-		targetBranch = "main"
-	} else if ch := pinnedChannel(*root); ch != "" {
-		targetBranch = channelBranches[ch]
-	} else {
-		if ch, err := xbpsChannel(*root); err == nil {
-			if ch == "unstable" || ch == "dev-unstable" {
-				targetBranch = "dev-unstable"
-			}
-		}
-	}
+	targetBranch := resolveUpdateBranch(*unstable, *branch, *channel, *root)
 
 	updateForce = *force
 	updateWait = *wait
 	if *check {
-		b := targetBranch
-		if b == "" {
-			b = "dev-unstable"
-		}
-		return checkForUpdate(b, *root)
+		return checkForUpdate(targetBranch, *root)
 	}
 
 	paths, err := overlayPaths(*root)
@@ -127,12 +133,9 @@ func torenUpdate(args []string) int {
 			} else {
 				ui.skip("System packages", "sudo toren update updates them")
 			}
-			// Then ASURA, from its branch (dev-unstable unless the channel or
+			// Then ASURA, from its branch (main unless the channel or
 			// a flag names another).
 			b := targetBranch
-			if b == "" {
-				b = "dev-unstable"
-			}
 			ui.begin(fmt.Sprintf("Toren (%s)", b))
 			if err := pullGitUpdates(b, *root); err != nil {
 				torenErr = err

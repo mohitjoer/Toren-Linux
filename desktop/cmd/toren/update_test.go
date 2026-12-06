@@ -38,7 +38,7 @@ func TestFindOrCloneRepoFromEnv(t *testing.T) {
 	}
 
 	t.Setenv("ASURA_SRC_DIR", tmp)
-	repo, err := findOrCloneRepo("dev-unstable")
+	repo, err := findOrCloneRepo("main")
 	if err != nil {
 		t.Fatalf("findOrCloneRepo failed: %v", err)
 	}
@@ -113,5 +113,24 @@ func TestOldUpdateSnapshots(t *testing.T) {
 	}
 	if got := oldUpdateSnapshots(names, 10); len(got) != 0 {
 		t.Errorf("nothing beyond the limit, got %v", got)
+	}
+}
+
+func TestResolveUpdateBranch(t *testing.T) {
+	tmp := t.TempDir()
+	if got := resolveUpdateBranch(false, "", "", tmp); got != "main" {
+		t.Errorf("default branch = %q, want %q", got, "main")
+	}
+	if got := resolveUpdateBranch(true, "", "", tmp); got != "dev-unstable" {
+		t.Errorf("--unstable branch = %q, want %q", got, "dev-unstable")
+	}
+	if got := resolveUpdateBranch(false, "custom", "", tmp); got != "custom" {
+		t.Errorf("--branch branch = %q, want %q", got, "custom")
+	}
+	if got := resolveUpdateBranch(false, "", "unstable", tmp); got != "dev-unstable" {
+		t.Errorf("--channel unstable = %q, want %q", got, "dev-unstable")
+	}
+	if got := resolveUpdateBranch(false, "", "stable", tmp); got != "main" {
+		t.Errorf("--channel stable = %q, want %q", got, "main")
 	}
 }
