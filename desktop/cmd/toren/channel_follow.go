@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// How `toren update` follows its branch (dev-unstable by default):
+// How `toren update` follows its branch (main by default):
 //
 //  1. fetch: bounded (30 s), never prompting for credentials, and an
 //     unreachable remote is not a failure while an earlier fetch is on disk;
