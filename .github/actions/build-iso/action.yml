@@ -51,7 +51,7 @@ runs:
         sudo apt-get install -y --no-install-recommends \
           squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin \
           dosfstools mtools python3-yaml curl git tar xz-utils \
-          qemu-system-x86 netpbm
+          btrfs-progs zstd qemu-system-x86 netpbm
 
     - name: Validate ISO builder
       shell: bash

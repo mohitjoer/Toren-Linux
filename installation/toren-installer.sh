@@ -1318,6 +1318,20 @@ deploy_rootfs_btrfs_image() {
 	mkdir -p "$TMP_BTRFS"
 	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS" || { rmdir "$TMP_BTRFS"; return 1; }
 	btrfs filesystem resize max "$TMP_BTRFS" || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
+	if [ ! -d "$TMP_BTRFS/@" ]; then
+		btrfs subvolume snapshot "$TMP_BTRFS" "$TMP_BTRFS/@" >/dev/null || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
+		btrfs subvolume create "$TMP_BTRFS/@home" >/dev/null || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
+		if [ -d "$TMP_BTRFS/@/home" ]; then
+			mv "$TMP_BTRFS/@/home"/* "$TMP_BTRFS/@home/" 2>/dev/null || true
+			mv "$TMP_BTRFS/@/home"/.[!.]* "$TMP_BTRFS/@home/" 2>/dev/null || true
+		fi
+		btrfs subvolume create "$TMP_BTRFS/@snapshots" >/dev/null || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
+		for entry in "$TMP_BTRFS"/* "$TMP_BTRFS"/.[!.]*; do
+			[ -e "$entry" ] || [ -L "$entry" ] || continue
+			case "${entry##*/}" in @|@home|@snapshots) continue ;; esac
+			rm -rf "$entry" 2>/dev/null || true
+		done
+	fi
 	umount "$TMP_BTRFS"
 	rmdir "$TMP_BTRFS"
 	mount_btrfs_subvolumes

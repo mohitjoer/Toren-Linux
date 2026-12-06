@@ -1551,18 +1551,14 @@ fi
 # and plymouth (50-plymouth.conf was overlaid after linux was configured) and
 # mark it so the installer can reuse it without running dracut again.
 INITRD_READY=0
-for kdir in /usr/lib/modules/*; do
+for kdir in "$ROOTFS"/usr/lib/modules/*; do
 	[ -d "$kdir" ] || continue
 	kver=${kdir##*/}
 	img="/boot/initramfs-${kver}.img"
-	if [ -f "$img" ] && command -v lsinitrd >/dev/null 2>&1 &&
-		lsinitrd "$img" 2>/dev/null | grep -q 'cryptsetup' &&
-		lsinitrd "$img" 2>/dev/null | grep -qE '(^|/)btrfs(\.ko|/|$)'; then
+	if [ -f "$ROOTFS$img" ] && chroot "$ROOTFS" sh -c "command -v lsinitrd >/dev/null 2>&1 && lsinitrd '$img' 2>/dev/null | grep -q 'cryptsetup' && lsinitrd '$img' 2>/dev/null | grep -qE '(^|/)btrfs(\\.ko|/|$)'"; then
 		INITRD_READY=1
-	elif command -v dracut >/dev/null 2>&1; then
-		if dracut --force --no-hostonly "$img" "$kver" >/dev/null 2>&1; then
-			INITRD_READY=1
-		fi
+	elif chroot "$ROOTFS" sh -c "command -v dracut >/dev/null 2>&1 && dracut --force --no-hostonly '$img' '$kver' >/dev/null 2>&1"; then
+		INITRD_READY=1
 	fi
 done
 if [ "$INITRD_READY" -eq 1 ]; then
@@ -1572,19 +1568,21 @@ else
 	rm -f "$ROOTFS/etc/toren/initramfs-crypt-btrfs"
 fi
 
-# Build an optional Btrfs root image for the installer. Hosted CI often has no
-# loop devices or mount capability, so failure is intentionally non-fatal.
+# Build an optional Btrfs root image for the installer. Uses loop+subvolumes
+# when available, or offline mkfs.btrfs --rootdir when loop mounts are blocked.
 if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 	command -v mkfs.btrfs >/dev/null 2>&1 && command -v zstd >/dev/null 2>&1 &&
-	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1 &&
-	[ -c /dev/loop-control ]; then
+	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1; then
+	modprobe btrfs 2>/dev/null || true
 	IMAGE_TMP=$(mktemp -d "${BUILD_DIR}/rootfs-image.XXXXXX")
 	IMAGE="$IMAGE_TMP/rootfs.btrfs"
 	IMAGE_ZST="$IMAGE_TMP/rootfs.btrfs.zst"
 	IMAGE_MNT="$IMAGE_TMP/mnt"
 	IMAGE_SIZE=$(du -sx -BM "$ROOTFS" | awk '{gsub(/M/, "", $1); print $1 + 512}')
 	mkdir -p "$IMAGE_MNT"
-	if truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
+	BUILT_BTRFS_RAW=0
+	if [ -c /dev/loop-control ] &&
+		truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
 		mkfs.btrfs -f -L TOREN_ROOT "$IMAGE" >/dev/null 2>&1 &&
 		mount -o loop "$IMAGE" "$IMAGE_MNT" 2>/dev/null &&
 		btrfs subvolume create "$IMAGE_MNT/@" >/dev/null &&
@@ -1593,7 +1591,16 @@ if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 		rsync -aHAX --delete --exclude='/home' "$ROOTFS/" "$IMAGE_MNT/@/" &&
 		mkdir -p "$IMAGE_MNT/@/home" &&
 		rsync -aHAX --delete "$ROOTFS/home/" "$IMAGE_MNT/@home/" &&
-		umount "$IMAGE_MNT" 2>/dev/null &&
+		umount "$IMAGE_MNT" 2>/dev/null; then
+		BUILT_BTRFS_RAW=1
+	else
+		umount "$IMAGE_MNT" 2>/dev/null || true
+		rm -f "$IMAGE"
+		if mkfs.btrfs -f -L TOREN_ROOT --rootdir "$ROOTFS" "$IMAGE" >/dev/null 2>&1; then
+			BUILT_BTRFS_RAW=1
+		fi
+	fi
+	if [ "$BUILT_BTRFS_RAW" -eq 1 ] &&
 		zstd -T0 -3 -f "$IMAGE" -o "$IMAGE_ZST" &&
 		mkdir -p "$ROOTFS/usr/share/toren" &&
 		cp "$IMAGE_ZST" "$ROOTFS/usr/share/toren/rootfs.btrfs.zst" &&
@@ -1601,7 +1608,6 @@ if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 		echo "build-iso-void: staged pre-built Btrfs root image"
 	else
 		echo "build-iso-void: warning: skipping pre-built Btrfs root image" >&2
-		umount "$IMAGE_MNT" 2>/dev/null || true
 	fi
 	rm -rf "$IMAGE_TMP"
 else
