@@ -23,13 +23,15 @@ import (
 	"toren/desktop/internal/runner"
 )
 
-const pkgUsage = `Usage: toren pkg [-flatpak] [-repo URL] verb [package...]
+const pkgUsage = `Usage: toren pkg [-flatpak|-mise|-catalog] [-repo URL] verb [package...]
 
 Verbs: install, remove, search, update, upgrade, hold, unhold.
 
 The package manager is xbps. A package name that carries an application id
 (org.mozilla.firefox) is routed to flatpak, and --flatpak forces that; the
 route must already have its remote enabled, because nothing here chooses one.
+--mise routes to mise, and --catalog routes to toren-store. Those routes are
+explicit because their package names overlap with system packages.
 
 update and upgrade take no packages; the other verbs take one or more. The
 verbs install, remove and update run the system managers behind sudo, and the
@@ -88,6 +90,13 @@ var pkgVerbs = map[string]map[string][]string{
 		"remove":  {"flatpak", "uninstall", "-y"},
 		"search":  {"flatpak", "search"},
 	},
+	"mise": {
+		"install": {"mise", "install"},
+		"update":  {"mise", "upgrade"},
+		"upgrade": {"mise", "upgrade"},
+		"remove":  {"mise", "uninstall"},
+		"search":  {"mise", "ls-remote"},
+	},
 }
 
 // pkgNeedsPackages says which verbs refuse to run without at least one.
@@ -117,7 +126,7 @@ func pkgArgv(backend, verb string, packages []string, repo string) ([]string, bo
 	}
 
 	switch {
-	case backend == "flatpak":
+	case backend == "flatpak" || backend == "mise":
 		// Flatpak prompts for its own confirmation on system-wide
 		// operations; -y is the answer. sudo is not folded in: unprivileged
 		// installs and searches are the normal case.
@@ -139,6 +148,8 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 	set := newFlags("pkg", pkgUsage)
 	var (
 		forceFlatpak = set.Bool("flatpak", false, "route the whole command to flatpak")
+		forceMise    = set.Bool("mise", false, "route the whole command to mise")
+		forceCatalog = set.Bool("catalog", false, "route the whole command to toren-store")
 		repoURL      = set.String("repo", "", "restrict the fetch to this repository (xbps only)")
 	)
 	positional, err := parseFlags(set, args)
@@ -156,8 +167,22 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 	if chosen == "" {
 		chosen = pkgBackend()
 	}
+	forced := 0
+	for _, force := range []bool{*forceFlatpak, *forceMise, *forceCatalog} {
+		if force {
+			forced++
+		}
+	}
+	if forced > 1 {
+		fmt.Fprint(errOut, pkgUsage)
+		return exitUsage
+	}
 	if *forceFlatpak {
 		chosen = "flatpak"
+	} else if *forceMise {
+		chosen = "mise"
+	} else if *forceCatalog {
+		chosen = "catalog"
 	} else {
 		for _, pkg := range packages {
 			// A carrying `/` or reverse-DNS application ID (e.g. org.mozilla.firefox)
@@ -169,7 +194,19 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 		}
 	}
 
-	argv, ok := pkgArgv(chosen, verb, packages, *repoURL)
+	var argv []string
+	var ok bool
+	if chosen == "catalog" {
+		if verb == "update" || verb == "upgrade" {
+			ok = len(packages) == 0
+			argv = []string{"toren-store", "catalog", "--refresh"}
+		} else if verb == "install" || verb == "remove" || verb == "search" {
+			ok = len(packages) > 0
+			argv = append([]string{"toren-store", verb}, packages...)
+		}
+	} else {
+		argv, ok = pkgArgv(chosen, verb, packages, *repoURL)
+	}
 	if !ok {
 		if chosen == "" {
 			fmt.Fprintln(errOut, "toren pkg: xbps is not on this machine; "+

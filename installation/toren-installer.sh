@@ -1630,6 +1630,14 @@ fi
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
 
+# Enable the default Flatpak source when the installed image has Flatpak and
+# networking is available. Failure is non-fatal so offline installs succeed.
+if [ "${TOREN_ENABLE_FLATHUB:-1}" = 1 ] &&
+	[ -x "$TARGET_DIR/usr/bin/flatpak" ] &&
+	ip route show default 2>/dev/null | grep -q .; then
+	timeout 15 chroot "$TARGET_DIR" /usr/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+fi
+
 # The quickest Void mirror for this machine (toren mirror; updates keep it).
 # Best effort: offline, or no mirror answering, keeps the default, and
 # toren-maintenance tries again on the installed system once it is online.
