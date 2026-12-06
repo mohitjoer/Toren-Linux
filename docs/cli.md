@@ -73,7 +73,7 @@ toren <command> [flags]
 | --------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `theme`   | `toren theme generate\|render [image]`             | Generates monochromatic and accent color palettes from an image using `matugen`.                 |
 | `plugin`  | `toren plugin new\|audit\|install\|enable\|remove` | Manages Quickshell UI plugins: scaffolds templates, audits safety rules, and manages extensions. |
-| `pkg`     | `toren pkg install\|remove\|search <name>`         | Void Linux package operations wrapper over `xbps-*`.                                             |
+| `pkg`     | `toren pkg [-flatpak\|-mise\|-catalog] install\|remove\|search\|update NAME...` | Package routing across XBPS, Flatpak, mise, and the Toren catalogue; reverse-DNS app IDs route to Flatpak automatically. |
 | `channel` | `toren channel [name]`                             | Manages the XBPS repository channel followed by the system.                                      |
 | `greeter` | `toren greeter enable\|disable\|test`              | Configures and tests SDDM login greeter theme.                                                   |
 | `install` | `toren install`                                    | Launches the guided Toren Linux system installer GUI.                                            |

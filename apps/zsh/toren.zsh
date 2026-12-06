@@ -5,6 +5,7 @@ __TOREN_ZSH_LOADED=1
 typeset -U path
 path=(
   "$HOME/.local/bin"
+  "$HOME/.local/share/mise/shims"
   "$HOME/.opencode/bin"
   "$HOME/.cargo/bin"
   "$HOME/.bun/bin"

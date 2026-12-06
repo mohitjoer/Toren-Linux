@@ -1348,6 +1348,12 @@ fi
 # /etc/nftables.conf is laid down when packages install into the rootfs.
 cp "$REPO_ROOT/system/nftables/nftables.conf" "$ROOTFS/etc/nftables.conf"
 
+# Seed the system Flatpak remote when the tool is present. This is deliberately
+# best-effort: an offline build or CI job must still produce an image.
+if [ "${TOREN_ENABLE_FLATHUB:-1}" = 1 ] && [ -x "$ROOTFS/usr/bin/flatpak" ]; then
+	timeout 15 chroot "$ROOTFS" /usr/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+fi
+
 # Ensure wpa_supplicant does not run as a standalone runit service (managed by NetworkManager)
 rm -f "$ROOTFS/etc/runit/runsvdir/default/wpa_supplicant" "$ROOTFS/var/service/wpa_supplicant"
 rm -f "$ROOTFS/etc/ld.so.preload"
