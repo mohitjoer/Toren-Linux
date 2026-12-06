@@ -83,6 +83,53 @@ func TestPkgArgvNeedsPackages(t *testing.T) {
 	}
 }
 
+func TestPkgArgvMise(t *testing.T) {
+	withNoSudo(t)
+	cases := []struct {
+		verb string
+		args []string
+		want []string
+	}{
+		{"install", []string{"node"}, []string{"mise", "use", "-g", "node"}},
+		{"update", nil, []string{"mise", "upgrade"}},
+		{"upgrade", nil, []string{"mise", "upgrade"}},
+		{"remove", []string{"node"}, []string{"mise", "uninstall", "node"}},
+		{"search", []string{"node"}, []string{"mise", "search", "node"}},
+	}
+	for _, c := range cases {
+		got, ok := pkgArgv("mise", c.verb, c.args, "")
+		if !ok || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("mise %s = %v, %v; want %v", c.verb, got, ok, c.want)
+		}
+	}
+}
+
+func TestPkgCatalogResolvesAliasesAndFallsBack(t *testing.T) {
+	backend, got, ok := resolvePkgCatalog("xbps", []string{"spotify"})
+	if !ok || backend != "flatpak" || !reflect.DeepEqual(got, []string{"com.spotify.Client"}) {
+		t.Fatalf("spotify = %q %v %v", backend, got, ok)
+	}
+	backend, got, ok = resolvePkgCatalog("xbps", []string{"unlisted"})
+	if !ok || backend != "xbps" || !reflect.DeepEqual(got, []string{"unlisted"}) {
+		t.Fatalf("fallback = %q %v %v", backend, got, ok)
+	}
+	if _, _, ok = resolvePkgCatalog("xbps", []string{"spotify", "node"}); ok {
+		t.Error("mixed catalog backends resolved")
+	}
+}
+
+func TestPkgCatalogListsEveryCuratedAlias(t *testing.T) {
+	var out bytes.Buffer
+	if code := pkgCatalogList(&out); code != exitOK {
+		t.Fatalf("catalog exit %d", code)
+	}
+	for alias := range pkgCatalog {
+		if !bytes.Contains(out.Bytes(), []byte(alias+"\t")) {
+			t.Errorf("catalog lacks %q", alias)
+		}
+	}
+}
+
 // pkgMain runs through a delivered backend, because the machine's own answer
 // is one of two possible systems and a test must not depend on which the
 // test machine carries.
@@ -97,6 +144,39 @@ func TestPkgMainRoutesToFlatpak(t *testing.T) {
 	}
 	if !fake.Ran("flatpak install -y org.mozilla.firefox") {
 		t.Errorf("ran %v, want the flatpak route", fake.Calls())
+	}
+}
+
+func TestPkgMainRoutesCatalogAliasToFlatpak(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fake := runnertest.New()
+	fake.On("flatpak install -y com.spotify.Client", runnertest.Answer{Stdout: "installed\n"})
+
+	code := pkgMain([]string{"install", "spotify"}, &out, &errOut, fake.Run, "xbps")
+	if code != exitOK || !fake.Ran("flatpak install -y com.spotify.Client") {
+		t.Errorf("exit %d, stderr %q, calls %v", code, errOut.String(), fake.Calls())
+	}
+}
+
+func TestPkgMainRoutesCatalogAliasToMise(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fake := runnertest.New()
+	fake.On("mise use -g node", runnertest.Answer{Stdout: "installed\n"})
+
+	code := pkgMain([]string{"install", "node"}, &out, &errOut, fake.Run, "xbps")
+	if code != exitOK || !fake.Ran("mise use -g node") {
+		t.Errorf("exit %d, stderr %q, calls %v", code, errOut.String(), fake.Calls())
+	}
+}
+
+func TestPkgMainExplicitBackendSkipsCatalog(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fake := runnertest.New()
+	fake.On("flatpak install -y spotify", runnertest.Answer{Stdout: "installed\n"})
+
+	code := pkgMain([]string{"-flatpak", "install", "spotify"}, &out, &errOut, fake.Run, "xbps")
+	if code != exitOK || !fake.Ran("flatpak install -y spotify") {
+		t.Errorf("exit %d, stderr %q, calls %v", code, errOut.String(), fake.Calls())
 	}
 }
 

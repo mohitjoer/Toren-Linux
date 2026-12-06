@@ -23,9 +23,10 @@ import (
 	"toren/desktop/internal/runner"
 )
 
-const pkgUsage = `Usage: toren pkg [-flatpak] [-repo URL] verb [package...]
+const pkgUsage = `Usage: toren pkg [-flatpak] [-mise] [-repo URL] verb [package...]
+       toren pkg catalog
 
-Verbs: install, remove, search, update, upgrade, hold, unhold.
+Verbs: install, remove, search, update, upgrade, hold, unhold, catalog.
 
 The package manager is xbps. A package name that carries an application id
 (org.mozilla.firefox) is routed to flatpak, and --flatpak forces that; the
@@ -88,6 +89,13 @@ var pkgVerbs = map[string]map[string][]string{
 		"remove":  {"flatpak", "uninstall", "-y"},
 		"search":  {"flatpak", "search"},
 	},
+	"mise": {
+		"install": {"mise", "use", "-g"},
+		"update":  {"mise", "upgrade"},
+		"upgrade": {"mise", "upgrade"},
+		"remove":  {"mise", "uninstall"},
+		"search":  {"mise", "search"},
+	},
 }
 
 // pkgNeedsPackages says which verbs refuse to run without at least one.
@@ -117,10 +125,10 @@ func pkgArgv(backend, verb string, packages []string, repo string) ([]string, bo
 	}
 
 	switch {
-	case backend == "flatpak":
+	case backend == "flatpak" || backend == "mise":
 		// Flatpak prompts for its own confirmation on system-wide
-		// operations; -y is the answer. sudo is not folded in: unprivileged
-		// installs and searches are the normal case.
+		// operations; -y is the answer. Neither Flatpak nor mise is folded in:
+		// unprivileged installs and searches are the normal case.
 	case verb == "search":
 		// A search mutates nothing; elevation only makes it wait on a prompt
 		// the person running it did not expect.
@@ -139,6 +147,7 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 	set := newFlags("pkg", pkgUsage)
 	var (
 		forceFlatpak = set.Bool("flatpak", false, "route the whole command to flatpak")
+		forceMise    = set.Bool("mise", false, "route the whole command to mise")
 		repoURL      = set.String("repo", "", "restrict the fetch to this repository (xbps only)")
 	)
 	positional, err := parseFlags(set, args)
@@ -151,6 +160,13 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 		return exitUsage
 	}
 	verb, packages := positional[0], positional[1:]
+	if verb == "catalog" {
+		if len(packages) != 0 || *forceFlatpak || *forceMise || *repoURL != "" {
+			fmt.Fprint(errOut, pkgUsage)
+			return exitUsage
+		}
+		return pkgCatalogList(out)
+	}
 
 	chosen := backend
 	if chosen == "" {
@@ -158,6 +174,8 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 	}
 	if *forceFlatpak {
 		chosen = "flatpak"
+	} else if *forceMise {
+		chosen = "mise"
 	} else {
 		for _, pkg := range packages {
 			// A carrying `/` or reverse-DNS application ID (e.g. org.mozilla.firefox)
@@ -166,6 +184,15 @@ func pkgMain(args []string, out, errOut io.Writer, run runner.Func, backend stri
 				chosen = "flatpak"
 				break
 			}
+		}
+	}
+	if !*forceFlatpak && !*forceMise && *repoURL == "" {
+		var ok bool
+		chosen, packages, ok = resolvePkgCatalog(chosen, packages)
+		if !ok {
+			fmt.Fprintln(errOut, "toren pkg: friendly names in one command must use the same backend")
+			fmt.Fprint(errOut, pkgUsage)
+			return exitUsage
 		}
 	}
 

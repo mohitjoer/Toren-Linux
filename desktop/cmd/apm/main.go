@@ -40,7 +40,7 @@ func forward(torenPath string, argv []string) int {
 
 func main() {
 	if len(os.Args) == 2 && (os.Args[1] == "-h" || os.Args[1] == "--help") {
-		fmt.Print("Usage: apm [-flatpak] [-repo URL] install|remove|search|update|upgrade [package...]\n\napm is `toren pkg`: the same verbs and flags, shorter to type.\n")
+		fmt.Print("Usage: apm [-flatpak] [-mise] [-repo URL] install|remove|search|update|upgrade [package...]\n\napm is `toren pkg`: the same verbs and flags, shorter to type.\n")
 		return
 	}
 	torenPath, err := exec.LookPath("toren")
