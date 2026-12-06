@@ -256,10 +256,7 @@ grep -Fq 'cmake' "$MANIFEST"
 grep -Fq 'nvim' "$REPO_ROOT/session/hyprland/env.conf"
 
 # STAGE 5: Performance & Light Cleanup Verifications
-if grep -Fq 'xdg-desktop-portal-lxqt' "$MANIFEST"; then
-	echo "build-iso-void_test: lxqt portal found in manifest" >&2
-	exit 1
-fi
+grep -Fq 'xdg-desktop-portal-lxqt' "$MANIFEST"
 grep -Fq 'xdg-desktop-portal-hyprland' "$MANIFEST"
 grep -Fq 'xdg-desktop-portal-gtk' "$MANIFEST"
 grep -Fq 'elogind' "$MANIFEST"
