@@ -259,12 +259,13 @@ probe_disk() {
 	fi
 	uefi=false
 	[ -d /sys/firmware/efi ] && uefi=true
-	ptable=$(parted -s "$disk" print 2>/dev/null | awk -F': ' '/^Partition Table:/ {print $2}')
-	free_mb=$(parted -s "$disk" unit MiB print free 2>/dev/null | awk '/Free Space/ { sz = $3; sub(/MiB/, "", sz); if (sz + 0 > m) m = sz + 0 } END { printf "%d", m }')
+	ptable=$(parted -s "$disk" print 2>/dev/null | awk -F': ' '/^Partition Table:/ {print $2}' || true)
+	free_mb=$(parted -s "$disk" unit MiB print free 2>/dev/null | awk '/Free Space/ { sz = $3; sub(/MiB/, "", sz); if (sz + 0 > m) m = sz + 0 } END { printf "%d", m }' || true)
 
 	# Other systems on this disk (os-prober finds them on every disk; keep this one's).
 	systems=""
 	if command -v os-prober >/dev/null 2>&1; then
+		os_prober_tmp="/tmp/toren-probe-os.$$"
 		os-prober 2>/dev/null | while IFS= read -r line; do
 			pdev=${line%%:*}
 			pdev=${pdev%%@*}
@@ -276,30 +277,54 @@ probe_disk() {
 			long=${rest%%:*}
 			kind=${line##*:}
 			printf '{"device": %s, "name": %s, "kind": %s}\n' "$(json_str "$pdev")" "$(json_str "$long")" "$(json_str "$kind")"
-		done >"/tmp/toren-probe-os.$$" || true
-		systems=$(paste -sd, "/tmp/toren-probe-os.$$" 2>/dev/null || true)
-		rm -f "/tmp/toren-probe-os.$$"
+		done >"$os_prober_tmp" || true
+		systems=$(paste -sd, "$os_prober_tmp" 2>/dev/null || true)
+		rm -f "$os_prober_tmp"
 	fi
 
-	# Partitions that could make room.
+	# All partitions on this disk (so the UI can show the layout and which ones
+	# can be shrunk to make room).
 	parts=""
 	for name in $(lsblk -lno NAME,TYPE "$disk" 2>/dev/null | awk '$2 == "part" {print $1}'); do
 		dev="/dev/$name"
 		fstype=$(blkid -s TYPE -o value "$dev" 2>/dev/null || true)
-		case "$fstype" in ntfs | ext4) ;; *) continue ;; esac
 		size_mb=$(($(cat "/sys/class/block/$name/size" 2>/dev/null || echo 0) * 512 / 1048576))
 		label=$(blkid -s LABEL -o value "$dev" 2>/dev/null || true)
+		[ -n "$label" ] || label=$(blkid -s PARTLABEL -o value "$dev" 2>/dev/null || true)
 		mounted=false
 		[ -n "$(lsblk -no MOUNTPOINTS "$dev" 2>/dev/null | tr -d '[:space:]')" ] && mounted=true
 		reason=""
 		min_mb=0
-		if [ "$mounted" = true ]; then
-			reason="it is in use (mounted)"
-		elif ! min_mb=$(fs_min_mb "$dev" 2>"/tmp/toren-probe-err.$$"); then
-			reason=$(cat "/tmp/toren-probe-err.$$" 2>/dev/null)
-			min_mb=0
-		fi
-		rm -f "/tmp/toren-probe-err.$$"
+		case "$fstype" in
+			ntfs | ext4)
+				if [ "$mounted" = true ]; then
+					reason="it is in use (mounted)"
+				elif ! min_mb=$(fs_min_mb "$dev" 2>"/tmp/toren-probe-err.$$"); then
+					reason=$(cat "/tmp/toren-probe-err.$$" 2>/dev/null || true)
+					[ -n "$reason" ] || reason="could not inspect filesystem"
+					min_mb=0
+				fi
+				rm -f "/tmp/toren-probe-err.$$"
+				;;
+			BitLocker)
+				reason="BitLocker encrypted (shrink it inside Windows first)"
+				;;
+			crypto_LUKS)
+				reason="LUKS encrypted (shrink it before installing)"
+				;;
+			vfat | fat32)
+				reason="EFI/FAT partition (cannot be shrunk here)"
+				;;
+			swap)
+				reason="swap partition"
+				;;
+			"")
+				reason="unformatted or unknown filesystem"
+				;;
+			*)
+				reason="only NTFS and ext4 partitions can be shrunk here ($fstype)"
+				;;
+		esac
 		keep_mb=0
 		[ "$min_mb" -gt 0 ] && keep_mb=$((min_mb + $(shrink_headroom_mb "$min_mb")))
 		if [ -z "$reason" ] && [ $((size_mb - keep_mb)) -lt 20480 ]; then
