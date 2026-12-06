@@ -32,7 +32,6 @@ var pkgCatalog = map[string]pkgRecipe{
 	"rust":        {Backend: "mise", Target: "rust"},
 	"go":          {Backend: "mise", Target: "go"},
 	"toren-prowl": {Backend: "xbps", Target: "toren-prowl"},
-	"tode-voice":  {Backend: "xbps", Target: "tode-voice"},
 }
 
 func resolvePkgCatalog(backend string, packages []string) (string, []string, bool) {
