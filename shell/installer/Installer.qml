@@ -443,11 +443,19 @@ Rectangle {
 
     Process {
         id: probeProc
-        stdout: StdioCollector { id: probeOut }
+        stdout: StdioCollector {
+            id: probeOut
+            onStreamFinished: {
+                root.probing = false;
+                try { root.probe = JSON.parse(this.text); }
+                catch (e) { root.probe = { "error": I18n.tr("Could not read the disk") }; }
+            }
+        }
         onExited: (code) => {
-            root.probing = false;
-            try { root.probe = JSON.parse(probeOut.text); }
-            catch (e) { root.probe = { "error": I18n.tr("Could not read the disk (%1)").arg(code) }; }
+            if (root.probing && code !== 0) {
+                root.probing = false;
+                root.probe = { "error": I18n.tr("Could not read the disk (%1)").arg(code) };
+            }
         }
     }
 
@@ -936,6 +944,23 @@ Rectangle {
                                     color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fBody
                                 }
                             }
+                            Text {
+                                visible: root.probe !== null && !root.probe.error && root.probe.partitions && root.probe.partitions.length > 0
+                                text: I18n.tr("PARTITIONS ON THIS DISK")
+                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel
+                            }
+                            Repeater {
+                                model: (root.probe && root.probe.partitions) ? root.probe.partitions : []
+                                delegate: Text {
+                                    required property var modelData
+                                    width: parent ? parent.width : 0
+                                    wrapMode: Text.WordWrap
+                                    text: "\u2022  " + modelData.device
+                                        + (modelData.label ? " — " + modelData.label : "")
+                                        + " (" + (modelData.fs ? modelData.fs.toUpperCase() : I18n.tr("unformatted")) + ", " + root.gib(modelData.sizeMiB) + ")"
+                                    color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                                }
+                            }
 
                             Text { visible: root.probe !== null && !root.probe.error; text: I18n.tr("ROOM FOR TOREN"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
                             Flow {
@@ -971,7 +996,7 @@ Rectangle {
                                 color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                             Repeater {
-                                model: (root.probe && root.probe.partitions) ? root.probe.partitions.filter(function (p) { return !p.shrinkable; }) : []
+                                model: (root.probe && root.probe.partitions) ? root.probe.partitions.filter(function (p) { return !p.shrinkable && p.sizeMiB >= 2048; }) : []
                                 delegate: Text {
                                     required property var modelData
                                     width: parent ? parent.width : 0
