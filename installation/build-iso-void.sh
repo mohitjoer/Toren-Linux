@@ -1547,12 +1547,18 @@ if [ ! -f "$ROOTFS/etc/zsh/zprofile" ] || ! grep -q 'toren-autologin.sh' "$ROOTF
 ZPROFILE
 fi
 
+# Mark that the ISO's generic initramfs carries crypt, btrfs and plymouth
+# (configured by /etc/dracut.conf.d/50-plymouth.conf) so the installer can
+# reuse it without running dracut again.
+mkdir -p "$ROOTFS/etc/toren"
+: >"$ROOTFS/etc/toren/initramfs-crypt-btrfs"
+
 # Build an optional Btrfs root image for the installer. Hosted CI often has no
 # loop devices or mount capability, so failure is intentionally non-fatal.
 if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 	command -v mkfs.btrfs >/dev/null 2>&1 && command -v zstd >/dev/null 2>&1 &&
 	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1 &&
-	[ -b /dev/loop-control ]; then
+	[ -c /dev/loop-control ]; then
 	IMAGE_TMP=$(mktemp -d "${BUILD_DIR}/rootfs-image.XXXXXX")
 	IMAGE="$IMAGE_TMP/rootfs.btrfs"
 	IMAGE_ZST="$IMAGE_TMP/rootfs.btrfs.zst"

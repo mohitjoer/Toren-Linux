@@ -6,6 +6,7 @@ set -eu
 
 DUAL_BOOT=0
 DRY_RUN=0
+PREWARM_ONLY=0
 PROBE_DISK=""
 SHRINK_PART=""
 SHRINK_TO_MB=""
@@ -33,6 +34,10 @@ while [ $# -gt 0 ]; do
 			;;
 		--no-encrypt)
 			ENCRYPT_ARG=0
+			shift
+			;;
+		--prewarm)
+			PREWARM_ONLY=1
 			shift
 			;;
 		--config)
@@ -130,6 +135,10 @@ wait_for_sha256_check() {
 }
 
 start_background_speedups
+if [ "$PREWARM_ONLY" -eq 1 ]; then
+	wait
+	exit 0
+fi
 
 # Answer file parsing (unattended configuration)
 CFG_DISK=""
@@ -1286,7 +1295,7 @@ deploy_rootfs_fast() {
 				printf '%s\0' "$top"
 			done
 		fi
-	} | copy_items 64
+	} | copy_items 256
 
 	# The split folders were made with mkdir; give them their owners, modes and
 	# times from the source, as cp -a does for everything else.
@@ -1642,7 +1651,7 @@ fi
 # toren-maintenance tries again on the installed system once it is online.
 # Every mirror is timed at once with a 5 s limit each, so 15 s is room enough;
 # 4 s (the old limit) cut the run off whenever any mirror was slow.
-if [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
+if [ "${TOREN_INSTALL_MIRROR:-0}" = 1 ] && [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
 	echo "Choosing the quickest package mirror..."
 	if timeout 15 chroot "$TARGET_DIR" /usr/bin/toren mirror fastest >/dev/null 2>&1; then
 		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
