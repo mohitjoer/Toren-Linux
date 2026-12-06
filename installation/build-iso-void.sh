@@ -1574,11 +1574,11 @@ if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 	command -v mkfs.btrfs >/dev/null 2>&1 && command -v zstd >/dev/null 2>&1 &&
 	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1; then
 	modprobe btrfs 2>/dev/null || true
-	IMAGE_TMP=$(mktemp -d "${BUILD_DIR}/rootfs-image.XXXXXX")
+	IMAGE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/rootfs-image.XXXXXX")
 	IMAGE="$IMAGE_TMP/rootfs.btrfs"
 	IMAGE_ZST="$IMAGE_TMP/rootfs.btrfs.zst"
 	IMAGE_MNT="$IMAGE_TMP/mnt"
-	IMAGE_SIZE=$(du -sx -BM "$ROOTFS" | awk '{gsub(/M/, "", $1); print $1 + 512}')
+	IMAGE_SIZE=$(du -sx -BM "$ROOTFS" | awk '{gsub(/M/, "", $1); print $1 + 1024}')
 	mkdir -p "$IMAGE_MNT"
 	BUILT_BTRFS_RAW=0
 	if [ -c /dev/loop-control ] &&
@@ -1596,8 +1596,7 @@ if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 	else
 		umount "$IMAGE_MNT" 2>/dev/null || true
 		rm -f "$IMAGE"
-		if truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
-			mkfs.btrfs -f -L TOREN_ROOT --rootdir "$ROOTFS" "$IMAGE" >/dev/null 2>&1; then
+		if mkfs.btrfs -f -L TOREN_ROOT --rootdir "$ROOTFS" --shrink "$IMAGE"; then
 			BUILT_BTRFS_RAW=1
 		fi
 	fi
