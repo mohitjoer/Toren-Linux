@@ -253,10 +253,11 @@ func Extract(path string) (Palette, error) {
 
 	palette.Ranked = rankAccents(histogram, mean)
 	palette.Accent = palette.Ranked[0]
-	palette.OnAccent = onColour(palette.Accent)
 
 	dark := palette.Dark()
 	palette.Background = backgroundFor(mean, palette.Accent, dark)
+	palette.Accent = ensureContrastMin(palette.Accent, palette.Background, dark, 3.0)
+	palette.OnAccent = onColour(palette.Accent)
 	palette.Surface = surfaceFor(palette.Background, dark)
 
 	palette.Text = readableOn(palette.Background)
@@ -459,9 +460,13 @@ func onColour(accent Colour) Colour {
 // to reach a usable pair from any background a photograph can produce, and the
 // fallback at the end is a colour that is contrast-maximal by construction.
 func ensureContrast(foreground, background Colour, light bool) Colour {
+	return ensureContrastMin(foreground, background, light, MinimumContrast)
+}
+
+func ensureContrastMin(foreground, background Colour, light bool, minContrast float64) Colour {
 	candidate := foreground
 	for i := 0; i < 24; i++ {
-		if Contrast(candidate, background) >= MinimumContrast {
+		if Contrast(candidate, background) >= minContrast {
 			return candidate
 		}
 		if light {
