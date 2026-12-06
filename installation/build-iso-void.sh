@@ -147,7 +147,8 @@ DeviceTimeout=8
 EOF
 
 cat >"$INCLUDE_DIR/etc/dracut.conf.d/50-plymouth.conf" <<'EOF'
-add_dracutmodules+=" plymouth "
+add_dracutmodules+=" crypt btrfs plymouth "
+compress="zstd -3 -T0"
 add_drivers+=" vboxvideo vmwgfx bochs virtio_gpu qxl simpledrm "
 install_optional_items+=" /usr/lib/plymouth/script.so /usr/lib/plymouth/label.so /usr/lib/plymouth/label-pango.so /usr/lib/plymouth/renderers/frame-buffer.so /etc/fonts/fonts.conf /etc/fonts/local.conf /usr/share/fonts/TTF/DejaVuSans.ttf /usr/share/fonts/TTF/DejaVuSans-Bold.ttf /usr/share/fonts/TTF/DejaVuSansMono.ttf "
 EOF
@@ -1025,7 +1026,7 @@ fi
 # Clean up void-mklive bootstrap repository flags and force-include plymouth and VM drivers in initramfs
 if [ -f "$MKLIVE_DIR/mklive.sh" ]; then
 	sed -i 's/VOID_LIVE/TOREN_LIVE/g' "$MKLIVE_DIR/mklive.sh"
-	sed -i 's/--force-add "vmklive autoinstaller"/--force-add "vmklive autoinstaller plymouth"/g' "$MKLIVE_DIR/mklive.sh"
+	sed -i 's/--force-add "vmklive autoinstaller"/--force-add "vmklive autoinstaller crypt btrfs plymouth"/g' "$MKLIVE_DIR/mklive.sh"
 	sed -i 's/--add-drivers "ahci"/--add-drivers "ahci vboxvideo vmwgfx virtio_gpu bochs qxl simpledrm"/g' "$MKLIVE_DIR/mklive.sh"
 	sed -i 's|--repository=https://repo-default.voidlinux.org/current/musl||g' "$MKLIVE_DIR/mklive.sh"
 	sed -i "s|https://repo-default.voidlinux.org/current|$MIRROR|g" "$MKLIVE_DIR/mklive.sh"
@@ -1065,7 +1066,7 @@ MENU AUTOBOOT Toren Linux starts in # second{,s}...
 MENU BACKGROUND @@SPLASHIMAGE@@
 MENU WIDTH 78
 MENU MARGIN 4
-MENU ROWS 6
+MENU ROWS 7
 MENU VSHIFT 2
 MENU TIMEOUTROW 10
 MENU TABMSGROW 2
@@ -1089,6 +1090,11 @@ MENU LABEL Toren Linux (Copy to RAM)
 
 KERNEL /boot/vmlinuz
 APPEND initrd=/boot/initrd root=live:CDLABEL=TOREN_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ vga=current @@BOOT_CMDLINE@@ rd.live.ram
+
+LABEL console
+MENU LABEL Toren Linux (Console Quick-Install)
+KERNEL /boot/vmlinuz
+APPEND initrd=/boot/initrd root=live:CDLABEL=TOREN_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ vga=current @@BOOT_CMDLINE@@ toren.console=1
 
 LABEL reboot
 MENU LABEL Reboot System
@@ -1117,6 +1123,7 @@ TOREN_VERSION="$TOREN_VERSION"
 ASURA_VERSION="$TOREN_VERSION"
 REPO_ROOT="$REPO_ROOT"
 INCLUDE_DIR="$INCLUDE_DIR"
+BUILD_DIR="$BUILD_DIR"
 EOF
 cat >>"$POSTSETUP_SCRIPT" <<'EOF'
 
@@ -1484,6 +1491,9 @@ MOTD
 mkdir -p "$ROOTFS/etc/profile.d"
 cat >"$ROOTFS/etc/profile.d/toren-autologin.sh" <<'PROFILE'
 if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
+	if grep -qw 'toren.console=1' /proc/cmdline 2>/dev/null; then
+		exec sudo -n toren install
+	fi
 	# Suppress text console cursor and clear screen to eliminate terminal flicker before GUI
 	setterm -cursor off 2>/dev/null || true
 	clear 2>/dev/null || true
@@ -1530,6 +1540,42 @@ if [ ! -f "$ROOTFS/etc/zsh/zprofile" ] || ! grep -q 'toren-autologin.sh' "$ROOTF
 [ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'
 ZPROFILE
 fi
+
+# Build an optional Btrfs root image for the installer. Hosted CI often has no
+# loop devices or mount capability, so failure is intentionally non-fatal.
+if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
+	command -v mkfs.btrfs >/dev/null 2>&1 && command -v zstd >/dev/null 2>&1 &&
+	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1 &&
+	[ -b /dev/loop-control ]; then
+	IMAGE_TMP=$(mktemp -d "${BUILD_DIR}/rootfs-image.XXXXXX")
+	IMAGE="$IMAGE_TMP/rootfs.btrfs"
+	IMAGE_ZST="$IMAGE_TMP/rootfs.btrfs.zst"
+	IMAGE_MNT="$IMAGE_TMP/mnt"
+	IMAGE_SIZE=$(du -sx -BM "$ROOTFS" | awk '{gsub(/M/, "", $1); print $1 + 512}')
+	mkdir -p "$IMAGE_MNT"
+	if truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
+		mkfs.btrfs -f -L TOREN_ROOT "$IMAGE" >/dev/null 2>&1 &&
+		mount -o loop "$IMAGE" "$IMAGE_MNT" 2>/dev/null &&
+		btrfs subvolume create "$IMAGE_MNT/@" >/dev/null &&
+		btrfs subvolume create "$IMAGE_MNT/@home" >/dev/null &&
+		btrfs subvolume create "$IMAGE_MNT/@snapshots" >/dev/null &&
+		rsync -aHAX --delete --exclude='/home' "$ROOTFS/" "$IMAGE_MNT/@/" &&
+		mkdir -p "$IMAGE_MNT/@/home" &&
+		rsync -aHAX --delete "$ROOTFS/home/" "$IMAGE_MNT/@home/" &&
+		umount "$IMAGE_MNT" 2>/dev/null &&
+		zstd -T0 -3 -f "$IMAGE" -o "$IMAGE_ZST" &&
+		mkdir -p "$ROOTFS/usr/share/toren" &&
+		cp "$IMAGE_ZST" "$ROOTFS/usr/share/toren/rootfs.btrfs.zst" &&
+		(cd "$ROOTFS/usr/share/toren" && sha256sum rootfs.btrfs.zst > SHA256SUM); then
+		echo "build-iso-void: staged pre-built Btrfs root image"
+	else
+		echo "build-iso-void: warning: skipping pre-built Btrfs root image" >&2
+		umount "$IMAGE_MNT" 2>/dev/null || true
+	fi
+	rm -rf "$IMAGE_TMP"
+else
+	echo "build-iso-void: pre-built Btrfs root image unavailable; continuing"
+fi
 exit 0
 EOF
 chmod +x "$POSTSETUP_SCRIPT"
@@ -1574,7 +1620,7 @@ echo "build-iso-void: generating ISO with void-mklive..."
 		-r "$MIRROR/nonfree" \
 		-p "$PACKAGES" \
 		-I "$INCLUDE_DIR" \
-		-i gzip \
+		-i zstd \
 		-s zstd \
 		-S "dbus seatd elogind NetworkManager bluetoothd zramen" \
 		-C "quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0 console=ttyS0,115200 live.user=toren live.autologin nowatchdog mitigations=off preempt=full" \

@@ -61,6 +61,17 @@ grep -Fq 'etc/issue' "$SCRIPT"
 grep -Fq 'etc/motd' "$SCRIPT"
 grep -Fq 'DejaVuSans.ttf' "$SCRIPT"
 grep -Fq 'plymouth --quit' "$SCRIPT"
+grep -Fq 'add_dracutmodules+=" crypt btrfs plymouth "' "$SCRIPT"
+grep -Fq 'compress="zstd -3 -T0"' "$SCRIPT"
+grep -Fq -- '-i zstd' "$SCRIPT"
+grep -Fq 'rootfs.btrfs.zst' "$SCRIPT"
+grep -Fq 'btrfs subvolume create "$IMAGE_MNT/@"' "$SCRIPT"
+grep -Fq 'btrfs subvolume create "$IMAGE_MNT/@home"' "$SCRIPT"
+grep -Fq 'btrfs subvolume create "$IMAGE_MNT/@snapshots"' "$SCRIPT"
+grep -Fq 'SHA256SUM' "$SCRIPT"
+grep -Fq 'toren.console=1' "$SCRIPT"
+grep -Fq 'Console Quick-Install' "$SCRIPT"
+grep -Fq "exec sudo -n toren install" "$REPO_ROOT/session/toren-session"
 grep -Fq 'toren-store' "$SCRIPT"
 grep -Fq 'toren-prowl' "$SCRIPT"
 grep -Fq 'packaging/xbps/build-prowl.sh' "$SCRIPT"
@@ -292,5 +303,4 @@ if grep -Eq 'HYPR_PKGS|HYPR_CACHE|raw.githubusercontent.com/[^/]+/hyprland-void'
 fi
 
 echo "build-iso-void_test: ok"
-
 
