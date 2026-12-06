@@ -35,7 +35,7 @@ Singleton {
 
     function logout() {
         closeAllWindows();
-        Quickshell.execDetached(["pkill", "-i", "Hyprland"]);
+        Quickshell.execDetached(["bash", "-c", "hyprctl dispatch exit || pkill -i Hyprland"]);
     }
 
     function launchTaskManager() {

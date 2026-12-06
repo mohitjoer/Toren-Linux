@@ -12,6 +12,7 @@ polkit.addRule(function(action, subject) {
         case "org.freedesktop.login1.reboot":
         case "org.freedesktop.login1.reboot-multiple-sessions":
         case "org.freedesktop.login1.reboot-ignore-inhibit":
+        case "org.freedesktop.login1.set-reboot-to-firmware-setup":
         case "org.freedesktop.login1.suspend":
         case "org.freedesktop.login1.suspend-multiple-sessions":
         case "org.freedesktop.login1.suspend-ignore-inhibit":
