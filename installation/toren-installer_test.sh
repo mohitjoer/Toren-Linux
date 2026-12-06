@@ -38,6 +38,18 @@ grep -Fq 'GRUB_INSTALL_PID=$!' "$INSTALLER" || {
 	echo "toren-installer_test: GRUB installation is not backgrounded" >&2
 	exit 1
 }
+grep -Fq 'GETTY_ARGS="--autologin %s --noclear"' "$INSTALLER" || {
+	echo "toren-installer_test: encrypted installs do not configure tty1 autologin" >&2
+	exit 1
+}
+grep -Fq 'exec /usr/share/toren/session/toren-session' "$INSTALLER" || {
+	echo "toren-installer_test: encrypted autologin does not start the Wayland session" >&2
+	exit 1
+}
+if grep -Fq 'zz-toren-session' "$INSTALLER"; then
+	echo "toren-installer_test: installer still installs a passwordless session sudo rule" >&2
+	exit 1
+fi
 
 TMP_DIR=$(mktemp -d 2>/dev/null || echo "/tmp/toren-test.$$")
 cleanup() {

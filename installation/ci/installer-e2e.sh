@@ -6,9 +6,8 @@
 #   MODE plain  Btrfs, no encryption. The installed disk is then booted in
 #               QEMU (BIOS), and the test passes when runit reaches stage 2.
 #   MODE luks   Btrfs on LUKS2. The installed disk is unlocked with the
-#               passphrase and its crypttab, fstab and GRUB command line are
-#               checked. (Booting it would need the passphrase typed on the
-#               serial console; that is a follow-up.)
+#               passphrase, its crypttab, fstab and GRUB command line are
+#               checked, then it is booted in QEMU and unlocked over serial.
 #
 # The installer that runs is this checkout's installation/toren-installer.sh,
 # inside the ISO's own live rootfs (read-only, with a tmpfs overlay on top),
@@ -37,6 +36,7 @@ CHROOT="$WORK/chroot"
 DISK="$WORK/disk.img"
 TARGET_MNT="$WORK/target"
 LOOP=""
+SERIAL_HELPER_PID=""
 PASSPHRASE="toren-ci-passphrase"
 USER_NAME="ciuser"
 USER_PASS="ci-password-123"
@@ -55,6 +55,7 @@ cleanup() {
 	[ -e /dev/mapper/toren_root ] && sudo cryptsetup close toren_root
 	[ -n "$LOOP" ] && sudo losetup -d "$LOOP"
 	[ -f "$WORK/qemu.pid" ] && sudo kill "$(cat "$WORK/qemu.pid")" 2>/dev/null
+	[ -n "$SERIAL_HELPER_PID" ] && kill "$SERIAL_HELPER_PID" 2>/dev/null
 	sudo rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -141,9 +142,15 @@ if [ "$MODE" = luks ]; then
 	sudo grep -q "rd.luks.uuid=$LUKS_UUID" "$TARGET_MNT/boot/grub/grub.cfg" || { echo "::error::grub.cfg lacks rd.luks.uuid"; exit 1; }
 	sudo grep -qE '^UUID=[^ ]+ +/ +btrfs' "$TARGET_MNT/etc/fstab" || { echo "::error::fstab has no Btrfs root"; exit 1; }
 	sudo grep -qE ' /boot +ext4' "$TARGET_MNT/etc/fstab" || { echo "::error::fstab has no /boot"; exit 1; }
-	log "LUKS install: unlocks with the passphrase; crypttab, fstab and GRUB agree ($LUKS_UUID)"
-	exit 0
-fi
+	log "LUKS install: crypttab, fstab and GRUB agree ($LUKS_UUID)"
+	GRUB_CFG="$TARGET_MNT/boot/grub/grub.cfg"
+	sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
+	sudo umount "$TARGET_MNT/boot"
+	sudo umount "$TARGET_MNT"
+	sudo cryptsetup close toren_ci
+	sudo losetup -d "$LOOP"
+	LOOP=""
+else
 
 # ── 3b. Plain: boot the installed disk ──────────────────────────────────────
 # The installed command line is quiet and ends on console=tty0. For the test,
@@ -156,15 +163,59 @@ sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|pl
 sudo umount "$TARGET_MNT"
 sudo losetup -d "$LOOP"
 LOOP=""
+fi
 
 ACCEL="-cpu qemu64"
 [ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
+SERIAL_SOCKET="$WORK/serial.sock"
+if [ "$MODE" = luks ]; then
+	python3 - "$SERIAL_SOCKET" "$OUT/serial.log" "$PASSPHRASE" <<'PY' &
+import re
+import socket
+import sys
+import time
+
+sock_path, log_path, passphrase = sys.argv[1:]
+deadline = time.time() + 90
+while time.time() < deadline:
+    try:
+        stream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stream.connect(sock_path)
+        break
+    except OSError:
+        time.sleep(0.1)
+else:
+    raise SystemExit("serial helper: QEMU socket did not open")
+
+prompt = re.compile(rb"passphrase|password|unlock", re.I)
+sent = False
+with open(log_path, "ab", buffering=0) as log:
+    while True:
+        data = stream.recv(4096)
+        if not data:
+            break
+        log.write(data)
+        if not sent and prompt.search(data):
+            stream.sendall(passphrase.encode() + b"\n")
+            sent = True
+PY
+	SERIAL_HELPER_PID=$!
+fi
 log "booting the installed disk ($ACCEL)"
 # shellcheck disable=SC2086
-sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 \
-	-drive file="$DISK",format=raw,if=virtio \
-	-display none -serial file:"$OUT/serial.log" \
-	-daemonize -pidfile "$WORK/qemu.pid"
+if [ "$MODE" = luks ]; then
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -chardev socket,id=serial,path="$SERIAL_SOCKET",server=on,wait=off \
+		-serial chardev:serial -runas "$(id -un)" -daemonize -pidfile "$WORK/qemu.pid"
+else
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -serial file:"$OUT/serial.log" \
+		-daemonize -pidfile "$WORK/qemu.pid"
+fi
 
 booted=0
 for i in $(seq 1 120); do
