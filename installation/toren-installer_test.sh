@@ -14,6 +14,31 @@ if ! sh -n "$INSTALLER"; then
 	exit 1
 fi
 
+grep -Fq 'start_background_speedups' "$INSTALLER" || {
+	echo "toren-installer_test: missing offline startup pre-warming" >&2
+	exit 1
+}
+grep -Fq 'deploy_rootfs_btrfs_image' "$INSTALLER" || {
+	echo "toren-installer_test: missing compressed Btrfs deployment path" >&2
+	exit 1
+}
+grep -Fq 'btrfs filesystem resize max' "$INSTALLER" || {
+	echo "toren-installer_test: missing Btrfs image expansion" >&2
+	exit 1
+}
+grep -Fq 'initramfs_has_crypt_btrfs' "$INSTALLER" || {
+	echo "toren-installer_test: missing initramfs reuse check" >&2
+	exit 1
+}
+grep -Fq 'grub-install --target=x86_64-efi' "$INSTALLER" || {
+	echo "toren-installer_test: missing EFI GRUB installation" >&2
+	exit 1
+}
+grep -Fq 'GRUB_INSTALL_PID=$!' "$INSTALLER" || {
+	echo "toren-installer_test: GRUB installation is not backgrounded" >&2
+	exit 1
+}
+
 TMP_DIR=$(mktemp -d 2>/dev/null || echo "/tmp/toren-test.$$")
 cleanup() {
 	rm -rf "$TMP_DIR"
