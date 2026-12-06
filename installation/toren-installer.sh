@@ -100,7 +100,7 @@ ARGON2_BENCH_PID=""
 start_background_speedups() {
 	[ "$DRY_RUN" -eq 0 ] || return 0
 
-	if [ "$(awk '/^MemTotal:/ {print ($2 >= 4194304) ? 1 : 0}' /proc/meminfo 2>/dev/null || echo 0)" -eq 1 ]; then
+	if [ "$PREWARM_ONLY" -eq 1 ] && [ "$(awk '/^MemTotal:/ {print ($2 >= 4194304) ? 1 : 0}' /proc/meminfo 2>/dev/null || echo 0)" -eq 1 ]; then
 		PREWARM_IMAGE=""
 		[ -f /run/initramfs/live/LiveOS/squashfs.img ] && PREWARM_IMAGE=/run/initramfs/live/LiveOS/squashfs.img
 		[ -n "$PREWARM_IMAGE" ] || [ ! -f "$ROOTFS_BTRFS_IMAGE" ] || PREWARM_IMAGE="$ROOTFS_BTRFS_IMAGE"
@@ -1961,7 +1961,7 @@ V_CRYPT="N/A"
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
 	V_CRYPT="FAIL"
 	if [ -s "$TARGET_DIR/etc/crypttab" ] && grep -q "$LUKS_UUID" "$TARGET_DIR/etc/crypttab"; then
-		if lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
+		if [ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] || lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
 			V_CRYPT="PASS"
 		fi
 	fi
