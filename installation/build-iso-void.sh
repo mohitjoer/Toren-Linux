@@ -1547,11 +1547,30 @@ if [ ! -f "$ROOTFS/etc/zsh/zprofile" ] || ! grep -q 'toren-autologin.sh' "$ROOTF
 ZPROFILE
 fi
 
-# Mark that the ISO's generic initramfs carries crypt, btrfs and plymouth
-# (configured by /etc/dracut.conf.d/50-plymouth.conf) so the installer can
-# reuse it without running dracut again.
-mkdir -p "$ROOTFS/etc/toren"
-: >"$ROOTFS/etc/toren/initramfs-crypt-btrfs"
+# Ensure the target rootfs /boot/initramfs-*.img actually includes crypt, btrfs
+# and plymouth (50-plymouth.conf was overlaid after linux was configured) and
+# mark it so the installer can reuse it without running dracut again.
+INITRD_READY=0
+for kdir in /usr/lib/modules/*; do
+	[ -d "$kdir" ] || continue
+	kver=${kdir##*/}
+	img="/boot/initramfs-${kver}.img"
+	if [ -f "$img" ] && command -v lsinitrd >/dev/null 2>&1 &&
+		lsinitrd "$img" 2>/dev/null | grep -q 'cryptsetup' &&
+		lsinitrd "$img" 2>/dev/null | grep -qE '(^|/)btrfs(\.ko|/|$)'; then
+		INITRD_READY=1
+	elif command -v dracut >/dev/null 2>&1; then
+		if dracut --force --no-hostonly "$img" "$kver" >/dev/null 2>&1; then
+			INITRD_READY=1
+		fi
+	fi
+done
+if [ "$INITRD_READY" -eq 1 ]; then
+	mkdir -p "$ROOTFS/etc/toren"
+	: >"$ROOTFS/etc/toren/initramfs-crypt-btrfs"
+else
+	rm -f "$ROOTFS/etc/toren/initramfs-crypt-btrfs"
+fi
 
 # Build an optional Btrfs root image for the installer. Hosted CI often has no
 # loop devices or mount capability, so failure is intentionally non-fatal.
