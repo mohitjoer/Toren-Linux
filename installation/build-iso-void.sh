@@ -618,7 +618,7 @@ echo "build-iso-void: building Toren Go binaries..."
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-hubd" ./cmd/toren-hubd
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-shell" ./cmd/toren-shell
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-wallpaper" ./cmd/toren-wallpaper
-	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/apm" ./cmd/apm
+	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/tpm" ./cmd/tpm
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-agent" ./cmd/toren-agent
 	# Build Toren Store (prioritizing standalone repository https://github.com/Toren-Linux/toren-store)
 	STORE_SRC="${TOREN_STORE_SRC:-${ASURA_STORE_SRC:-}}"

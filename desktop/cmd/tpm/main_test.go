@@ -8,7 +8,7 @@ import (
 )
 
 // The fake toren is a shell script that echoes its argv, because what the
-// test asks apm is: does the forward pass through name, verbs, and statuses —
+// test asks tpm is: does the forward pass through name, verbs, and statuses —
 // and nothing else.
 
 func fakeToren(t *testing.T, body string) string {

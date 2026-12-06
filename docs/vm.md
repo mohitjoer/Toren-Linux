@@ -29,7 +29,7 @@ Terminals (`connect`, `ssh` into a machine, the install button) are opened with 
 `toren-vm caps` reports it; the window turns each gap into a message and never fails silently.
 
 - **KVM.** `/dev/kvm` must be readable and writable by your account. If the device is missing the window says virtualization is off in the firmware. If it is there and your account cannot open it, the window explains that the device belongs to the `kvm` group and that joining gives your account direct use of the virtualization hardware. Toren does not change groups for you.
-- **quickemu and OVMF** (the UEFI firmware). The banner names whichever is missing, and its button runs `toren-vm setup`, which installs `quickemu ovmf` through `apm` (a polkit prompt, no sudo, no terminal needed). A machine can still be imported and configured without them; it cannot be launched.
+- **quickemu and OVMF** (the UEFI firmware). The banner names whichever is missing, and its button runs `toren-vm setup`, which installs `quickemu ovmf` through `tpm` (a polkit prompt, no sudo, no terminal needed). A machine can still be imported and configured without them; it cannot be launched.
 - **A SPICE viewer** (`spicy`, which quickemu pulls in, or `remote-viewer`) for the Console button.
 
 ## The network
@@ -42,7 +42,7 @@ Ported as it was: create from the catalogue, Instant (prebuilt cloud images with
 
 Changed because Void or Toren forces it:
 
-- `setup` installs with `xbps-install` through `apm` instead of pacman and an AUR helper.
+- `setup` installs with `xbps-install` through `tpm` instead of pacman and an AUR helper.
 - The conf keys the engine stamps are `toren_vm_*`. quickemu sources the conf as shell, so a key with a hyphen would be a syntax error.
 - Terminals go through `toren-app`, not kitty; the SSH-command copy button uses the shell's clipboard, not `wl-copy`.
 - The catalogue no longer loads at startup.

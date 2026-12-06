@@ -1,7 +1,7 @@
 package main
 
-// pkg.go carries `toren pkg`, the engine apm stands on. The two names are
-// one tool split by audience: apm is the six letters a person types on an
+// pkg.go carries `toren pkg`, the engine tpm stands on. The two names are
+// one tool split by audience: tpm is the six letters a person types on an
 // install line, and `toren pkg` is the same verbs inside the control tool,
 // where every other desktop action already lives.
 //
@@ -38,7 +38,7 @@ password is asked for in the terminal that runs the command.
 `
 
 func init() {
-	register("pkg", "install, remove, search or move packages (the verbs apm calls)", torenPkg)
+	register("pkg", "install, remove, search or move packages (the verbs tpm calls)", torenPkg)
 }
 
 // pkgSudoPick decides the privilege prefix a system package manager runs

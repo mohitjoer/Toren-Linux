@@ -36,7 +36,7 @@ sudo xbps-install -S NAME         # install
 sudo xbps-remove NAME             # remove
 ```
 
-`apm` is Toren's shorthand for the same verbs (`apm install NAME`).
+`tpm` is Toren's shorthand for the same verbs (`tpm install NAME`).
 
 ## Optional services
 

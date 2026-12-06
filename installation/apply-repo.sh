@@ -205,7 +205,7 @@ if [ "$BUILD" -eq 1 ]; then
 			cd "$REPO/desktop"
 			export GOWORK=off GOFLAGS=-buildvcs=false CGO_ENABLED=0
 			go build -o "$out/" ./cmd/toren ./cmd/toren-sysd ./cmd/toren-userd ./cmd/toren-hubd \
-				./cmd/toren-shell ./cmd/toren-wallpaper ./cmd/apm ./cmd/toren-store ./cmd/toren-agent
+				./cmd/toren-shell ./cmd/toren-wallpaper ./cmd/tpm ./cmd/toren-store ./cmd/toren-agent
 			go build -o "$out/toren-vm-mon" ./cmd/toren-vm/mon
 			go build -o "$out/toren-vm-ssh" ./cmd/toren-vm/remote
 			# toren-prowl lives in its own repository (Toren-Linux/Toren-prowl), as

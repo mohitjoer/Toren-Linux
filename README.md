@@ -140,7 +140,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Seat Management  | seatd (`LIBSEAT_BACKEND=seatd`) / elogind                                                                                                                                                 |
 | Compositor       | Hyprland (Wayland)                                                                                                                                                                        |
 | Desktop shell    | Quickshell (QML) — bar, dock, launcher, popouts, widgets. The engine is built by Toren; the surfaces are vendored open-source components, re-themed to Toren's monochrome design language |
-| Control tools    | Go — `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-wallpaper`, and `apm`                             |
+| Control tools    | Go — `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-wallpaper`, and `tpm`                             |
 | Settings store   | GSettings schemas + dconf, one writer per setting                                                                                                                                         |
 | GPU & Power      | `toren gpu` (PCI inspection & `prime-run` offload), `toren power` (profiles & NVIDIA RTX 3050 D3cold management)                                                                          |
 | Terminal         | Ghostty (shipped default, configured by Toren), with full support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
@@ -150,7 +150,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Installer        | `toren install` / `toren-installer.desktop` guided system installer                                                                                                                       |
 | Desktop services | pipewire + wireplumber, tlp, NetworkManager, seatd                                                                                                                                        |
 | Portals          | `xdg-desktop-portal-hyprland` + `-gtk`, and `-lxqt` for Secret interface                                                                                                                  |
-| Package manager  | XBPS, with first-party repository `toren-xbps-repo`, plus `apm` package manager frontend                                                                                                  |
+| Package manager  | XBPS, with first-party repository `toren-xbps-repo`, plus `tpm` package manager frontend                                                                                                  |
 | Software Store   | [Toren Store](https://github.com/Toren-Linux/toren-store) — Graphical showroom window & Go data plane (`toren-store`), multi-provider XBPS/plugin/theme catalogue                         |
 | Resource Monitor | `btop` — Real-time telemetry, process manager & task manager with Toren adaptive color theming                                                                                            |
 | Agent layer      | OpenCode with the Toren skills wired in (`toren-agent`)                                                                                                                                   |
@@ -207,7 +207,7 @@ into a union of working setups that grows without anyone owning a hardware lab.
 
 ```
 apps/                built-in desktop applications (Hub, Store, Sysmon, VM)
-desktop/             the control tools: cmd/toren, toren-sysd, toren-userd, toren-shell, toren-hubd, apm
+desktop/             the control tools: cmd/toren, toren-sysd, toren-userd, toren-shell, toren-hubd, tpm
 system/hardware/     detection, matching, redaction, reports, profiles and tiers
 system/kernel/       pinned kernel fleet
 installation/        installer backend (toren-installer.sh) and ISO builder (build-iso-void.sh)
