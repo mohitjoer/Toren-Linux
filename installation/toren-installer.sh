@@ -109,7 +109,7 @@ start_background_speedups() {
 		fi
 	fi
 
-	if [ -f /usr/share/toren/SHA256SUM ] && command -v sha256sum >/dev/null 2>&1; then
+	if [ -f /usr/share/toren/SHA256SUM ] && [ -f "$ROOTFS_BTRFS_IMAGE" ] && command -v sha256sum >/dev/null 2>&1; then
 		(
 			cd /usr/share/toren || exit 1
 			sha256sum -c SHA256SUM >/dev/null 2>&1
@@ -1213,6 +1213,17 @@ format_btrfs_target() {
 	mount_btrfs_subvolumes
 }
 
+mount_boot_and_efi() {
+	if [ "$ENCRYPT_DISK" -eq 1 ]; then
+		mkdir -p "$TARGET_DIR/boot"
+		mount "$PART_BOOT" "$TARGET_DIR/boot"
+	fi
+	if [ "$IS_UEFI" -eq 1 ]; then
+		mkdir -p "$TARGET_DIR/boot/efi"
+		mount "$PART_EFI" "$TARGET_DIR/boot/efi"
+	fi
+}
+
 if [ "$FS_CHOICE" != "2" ] && [ -f "$ROOTFS_BTRFS_IMAGE" ] && command -v zstd >/dev/null 2>&1 && command -v btrfstune >/dev/null 2>&1 && command -v btrfs >/dev/null 2>&1; then
 	printf "  Using compressed Btrfs image fast path.\n"
 	FS_TYPE="btrfs"
@@ -1223,23 +1234,15 @@ elif [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
 	FS_TYPE="btrfs"
 	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
 	format_btrfs_target
+	mount_boot_and_efi
 else
 	printf "  Formatting root with ext4...\n"
 	mkfs.ext4 -F -L "TOREN_ROOT" "$PART_ROOT_FS"
 	FS_TYPE="ext4"
 	mount -t ext4 -o defaults,noatime "$PART_ROOT_FS" "$TARGET_DIR"
+	mount_boot_and_efi
 fi
-
-if [ "$ENCRYPT_DISK" -eq 1 ]; then
-	mkdir -p "$TARGET_DIR/boot"
-	mount "$PART_BOOT" "$TARGET_DIR/boot"
-fi
-
-if [ "$IS_UEFI" -eq 1 ]; then
-	mkdir -p "$TARGET_DIR/boot/efi"
-	mount "$PART_EFI" "$TARGET_DIR/boot/efi"
-fi
-printf "${GREEN}✓ Filesystems ready and mounted.${RESET}\n"
+printf "${GREEN}✓ Filesystems ready.${RESET}\n"
 
 step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
@@ -1344,31 +1347,34 @@ deploy_rootfs_btrfs_image() {
 	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS" || { rmdir "$TMP_BTRFS"; return 1; }
 	btrfs filesystem resize max "$TMP_BTRFS" || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
 	if [ ! -d "$TMP_BTRFS/@" ]; then
-		btrfs subvolume snapshot "$TMP_BTRFS" "$TMP_BTRFS/@" >/dev/null || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
-		btrfs subvolume create "$TMP_BTRFS/@home" >/dev/null || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
-		if [ -d "$TMP_BTRFS/@/home" ]; then
-			mv "$TMP_BTRFS/@/home"/* "$TMP_BTRFS/@home/" 2>/dev/null || true
-			mv "$TMP_BTRFS/@/home"/.[!.]* "$TMP_BTRFS/@home/" 2>/dev/null || true
-		fi
-		btrfs subvolume create "$TMP_BTRFS/@snapshots" >/dev/null || { umount "$TMP_BTRFS"; rmdir "$TMP_BTRFS"; return 1; }
-		for entry in "$TMP_BTRFS"/* "$TMP_BTRFS"/.[!.]*; do
-			[ -e "$entry" ] || [ -L "$entry" ] || continue
-			case "${entry##*/}" in @|@home|@snapshots) continue ;; esac
-			rm -rf "$entry" 2>/dev/null || true
-		done
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
+		return 1
 	fi
 	umount "$TMP_BTRFS"
 	rmdir "$TMP_BTRFS"
 	mount_btrfs_subvolumes
 }
 
-if ! deploy_rootfs_btrfs_image; then
+if deploy_rootfs_btrfs_image; then
+	if [ "$ENCRYPT_DISK" -eq 1 ] && [ -d "$TARGET_DIR/boot" ]; then
+		BOOT_TMP="/mnt/toren-boot.$$"
+		mkdir -p "$BOOT_TMP"
+		mount "$PART_BOOT" "$BOOT_TMP"
+		cp -a "$TARGET_DIR/boot/." "$BOOT_TMP/" 2>/dev/null || true
+		umount "$BOOT_TMP"
+		rmdir "$BOOT_TMP"
+		rm -rf "$TARGET_DIR/boot"/*
+	fi
+	mount_boot_and_efi
+else
 	if [ "$ROOTFS_BTRFS_FAST" -eq 1 ]; then
 		printf "  Btrfs image fast path unavailable; formatting and using the copy fallback.\n"
 		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
 		umount "$TARGET_DIR/home" 2>/dev/null || true
 		umount "$TARGET_DIR" 2>/dev/null || true
 		format_btrfs_target
+		mount_boot_and_efi
 	fi
 	if ! deploy_rootfs_fast; then
 	printf "  Parallel copy fallback to rsync...\n"
@@ -1385,7 +1391,6 @@ if ! deploy_rootfs_btrfs_image; then
 		/ "$TARGET_DIR/"
 	fi
 fi
-wait_for_sha256_check || true
 printf "${GREEN}✓ System image copied.${RESET}\n"
 
 step_done
@@ -1568,8 +1573,10 @@ if [ -n "${CFG_LOCALE:-}" ]; then
 	# and rebuild, or a non-English choice falls back to C.
 	if [ -f "$TARGET_DIR/etc/default/libc-locales" ]; then
 		loc_line=$(printf '%s' "$CFG_LOCALE" | sed 's/\.UTF-8$//; s/\.utf8$//')
-		sed -i "s/^#[[:space:]]*\(${loc_line}\.UTF-8 UTF-8\)/\1/" "$TARGET_DIR/etc/default/libc-locales" 2>/dev/null || true
-		chroot "$TARGET_DIR" xbps-reconfigure -f glibc-locales >/dev/null 2>&1 || true
+		if ! chroot "$TARGET_DIR" locale -a 2>/dev/null | grep -qiE "^${loc_line}\.utf-?8$"; then
+			sed -i "s/^#[[:space:]]*\(${loc_line}\.UTF-8 UTF-8\)/\1/" "$TARGET_DIR/etc/default/libc-locales" 2>/dev/null || true
+			chroot "$TARGET_DIR" xbps-reconfigure -f glibc-locales >/dev/null 2>&1 || true
+		fi
 	fi
 fi
 

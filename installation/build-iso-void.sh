@@ -1596,9 +1596,7 @@ if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 	else
 		umount "$IMAGE_MNT" 2>/dev/null || true
 		rm -f "$IMAGE"
-		if mkfs.btrfs -f -L TOREN_ROOT --rootdir "$ROOTFS" --shrink "$IMAGE"; then
-			BUILT_BTRFS_RAW=1
-		fi
+		echo "build-iso-void: loop mount unavailable; skipping pre-built Btrfs root image so installer uses parallel copy"
 	fi
 	if [ "$BUILT_BTRFS_RAW" -eq 1 ] &&
 		zstd -T0 -3 -f "$IMAGE" -o "$IMAGE_ZST" &&
