@@ -35,6 +35,15 @@ runs:
           system/hardware/go.mod
           desktop/go.mod
 
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/toren-iso/xbps-cache
+          ${{ runner.temp }}/toren-iso/xbps-static
+        key: toren-iso-xbps-${{ hashFiles('system/packages-void.yaml', 'system/kernel/fleet.yaml') }}
+        restore-keys: |
+          toren-iso-xbps-
+
     - name: Install ISO build and test tools
       shell: bash
       run: |
@@ -57,6 +66,7 @@ runs:
       run: |
         sudo env "PATH=$PATH" ASURA_VERSION="$ASURA_VERSION" installation/build-iso-void.sh "$RUNNER_TEMP/toren-iso" 2>&1 |
           tee "$RUNNER_TEMP/iso-build.log"
+        sudo chmod -R a+rwX "$RUNNER_TEMP/toren-iso/xbps-cache" "$RUNNER_TEMP/toren-iso/xbps-static" 2>/dev/null || true
 
     - name: Locate ISO
       id: locate
