@@ -459,6 +459,9 @@ func (d *daemon) defaultWallpaper() string {
 	if err != nil {
 		return ""
 	}
+	if _, err := os.Stat(filepath.Join(dir, "wallhaven-jeeq.png")); err == nil {
+		return filepath.Join(dir, "wallhaven-jeeq.png")
+	}
 	var names []string
 	for _, e := range ents {
 		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
