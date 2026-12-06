@@ -112,6 +112,7 @@ _Status: complete in `dev-unstable`. The Void Linux Live ISO builder (`installat
 - [x] `installation/build-iso-void.sh` — Void Linux live ISO builder via `void-mklive`, package extraction from `system/packages-void.yaml`, user autologin (`agetty-tty1`), and user group membership (`_seatd`, `video`, `audio`, `input`)
 - [x] `installation/build-iso-void_test.sh` — validation suite asserting required packages, runit services, and postsetup hooks
 - [x] `installation/toren-installer.sh` — guided disk partitioner, rootfs installer, fstab generator, and GRUB EFI bootloader config
+- [x] Fast offline install pipeline: optional pre-built `rootfs.btrfs.zst` block-image deploy (`zstd -dc` + `btrfstune -u` + `btrfs filesystem resize max`), background page-cache pre-warming & Argon2id calibration, pre-built `crypt`+`btrfs` initramfs reuse, parallel `grub-install`, and `toren.console=1` quick-install boot mode
 - [x] Full-disk encryption (LUKS2 + argon2id) in `installation/toren-installer.sh` with dedicated `/boot` partition, dracut crypt module, and Plymouth password prompt integration
 - [x] `desktop/cmd/toren/install.go` and `session/applications/toren-installer.desktop` — CLI and desktop entry launcher for the installer
 - [x] `packaging/xbps/build-repo.sh` and `.github/workflows/xbps-repo.yml` — automated XBPS binary package creation via `xbps-create` and repository indexing via `xbps-rindex`

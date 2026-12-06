@@ -197,3 +197,15 @@ sudo toren adopt --undo
 - **C Library Check**: Strictly requires `glibc`. Musl installations are refused.
 - **Reversibility**: Generates `/etc/toren/adopt/backup/<timestamp>/restore.sh` and `/etc/toren/adopt/state.json`.
   Running `toren adopt --undo` restores all replaced files byte-for-byte and unregisters Toren session components.
+
+---
+
+## Fast Offline Install Pipeline
+
+`installation/build-iso-void.sh` and `installation/toren-installer.sh` optimize install speed with zero network I/O:
+
+- **Pre-built Btrfs block image (`rootfs.btrfs.zst`)**: When built with loop/Btrfs support, the ISO stages `/usr/share/toren/rootfs.btrfs.zst` (with `@`, `@home`, `@snapshots` subvolumes) and `SHA256SUM`. `deploy_rootfs_btrfs_image()` streams `zstd -dc` directly onto the target partition, assigns a fresh UUID (`btrfstune -u`), and expands it (`btrfs filesystem resize max`), falling back cleanly to `deploy_rootfs_fast()` when absent.
+- **Background pre-warming & calibration**: While the user answers prompts (`DRY_RUN=0`), `start_background_speedups()` warms the SquashFS / root image into page cache (when RAM ≥ 4 GiB), verifies `SHA256SUM`, and calibrates LUKS Argon2id parameters (`cryptsetup benchmark`).
+- **Pre-built `crypt`+`btrfs`+`plymouth` initramfs**: `initramfs_has_crypt_btrfs()` detects an existing `crypt` + `btrfs` initramfs and skips synchronous `dracut --force` during install.
+- **Parallel `grub-install`**: Bootloader installation runs in the background alongside final system provisioning before `grub-mkconfig`.
+- **Console Quick-Install (`toren.console=1`)**: Booting the ISO's `Console Quick-Install` GRUB entry (`toren.console=1`) launches `sudo -n toren install` directly on `tty1` without starting Hyprland or Quickshell.
