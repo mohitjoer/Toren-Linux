@@ -54,7 +54,7 @@ cleanup() {
 	[ -e /dev/mapper/toren_ci ] && sudo cryptsetup close toren_ci
 	[ -e /dev/mapper/toren_root ] && sudo cryptsetup close toren_root
 	[ -n "$LOOP" ] && sudo losetup -d "$LOOP"
-	[ -f "$WORK/qemu.pid" ] && sudo kill "$(cat "$WORK/qemu.pid")" 2>/dev/null
+	[ -f "$WORK/qemu.pid" ] && sudo kill "$(sudo cat "$WORK/qemu.pid")" 2>/dev/null
 	[ -n "$SERIAL_HELPER_PID" ] && kill "$SERIAL_HELPER_PID" 2>/dev/null
 	sudo rm -rf "$WORK"
 }
@@ -169,7 +169,7 @@ ACCEL="-cpu qemu64"
 [ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
 SERIAL_SOCKET="$WORK/serial.sock"
 if [ "$MODE" = luks ]; then
-	python3 - "$SERIAL_SOCKET" "$OUT/serial.log" "$PASSPHRASE" <<'PY' &
+	sudo python3 - "$SERIAL_SOCKET" "$OUT/serial.log" "$PASSPHRASE" <<'PY' &
 import re
 import socket
 import sys
@@ -189,15 +189,18 @@ else:
 
 prompt = re.compile(rb"passphrase|password|unlock", re.I)
 sent = False
+buf = b""
 with open(log_path, "ab", buffering=0) as log:
     while True:
         data = stream.recv(4096)
         if not data:
             break
         log.write(data)
-        if not sent and prompt.search(data):
-            stream.sendall(passphrase.encode() + b"\n")
-            sent = True
+        if not sent:
+            buf = (buf + data)[-256:]
+            if prompt.search(buf):
+                stream.sendall(passphrase.encode() + b"\n")
+                sent = True
 PY
 	SERIAL_HELPER_PID=$!
 fi
