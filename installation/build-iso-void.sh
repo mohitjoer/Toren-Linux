@@ -1596,7 +1596,8 @@ if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
 	else
 		umount "$IMAGE_MNT" 2>/dev/null || true
 		rm -f "$IMAGE"
-		if mkfs.btrfs -f -L TOREN_ROOT --rootdir "$ROOTFS" "$IMAGE" >/dev/null 2>&1; then
+		if truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
+			mkfs.btrfs -f -L TOREN_ROOT --rootdir "$ROOTFS" "$IMAGE" >/dev/null 2>&1; then
 			BUILT_BTRFS_RAW=1
 		fi
 	fi

@@ -1382,8 +1382,9 @@ if [ "$ENCRYPT_DISK" -eq 1 ]; then
 		echo "ERROR: Failed to retrieve UUID for $PART_ROOT_RAW" >&2
 		exit 1
 	fi
-	# Configure /etc/crypttab with UUID and discard support
-	echo "toren_root UUID=$LUKS_UUID none luks,discard" > "$TARGET_DIR/etc/crypttab"
+	# Match dracut's default /dev/mapper/luks-<UUID> name so runit stage 1
+	# sees the mapping already open and does not prompt a second time.
+	echo "luks-$LUKS_UUID UUID=$LUKS_UUID none luks,discard" > "$TARGET_DIR/etc/crypttab"
 	chmod 0600 "$TARGET_DIR/etc/crypttab"
 
 	# Configure dracut crypt module drop-in
