@@ -175,6 +175,9 @@ log "system configuration"
 for f in "$REPO"/system/udev/*.rules; do
 	[ -f "$f" ] && put_as "${f#"$REPO"/}" "/etc/udev/rules.d/$(basename "$f")"
 done
+for f in "$REPO"/system/polkit/*.rules; do
+	[ -f "$f" ] && put_as "${f#"$REPO"/}" "/etc/polkit-1/rules.d/$(basename "$f")"
+done
 put system/modprobe.d /etc/modprobe.d
 put system/modules-load.d /etc/modules-load.d
 put system/tlp.d /etc/tlp.d
