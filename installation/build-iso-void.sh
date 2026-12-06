@@ -292,8 +292,8 @@ cp "$REPO_ROOT/session/runit/toren-user-services" "$INCLUDE_DIR/usr/bin/toren-us
 # Copy session store wrapper, portal configuration, and session CLI scripts
 cp "$REPO_ROOT/session/toren-store" "$INCLUDE_DIR/usr/share/toren/session/toren-store"
 mkdir -p "$INCLUDE_DIR/usr/share/xdg-desktop-portal" "$INCLUDE_DIR/usr/share/toren/session"
-cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/toren-portals.conf"
-cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/toren-portals.conf"
+cp "$REPO_ROOT/session/asura-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/asura-portals.conf"
+cp "$REPO_ROOT/session/asura-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/asura-portals.conf"
 
 # Stage session units into /usr/share/toren/units and systemd user directory
 mkdir -p "$INCLUDE_DIR/usr/share/toren/units" "$INCLUDE_DIR/usr/share/toren/session/units" "$INCLUDE_DIR/usr/lib/systemd/user"

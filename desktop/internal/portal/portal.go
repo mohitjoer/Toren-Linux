@@ -3,7 +3,7 @@
 // This exists because of one specific silent failure. `xdg-desktop-portal`
 // derives the name of its per-desktop configuration file from
 // `XDG_CURRENT_DESKTOP`, lower-cased. A session that does not declare itself
-// correctly therefore finds no `toren-portals.conf`, falls back to the system
+// correctly therefore finds no `asura-portals.conf`, falls back to the system
 // `portals.conf`, and quietly uses whatever that names — which on a machine
 // adopted from GNOME means `use=gnome;` and a dispatcher trying to activate a
 // backend that is not installed.
@@ -67,7 +67,7 @@ func (c Config) Backend(section string) (string, bool) {
 // ConfigFile is the per-desktop configuration file name for a desktop identity.
 //
 // `xdg-desktop-portal` lower-cases XDG_CURRENT_DESKTOP and appends "-portals",
-// so XDG_CURRENT_DESKTOP=Toren reads "toren-portals.conf". The desktop's
+// so XDG_CURRENT_DESKTOP=ASURA reads "asura-portals.conf". The desktop's
 // capitalisation is therefore load-bearing: a session that exports
 // XDG_CURRENT_DESKTOP=toren and XDG_SESSION_DESKTOP=Toren backwards — which
 // reads as a plausible mistake, because the two are near-synonyms — resolves a
@@ -80,7 +80,7 @@ func ConfigFile(currentDesktop string) string {
 //
 // It is exported so `toren doctor` can compare it against what a machine is
 // actually running, which is the assertion the architecture record requires.
-const ExpectedDesktop = "Toren"
+const ExpectedDesktop = "ASURA"
 
 // Resolution is what the dispatcher will actually do on this machine.
 type Resolution struct {
@@ -169,7 +169,7 @@ func Resolve(env Env) Resolution {
 	// 2. The configuration, in the dispatcher's own precedence order.
 	//
 	// Two names per directory, not one. The per-desktop file is what the package
-	// installs — /usr/share/xdg-desktop-portal/toren-portals.conf, the same
+	// installs — /usr/share/xdg-desktop-portal/asura-portals.conf, the same
 	// place gnome-portals.conf sits and the same name the man page prescribes —
 	// and the generic portals.conf is what `toren adopt` writes. Checking only
 	// the per-desktop name in the user's directory meant that after adoption,
@@ -251,8 +251,7 @@ var required = []struct {
 	{"org.freedesktop.impl.portal.FileChooser", "gtk"},
 	{"org.freedesktop.impl.portal.OpenURI", "gtk"},
 	{"org.freedesktop.impl.portal.Print", "gtk"},
-	// Secret is not required: no backend in the image implements it (lxqt is
-	// not packaged yet), and toren-portals.conf deliberately names none.
+	{"org.freedesktop.impl.portal.Secret", "lxqt"},
 
 	// Access is named explicitly because [default] is hyprland, which does not
 	// implement it. Access is what the dispatcher's own Camera portal asks for
@@ -266,19 +265,6 @@ var required = []struct {
 	{"org.freedesktop.impl.portal.Access", "gtk"},
 }
 
-// The Secret gap is closed.
-//
-// Secret used to be stated here as the one limitation this configuration could
-// not fix: no backend implemented org.freedesktop.portal.Secret, so every Flatpak
-// that stores a password had nowhere to store one. It named gtk, which does not
-// implement Secret, which made it worse than naming nothing — a reader checking
-// the configuration file saw the interface handled.
-//
-// xdg-desktop-portal-lxqt implements it, and portals.conf names it for Secret
-// only. The KDE backend also implements it and was the obvious pick, but it
-// depends on libkf6notifications6, and a second notification daemon on a desktop
-// whose shell owns that bus name is a race.
-
 // checkBackends compares the configuration against what the session needs.
 //
 // A stale `use=gnome;` is reported by name. It is the single most likely thing to
@@ -289,7 +275,7 @@ func checkBackends(config Config) []string {
 
 	for _, want := range required {
 		// A section may be spelled with the backend's own interface name
-		// (org.freedesktop.impl.portal.*, what toren-portals.conf uses) or the
+		// (org.freedesktop.impl.portal.*, what asura-portals.conf uses) or the
 		// legacy org.gnome.impl.portal.* alias; either one counts.
 		got, present := config.Backend(want.section)
 		if !present {

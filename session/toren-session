@@ -43,10 +43,10 @@ fi
 
 # The two desktop names are different strings and both are deliberate.
 # XDG_CURRENT_DESKTOP is what the portal dispatcher lower-cases to derive its
-# per-desktop configuration file name, so "Toren" finds "toren-portals.conf".
+# per-desktop configuration file name, so "ASURA" finds "asura-portals.conf".
 # XDG_SESSION_DESKTOP is the lower-case name the login manager records.
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=Toren
+export XDG_CURRENT_DESKTOP=ASURA
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
 

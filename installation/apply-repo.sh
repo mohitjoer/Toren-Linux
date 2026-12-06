@@ -109,8 +109,8 @@ put_as session/runit/toren-user-services /usr/share/toren/session/toren-user-ser
 put_as session/toren-graphics-env /usr/share/toren/session/toren-graphics-env
 put_bin session/runit/toren-user-services /usr/bin/toren-user-services
 put_as session/toren-store /usr/share/toren/session/toren-store
-put_as session/toren-portals.conf /usr/share/xdg-desktop-portal/toren-portals.conf
-put_as session/toren-portals.conf /usr/share/toren/session/toren-portals.conf
+put_as session/asura-portals.conf /usr/share/xdg-desktop-portal/asura-portals.conf
+put_as session/asura-portals.conf /usr/share/toren/session/asura-portals.conf
 put session/units /usr/share/toren/units
 put session/units /usr/share/toren/session/units
 put session/units /usr/lib/systemd/user

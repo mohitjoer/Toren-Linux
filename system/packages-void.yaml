@@ -88,6 +88,7 @@ desktop:
     - xdg-desktop-portal
     - xdg-desktop-portal-hyprland
     - xdg-desktop-portal-gtk
+    - xdg-desktop-portal-lxqt
     - wl-clipboard
     - wlr-randr
     - gammastep
