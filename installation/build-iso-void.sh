@@ -1622,10 +1622,12 @@ echo "build-iso-void: generating ISO with void-mklive..."
 	for url in $HYPR_REPOS; do
 		repo_args="$repo_args -r $url"
 	done
+	mkdir -p "$BUILD_DIR/xbps-cache"
 	# shellcheck disable=SC2086 # one word per flag and URL
 	./mklive.sh \
 		-a "$ARCH" \
 		-b base-system \
+		-c "${TOREN_XBPS_CACHE:-$BUILD_DIR/xbps-cache}" \
 		-v linux \
 		$repo_args \
 		-r "$MIRROR" \
