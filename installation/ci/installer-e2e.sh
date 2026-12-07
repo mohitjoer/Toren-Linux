@@ -229,7 +229,8 @@ if [ "$MODE" = luks ]; then
 	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
 		-drive file="$DISK",format=raw,if=virtio \
 		-display none -chardev socket,id=serial,path="$SERIAL_SOCKET",server=on,wait=off \
-		-serial chardev:serial -runas "$(id -un)" -daemonize -pidfile "$WORK/qemu.pid"
+		-serial chardev:serial -qmp unix:"$WORK/qmp.sock",server,nowait \
+		-runas "$(id -un)" -daemonize -pidfile "$WORK/qemu.pid"
 else
 	# shellcheck disable=SC2086
 	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
@@ -260,6 +261,22 @@ fi
 
 if [ "$MODE" = luks ]; then
 	sleep 15
+	python3 - "$WORK/qmp.sock" <<'PY' || true
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+s.recv(1024)
+s.sendall(b'{"execute":"qmp_capabilities"}\n')
+s.recv(1024)
+s.sendall(b'{"execute":"system_powerdown"}\n')
+s.recv(1024)
+s.close()
+PY
+	for _ in $(seq 1 20); do
+		[ -f "$WORK/qemu.pid" ] || break
+		sudo kill -0 "$(cat "$WORK/qemu.pid")" 2>/dev/null || break
+		sleep 1
+	done
 	if [ -f "$WORK/qemu.pid" ]; then
 		sudo kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
 		rm -f "$WORK/qemu.pid"
