@@ -144,7 +144,16 @@ if [ "$MODE" = luks ]; then
 	sudo grep -qE ' /boot +ext4' "$TARGET_MNT/etc/fstab" || { echo "::error::fstab has no /boot"; exit 1; }
 	log "LUKS install: crypttab, fstab and GRUB agree ($LUKS_UUID)"
 	GRUB_CFG="$TARGET_MNT/boot/grub/grub.cfg"
-	sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
+	# Verify session startup & Plymouth handling on the installed rootfs
+[ -x "$TARGET_MNT/etc/profile.d/toren-autologin.sh" ] || { echo "::error::missing /etc/profile.d/toren-autologin.sh" >&2; exit 1; }
+grep -q 'toren-autologin.sh' "$TARGET_MNT/etc/zsh/zprofile" || { echo "::error::zprofile does not source toren-autologin.sh" >&2; exit 1; }
+if [ "$MODE" = luks ]; then
+	grep -q 'GETTY_ARGS="--autologin' "$TARGET_MNT/etc/sv/agetty-tty1/conf" || { echo "::error::missing tty1 autologin for luks install" >&2; exit 1; }
+else
+	grep -q 'plymouth' "$TARGET_MNT/etc/rc.local" || { echo "::error::missing plymouth quit in rc.local for plain install" >&2; exit 1; }
+fi
+
+sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
 	sudo umount "$TARGET_MNT/boot"
 	sudo umount "$TARGET_MNT"
 	sudo cryptsetup close toren_ci
@@ -159,6 +168,15 @@ ROOT_PART="${LOOP}p1"
 sudo mount -o subvol=@ "$ROOT_PART" "$TARGET_MNT"
 GRUB_CFG="$TARGET_MNT/boot/grub/grub.cfg"
 sudo test -s "$GRUB_CFG" || { echo "::error::no grub.cfg on the installed disk"; exit 1; }
+# Verify session startup & Plymouth handling on the installed rootfs
+[ -x "$TARGET_MNT/etc/profile.d/toren-autologin.sh" ] || { echo "::error::missing /etc/profile.d/toren-autologin.sh" >&2; exit 1; }
+grep -q 'toren-autologin.sh' "$TARGET_MNT/etc/zsh/zprofile" || { echo "::error::zprofile does not source toren-autologin.sh" >&2; exit 1; }
+if [ "$MODE" = luks ]; then
+	grep -q 'GETTY_ARGS="--autologin' "$TARGET_MNT/etc/sv/agetty-tty1/conf" || { echo "::error::missing tty1 autologin for luks install" >&2; exit 1; }
+else
+	grep -q 'plymouth' "$TARGET_MNT/etc/rc.local" || { echo "::error::missing plymouth quit in rc.local for plain install" >&2; exit 1; }
+fi
+
 sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
 sudo umount "$TARGET_MNT"
 sudo losetup -d "$LOOP"
