@@ -323,6 +323,7 @@ cleanup_installer() {
 		umount "$TARGET_DIR/boot/efi" 2>/dev/null || true
 		umount "$TARGET_DIR/boot" 2>/dev/null || true
 		umount "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
+		umount "$TARGET_DIR/run" 2>/dev/null || true
 		umount "$TARGET_DIR/sys" 2>/dev/null || true
 		umount "$TARGET_DIR/proc" 2>/dev/null || true
 		umount "$TARGET_DIR/dev/pts" 2>/dev/null || true
@@ -331,6 +332,10 @@ cleanup_installer() {
 		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
 		umount "$TARGET_DIR" 2>/dev/null || true
 		rmdir "$TARGET_DIR" 2>/dev/null || true
+	fi
+	if [ -n "${TMP_BTRFS:-}" ] && [ -d "$TMP_BTRFS" ]; then
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
 	fi
 	if [ -b /dev/mapper/toren_root ]; then
 		cryptsetup close toren_root 2>/dev/null || true
@@ -354,6 +359,7 @@ on_signal() {
 		umount "$TARGET_DIR/boot/efi" 2>/dev/null || true
 		umount "$TARGET_DIR/boot" 2>/dev/null || true
 		umount "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
+		umount "$TARGET_DIR/run" 2>/dev/null || true
 		umount "$TARGET_DIR/sys" 2>/dev/null || true
 		umount "$TARGET_DIR/proc" 2>/dev/null || true
 		umount "$TARGET_DIR/dev/pts" 2>/dev/null || true
@@ -362,6 +368,10 @@ on_signal() {
 		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
 		umount "$TARGET_DIR" 2>/dev/null || true
 		rmdir "$TARGET_DIR" 2>/dev/null || true
+	fi
+	if [ -n "${TMP_BTRFS:-}" ] && [ -d "$TMP_BTRFS" ]; then
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
 	fi
 	if [ -b /dev/mapper/toren_root ]; then
 		cryptsetup close toren_root 2>/dev/null || true
@@ -780,10 +790,12 @@ find_unallocated_slice() {
 		sub(/MiB/, "", sz);
 		sub(/MiB/, "", start);
 		sub(/MiB/, "", end);
-		if (sz+0 > max_sz) {
-			max_sz = sz+0;
-			best_start = start;
-			best_end = end;
+		s = int(start); if (start > s) s = s + 1;
+		e = int(end);
+		if (e - s > max_sz) {
+			max_sz = e - s;
+			best_start = s;
+			best_end = e;
 		}
 	}
 	END {
@@ -1400,6 +1412,11 @@ chroot "$TARGET_DIR" getent group docker >/dev/null 2>&1 || chroot "$TARGET_DIR"
 # Record live user hash from running environment to verify against later
 LIVE_SHADOW_HASH=$(grep -E '^(anon|toren):' /etc/shadow 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 
+# Mount /dev, /proc, /sys before running chroot commands
+mount --bind /dev "$TARGET_DIR/dev"
+mount --bind /proc "$TARGET_DIR/proc"
+mount --bind /sys "$TARGET_DIR/sys"
+
 # Completely purge live user account, credentials, and live home directory from target
 for live_user in anon toren; do
 	if chroot "$TARGET_DIR" id -u "$live_user" >/dev/null 2>&1 && [ "$live_user" != "$USERNAME_INPUT" ]; then
@@ -1407,6 +1424,8 @@ for live_user in anon toren; do
 	fi
 	if [ "$live_user" != "$USERNAME_INPUT" ]; then
 		rm -rf "$TARGET_DIR/home/$live_user"
+	else
+		rm -rf "$TARGET_DIR/home/$live_user/.config/service" "$TARGET_DIR/home/$live_user/.local/state/toren" "$TARGET_DIR/home/$live_user/.cache" 2>/dev/null || true
 	fi
 done
 
@@ -1428,13 +1447,13 @@ fi
 if [ -n "${USER_PASS_HASH:-}" ]; then
 	chroot "$TARGET_DIR" usermod -p "$USER_PASS_HASH" "$USERNAME_INPUT"
 else
-	echo "$USERNAME_INPUT:$USER_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
+	printf '%s:%s\n' "$USERNAME_INPUT" "$USER_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
 fi
 
 # Localization and keymap configuration
 if [ -n "${CFG_TIMEZONE:-}" ] && [ -f "$TARGET_DIR/usr/share/zoneinfo/$CFG_TIMEZONE" ]; then
 	ln -sf "/usr/share/zoneinfo/$CFG_TIMEZONE" "$TARGET_DIR/etc/localtime"
-	sed -i "s/^#\?TIMEZONE=.*/TIMEZONE=\"$CFG_TIMEZONE\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
+	sed -i "s|^#\?TIMEZONE=.*|TIMEZONE=\"$CFG_TIMEZONE\"|" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
 fi
 if [ -n "${CFG_KEYMAP:-}" ]; then
 	# The answer is an XKB layout name (what the desktop uses). The text console
@@ -1475,7 +1494,7 @@ fi
 
 # Configure root password or lock root account
 if [ -n "$ROOT_PASS" ]; then
-	echo "root:$ROOT_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
+	printf 'root:%s\n' "$ROOT_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
 else
 	chroot "$TARGET_DIR" usermod -p '!' root
 fi
@@ -1487,14 +1506,13 @@ rm -f "$TARGET_DIR/etc/shadow-" "$TARGET_DIR/etc/passwd-" "$TARGET_DIR/etc/group
 rm -f "$TARGET_DIR/etc/sudoers.d/99-toren-live" "$TARGET_DIR/etc/sudoers.d/99-void-live" "$TARGET_DIR/etc/sudoers.d/"*live*
 rm -f "$TARGET_DIR/etc/polkit-1/rules.d/toren-live.rules"
 rm -f "$TARGET_DIR/etc/default/live.conf"
-rm -f "$TARGET_DIR/etc/sv/agetty-tty1/conf"
 rm -f "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
 rm -f "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
 
 # Start the installed user's Wayland session on tty1 login (and autologin on
-# tty1 when encrypted boot already authenticated the user at LUKS unlock).
-mkdir -p "$TARGET_DIR/etc/profile.d"
+# tty1 only when encrypted boot already authenticated the user at LUKS unlock).
+mkdir -p "$TARGET_DIR/etc/profile.d" "$TARGET_DIR/etc/sv/agetty-tty1"
 cat >"$TARGET_DIR/etc/profile.d/toren-autologin.sh" <<'PROFILE'
 if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
 	if ! /usr/share/toren/session/toren-session; then
@@ -1512,9 +1530,21 @@ if [ -f "$TARGET_DIR/etc/zsh/zprofile" ] && ! grep -q 'toren-autologin.sh' "$TAR
 	printf '%s\n' "[ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'" >> "$TARGET_DIR/etc/zsh/zprofile"
 fi
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
-	mkdir -p "$TARGET_DIR/etc/sv/agetty-tty1"
-	printf 'GETTY_ARGS="--autologin %s --noclear"\n' "$USERNAME_INPUT" > "$TARGET_DIR/etc/sv/agetty-tty1/conf"
+	cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<AGETTY
+if [ "\${tty:-}" = "tty1" ]; then
+	GETTY_ARGS="--autologin $USERNAME_INPUT --noclear"
 else
+	GETTY_ARGS="--noclear"
+fi
+BAUD_RATE=38400
+TERM_NAME=linux
+AGETTY
+else
+	cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<'AGETTY'
+GETTY_ARGS="--noclear"
+BAUD_RATE=38400
+TERM_NAME=linux
+AGETTY
 	# Without LUKS autologin, tty1 waits for username/password; quit Plymouth
 	# in rc.local so it never leaves a black screen over the login prompt.
 	if [ ! -f "$TARGET_DIR/etc/rc.local" ] || ! grep -q 'plymouth' "$TARGET_DIR/etc/rc.local"; then
@@ -1634,10 +1664,17 @@ OS_PROBER_DISABLE="true"
 GRUB_WAIT=1
 GRUB_STYLE="hidden"
 [ "$DUAL_BOOT" -eq 1 ] && OS_PROBER_DISABLE="false" && GRUB_WAIT=3 && GRUB_STYLE="menu"
+GRUB_DEF_MODE="saved"
+GRUB_SAVE_DEFAULT="true"
+if [ "$FS_TYPE" = "btrfs" ] && [ "$ENCRYPT_DISK" -eq 0 ]; then
+	# GRUB cannot write grubenv on Btrfs ("sparse file not allowed")
+	GRUB_DEF_MODE="0"
+	GRUB_SAVE_DEFAULT="false"
+fi
 cat >"$TARGET_DIR/etc/default/grub" <<GRUBDEF
 GRUB_DISTRIBUTOR="Toren Linux"
-GRUB_DEFAULT=saved
-GRUB_SAVEDEFAULT=true
+GRUB_DEFAULT=$GRUB_DEF_MODE
+GRUB_SAVEDEFAULT=$GRUB_SAVE_DEFAULT
 GRUB_TIMEOUT=$GRUB_WAIT
 GRUB_TIMEOUT_STYLE=$GRUB_STYLE
 GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0"
@@ -1671,11 +1708,6 @@ if [ -d "$TARGET_DIR/usr/share/plymouth/themes/toren" ]; then
 	ln -sf /usr/share/plymouth/themes/toren/toren.plymouth "$TARGET_DIR/usr/share/plymouth/themes/default.plymouth" 2>/dev/null || true
 fi
 chroot "$TARGET_DIR" plymouth-set-default-theme toren 2>/dev/null || true
-
-# Bind mounts for chroot maintenance and hardware detection
-mount --bind /dev "$TARGET_DIR/dev"
-mount --bind /proc "$TARGET_DIR/proc"
-mount --bind /sys "$TARGET_DIR/sys"
 
 # Apply hardware quirks across matched layers if this machine matches known profiles
 if [ -x "$TARGET_DIR/usr/bin/toren" ]; then

@@ -117,6 +117,8 @@ Rectangle {
     readonly property var shrinkable: (probe && probe.partitions) ? probe.partitions.filter(function (p) { return p.shrinkable; }) : []
     function gib(mib) { return (mib / 1024).toFixed(mib >= 102400 ? 0 : 1) + " GB"; }
     function runProbe() {
+        probeProc.running = false;
+        root.probing = false;
         root.probe = null;
         root.shrinkPart = "";
         if (root.selectedDisk === "" || root.installMode !== "alongside") return;
@@ -128,7 +130,6 @@ Rectangle {
             'elif sudo -n true 2>/dev/null; then exec sudo "$BIN" --probe "$1"',
             'else exec pkexec "$BIN" --probe "$1"; fi'
         ].join("\n"), "toren-installer-ui", root.selectedDisk];
-        probeProc.running = false;
         probeProc.running = true;
     }
     onSelectedDiskChanged: runProbe()
@@ -175,8 +176,17 @@ Rectangle {
     }
     // Alongside: room for Toren is either free space already there, or space
     // freed by shrinking one partition (the probe says which can be shrunk).
+    readonly property bool alongsideHasEsp: {
+        if (!probe || !probe.partitions) return false;
+        for (var i = 0; i < probe.partitions.length; i++) {
+            var fs = (probe.partitions[i].fs || "").toLowerCase();
+            if (fs === "vfat" || fs === "fat32") return true;
+        }
+        return false;
+    }
     readonly property bool alongsideReady: {
         if (!probe || probe.error) return false;
+        if (probe.ptable === "msdos" || !alongsideHasEsp) return false;
         if (shrinkPart !== "") return shrinkInfo !== null && shrinkTorenMiB >= 20480;
         return (probe.largestFreeMiB || 0) >= 20480;
     }
@@ -438,19 +448,12 @@ Rectangle {
 
     Process {
         id: probeProc
-        stdout: StdioCollector {
-            id: probeOut
-            onStreamFinished: {
-                root.probing = false;
-                try { root.probe = JSON.parse(this.text); }
-                catch (e) { root.probe = { "error": I18n.tr("Could not read the disk") }; }
-            }
-        }
+        stdout: StdioCollector { id: probeOut }
         onExited: (code) => {
-            if (root.probing && code !== 0) {
-                root.probing = false;
-                root.probe = { "error": I18n.tr("Could not read the disk (%1)").arg(code) };
-            }
+            root.probing = false;
+            if (root.installMode !== "alongside") return;
+            try { root.probe = JSON.parse(probeOut.text); }
+            catch (e) { root.probe = { "error": I18n.tr("Could not read the disk (%1)").arg(code) }; }
         }
     }
 
@@ -1043,7 +1046,7 @@ Rectangle {
                                         radius: 8
                                         color: Tokens.ink
                                         border.width: 2
-                                        border.color: Tokens.bg
+                                        border.color: Tokens.paper
                                     }
                                 }
                                 Item {

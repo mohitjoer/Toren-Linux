@@ -117,7 +117,7 @@ fi
 # Ensure D-Bus user session socket is discoverable at $XDG_RUNTIME_DIR/bus
 if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
     for s in /tmp/dbus-*; do
-        if [ -S "$s" ]; then
+        if [ -S "$s" ] && [ -O "$s" ]; then
             ln -sf "$s" "$XDG_RUNTIME_DIR/bus"
             export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
             break
@@ -140,6 +140,8 @@ fi
 # GPU enter dynamic sleep (RTD3).
 unset __NV_PRIME_RENDER_OFFLOAD
 unset DRI_PRIME
+unset GBM_BACKEND
+unset __GLX_VENDOR_LIBRARY_NAME
 export GDK_BACKEND=wayland
 export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM=wayland
@@ -192,10 +194,11 @@ export WLR_RENDERER_ALLOW_SOFTWARE=1
 export AQ_NO_MODIFIERS=1
 
 # If multiple DRM devices exist (e.g. card1+card2 when simpledrm drops card0),
-# prioritize integrated GPU (Intel/AMD) over discrete NVIDIA.
+# pin AQ_DRM_DEVICES to the integrated GPU(s) so Hyprland does not hold the
+# discrete NVIDIA DRM node open and block PCIe RTD3 power-down.
 if [ -z "${AQ_DRM_DEVICES:-}" ]; then
     _igpus=""
-    _others=""
+    _has_other=0
     for card in /sys/class/drm/card[0-9]*; do
         case "${card##*/}" in *-*) continue ;; esac
         [ -e "$card" ] || continue
@@ -204,11 +207,11 @@ if [ -z "${AQ_DRM_DEVICES:-}" ]; then
         _driver=$(readlink -f "$card/device/driver" 2>/dev/null || true)
         case "$_driver" in
             *i915*|*xe*|*amdgpu*) _igpus="${_igpus:+$_igpus:}$_dev" ;;
-            *)                    _others="${_others:+$_others:}$_dev" ;;
+            *)                    _has_other=1 ;;
         esac
     done
-    if [ -n "$_igpus" ] && [ -n "$_others" ]; then
-        export AQ_DRM_DEVICES="${_igpus}:${_others}"
+    if [ -n "$_igpus" ] && [ "$_has_other" -eq 1 ]; then
+        export AQ_DRM_DEVICES="$_igpus"
     fi
 fi
 
@@ -413,25 +416,28 @@ else
 fi
 echo "toren-session: Hyprland $(Hyprland --version 2>/dev/null | sed -n '1s/^Hyprland \([0-9][0-9.]*\).*/\1/p'), config $HYPR_CONF"
 
-# Launch Hyprland with automatic fallback if hardware EGL/DRM fails on VM
+# Launch Hyprland with automatic fallback if hardware EGL/DRM fails
 if echo "$COMPOSITOR" | grep -q "start-hyprland"; then
-    exec "$COMPOSITOR" -- -c "$HYPR_CONF" "$@"
+    "$COMPOSITOR" -- -c "$HYPR_CONF" "$@" || RC=$?
 else
-    # Run compositor, falling back to software rasterizer if first run exits with error
     "$COMPOSITOR" -c "$HYPR_CONF" "$@" || RC=$?
-    RC=${RC:-0}
-    
-    if [ "$RC" -ne 0 ]; then
-        echo "toren-session: compositor exited ($RC)" >&2
-        if [ -z "${ASURA_RETRY_DONE:-}" ]; then
-            echo "toren-session: compositor exited with error; attempting software llvmpipe fallback..." >&2
-            export ASURA_RETRY_DONE=1
-            export LIBGL_ALWAYS_SOFTWARE=1
-            export WLR_RENDERER_ALLOW_SOFTWARE=1
-            export AQ_NO_MODIFIERS=1
-            export WLR_NO_HARDWARE_CURSORS=1
+fi
+RC=${RC:-0}
+
+if [ "$RC" -ne 0 ]; then
+    echo "toren-session: compositor exited ($RC)" >&2
+    if [ -z "${ASURA_RETRY_DONE:-}" ]; then
+        echo "toren-session: compositor exited with error; attempting software llvmpipe fallback..." >&2
+        export ASURA_RETRY_DONE=1
+        export LIBGL_ALWAYS_SOFTWARE=1
+        export WLR_RENDERER_ALLOW_SOFTWARE=1
+        export AQ_NO_MODIFIERS=1
+        export WLR_NO_HARDWARE_CURSORS=1
+        if echo "$COMPOSITOR" | grep -q "start-hyprland"; then
+            exec "$COMPOSITOR" -- -c "$HYPR_CONF" "$@"
+        else
             exec "$COMPOSITOR" -c "$HYPR_CONF" "$@"
         fi
     fi
-    exit "$RC"
 fi
+exit "$RC"

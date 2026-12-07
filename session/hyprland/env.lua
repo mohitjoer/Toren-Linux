@@ -6,7 +6,7 @@ hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_THEME", "Adwaita")
 hl.env("HYPRCURSOR_SIZE", "24")
 
-hl.env("XDG_CURRENT_DESKTOP", "Toren")
+hl.env("XDG_CURRENT_DESKTOP", "ASURA")
 hl.env("XDG_SESSION_DESKTOP", "toren")
 hl.env("XDG_SESSION_TYPE", "wayland")
 

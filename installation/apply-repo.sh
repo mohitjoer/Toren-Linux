@@ -128,6 +128,7 @@ for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
 done
 put session/applications /usr/share/applications
 put_as session/turnstile/turnstile.conf /etc/turnstile/turnstile.conf
+put_as session/turnstile/turnstile.conf /etc/turnstile/turnstiled.conf
 
 # ── Helpers and the installer ───────────────────────────────────────────────
 log "helpers"
@@ -168,7 +169,7 @@ put_as shell-desktop/assets/icons/computer.svg /usr/share/icons/hicolor/scalable
 put_as shell-desktop/assets/icons/utilities-terminal.svg /usr/share/icons/hicolor/scalable/apps/utilities-terminal.svg
 put_as shell-desktop/assets/icons/utilities-system-monitor.svg /usr/share/icons/hicolor/scalable/apps/utilities-system-monitor.svg
 put_as shell-desktop/assets/icons/opencode.svg /usr/share/icons/hicolor/scalable/apps/opencode.svg
-gtk-update-icon-cache -qtf /usr/share/icons/hicolor 2>/dev/null || true
+gtk-update-icon-cache -qtf "$ROOT/usr/share/icons/hicolor" 2>/dev/null || true
 
 # ── System configuration ────────────────────────────────────────────────────
 log "system configuration"
@@ -191,7 +192,7 @@ put_as system/xbps.d/toren.conf /etc/xbps.d/00-repository-main.conf
 put system/xbps-keys /usr/share/toren/xbps/keys
 put system/xbps-keys /var/db/xbps/keys
 put_as system/nftables/nftables.conf /etc/nftables.conf
-put system/ananicy /etc/ananicy-cpp
+put system/ananicy /etc/ananicy.d
 for svc in "$REPO"/system/runit/services/*; do
 	[ -d "$svc" ] || continue
 	name=$(basename "$svc")
@@ -238,7 +239,7 @@ fi
 # ── Packages new in the manifest ────────────────────────────────────────────
 if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null 2>&1; then
 	missing=""
-	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*$/\1/p' "$REPO/system/packages-void.yaml"); do
+	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*\(#.*\)\?$/\1/p' "$REPO/system/packages-void.yaml"); do
 		xbps-query "$p" >/dev/null 2>&1 || missing="$missing $p"
 	done
 	if [ -n "$missing" ]; then

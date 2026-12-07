@@ -15,25 +15,33 @@ fi
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
 
-# Resolve WAYLAND_DISPLAY from runtime socket if empty
-if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+# Wait up to 5s for WAYLAND_DISPLAY and HYPRLAND_INSTANCE_SIGNATURE so portals
+# do not crash-loop when turnstiled starts before Hyprland creates its sockets.
+for _ in $(seq 1 50); do
+	if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+		break
+	fi
 	for sock in "$RUNTIME_DIR"/wayland-[0-9]*; do
 		if [ -S "$sock" ]; then
 			export WAYLAND_DISPLAY="$(basename "$sock")"
-			break
+			break 2
 		fi
 	done
-fi
+	sleep 0.1
+done
 
-# Resolve HYPRLAND_INSTANCE_SIGNATURE from runtime dir if empty
-if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$RUNTIME_DIR/hypr" ]; then
+for _ in $(seq 1 50); do
+	if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
+		break
+	fi
 	for sig_dir in $(ls -td "$RUNTIME_DIR"/hypr/*_* 2>/dev/null); do
 		if [ -S "$sig_dir/.socket.sock" ]; then
 			export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$sig_dir")"
-			break
+			break 2
 		fi
 	done
-fi
+	sleep 0.1
+done
 EXE=""
 for p in /usr/libexec/xdg-desktop-portal-hyprland /usr/lib/xdg-desktop-portal-hyprland /usr/bin/xdg-desktop-portal-hyprland /usr/lib64/xdg-desktop-portal-hyprland; do
 	if [ -x "$p" ]; then

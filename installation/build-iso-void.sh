@@ -590,7 +590,12 @@ cp "$REPO_ROOT/system/sysctl.d/99-toren-coredump.conf" "$INCLUDE_DIR/etc/sysctl.
 cp "$REPO_ROOT/system/sysctl.d/99-toren-hardening.conf" "$INCLUDE_DIR/etc/sysctl.d/99-toren-hardening.conf"
 cp "$REPO_ROOT/session/scripts/toren-crash-capture" "$INCLUDE_DIR/usr/bin/toren-crash-capture"
 chmod 755 "$INCLUDE_DIR/usr/bin/toren-crash-capture"
+mkdir -p "$INCLUDE_DIR/etc/turnstile" "$INCLUDE_DIR/etc/polkit-1/rules.d"
 cp "$REPO_ROOT/session/turnstile/turnstile.conf" "$INCLUDE_DIR/etc/turnstile/turnstile.conf"
+cp "$REPO_ROOT/session/turnstile/turnstile.conf" "$INCLUDE_DIR/etc/turnstile/turnstiled.conf"
+for f in "$REPO_ROOT/system/polkit"/*.rules; do
+	[ -f "$f" ] && cp "$f" "$INCLUDE_DIR/etc/polkit-1/rules.d/$(basename "$f")"
+done
 cp "$REPO_ROOT/system/xbps.d/toren.conf" "$INCLUDE_DIR/etc/xbps.d/toren.conf"
 # Default host firewall (block inbound, allow outbound), loaded by the nftables runit service
 cp "$REPO_ROOT/system/nftables/nftables.conf" "$INCLUDE_DIR/etc/nftables.conf"
@@ -1219,23 +1224,29 @@ chmod 0440 "$ROOTFS/etc/sudoers.d"/* 2>/dev/null || true
 grep -q '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' "$ROOTFS/etc/sudoers" 2>/dev/null || echo '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' >> "$ROOTFS/etc/sudoers"
 
 # Compile GSettings schemas for Toren Shell and Settings
-if command -v glib-compile-schemas >/dev/null 2>&1; then
-	glib-compile-schemas "$ROOTFS/usr/share/glib-2.0/schemas" 2>/dev/null || true
-fi
+chroot "$ROOTFS" glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
 
-# Enable automatic silent console login on tty1 for seamless graphical boot
+# Enable automatic silent console login on tty1 only (leave tty2-tty6 normal)
 mkdir -p "$ROOTFS/etc/sv/agetty-tty1" "$ROOTFS/home/toren"
-echo 'GETTY_ARGS="--autologin toren --skip-login --nonewline --noissue"' > "$ROOTFS/etc/sv/agetty-tty1/conf"
+cat >"$ROOTFS/etc/sv/agetty-tty1/conf" <<'AGETTY'
+if [ "${tty:-}" = "tty1" ]; then
+	GETTY_ARGS="--autologin toren --skip-login --nonewline --noissue"
+else
+	GETTY_ARGS="--noclear"
+fi
+BAUD_RATE=38400
+TERM_NAME=linux
+AGETTY
 touch "$ROOTFS/home/toren/.hushlogin"
-touch "$INCLUDE_DIR/etc/skel/.hushlogin"
+mkdir -p "$ROOTFS/etc/skel/Desktop"
+touch "$ROOTFS/etc/skel/.hushlogin"
 # Pre-materialize user configuration for toren user, skeleton, and XDG directories
 mkdir -p "$ROOTFS/home/toren/.config/toren" \
          "$ROOTFS/home/toren/.config/ghostty" "$ROOTFS/home/toren/.config/fastfetch" \
          "$ROOTFS/home/toren/Desktop" "$ROOTFS/home/toren/Documents" \
          "$ROOTFS/home/toren/Downloads" "$ROOTFS/home/toren/Music" \
          "$ROOTFS/home/toren/Pictures" "$ROOTFS/home/toren/Videos" \
-         "$ROOTFS/etc/skel/.config/toren" \
-         "$INCLUDE_DIR/etc/skel/Desktop"
+         "$ROOTFS/etc/skel/.config/toren"
 mkdir -p "$ROOTFS/home/toren/Desktop"
 chown -R toren:toren "$ROOTFS/home/toren/Desktop" 2>/dev/null || true
 if [ -f "$ROOTFS/usr/share/applications/nemo.desktop" ]; then

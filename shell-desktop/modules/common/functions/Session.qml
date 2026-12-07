@@ -11,7 +11,7 @@ Singleton {
         id: hibernateReadyFile
         path: "/run/toren/hibernate.ready"
     }
-    readonly property bool canHibernate: hibernateReadyFile.loaded && hibernateReadyFile.text().trim() === "1"
+    readonly property bool canHibernate: hibernateReadyFile.loaded && (hibernateReadyFile.text().trim() === "1" || hibernateReadyFile.text().trim() === "ready")
 
 
     function closeAllWindows() {
@@ -26,7 +26,7 @@ Singleton {
     }
 
     function lock() {
-        Quickshell.execDetached(["loginctl", "lock-session"]);
+        Quickshell.execDetached(["bash", "-c", "toren-shell lock || loginctl lock-session"]);
     }
 
     function suspend() {
