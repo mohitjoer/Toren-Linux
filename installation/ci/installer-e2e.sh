@@ -261,7 +261,7 @@ fi
 
 if [ "$MODE" = luks ]; then
 	sleep 15
-	python3 - "$WORK/qmp.sock" <<'PY' || true
+	sudo python3 - "$WORK/qmp.sock" <<'PY' || true
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(sys.argv[1])
@@ -273,15 +273,17 @@ s.recv(1024)
 s.close()
 PY
 	for _ in $(seq 1 20); do
-		[ -f "$WORK/qemu.pid" ] || break
-		sudo kill -0 "$(cat "$WORK/qemu.pid")" 2>/dev/null || break
+		sudo test -f "$WORK/qemu.pid" || break
+		QPID=$(sudo cat "$WORK/qemu.pid" 2>/dev/null || true)
+		[ -n "$QPID" ] && sudo kill -0 "$QPID" 2>/dev/null || break
 		sleep 1
 	done
-	if [ -f "$WORK/qemu.pid" ]; then
-		sudo kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
-		rm -f "$WORK/qemu.pid"
+	QPID=$(sudo cat "$WORK/qemu.pid" 2>/dev/null || true)
+	if [ -n "$QPID" ]; then
+		sudo kill "$QPID" 2>/dev/null || true
+		sudo rm -f "$WORK/qemu.pid"
+		sleep 2
 	fi
-	sleep 1
 	LOOP=$(sudo losetup -fP --show "$DISK")
 	printf '%s' "$PASSPHRASE" | sudo cryptsetup open --key-file=- "${LOOP}p2" toren_ci_verify
 	sudo mount -o subvol=@home /dev/mapper/toren_ci_verify "$TARGET_MNT"
