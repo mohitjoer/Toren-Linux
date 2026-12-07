@@ -1624,14 +1624,16 @@ rm -f "$TARGET_DIR/etc/ld.so.preload"
 # Configure GRUB bootloader identity
 mkdir -p "$TARGET_DIR/etc/default"
 OS_PROBER_DISABLE="true"
-GRUB_WAIT=3
-[ "$DUAL_BOOT" -eq 1 ] && OS_PROBER_DISABLE="false" && GRUB_WAIT=5
+GRUB_WAIT=1
+GRUB_STYLE="hidden"
+[ "$DUAL_BOOT" -eq 1 ] && OS_PROBER_DISABLE="false" && GRUB_WAIT=3 && GRUB_STYLE="menu"
 cat >"$TARGET_DIR/etc/default/grub" <<GRUBDEF
 GRUB_DISTRIBUTOR="Toren Linux"
 GRUB_DEFAULT=saved
 GRUB_SAVEDEFAULT=true
 GRUB_TIMEOUT=$GRUB_WAIT
-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0 console=ttyS0,115200"
+GRUB_TIMEOUT_STYLE=$GRUB_STYLE
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0"
 GRUB_DISABLE_OS_PROBER=$OS_PROBER_DISABLE
 GRUBDEF
 
@@ -1649,7 +1651,7 @@ cat >"$TARGET_DIR/etc/plymouth/plymouthd.conf" <<'EOF'
 [Daemon]
 Theme=toren
 ShowDelay=0
-DeviceTimeout=8
+DeviceTimeout=2
 EOF
 
 cat >"$TARGET_DIR/etc/dracut.conf.d/50-plymouth.conf" <<'EOF'
@@ -1716,6 +1718,8 @@ for kver_dir in "$TARGET_DIR"/usr/lib/modules/*; do
 	kver=${kver_dir##*/}
 	if initramfs_has_crypt_btrfs "$TARGET_DIR/boot/initramfs-$kver.img"; then
 		INITRD_OK=1
+		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
+		: >"$TARGET_DIR/var/lib/toren/maintenance/hostonly-initramfs-pending"
 		printf "  Reusing existing initramfs for %s (crypt+btrfs present).\n" "$kver"
 	elif chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
 		INITRD_OK=1

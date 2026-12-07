@@ -30,6 +30,23 @@ MONTH=2592000
 	done
 ) &
 
+# Shrink the reused generic initramfs to a fast host-only image once after
+# first boot so subsequent boots load only this machine's drivers.
+if [ -f "$STATE_DIR/hostonly-initramfs-pending" ] && command -v dracut >/dev/null 2>&1; then
+	(
+		sleep 20
+		ok=0
+		for kdir in /usr/lib/modules/*; do
+			[ -d "$kdir" ] || continue
+			kver=${kdir##*/}
+			if dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
+				ok=1
+			fi
+		done
+		[ "$ok" -eq 1 ] && rm -f "$STATE_DIR/hostonly-initramfs-pending"
+	) &
+fi
+
 while true; do
 	now=$(date +%s 2>/dev/null || echo 0)
 
