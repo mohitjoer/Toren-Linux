@@ -1183,7 +1183,7 @@ step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
 deploy_rootfs_fast() {
 	COPY_JOBS=$(nproc 2>/dev/null || echo 4)
-	[ "$COPY_JOBS" -gt 8 ] && COPY_JOBS=8
+	[ "$COPY_JOBS" -gt 4 ] && COPY_JOBS=4
 	[ "$COPY_JOBS" -lt 2 ] && COPY_JOBS=2
 
 	mkdir -p \
@@ -1237,10 +1237,10 @@ deploy_rootfs_fast() {
 		' _ "$TARGET_DIR"
 	}
 
-	# Pass 1: the heavy folders, piece by piece.
+	# Pass 1: the heavy folders, batched in 16s to avoid per-file sh fork overhead.
 	for heavy in /usr/lib/firmware /usr/lib/modules /usr/share/fonts /usr/share/icons /usr/share/locale; do
 		[ -d "$heavy" ] && [ ! -L "$heavy" ] && { mkdir -p "$TARGET_DIR$heavy"; emit "$heavy"; }
-	done | copy_items 1
+	done | copy_items 16
 
 	# Pass 2: everything else.
 	{
