@@ -226,13 +226,13 @@ log "booting the installed disk ($ACCEL)"
 # shellcheck disable=SC2086
 if [ "$MODE" = luks ]; then
 	# shellcheck disable=SC2086
-	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 \
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
 		-drive file="$DISK",format=raw,if=virtio \
 		-display none -chardev socket,id=serial,path="$SERIAL_SOCKET",server=on,wait=off \
 		-serial chardev:serial -runas "$(id -un)" -daemonize -pidfile "$WORK/qemu.pid"
 else
 	# shellcheck disable=SC2086
-	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 \
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
 		-drive file="$DISK",format=raw,if=virtio \
 		-display none -serial file:"$OUT/serial.log" \
 		-daemonize -pidfile "$WORK/qemu.pid"
@@ -256,4 +256,31 @@ tail -n 60 "$OUT/serial.log" 2>/dev/null || true
 if [ "$booted" -ne 1 ]; then
 	echo "::error::the installed system did not reach runit stage 2"
 	exit 1
+fi
+
+if [ "$MODE" = luks ]; then
+	sleep 15
+	if [ -f "$WORK/qemu.pid" ]; then
+		sudo kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
+		rm -f "$WORK/qemu.pid"
+	fi
+	sleep 1
+	LOOP=$(sudo losetup -fP --show "$DISK")
+	printf '%s' "$PASSPHRASE" | sudo cryptsetup open --key-file=- "${LOOP}p2" toren_ci_verify
+	sudo mount -o subvol=@home /dev/mapper/toren_ci_verify "$TARGET_MNT"
+	SESSION_LOG="$TARGET_MNT/$USER_NAME/.local/state/toren/session.log"
+	echo "== session.log =="
+	sudo cat "$SESSION_LOG" 2>/dev/null || true
+	if [ ! -s "$SESSION_LOG" ]; then
+		sudo umount "$TARGET_MNT" 2>/dev/null || true
+		sudo cryptsetup close toren_ci_verify 2>/dev/null || true
+		sudo losetup -d "$LOOP" 2>/dev/null || true
+		LOOP=""
+		echo "::error::autologin did not start toren-session (missing $SESSION_LOG)"
+		exit 1
+	fi
+	sudo umount "$TARGET_MNT"
+	sudo cryptsetup close toren_ci_verify
+	sudo losetup -d "$LOOP"
+	LOOP=""
 fi
