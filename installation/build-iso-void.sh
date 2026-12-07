@@ -150,7 +150,7 @@ cat >"$INCLUDE_DIR/etc/dracut.conf.d/50-plymouth.conf" <<'EOF'
 add_dracutmodules+=" crypt btrfs plymouth "
 compress="zstd -3 -T0"
 add_drivers+=" vboxvideo vmwgfx bochs virtio_gpu qxl simpledrm "
-install_optional_items+=" /usr/lib/plymouth/script.so /usr/lib/plymouth/label.so /usr/lib/plymouth/label-pango.so /usr/lib/plymouth/renderers/drm.so /usr/lib/plymouth/renderers/frame-buffer.so /etc/fonts/fonts.conf /etc/fonts/local.conf /usr/share/fonts/TTF/DejaVuSans.ttf /usr/share/fonts/TTF/DejaVuSans-Bold.ttf /usr/share/fonts/TTF/DejaVuSansMono.ttf "
+install_optional_items+=" /usr/lib/plymouth/script.so /usr/lib/plymouth/label.so /usr/lib/plymouth/label-pango.so /usr/lib/plymouth/renderers/frame-buffer.so /etc/fonts/fonts.conf /etc/fonts/local.conf /usr/share/fonts/TTF/DejaVuSans.ttf /usr/share/fonts/TTF/DejaVuSans-Bold.ttf /usr/share/fonts/TTF/DejaVuSansMono.ttf "
 EOF
 
 # Setup OS identity
@@ -1268,8 +1268,8 @@ ln -sf /usr/share/plymouth/themes/toren/toren.plymouth "$ROOTFS/usr/share/plymou
 if [ -f "$ROOTFS/etc/plymouth/plymouthd.conf" ]; then
 	sed -i 's/^Theme=.*/Theme=toren/' "$ROOTFS/etc/plymouth/plymouthd.conf"
 fi
-# Keep drm.so so Plymouth renders cleanly across KMS framebuffer handoffs;
-# toren-session deactivates/quits Plymouth before Hyprland claims DRM master.
+# Use frame-buffer.so instead of drm.so so Plymouth does not grab/blank DRM master before Hyprland
+rm -f "$ROOTFS/usr/lib/plymouth/renderers/drm.so"
 
 # Boot status goes to Plymouth while it runs; the stock functions file stays
 # intact — its msg/msg_warn/msg_error are OVERRIDDEN below, and everything
