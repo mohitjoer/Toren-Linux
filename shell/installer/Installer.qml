@@ -493,7 +493,7 @@ Rectangle {
 
     Process {
         id: rebootProc
-        command: ["sh", "-c", "systemctl reboot || loginctl reboot || sudo reboot"]
+        command: ["sh", "-c", "loginctl reboot || sudo -n reboot || sudo -n /sbin/reboot"]
     }
 
     // ── layout: left step rail + main step body ─────────────────────────────
@@ -1383,7 +1383,10 @@ Rectangle {
                         visible: root.step === 4 && root.installDone && root.installOk
                         primary: true
                         text: I18n.tr("Reboot Now")
-                        onClicked: rebootProc.running = true
+                        onClicked: {
+                            rebootProc.running = false;
+                            rebootProc.running = true;
+                        }
                     }
                 }
             }

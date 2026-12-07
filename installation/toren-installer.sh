@@ -1488,10 +1488,26 @@ rm -f "$TARGET_DIR/etc/sudoers.d/99-toren-live" "$TARGET_DIR/etc/sudoers.d/99-vo
 rm -f "$TARGET_DIR/etc/polkit-1/rules.d/toren-live.rules"
 rm -f "$TARGET_DIR/etc/default/live.conf"
 rm -f "$TARGET_DIR/etc/sv/agetty-tty1/conf"
-rm -f "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
 rm -f "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
 rm -f "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
+
+# Start the installed user's Wayland session on tty1 login (and autologin on
+# tty1 when encrypted boot already authenticated the user at LUKS unlock).
+mkdir -p "$TARGET_DIR/etc/profile.d"
+cat >"$TARGET_DIR/etc/profile.d/toren-autologin.sh" <<'PROFILE'
+if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+	exec /usr/share/toren/session/toren-session
+fi
+PROFILE
+chmod 0755 "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
+if [ -f "$TARGET_DIR/etc/zsh/zprofile" ] && ! grep -q 'toren-autologin.sh' "$TARGET_DIR/etc/zsh/zprofile"; then
+	printf '%s\n' "[ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'" >> "$TARGET_DIR/etc/zsh/zprofile"
+fi
+if [ "$ENCRYPT_DISK" -eq 1 ]; then
+	mkdir -p "$TARGET_DIR/etc/sv/agetty-tty1"
+	printf 'GETTY_ARGS="--autologin %s --noclear"\n' "$USERNAME_INPUT" > "$TARGET_DIR/etc/sv/agetty-tty1/conf"
+fi
 
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
@@ -1579,18 +1595,8 @@ fi
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
 
-# The quickest Void mirror for this machine (toren mirror; updates keep it).
-# Best effort: offline, or no mirror answering, keeps the default, and
-# toren-maintenance tries again on the installed system once it is online.
-# Every mirror is timed at once with a 5 s limit each, so 15 s is room enough;
-# 4 s (the old limit) cut the run off whenever any mirror was slow.
-if [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
-	echo "Choosing the quickest package mirror..."
-	if timeout 15 chroot "$TARGET_DIR" /usr/bin/toren mirror fastest >/dev/null 2>&1; then
-		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
-		date +%s >"$TARGET_DIR/var/lib/toren/maintenance/mirror"
-	fi
-fi
+# Package mirror probing is handled on the installed system by toren-maintenance
+# so installation does not stall for up to 15s probing mirrors.
 
 # Layer 3 Tuning: Configure zramen zstd compression
 mkdir -p "$TARGET_DIR/etc/sv/zramen"
@@ -1685,10 +1691,21 @@ HOSTONLY
 # dracut reads udev's view of the devices from /run; give the chroot the live one.
 mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0
 INITRD_OK=0
+initramfs_has_crypt_btrfs() {
+	initrd="$1"
+	[ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] && return 0
+	command -v lsinitrd >/dev/null 2>&1 || return 1
+	contents=$(lsinitrd "$initrd" 2>/dev/null || true)
+	echo "$contents" | grep -qE '(^|/)(crypt|cryptsetup)(/|$)' || echo "$contents" | grep -q 'cryptsetup' || return 1
+	echo "$contents" | grep -qE '(^|/)btrfs(\.ko|/|$)' || return 1
+}
 for kver_dir in "$TARGET_DIR"/usr/lib/modules/*; do
 	[ -d "$kver_dir" ] || continue
 	kver=${kver_dir##*/}
-	if chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
+	if initramfs_has_crypt_btrfs "$TARGET_DIR/boot/initramfs-$kver.img"; then
+		INITRD_OK=1
+		printf "  Reusing existing initramfs for %s (crypt+btrfs present).\n" "$kver"
+	elif chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
 		INITRD_OK=1
 		printf "  Built a host-only initramfs for %s (disk drivers: %s).\n" "$kver" "${DISK_MODULES:-built in}"
 	fi
@@ -1826,7 +1843,7 @@ V_CRYPT="N/A"
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
 	V_CRYPT="FAIL"
 	if [ -s "$TARGET_DIR/etc/crypttab" ] && grep -q "$LUKS_UUID" "$TARGET_DIR/etc/crypttab"; then
-		if lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
+		if [ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] || lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
 			V_CRYPT="PASS"
 		fi
 	fi
