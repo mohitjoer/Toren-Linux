@@ -290,7 +290,7 @@ PY
 	SESSION_LOG="$TARGET_MNT/$USER_NAME/.local/state/toren/session.log"
 	echo "== session.log =="
 	sudo cat "$SESSION_LOG" 2>/dev/null || true
-	if [ ! -s "$SESSION_LOG" ]; then
+	if ! sudo test -s "$SESSION_LOG"; then
 		sudo umount "$TARGET_MNT" 2>/dev/null || true
 		sudo cryptsetup close toren_ci_verify 2>/dev/null || true
 		sudo losetup -d "$LOOP" 2>/dev/null || true
