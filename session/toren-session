@@ -191,22 +191,24 @@ export WLR_NO_HARDWARE_CURSORS=1
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 export AQ_NO_MODIFIERS=1
 
-# If multiple DRM render devices exist, prioritize integrated GPU (Intel/AMD) over discrete NVIDIA
-if [ -z "${AQ_DRM_DEVICES:-}" ] && [ -e /dev/dri/card1 ] && [ -e /dev/dri/card0 ]; then
-    igpu=""
-    for card in /sys/class/drm/card[0-9]; do
-        driver=$(readlink -f "$card/device/driver" 2>/dev/null || true)
-        case "$driver" in
-            *i915*|*xe*|*amdgpu*)
-                igpu="/dev/dri/$(basename "$card")"
-                break
-                ;;
+# If multiple DRM devices exist (e.g. card1+card2 when simpledrm drops card0),
+# prioritize integrated GPU (Intel/AMD) over discrete NVIDIA.
+if [ -z "${AQ_DRM_DEVICES:-}" ]; then
+    _igpus=""
+    _others=""
+    for card in /sys/class/drm/card[0-9]*; do
+        case "${card##*/}" in *-*) continue ;; esac
+        [ -e "$card" ] || continue
+        _dev="/dev/dri/${card##*/}"
+        [ -e "$_dev" ] || continue
+        _driver=$(readlink -f "$card/device/driver" 2>/dev/null || true)
+        case "$_driver" in
+            *i915*|*xe*|*amdgpu*) _igpus="${_igpus:+$_igpus:}$_dev" ;;
+            *)                    _others="${_others:+$_others:}$_dev" ;;
         esac
     done
-    if [ "$igpu" = "/dev/dri/card1" ]; then
-        export AQ_DRM_DEVICES="/dev/dri/card1:/dev/dri/card0"
-    elif [ "$igpu" = "/dev/dri/card0" ]; then
-        export AQ_DRM_DEVICES="/dev/dri/card0:/dev/dri/card1"
+    if [ -n "$_igpus" ] && [ -n "$_others" ]; then
+        export AQ_DRM_DEVICES="${_igpus}:${_others}"
     fi
 fi
 
