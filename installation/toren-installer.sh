@@ -1507,6 +1507,18 @@ fi
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
 	mkdir -p "$TARGET_DIR/etc/sv/agetty-tty1"
 	printf 'GETTY_ARGS="--autologin %s --noclear"\n' "$USERNAME_INPUT" > "$TARGET_DIR/etc/sv/agetty-tty1/conf"
+else
+	# Without LUKS autologin, tty1 waits for username/password; quit Plymouth
+	# in rc.local so it never leaves a black screen over the login prompt.
+	if [ ! -f "$TARGET_DIR/etc/rc.local" ] || ! grep -q 'plymouth' "$TARGET_DIR/etc/rc.local"; then
+		cat >>"$TARGET_DIR/etc/rc.local" <<'RCLOCAL'
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
+	plymouth deactivate 2>/dev/null || true
+	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
+fi
+RCLOCAL
+		chmod 0755 "$TARGET_DIR/etc/rc.local"
+	fi
 fi
 
 # Replace live MOTD, issue, and issue.net with installed system banners
