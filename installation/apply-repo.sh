@@ -128,7 +128,11 @@ for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
 done
 put session/applications /usr/share/applications
 put_as session/turnstile/turnstile.conf /etc/turnstile/turnstile.conf
-put_as session/turnstile/turnstile.conf /etc/turnstile/turnstiled.conf
+# turnstile package owns /etc/turnstile/turnstiled.conf; only update it on a live system,
+# never in XBPS package staging ($ROOT != "").
+if [ -z "$ROOT" ] && [ -f /etc/turnstile/turnstiled.conf ]; then
+	put_as session/turnstile/turnstile.conf /etc/turnstile/turnstiled.conf
+fi
 
 # ── Helpers and the installer ───────────────────────────────────────────────
 log "helpers"
