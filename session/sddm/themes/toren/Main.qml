@@ -78,10 +78,11 @@ Rectangle {
             root.message = qsTr("Signing in…")
         }
         // SDDM forwards messages from PAM (for example "Caps Lock is on").
-        // Type 0 is informational; anything else is a warning or an error.
+        // SDDM 0.21 emits one argument (type is undefined); treat an explicit
+        // type 0 as informational and avoid styling 1-arg info as an error.
         function onInformationMessage(message, type) {
             root.message = message
-            root.failed = (type !== 0)
+            root.failed = (type !== undefined && type !== 0)
         }
     }
 

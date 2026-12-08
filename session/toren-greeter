@@ -22,6 +22,24 @@ SHELL_DIR="$PREFIX/greeter"
 WESTON_BIN=${ASURA_WESTON:-weston}
 MODETEST=${ASURA_MODETEST:-modetest}
 
+# SDDM runs CompositorCommand as the unprivileged sddm user inside an elogind
+# session (not in _seatd), so prefer logind when /run/seatd.sock is not writable.
+if [ -z "${LIBSEAT_BACKEND:-}" ] && [ ! -w /run/seatd.sock ]; then
+    if [ -d /run/elogind ] || [ -d /run/systemd/seats ] || pgrep -x elogind >/dev/null 2>&1; then
+        export LIBSEAT_BACKEND=logind
+    fi
+fi
+
+# Match toren-session in VMs so Weston does not stall on broken VM 3D acceleration.
+if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
+    if [ -n "${ASURA_IS_VM:-}" ] || \
+       grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
+       grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
+       lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
+        export LIBGL_ALWAYS_SOFTWARE=1
+    fi
+fi
+
 CONFIG=$(mktemp -d)
 trap 'rm -rf "$CONFIG"' EXIT
 INI="$CONFIG/weston.ini"

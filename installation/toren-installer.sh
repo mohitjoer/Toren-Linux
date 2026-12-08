@@ -1465,6 +1465,12 @@ if [ -n "${CFG_KEYMAP:-}" ]; then
 	esac
 	sed -i "s/^#\?KEYMAP=.*/KEYMAP=\"$console_map\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
 
+	# Weston's greeter (session/toren-greeter) reads /etc/default/keyboard for XKB layout.
+	mkdir -p "$TARGET_DIR/etc/default"
+	cat >"$TARGET_DIR/etc/default/keyboard" <<KBDEOF
+XKBLAYOUT="$xkb_layout"
+KBDEOF
+
 	# The desktop: Hyprland reads the layout from the user's generated settings,
 	# which toren-hubd renders from desktop.json. Seed both, so the first login
 	# already types in the chosen layout and the Hub's Input page shows it.
@@ -1545,13 +1551,18 @@ GETTY_ARGS="--noclear"
 BAUD_RATE=38400
 TERM_NAME=linux
 AGETTY
-	# Without LUKS autologin, tty1 waits for username/password; quit Plymouth
-	# in rc.local so it never leaves a black screen over the login prompt.
+	# Without LUKS autologin, quit Plymouth in rc.local and restore tty1 cursor/screen
+	# so it never leaves a black screen over SDDM or the fallback login prompt.
 	if [ ! -f "$TARGET_DIR/etc/rc.local" ] || ! grep -q 'plymouth' "$TARGET_DIR/etc/rc.local"; then
+		[ -f "$TARGET_DIR/etc/rc.local" ] || printf '#!/bin/sh\n' >"$TARGET_DIR/etc/rc.local"
 		cat >>"$TARGET_DIR/etc/rc.local" <<'RCLOCAL'
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
 	plymouth deactivate 2>/dev/null || true
 	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
+fi
+if [ -w /dev/tty1 ]; then
+	setterm -cursor on >/dev/tty1 2>/dev/null || true
+	printf '\033[H\033[2J' >/dev/tty1 2>/dev/null || true
 fi
 RCLOCAL
 		chmod 0755 "$TARGET_DIR/etc/rc.local"
@@ -1643,6 +1654,27 @@ fi
 
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
+
+# Configure SDDM in Wayland mode with Toren's greeter; enable it by default
+# for unencrypted installs (encrypted installs auto-login after LUKS unlock).
+if [ -f "$TARGET_DIR/usr/share/toren/session/sddm/toren.conf" ] && \
+   [ -x "$TARGET_DIR/usr/bin/sddm-greeter-qt6" ] && \
+   [ -x "$TARGET_DIR/usr/bin/weston" ] && \
+   [ -d "$TARGET_DIR/etc/sv/sddm" ]; then
+	mkdir -p "$TARGET_DIR/etc/sddm.conf.d"
+	install -m 0644 "$TARGET_DIR/usr/share/toren/session/sddm/toren.conf" "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf"
+	if ! grep -q 'plymouth --quit' "$TARGET_DIR/etc/sv/sddm/conf" 2>/dev/null; then
+		cat >>"$TARGET_DIR/etc/sv/sddm/conf" <<'SDDMCONF'
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
+	plymouth deactivate 2>/dev/null || true
+	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
+fi
+SDDMCONF
+	fi
+	if [ "$ENCRYPT_DISK" -eq 0 ]; then
+		ln -sf /etc/sv/sddm "$TARGET_DIR/etc/runit/runsvdir/default/sddm"
+	fi
+fi
 
 # Package mirror probing is handled on the installed system by toren-maintenance
 # so installation does not stall for up to 15s probing mirrors.
@@ -1891,7 +1923,9 @@ fi
 
 V_SERVICES="FAIL"
 if [ -L "$TARGET_DIR/etc/runit/runsvdir/default/dbus" ] && [ -L "$TARGET_DIR/etc/runit/runsvdir/default/seatd" ]; then
-	V_SERVICES="PASS"
+	if [ "$ENCRYPT_DISK" -ne 0 ] || [ ! -f "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf" ] || [ -L "$TARGET_DIR/etc/runit/runsvdir/default/sddm" ]; then
+		V_SERVICES="PASS"
+	fi
 fi
 
 V_CRYPT="N/A"

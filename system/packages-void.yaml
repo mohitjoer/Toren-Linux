@@ -162,6 +162,7 @@ session:
     - pam
     - turnstile
     - sddm
+    - weston
     - wlogout
     - hypridle
     - hyprlock

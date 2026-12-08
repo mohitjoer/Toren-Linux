@@ -150,4 +150,18 @@ if [ -z "$snippet_line" ] || [ -z "$mkconfig_line" ] || [ "$snippet_line" -gt "$
 	exit 1
 fi
 
+# Unencrypted installs enable SDDM's Wayland greeter and quit Plymouth on boot.
+grep -Fq 'etc/sddm.conf.d/10-toren.conf' "$INSTALLER" || {
+	echo "toren-installer_test: missing SDDM greeter drop-in installation" >&2
+	exit 1
+}
+grep -Fq 'etc/runit/runsvdir/default/sddm' "$INSTALLER" || {
+	echo "toren-installer_test: missing SDDM runit service enablement" >&2
+	exit 1
+}
+grep -Fq 'plymouth --quit' "$INSTALLER" || {
+	echo "toren-installer_test: missing Plymouth quit on installed system" >&2
+	exit 1
+}
+
 echo "toren-installer_test: ok"
