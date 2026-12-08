@@ -118,7 +118,7 @@ put session/grub /usr/share/toren/session/grub
 put session/sddm /usr/share/toren/session/sddm
 for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover toren-shot toren-vm toren-wallpaper-ui toren-welcome toren-greeter; do
 	put_bin "session/$s" "/usr/bin/$s"
-	put_as "session/$s" "/usr/share/toren/session/$s"
+	put_bin "session/$s" "/usr/share/toren/session/$s"
 done
 for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
 	case "$f" in *.md) continue ;; esac

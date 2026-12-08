@@ -311,9 +311,11 @@ if [ -d "$REPO_ROOT/public/wallpapers" ]; then
 	cp "$REPO_ROOT/public/wallpapers"/* "$INCLUDE_DIR/etc/skel/Pictures/Wallpapers/"
 fi
 
+mkdir -p "$INCLUDE_DIR/usr/share/toren/session"
 for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover toren-shot toren-vm toren-wallpaper-ui toren-welcome toren-greeter; do
 	if [ -f "$REPO_ROOT/session/$s" ]; then
-		cp "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/bin/"
+		install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/bin/$s"
+		install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/share/toren/session/$s"
 	fi
 done
 if [ -d "$REPO_ROOT/session/scripts" ]; then

@@ -34,6 +34,7 @@ check() {
 cat > "$WORK/weston" <<'STUB'
 #!/bin/sh
 echo "$@" > "$WESTON_ARGS"
+printf '%s\n' "${LIBSEAT_BACKEND:-}" > "$WORK_LIBSEAT"
 case "$1" in
     --config=*) cat "${1#--config=}" > "$WESTON_CONFIG" ;;
 esac
@@ -52,6 +53,7 @@ STUB
 }
 
 run_greeter() {
+    WORK_LIBSEAT="$WORK/libseat" \
     WESTON_ARGS="$WORK/args" WESTON_CONFIG="$WORK/weston.ini" \
     ASURA_WESTON="$WORK/weston" ASURA_MODETEST="$WORK/modetest" \
     ASURA_KEYBOARD="${KEYBOARD_CONF:-$WORK/no-keyboard-file}" \
@@ -75,7 +77,7 @@ rc=0; run_greeter >/dev/null || rc=$?
 check "it runs when modetest output cannot be parsed" $rc
 
 # The one that matters most: the tool is missing entirely.
-rc=0; WESTON_ARGS="$WORK/args" WESTON_CONFIG="$WORK/weston.ini" \
+rc=0; WORK_LIBSEAT="$WORK/libseat" WESTON_ARGS="$WORK/args" WESTON_CONFIG="$WORK/weston.ini" \
     ASURA_WESTON="$WORK/weston" ASURA_MODETEST="$WORK/does-not-exist" \
     "$GREETER" >/dev/null 2>&1 || rc=$?
 check "it runs when modetest is not installed" $rc
@@ -150,6 +152,15 @@ check "an empty option is not written" $rc
 run_greeter >/dev/null
 rc=0; ! grep -q '^keymap_' "$WORK/weston.ini" || rc=$?
 check "without a keyboard file weston keeps its default and still starts" $rc
+
+# /etc/environment sets LIBSEAT_BACKEND=seatd globally, which unprivileged sddm
+# cannot open; when elogind is present and /run/seatd.sock isn't writable, it
+# must switch to logind anyway.
+mkdir -p "$WORK/elogind"
+LIBSEAT_BACKEND=seatd ASURA_SEATD_SOCK="$WORK/no-seatd.sock" ASURA_ELOGIND_DIR="$WORK/elogind" \
+    run_greeter >/dev/null
+rc=0; grep -qx 'logind' "$WORK/libseat" || rc=$?
+check "it overrides LIBSEAT_BACKEND=seatd to logind when seatd socket is unwritable" $rc
 
 # --------------------------------------------------------------- the SDDM theme
 echo

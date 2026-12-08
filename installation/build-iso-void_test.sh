@@ -237,6 +237,7 @@ test -x "$REPO_ROOT/system/runit/services/toren-sysd/log/run"
 grep -Fq 'svlogd' "$REPO_ROOT/system/runit/services/toren-sysd/log/run"
 grep -Fq 'sddm' "$MANIFEST"
 grep -Eq '^[[:space:]]+- weston$' "$MANIFEST"
+grep -Fq 'install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/share/toren/session/$s"' "$SCRIPT"
 if grep -Fq 'greetd' "$MANIFEST"; then
 	echo "build-iso-void_test: greetd found in manifest" >&2
 	exit 1
