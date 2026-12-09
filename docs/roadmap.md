@@ -20,9 +20,9 @@ Documentation only, no working code. The point of doing this first is that every
 decision has somewhere to be written down.
 
 - [x] Repo layout, `.gitignore`, and the placeholder trees — `docs/journal/`, `installation/`,
-      `release/`, `tests/`
+      `tests/`
 - [x] `LICENSE` (GPL-3.0), `LICENSING.md` covering the three-way split
-- [x] `AGENTS.md` + `agents/agents.md` — the agent contract and design system
+- [x] `agents/agents.md` — the agent contract and design system
 - [x] `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, the `.github/` issue forms and
       pull request template, and the markdown gate
 - [x] `docs/architecture.md` — decisions, rationale, rejected options
@@ -131,7 +131,8 @@ Exit criterion: an Toren ISO boots on a clean machine into the live Wayland desk
 ## M5 — Session and portals
 
 _Status: the session is now wired end to end in source and packaged — entry
-point, the runit user services, the SDDM drop-in and all six registrations,
+point, the runit user services, the SDDM drop-in (packaged and installed on
+request, or by the installer on unencrypted installs) and all six registrations,
 with `toren doctor` asserting that every registration is installed and that
 every service points at a binary that exists. Encrypted installs hand off from
 the disk unlock prompt to the user's Wayland session, where hyprlock owns
@@ -143,8 +144,10 @@ Before any shell work, because it validates the base-layer bet.
       environment, imports it into dbus activation, and `exec`s Hyprland
 - [x] `toren.desktop` — the session registration, with `DesktopNames=ASURA` so
       the portal dispatcher derives the right configuration file name
-- [x] `toren-portals.conf` — the backend preference, with `GlobalShortcuts`
-      deliberately absent and `Secret` served by `xdg-desktop-portal-lxqt`
+- [x] `asura-portals.conf` (`session/asura-portals.conf`, packaged to
+      `/usr/share/xdg-desktop-portal/asura-portals.conf`) — the backend preference,
+      with `GlobalShortcuts` deliberately absent and `Secret` served by
+      `xdg-desktop-portal-lxqt`
 - [x] The Secret portal, which was the worst gap in the project: every Flatpak
       that stores a password had nowhere to store one. `toren doctor` reads each
       named backend's `.portal` file, so an interface pointed at a backend that
@@ -159,20 +162,28 @@ Before any shell work, because it validates the base-layer bet.
       configuration is actually being read
 - [x] The runit user services (`system/runit/user-services/`) — each is a
       `run` script naming the daemon it starts
-- [ ] The SDDM drop-in — held, not shipped. Its entire content is
-      `DisplayServer=wayland` with `CompositorCommand=toren-greeter`, and SDDM has no
-      way to start a Wayland greeter that does not exist, so installing it before the
-      greeter lands does not degrade the login screen, it removes it. The
-      registration is on the sanctioned list and `toren doctor` reports it, so the
-      gap is visible rather than forgotten. It ships with the greeter, which is now
-      an M6 item.
+- [x] The SDDM drop-in — shipped (`session/sddm/toren.conf`, packaged to
+      `/usr/share/toren/session/sddm/toren.conf`). It sets
+      `DisplayServer=wayland`, `CompositorCommand=/usr/share/toren/session/toren-greeter`,
+      the greeter environment and the Toren theme directory. A package never
+      installs it to `/etc/sddm.conf.d/10-toren.conf` on its own: `toren greeter
+      enable` checks the greeter, theme and wrapper are present and prints the
+      `sudo install` command that copies it there, and the installer
+      (`installation/toren-installer.sh`) installs it and enables the SDDM runit
+      service on unencrypted installs. The greeter itself is an M6 item; see
+      [`docs/greeter.md`](greeter.md).
+- [ ] The Toren login screen verified inside real `sddm-greeter-qt6` under
+      Weston — the theme is tested with mock SDDM objects and offscreen
+      rendering, and has not yet run in the real greeter (see
+      [`docs/greeter.md`](greeter.md))
 - [x] All six registrations packaged, every one on the sanctioned list in
       [architecture.md](architecture.md), each a pointer to content under
       `/usr/share/toren/`
 - [x] `toren doctor` asserts every registration is installed and every service's
       `run` script names an existing binary — the packaging faults that are silent
       in both the package build and the login
-- [x] The screenshot toolchain in the manifest: `grim`, `slurp` and `hyprpicker`.
+- [x] The screenshot toolchain: `grim` and `slurp` in `system/packages-void.yaml`,
+      `hyprpicker` from the Hyprland stack (`packaging/xbps/build-stack.sh`).
       The portal backend shells out to them, so without them it does not create the
       Screenshot portal at all and a screenshot keybinding produces nothing
 - [x] Verified under a screenshot round trip — both the granted path (the dispatcher returns a real PNG) and the consent path (the GTK access dialog appears; Allow stores the permission, Deny is remembered silently in the permission store under app id "") — raw guest serial output in the Stage 4 verification run
@@ -185,7 +196,7 @@ M6 owns the shell. The `quickshell` runit service reads
 **The portal assertion is the point of this milestone.** `xdg-desktop-portal`
 derives its per-desktop configuration file name from `XDG_CURRENT_DESKTOP`,
 lower-cased. A session that does not declare itself correctly finds no
-`toren-portals.conf`, falls back to the system `portals.conf`, and quietly uses
+`asura-portals.conf`, falls back to the system `portals.conf`, and quietly uses
 whatever that names — on a machine adopted from GNOME, a dispatcher activating a
 backend that is not installed. Nothing is printed and nothing fails. The symptom
 is a file chooser that is wrong, reported as "Toren's file chooser is broken"
@@ -198,9 +209,10 @@ non-issues and neither is:
   strings.** The dispatcher lower-cases the first to derive the file name, so the
   capitalisation is load-bearing. A session that swaps them still resolves a
   filename — just the wrong one.
-- **Lower-casing means `toren` finds the same file `Toren` does.** The
+- **Lower-casing means `asura` finds the same file `ASURA` does.** The
   configuration is read either way, and the identity is still wrong. The report
-  says so rather than passing on the strength of the file being found.
+  says so rather than passing on the strength of the file being found. (A value
+  of `toren` would derive `toren-portals.conf`, which is not shipped at all.)
 
 The Secret limitation is reported as a **notice, not a problem**, and `toren
 doctor` exits 0 on a healthy machine despite it. A gap the user has no lever on
@@ -211,35 +223,34 @@ ignore its exit code.
 
 _Status: the shell's source exists — the schema, the entry point, the widget
 catalogue, the notification server and the settings bridge — and it is packaged.
-The surfaces it draws are a vendored upstream Quickshell configuration, pinned to
-a commit and kept byte-identical to it, and re-themed to Toren's design system
-rather than forked. It has still never been run, because Quickshell is built from
-source and is not in the archive, so there is no quickshell here to run and no
-qmllint to check the QML with. What is checked instead is everything checkable
-without an engine, and that check found four real faults while it was being
-written. The vendored tree is exempt from it by declaration, and that exemption
-has a price: the bridges into the tree are a contract that nothing checks. The
-encrypted QEMU installer E2E verifies the boot path through runit stage 2 before
-the shell owns the Wayland session._
+Quickshell is no longer source-only: it is in `system/packages-void.yaml` and
+the Hyprland stack the live ISO installs, and the default desktop is
+`shell-desktop/` (see M4). What is still unproven is narrower than it was: per
+[`docs/greeter.md`](greeter.md) the login theme has been driven with mock SDDM
+objects and rendered offscreen, but has never run inside real
+`sddm-greeter-qt6` under Weston. The encrypted QEMU installer E2E verifies the
+boot path through runit stage 2 before the shell owns the Wayland session._
 
-- `toren-greeter`, which runs `weston --shell=kiosk` and hosts Toren's own login
-  surface. It had no owner until the SDDM drop-in made the dependency explicit:
-  the drop-in points at it, so the login screen cannot ship without it. M6 owns it
-  because it is a Quickshell surface like everything else on the desktop.
-- [x] `org.toren.shell` and `org.toren.desktop`, the schemas the shell reads.
-      The keys adoption imports into — `wallpaper-path`, `wallpaper-path-dark`,
-      `favorites`, `dock-position` — keep the names and types
-      [adopting-toren.md](adopting-toren.md) already uses
+- [x] `toren-greeter` (`session/toren-greeter`), which starts a kiosk Weston
+  (`shell=kiosk-shell.so` in a generated `weston.ini`) hosting the SDDM greeter
+  and Toren's login surface. The SDDM drop-in points at it, so the login screen
+  cannot be enabled without it. M6 owns it because it is a Quickshell surface
+  like everything else on the desktop. See [`docs/greeter.md`](greeter.md).
+- [x] `org.toren.shell` and `org.toren.desktop`, the schemas the shell reads
+      (`shell/org.toren.shell.gschema.xml`, `shell/org.toren.desktop.gschema.xml`).
+      The keys adoption imports into — `wallpaper-path`, `wallpaper-path-dark` —
+      keep the names and types [adopting-toren.md](adopting-toren.md) already uses;
+      the same two schemas also carry `desktop-shell` and the idle keys
 - [x] The Toren "do everything" menu (`toren menu`, `SUPER ALT, Space`), built directly into the launcher as a native mode coordinating apps, keybindings cheatsheet, styling, settings deep-links, package management, updates, screenshots, and session controls. Documented in [`docs/menu.md`](menu.md).
 - [x] The bar, the dock, the launcher and the popover surfaces, taken from a
       vendored upstream component at a pinned commit and re-themed, rather than
       written from nothing. Since the port the running shell draws ported
       components for these, adapted in place (see [`NOTICE.md`](../NOTICE.md))
 - [x] The widget catalogue, Toren's own, driven by `org.toren.shell`
-- [x] The vendored tree itself, held byte-identical to its upstream commit.
-      `sh shell/vendor/vendor.sh verify` hashes every vendored file against the
-      manifest and fails on a file that was edited by hand, which is the only check
-      that can catch an edit nobody intended
+- [x] The ported tree itself. There is no `shell/vendor/vendor.sh` verify
+      script in the tree today; provenance for the ports is recorded in
+      [`NOTICE.md`](../NOTICE.md), and `shell-desktop/toren/README.md` treats
+      `shell-desktop/` as Toren's own code to change directly
 - [x] The monochrome re-theme, carried into the vendored components by three
       overlay files at upstream's own paths — the palette bridge, the settings bridge
       and the shell's own state — with no vendored file modified
@@ -260,12 +271,19 @@ the shell owns the Wayland session._
       to nothing until they are mapped onto the codepoints the archive's font has.
       The map is the missing piece, and it belongs in the bridge
 - [x] `toren-greeter` — the kiosk Weston wrapper, which is the part that can be
-      tested without a display, plus twelve checks that run it against stubbed weston
-      and modetest
-- [ ] The login surface itself, and the SDDM drop-in with it. Both stay
-      uninstalled: a greeter that cannot authenticate is worse than no greeter,
-      because it is a machine that takes a password and does nothing with it. What is
-      left is the sddm-greeter authentication protocol
+      tested without a display, plus seventeen checks in `session/greeter_test.sh`
+      that run it against stubbed weston and modetest
+- [x] The login surface itself — the SDDM theme at
+      `session/sddm/themes/toren/Main.qml`, packaged to
+      `/usr/share/toren/session/sddm/themes/toren` and logging in through SDDM's
+      own API (`sddm.login`, so PAM authenticates). It ships in the package but
+      nothing installs the drop-in that enables it except `toren greeter enable`
+      (manual, by design) or the installer on unencrypted installs
+- [ ] The login surface verified in the real greeter: it has been driven with
+      mock SDDM objects under `qmltestrunner` and rendered offscreen, but never
+      run inside `sddm-greeter-qt6` under Weston — a real login succeeding, and a
+      second monitor behaving, are still to be checked (see
+      [`docs/greeter.md`](greeter.md))
 - [x] The notification server. `org.freedesktop.Notifications` is a
       session-scoped bus name and no daemon in the image holds it, so with the
       shell not running it every application that sends a notification gets an error
@@ -306,7 +324,9 @@ desktop), drawn with the shell's own component kit, and the settings catalogue i
   is well-formed GVariant and outside a declared range is accepted by GSettings,
   committed to dconf, and then read by the shell, which does something nobody
   asked for
-- A typed catalogue of all 14 settings, read from the shipped `.gschema.xml`
+- A typed catalogue of all 7 keys in the two shipped schemas
+      (`shell/org.toren.shell.gschema.xml`, `shell/org.toren.desktop.gschema.xml`),
+      read from the shipped `.gschema.xml`
   rather than from `gschemas.compiled` — the compiled file answers "what is this
   set to", and the tool needs "what is this, and what will it accept"
 - The page registry, and the check that **every setting has a page and every page
@@ -361,9 +381,13 @@ the origin of.
 
 ## M9 — Adoption (Legacy — Ubuntu/APT design)
 
-_Status: the preflight is written and tested — all eleven checks, the three exit codes, and the
-never-write promises enforced as data rather than prose. `toren adopt` itself does not exist,
-and the preflight has never been run against a machine that was about to be switched._
+_Status: the eleven-check preflight below is the legacy Ubuntu/APT design in
+[`adopting-toren.md`](adopting-toren.md). The shipped `toren adopt`
+(`desktop/cmd/toren/adopt.go`) is a separate Void/glibc implementation: its
+preflight checks architecture, Void Linux, glibc (not musl), at least 5 GB free
+and `xbps-install`, and it does implement execute, `--verify`, `--undo` and
+`--prune` (covered by `TestAdoptLifecycleExecuteVerifyUndo`). It has still not
+been run against a real machine that was about to be switched._
 
 **Note:** This milestone documents the Ubuntu/APT-based adoption design. A Void/XBPS-based
 adoption would follow the same principles but with different package manager commands and
@@ -397,15 +421,19 @@ before they commit to installing it. That is worth more than a landing page.
 - [x] The undo script, generated from the same plan and written _before_ the first write, so
       it exists even if adoption dies half way through. A plain file rather than a subcommand,
       because the moment it is needed there may be no working desktop to run one from
-- [ ] `toren adopt` — execute the plan. The plan, the state and the undo exist; running
-      them as root does not
+- [x] `toren adopt` — execute (`desktop/cmd/toren/adopt.go`, `runAdoptExecute`:
+      preflight, timestamped backup under `/etc/toren/adopt/backup/`, a generated
+      restore script written before the first write, session and portal
+      registrations, and a state record at `/etc/toren/adopt/state.json`). This is
+      the shipped Void/glibc path, not the eleven-check legacy design above
 - [x] A GNOME audit in the manifest verifier, in three parts: nothing GNOME in the
       `packages:` list, the metapackages that would pull a desktop in _transitively_ excluded,
       and no GNOME tool invoked anywhere in the tree. `gnome-keyring` is allowed and named
       with its reason; its transitive closure was verified by hand — 199 packages, no desktop
       component among them. `gsettings` is deliberately not treated as a GNOME tool: it is
       GLib's, it reads the same dconf the shell reads, and it is the interface GLib documents
-- [ ] `toren adopt --verify`, `--prune`, `--undo`
+- [x] `toren adopt --verify`, `--prune`, `--undo` (`runAdoptVerify`,
+      `runAdoptPrune`, `runAdoptUndo` in `desktop/cmd/toren/adopt.go`)
 
 Two decisions in the preflight are worth recording because they are counterintuitive.
 
@@ -506,24 +534,23 @@ it is the answer.
 - [x] **The sidebar.** A slide-in panel for audio, network, bluetooth, display
       and media, on the right edge. Quick settings are a popover; this is the surface
       that belongs to the edge rather than to a keybinding. `toren state` probes all
-      five tools in Go and emits JSON, and `Sidebar.qml` is a renderer that never
+      five tools in Go and emits JSON, and the sidebar QML (in the default desktop,
+      `shell-desktop/modules/ii/sidebarRight/`) is a renderer that never
       interprets a tool's output itself — the same contract the Hub has. That split is
       the whole design: wpctl reporting `Volume: 1.53`, nmcli escaping the colons in a
-      MAC address, and bluetoothctl exiting 0 while printing an error are five parsers
+      network hardware address, and bluetoothctl exiting 0 while printing an error are five parsers
       that would have had no tests in QML, so they are in Go with fixtures taken from
       real captured output. Nothing fails on absent hardware; a section with no
       adapter is hidden rather than shown as an error. The state comes from `torend`
       over its socket rather than from a two-second poll of the CLI, and a closed
       panel costs nothing because the daemon decides when to push. It opens through
-      `togglePopover("sidebar")` in
-      `shell.qml`, alongside the launcher and quick settings — and, like those two,
-      nothing calls that function yet. No keybinding layer exists in this shell at
-      all, so the sidebar is reachable only from QML today
-- [ ] **Notifications in the sidebar.** The roadmap originally folded this into the
-      sidebar and it is not there. The server keeps a 32-entry history, but reaching it
-      means reading an `id` across a file boundary in QML, and Quickshell is not
-      installed on any machine this project can test on. Guessing at an API that cannot
-      be checked is the one thing here that is worse than shipping late
+      `togglePopover("sidebar")`, alongside the launcher and quick settings, and it
+      now has a keybinding: Super+N runs `toren ipc call toren togglePopover sidebar`
+      (`session/hyprland/binds.lua`, `session/binds.json`)
+- [x] **Notifications in the sidebar.** The default desktop's right sidebar center
+      is the notification list
+      (`shell-desktop/modules/ii/sidebarRight/notifications/NotificationList.qml`),
+      mounted by `CenterWidgetGroup` from `SidebarRightContent.qml`
 - [x] **Window switching.** A most-recently-used switcher over Hyprland, on
       Alt+Tab (Super+Tab opens the workspace overview instead). `toren windows`
       reads
@@ -536,7 +563,8 @@ it is the answer.
       writing down: scratchpad workspaces are `-99..-2`, so `id < 0` is _wrong_ — it
       also catches name-based normal workspaces, which start at -1337
 - [x] **The binds.** The compositor configuration is in the repository now
-      (`session/hyprland/`, hyprlang, for Hyprland 0.53.3). Alt+Tab advances the switcher
+      (`session/hyprland/`, Lua for Hyprland 0.57 — `hyprland.lua`, `binds.lua` —
+      with hyprlang `.conf` equivalents alongside). Alt+Tab advances the switcher
       and its release, a `bindr`, closes it; Alt+Shift+Tab walks back; Super+Tab opens the
       workspace overview and Super+Alt+Tab steps its desktops. The first version put the
       switcher on Super+Tab and closed it with `bindl`, which is Hyprland's _locked_ flag and
@@ -551,8 +579,10 @@ it is the answer.
       a dashboard. The daemon, the vault and the dashboard are built as Toren Agent
       (`toren-agent`, off until the user switches it on; [`agent.md`](agent.md)), but no
       engine ships, so this stays open until one is wired to its `engine.command` seam
-- [ ] **The installer.** Blocked on M4 and on root. Recorded here so the scope is
-      visible, not because it is reachable
+- [x] **The installer.** Done in M4: `installation/toren-installer.sh`, launched
+      by `toren install` (`desktop/cmd/toren/install.go`) and the
+      `toren-installer.desktop` entry, with CI end-to-end coverage in
+      `installation/ci/installer-e2e.sh`
 
 ## Later, unsequenced
 

@@ -130,14 +130,6 @@ Hardware support is managed through a layered engine (`generic` &rarr; `vendor` 
 | ------------------------------- | ------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Surface** (Pro, Laptop, Book) | **Partial**   | Mainline kernel | Mainline boots with working display, keyboard, and Wi-Fi. Advanced features (Surface Aggregator Module on newer revisions, IPTS touchscreen/stylus, camera) require linux-surface kernel patches which Void Linux does not package in official repositories. |
 
-### Apple
-
-| Family / Line                           | Support Level        | Driver & Layer          | Notes                                                                                                                                                                                                                   |
-| --------------------------------------- | -------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Intel MacBooks (pre-2018, non-T2)**   | **Works with Notes** | `applesmc`, `hid-apple` | Apple SMC fan and keyboard backlight work out of the box. Broadcom Wi-Fi uses open `brcmfmac` or non-free `broadcom-wl`.                                                                                                |
-| **Intel MacBooks (2018–2020, T2 chip)** | **Not Supported**    | Mainline kernel         | T2 security chip laptops require an extensive out-of-tree kernel patchset for internal keyboard, trackpad, audio, and Wi-Fi. Void Linux does not ship these patches. External USB input/networking works as a fallback. |
-| **Apple Silicon (M1/M2/M3/M4)**         | **Not Supported**    | N/A                     | Toren Linux targets x86_64 architecture.                                                                                                                                                                                |
-
 ---
 
 ## Component Layers
@@ -153,7 +145,7 @@ In addition to maker and family profiles, Toren matches modular components:
 ### Power & Battery
 
 - **Charge Thresholds**: Per-driver battery longevity limits (ThinkPad, ASUS, Dell, Huawei, LG, Samsung, MSI) via `toren power threshold [percentage]`.
-- **Platform Profiles**: ACPI platform profiles (quiet, balanced, performance) via `toren power profile`.
+- **Platform Profiles**: `toren power profile [balanced | performance | battery]` (`desktop/cmd/toren/power.go`). `battery` writes the ACPI platform profile `quiet`; `balanced` and `performance` write those names. `quiet` is not a command argument.
 - **Sleep Optimization**: `s2idle` vs `deep` sleep selection via `toren power sleep [s2idle | deep]`.
 
 ### Input & Sensors

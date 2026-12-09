@@ -21,7 +21,7 @@ project's name in prose: "Toren Linux" or "Toren", never anything else.
 
 Toren Linux is a Linux distribution. Its **base layer** is Void Linux x86_64 (glibc); everything above that
 line is Toren's own. Hyprland is the compositor and a Quickshell-drawn shell is the desktop;
-Go binaries (`asura`, `asurad`, `asura-hub`) own the settings; GSettings schemas and dconf are
+Go binaries (`toren`, `toren-shell`, `toren-hubd`, `toren-sysd`, `toren-userd`) own the settings; GSettings schemas and dconf are
 the store. **There is no GNOME in Toren** — no GNOME Shell, no GNOME daemons, no
 `xdg-desktop-portal-gnome`.
 
@@ -49,21 +49,21 @@ owning tool reads, or in the tool itself.
 
 | Path | Owner | A change goes |
 |---|---|---|
-| `/usr/share/asura/` | the package | an override or a new package version |
-| `/etc/asura/` | the package | an override |
-| `~/.config/asura/` | the user, materialized by `asura` | `asurad` / `asura-hub` |
-| `~/.config/asura/user_edits/` | the user overlay | wins at the mirrored path |
-| `~/.local/share/asura/plugins/` | the plugin | the plugin's own manifest |
-| `~/.local/state/asura/` | `asura` | the tool that wrote it; holds rollback revisions and snapshots |
-| GSettings / dconf | `asurad`, `asura-hub` | `gsettings`, through the tool |
+| `/usr/share/toren/` | the package | an override or a new package version |
+| `/etc/toren/` | the package | an override |
+| `~/.config/toren/` | the user, materialized by `toren` | `toren-hubd` / `toren-shell` |
+| `~/.config/toren/user_edits/` | the user overlay | wins at the mirrored path |
+| `~/.local/share/toren/plugins/` | the plugin | the plugin's own manifest |
+| `~/.local/state/toren/` | `toren` | the tool that wrote it; holds rollback revisions and snapshots |
+| GSettings / dconf | `toren config` | `gsettings`, through the tool |
 
-ASURA's packages write **only** to `/usr/share/asura/` and `/etc/asura/`, never to `~`. That is
-what makes `asura update` able to roll back: the base can be replaced freely because the
+Toren's packages write **only** to `/usr/share/toren/` and `/etc/toren/`, never to `~`. That is
+what makes `toren update` able to roll back: the base can be replaced freely because the
 user's state lives somewhere the package cannot reach.
 
 ## Naming
 
-ASURA's shell was inspired by another project, and the README says so in one line. That
+Toren's shell was inspired by another project, and the README says so in one line. That
 line is the whole of the attribution. The name appears nowhere else in this repository —
 not in an identifier, not in a comment, not in a path, not in a licence notice, not in a
 design document.
@@ -75,8 +75,8 @@ naturally credit a project by name, it credits the project that is actually bein
 the vendored upstream, with its URL, its licence and its pinned commit. That is the
 attribution the licence requires, and it is the correct attribution anyway.
 
-ASURA's own names are ASURA's own: `asura`, `asurad`, `asura-hub`, `asura-shell`,
-`org.asura.*`, `/usr/share/asura/`.
+Toren's own names are Toren's own: `toren`, `toren-shell`, `toren-hubd`, `toren-sysd`,
+`toren-userd`, `org.toren.*`, `/usr/share/toren/`.
 
 ## Design system
 
@@ -157,7 +157,7 @@ gofmt -l desktop/
 for f in $(find . -name LICENSE -not -path './.git/*'); do cmp -s LICENSE "$f" || echo "MISMATCH: $f"; done
 ```
 
-`asura doctor` is the check that runs on a machine rather than in a checkout: it
+`toren doctor` is the check that runs on a machine rather than in a checkout: it
 reports what differs between the base and the user's tree, whether the session
 can actually reach the shell, and whether the portal configuration is being
 read. It is the first thing to run when a session comes up wrong, and it answers
@@ -167,13 +167,13 @@ is always in what was installed.
 These paths are the shape the tree has taken: `desktop/` is the control tools' module and
 `system/hardware/` is a module of its own, so a Go command has to be run from inside one of
 them rather than from the repository root, which has no `go.mod` and would find nothing.
-The source tree is `desktop/`, never a directory named after a control tool — a `asura/`
+The source tree is `desktop/`, never a directory named after a control tool — a `toren/`
 directory collides with the built binary and silently defeats the repository's own ignore
 rules.
 
 ## Rules
 
-- [2026-11-29] The desktop (`shell-desktop/`) is the default shell, and it and the inherited parts of `shell/` are Toren's own code: edit them directly (no vendoring, no overlays). Keyboard shortcuts do not change: a new or changed `asura ipc call asura ...` binding must be answered by `shell-desktop/asura/AsuraBridge.qml` as well as by Toren's shell.
+- [2026-11-29] The desktop (`shell-desktop/`) is the default shell, and it and the inherited parts of `shell/` are Toren's own code: edit them directly (no vendoring, no overlays). Keyboard shortcuts do not change: a new or changed `toren ipc call toren ...` binding must be answered by `shell-desktop/toren/TorenBridge.qml` as well as by Toren's shell.
 - [2026-11-24] The user-facing name of the operating system is Toren Linux (or Toren). All user-visible branding across bootloader, Plymouth, os-release, motd, issue, Welcome tour, Fastfetch, settings headers, and installer must use Toren Linux (or Toren).
 - [2026-11-22] Neovim is the sole text/code editor in Toren Linux ($EDITOR, $VISUAL, mimeapps, launcher via ghostty -e nvim). Zed has been removed from the ISO. (Replaces the 2026-11-17 rule "Zed is the default graphical editor".)
 - [2026-10-29] The OS must not mention anything about Void Linux/Void OS; completely hide all upstream base branding across boot sequences, motd, issue, os-release, hostnames, and greetings.
@@ -210,7 +210,7 @@ dated note under `docs/journal/`.
 ## Historical reference
 
 [`gnome-shell-notes.md`](gnome-shell-notes.md) records GNOME Shell internals learned while
-this repository was the Zeo GNOME Extensions project. ASURA replaces GNOME Shell, so none of
-it applies to ASURA's own shell. It is kept because it explains *why* the project moved, and
+this repository was the Zeo GNOME Extensions project. Toren replaces GNOME Shell, so none of
+it applies to Toren's own shell. It is kept because it explains *why* the project moved, and
 because it is the kind of knowledge that is expensive to rediscover if the decision is ever
 revisited.

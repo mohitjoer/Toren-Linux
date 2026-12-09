@@ -6,19 +6,16 @@ the ASUS TUF Gaming F15 (FX507ZC4) they were checked against.
 
 ## Brightness and the keyboard backlight
 
-`/sys/class/backlight/*/brightness` is group `video` and mode `0664`. Toren does not
-rely on `elogind`/`logind` for brightness control. Instead, `toren brightness` makes
-a multi-tiered attempt:
+`/sys/class/backlight/*/brightness` is group `video` and mode `0664`. `toren brightness`
+writes through `DefaultChain` in `desktop/internal/backlight/set.go`, and stops at the
+first route that succeeds:
 
-1. **`elogind` (if active)**: `org.freedesktop.login1.Session.SetBrightness(subsystem, name, value)` writes the value as root for the owner of the active session.
-2. **`brightnessctl`**: Falls back to `brightnessctl` if available.
-3. **Direct sysfs write**: If the sysfs file is writable by the user.
-4. **`toren-sysd` fallback**: Falls back seamlessly to `toren-sysd` via `/run/toren/sysd.sock`. `toren-sysd` runs as root under runit and writes to the appropriate `/sys/class/backlight/<device>/brightness` file on behalf of the user session.
-5. **`ddcutil` (external monitors only)**: An external monitor has no sysfs
-   brightness file. `toren brightness` finds it with `ddcutil detect --brief`
-   and writes VCP 10 with `ddcutil --bus N setvcp 10 VALUE --noverify`. This is
-   a separate backend, not a fallback for a sysfs backlight: it is only tried
-   for a DDC/CI device.
+1. **logind**: `org.freedesktop.login1.Session.SetBrightness(subsystem, name, value)`. On Void that bus name is `elogind`. The session owner needs no extra group.
+2. **`brightnessctl`**: `brightnessctl -q -c CLASS -d NAME set RAW`, when the binary is installed. It is skipped for a DDC/CI monitor.
+3. **Direct sysfs write**: only when this user can write the brightness file.
+4. **`ddcutil` (DDC/CI monitors only)**: an external monitor has no sysfs brightness file. `toren brightness` finds it with `ddcutil detect --brief` and writes VCP 10 with `ddcutil -b N setvcp 10 VALUE --noverify`. A read is `ddcutil -b N getvcp 10 --brief`. The other three routes refuse a DDC device, and `ddcutil` refuses a sysfs backlight.
+
+`toren-sysd` (`/run/toren/sysd.sock`, runit service `/etc/sv/toren-sysd`) is the fallback for `toren power profile`, not for backlight writes. It does not touch `/sys/class/backlight`.
 
 `toren brightness list` prints which route each device has, including external
 monitors.
@@ -30,8 +27,9 @@ monitors.
 | `toren brightness ... --device external\|ddc-N\|NAME` | controls a DDC/CI monitor (see below)                        |
 | `toren-hw-backlight`                                 | prints the screen's backlight, for readers that need the name |
 
-Steps are five points of _perceived_ brightness (a cube-root curve), about sixteen
-presses from full to the floor, and a screen never goes below 1%. A held key is
+Steps are five points of _perceived_ brightness (a cube-root curve, `Gamma` 3 in
+`desktop/internal/backlight/backlight.go`), about seventeen presses from full to the
+floor, and a screen never goes below 1%. A held key is
 serialised so presses are not lost. The screen is the backlight whose connector is a
 connected internal panel (eDP, LVDS, DSI); a name list is the fallback when the DRM
 tree cannot say.
@@ -53,8 +51,8 @@ toren brightness up --device DP-2
 A monitor can be named by its `ddc-N` name, its connector (`DP-2` or
 `card1-DP-2`), its i2c bus number, or the word `external` (the first monitor).
 A value with no sign is a level and a signed value is a step, exactly as for the
-panel. The current level comes from `ddcutil --bus N getvcp 10 --brief`; a write
-is `ddcutil --bus N setvcp 10 VALUE --noverify`.
+panel. The current level comes from `ddcutil -b N getvcp 10 --brief`; a write
+is `ddcutil -b N setvcp 10 VALUE --noverify`.
 
 Probing is the expensive part: `ddcutil detect` walks every i2c bus (11.5s
 measured on a hybrid laptop), so it runs only when `toren brightness list` asks
@@ -73,30 +71,39 @@ from the keys and scripts.
 
 ## Touchpad
 
-`toren-touchpad on|off|toggle|status|restore` runs `hyprctl -r keyword
-device[NAME]:enabled` for every pointer device whose name ends in `touchpad`.
-Hyprland cannot say whether a device is enabled and enables every pad again when it
-rereads its config, so the intent is a flag file under `$XDG_RUNTIME_DIR` and the
-conf runs `toren-touchpad restore` on each reload. Nothing outlives the session.
+`toren-touchpad on|off|toggle|status|restore` (`system/helpers/input/toren-touchpad`)
+runs `hyprctl -r keyword device[NAME]:enabled` for every pointer in `hyprctl devices -j`
+whose name contains `touchpad`. Hyprland cannot say whether a device is enabled and
+enables every pad again when it rereads its config, so the intent is the flag file
+`$XDG_RUNTIME_DIR/toren/touchpad-off` (or `/tmp/toren/touchpad-off` when the runtime
+directory is unset). `session/hyprland/input.conf` runs `toren-touchpad restore` when
+the config loads. Nothing outlives the session.
 
 ## This machine
 
 |                  |                                                                                                                                                                                                    |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Screen           | `intel_backlight`, raw, 0..96000, on `card1-eDP-1`; `root:video 0664`                                                                                                                              |
-| Keyboard         | `asus::kbd_backlight`, 0..3. World-writable only because of the user's own `/etc/udev/rules.d/99-asus-tuf.rules`; the default is `root:input`                                                      |
+| Keyboard         | `asus::kbd_backlight`, 0..3. The kernel default is `root:input`. The TUF model quirk installs `/etc/udev/rules.d/90-asus-backlight.rules`, which runs `chmod a+w` on that brightness file (`system/hardware/models/asus-tuf-fx507zc4.yaml`) |
 | Touchpad         | `asup1205:00-093a:2003-touchpad`                                                                                                                                                                   |
 | Keys             | `Asus WMI hotkeys` advertises `KEY_BRIGHTNESSUP/DOWN`, `KEY_KBDILLUMUP/DOWN`, `KEY_TOUCHPAD_TOGGLE/ON`. The ASUS driver steps the keyboard LED itself, so the two `XF86Kbd*` binds do nothing here |
-| Platform profile | `balanced` of `quiet balanced performance`, root-writable; power-profiles-daemon owns it                                                                                                           |
-| Battery          | `BAT1` (the user's `99-asus-tuf.rules` says `BAT0`), `charge_control_end_threshold` 80, root-writable                                                                                              |
+| Platform profile | `balanced` of `quiet balanced performance`, root-writable. `toren-sysd` writes it; `toren power profile` is the command. `tlp` is installed with governor, EPP, and platform profile left to `toren-sysd` (`system/packages-void.yaml`, `system/udev/70-pwm-fan.rules`) |
+| Battery          | `BAT0` and `BAT1` both receive `charge_control_end_threshold` 80 from `system/udev/99-battery-threshold.rules`. A saved user limit is reapplied by `toren-charge-limit-apply`                                                                                              |
 
 ## Charge limit
 
-Not handled by code. The threshold is `root` only, and UPower's passwordless route
-(`org.freedesktop.UPower.enable-charging-limit`) is unavailable because it needs a
-start threshold and ASUS has only an end one (`ChargeThresholdSupported` is false).
-On this machine the limit is already 80 and survives reboots through the user's own
-`battery-charge-limit.service`, which writes `BAT1` at boot. Changing it is
-`echo 70 | sudo tee /sys/class/power_supply/BAT1/charge_control_end_threshold`, plus
-the same edit in the unit. A change from the Hub without a password would need a
-`pkexec` helper and a polkit rule pinned to its path; that is not ported.
+`toren power threshold [percentage]` (`desktop/cmd/toren/power.go`) accepts 20–100,
+writes that end threshold to whichever of these nodes exists, and stores the number
+in `/etc/toren/charge-limit`:
+
+- `/sys/class/power_supply/BAT0/charge_control_end_threshold` and the `BAT1` twin
+- `charge_stop_threshold` on the same batteries
+- `/sys/devices/platform/lg-laptop/battery_care_limit`
+- Lenovo `conservation_mode` (on above 90 percent it is cleared, otherwise set)
+
+`toren power threshold reset` deletes `/etc/toren/charge-limit`.
+`system/udev/99-battery-threshold.rules` writes `80` to `charge_control_end_threshold`
+on `BAT0` and `BAT1`. `system/udev/99-toren-charge-limit.rules` then runs
+`/usr/bin/toren-charge-limit-apply`, which reapplies `/etc/toren/charge-limit` to the
+end and stop threshold files when that file exists. There is no
+`battery-charge-limit` runit service; persistence is the udev rule plus that file.

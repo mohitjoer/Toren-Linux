@@ -17,7 +17,7 @@ while the overlay is open does nothing.
 | Ctrl+P, Ctrl+U       | Pin to the desktop; upload (below)                                                               |
 | `?`                  | List every key; the tool keys are single letters                                                 |
 
-Shots are written to `$XDG_PICTURES_DIR/Screenshots` (else `~/Pictures/Screenshots`) as
+By default, shots are written to `$XDG_PICTURES_DIR/Screenshots` (else `~/Pictures/Screenshots`) as
 `YYYY_MM_DD_HH_MM_SS_screenshot.png`, in UTC. The tool's own settings (tool styles, blur
 radius, copy on save, save folder) live in `~/.config/toren/toren-shot.json`, which only
 the tool writes. Upload sends the shot to litterbox.catbox.moe, a public host, and copies
@@ -33,10 +33,10 @@ same way.
 | --------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
 | `grim`                      | the frozen frame when screencopy gives none; every shot from the Capture tab | a toast and an on-screen note say to install it |
 | `wl-clipboard`              | copying when the `toren-shell` daemon is not running                         | a toast says the shot was not copied            |
-| `imagemagick`               | the eyedropper, the redaction palette, shots that span monitors              | those three do nothing                          |
-| `toren-cmd-ocr` (tesseract) | the Copy text tool                                                           | the script says what is missing                 |
+| `ImageMagick` (`magick`)    | the eyedropper, the redaction palette, shots that span monitors              | those three do nothing                          |
+| `toren-cmd-ocr` (`tesseract-ocr`) | the Copy text tool                                                     | the script says what is missing                 |
 | `toren-pin`                 | Ctrl+P                                                                       | a toast says pinning is not available           |
-| `zenity`                    | choosing the save folder                                                     | the button does nothing                         |
+| `zenity`, else `kdialog`    | choosing the save folder                                                     | the button does nothing                         |
 
 Window snapping reads window boxes from the shell daemon's `wm` feed; without the daemon
 the tool still works on regions and monitors.

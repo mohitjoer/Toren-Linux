@@ -1,11 +1,21 @@
 # System services
 
-The system-level services every Toren install ships with and starts at boot. Packages are
-listed in [`system/packages-void.yaml`](../system/packages-void.yaml). Services are linked
-into `/etc/runit/runsvdir/default` by the same loop in
-[`installation/build-iso-void.sh`](../installation/build-iso-void.sh) (live ISO) and
-[`installation/toren-installer.sh`](../installation/toren-installer.sh) (installed system).
-`installation/build-iso-void_test.sh` fails if either list drops one of them.
+Host services Toren configures, and the runit services under
+[`system/runit/services/`](../system/runit/services/). Packages are listed in
+[`system/packages-void.yaml`](../system/packages-void.yaml).
+
+The live ISO ([`installation/build-iso-void.sh`](../installation/build-iso-void.sh)) and
+the installed system ([`installation/toren-installer.sh`](../installation/toren-installer.sh))
+each link services into `/etc/runit/runsvdir/default` from their own `for svc in` list.
+Both lists include `dbus`, `seatd`, `elogind`, `udevd`, `NetworkManager`, `bluetoothd`,
+`acpid`, `turnstiled`, `tlp`, `zramen`, `chronyd`, `nftables`, `cupsd`, `toren-sysd`,
+`toren-boot-guard`, `socklog-unix`, `nanoklogd`, `earlyoom` and `toren-maintenance`.
+The installer also names `ananicy-cpp` and `thermald` in that loop. The ISO links
+`scx-lavd` when `/usr/bin/scx_lavd` and `/etc/sv/scx-lavd` exist, links `ananicy-cpp`
+when `/usr/bin/ananicy-cpp` and `/etc/sv/ananicy-cpp` exist, and links `thermald`
+when `/etc/sv/thermald` exists.
+[`installation/build-iso-void_test.sh`](../installation/build-iso-void_test.sh) fails
+if `chronyd`, `nftables`, `cupsd` or `tlp` drops out of either `for svc in` list.
 
 | Need                     | Package                | Runit service               | Notes                                                                                                                                                                                                                  |
 | ------------------------ | ---------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,10 +25,14 @@ into `/etc/runit/runsvdir/default` by the same loop in
 | Firmware updates         | `fwupd`                | none (D-Bus activated)      | `fwupdmgr refresh && fwupdmgr update` updates BIOS, SSD and dock firmware from LVFS                                                                                                                                    |
 | Printing                 | `cups`, `cups-filters` | `cupsd`                     | Add printers at <http://localhost:631>                                                                                                                                                                                 |
 | Device power saving      | `tlp`                  | `tlp`                       | USB autosuspend, Wi-Fi power save, SATA and PCIe runtime PM. CPU governor, EPP and platform profile stay with `toren-sysd`; [`system/tlp.d/01-toren-cpu.conf`](../system/tlp.d/01-toren-cpu.conf) disables them in tlp |
+| Privileged control       | (none)                 | `toren-sysd`                | `/usr/bin/toren-sysd`, socket `/run/toren/sysd.sock`. Owns the CPU governor, EPP and platform profile                                                                                                                   |
 | System log               | `socklog-void`         | `socklog-unix`, `nanoklogd` | Kernel and daemon messages under `/var/log/socklog`                                                                                                                                                                    |
-| Scheduled maintenance    | (none)                 | `toren-maintenance`         | Weekly fstrim, monthly btrfs scrub, no cron daemon                                                                                                                                                                     |
-| Out-of-memory protection | `earlyoom`             | `earlyoom`                  | Protects Hyprland and quickshell; prefers killing large apps                                                                                                                                                           |
-| Thermal management       | `thermald`             | `thermald`                  | Enabled only on Intel CPUs                                                                                                                                                                                             |
+| Scheduled maintenance    | (none)                 | `toren-maintenance`         | Weekly fstrim, monthly btrfs scrub, one-shot mirror pick and host-only initramfs, no cron daemon                                                                                                                       |
+| Out-of-memory protection | `earlyoom`             | `earlyoom`                  | Avoids Hyprland, quickshell and `toren`; prefers chrome, firefox, electron and java                                                                                                                                   |
+| Boot health              | (none)                 | `toren-boot-guard`          | After three boots where seatd or toren-sysd stay down, `grub-reboot` into the newest `/.snapshots` entry                                                                                                              |
+| Scheduler                | (not in the package list) | `scx-lavd`               | Linked only when `/usr/bin/scx_lavd` and `/etc/sv/scx-lavd` exist. Runs `scx_lavd`                                                                                                                                     |
+| Process priority         | (not in the package list) | `ananicy-cpp`            | Auto-nice from [`system/ananicy/`](../system/ananicy/). The ISO links it when the binary exists; the installer names it in the enable loop                                                                            |
+| Thermal management       | `thermald`             | `thermald`                  | Stays up only with Intel coretemp sensors, and stays down in a virtual machine. See below                                                                                                                             |
 
 ## Firewall
 
@@ -40,8 +54,9 @@ container tools' rules until they restart.
 accept a service from the network, enable it and add an `accept` rule for its port to the input
 chain.
 
-The `nftables` package ships no `/etc/nftables.conf` of its own, so package updates never
-replace Toren's file.
+The nftables package installs its own `/etc/nftables.conf`. The ISO build copies Toren's
+ruleset over that file after packages land in the rootfs
+([`installation/build-iso-void.sh`](../installation/build-iso-void.sh)).
 
 ## Secure Boot
 
@@ -57,20 +72,33 @@ signing GRUB and the kernel with machine-local keys (`sbctl`); the decision is o
 ## System log (socklog)
 
 `socklog-void` provides `socklog-unix` (daemon messages) and `nanoklogd` (kernel
-messages), logging to `/var/log/socklog/`. `journalctl` on Toren reads these files;
-`toren doctor` reports their state.
+messages), logging to `/var/log/socklog/`. With no `-u`, Toren's `journalctl` helper
+([`system/helpers/journalctl`](../system/helpers/journalctl)) reads those files.
+`toren doctor` reports whether the `socklog-unix` and `nanoklogd` services are running.
 
 ## Scheduled maintenance
 
 `toren-maintenance` is a runit service with a sleep loop (no cron daemon): it runs
-`fstrim -av /` weekly and `btrfs scrub` monthly on btrfs roots, skipping hardware or
-filesystems that do not support it.
+`fstrim -av /` weekly and `btrfs scrub start -B /` monthly on a btrfs root, skipping
+hardware or filesystems that do not support it. The loop sleeps a day between checks.
+On first boot it also runs `toren mirror fastest` once, unless
+`/etc/xbps.d/00-toren-mirror.conf` already exists, and rebuilds a host-only initramfs
+when `/var/lib/toren/maintenance/hostonly-initramfs-pending` is set
+([`system/runit/services/toren-maintenance/run`](../system/runit/services/toren-maintenance/run)).
 
 ## Out-of-memory protection
 
-`earlyoom` runs with settings that protect the compositor (Hyprland) and the desktop
-shell (quickshell) and prefer killing large applications.
+`earlyoom` runs as
+`earlyoom -m 10 -s 10 --avoid 'Hyprland|quickshell|toren' --prefer 'chrome|firefox|electron|java'`
+([`system/runit/services/earlyoom/run`](../system/runit/services/earlyoom/run)).
 
 ## Thermal management
 
-`thermald` is enabled only on Intel CPUs, detected at install and migration time.
+`thermald` is linked on the installed system whenever `/etc/sv/thermald` exists, and
+on the ISO the same way. Whether the process stays up is decided at boot by
+[`system/runit/sv-conf/thermald/conf`](../system/runit/sv-conf/thermald/conf): the CPU
+must be GenuineIntel, the machine must not be a hypervisor guest, and a
+`/sys/devices/platform/coretemp.*` sensor must exist. Otherwise the service runs
+`sv down` and stays down. The migration
+[`migrations/system/1795586900.sh`](../migrations/system/1795586900.sh) creates the
+symlink when `/proc/cpuinfo` matches Intel; that check is weaker than the boot conf.

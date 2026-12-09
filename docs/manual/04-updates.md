@@ -15,8 +15,8 @@ reboot would finish one (a new kernel).
 
 ```sh
 toren channel get
-sudo toren channel set stable     # releases (main)
-sudo toren channel set unstable   # every change as soon as it passes (dev-unstable, the default)
+sudo toren channel set stable     # releases (main, the default)
+sudo toren channel set unstable   # every change as soon as it passes (dev-unstable)
 ```
 
 ## Firmware
@@ -24,11 +24,27 @@ sudo toren channel set unstable   # every change as soon as it passes (dev-unsta
 `toren firmware` lists firmware updates for your laptop, SSD and devices;
 `toren firmware update` installs them.
 
+## Holding packages back, and cleaning up
+
+```sh
+toren hold                 # list the packages held back from updates
+toren hold <package>...    # hold packages so system updates skip them
+toren unhold <package>...  # release held packages again
+toren clean                # remove orphaned packages and the package cache
+```
+
+`toren clean` removes packages nothing needs any more and the downloaded
+package files. XBPS lists what it will remove and asks before it does;
+kernels are left alone.
+
 ## Going back
 
 - `toren rollback`: your desktop settings as they were before the last change.
 - `toren snapshot`: the system snapshots, with the date, why each was taken
-  (before an update, before installing apps, by hand) and which Toren it holds.
+  (before an update, before installing or removing packages, by hand) and
+  which Toren it holds.
 - `sudo toren rollback --system NAME`: boot the system as it was in that
   snapshot (from the next restart). Your files in /home are not touched.
+  A snapshot taken before the installed kernel is refused unless `--force`
+  is given, because /boot is not rolled back.
 - `sudo toren snapshot create`: take one by hand before you try something.

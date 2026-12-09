@@ -1,17 +1,26 @@
 # Installation, Dual-Boot & Adoption Guide
 
-This document covers all three installation paths in Toren Linux, unattended deployments,
-and converting existing Void Linux systems via `toren adopt`.
+This document covers clean install, alongside install, unattended install, and converting
+an existing Void Linux system with `toren adopt`.
+
+## System requirements
+
+|            |                                                                                                                                                          |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CPU        | x86_64. `installation/build-iso-void.sh` builds that architecture (`TOREN_ARCH`, default `x86_64`).                                                      |
+| Memory     | 2 GB is the practical minimum. The live image and an installed system are boot-tested at 2048 MiB (`installation/ci/qemu-boot-test.sh`, `installation/ci/installer-e2e.sh`). 4 GB is recommended. |
+| Disk       | 12 GB is the tested floor for a clean install (`truncate -s 12G` in `installation/ci/installer-e2e.sh`). 32 GB or more is recommended.                  |
+| Alongside  | 20 GiB of contiguous free space (20480 MiB in `installation/toren-installer.sh`).                                                                        |
 
 ---
 
 ## 1. Installation Paths Overview
 
-Toren Linux supports three distinct ways to get the desktop running:
+Toren Linux supports these ways to get the desktop running:
 
 | Path                              | Command                       | Use Case                                       | Disk Changes                                                       |
 | --------------------------------- | ----------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
-| **Clean Install**                 | `toren install`               | Dedicated drive or new machine                 | Erases disk, creates GPT/ESP, Btrfs subvolumes                     |
+| **Clean Install**                 | `toren install`               | Dedicated drive or new machine                 | Erases the disk. UEFI: GPT and a 512 MiB ESP. BIOS: MBR. Default root is Btrfs (`@`, `@home`, `@snapshots`); ext4 is optional. LUKS2 is the default and adds a 1 GiB unencrypted `/boot` |
 | **Install Alongside (Dual-Boot)** | `toren install --alongside`   | Coexist with Windows or another Linux          | Preserves partition table, uses free space or shrinks a partition, reuses ESP |
 | **Unattended Install**            | `toren install --config FILE` | Automated lab, VM, or CI deployment            | Guided by answer file, passwords never logged in plaintext         |
 | **Adopt Existing Void**           | `toren adopt`                 | Convert existing Void Linux glibc installation | In-place, reversible with `toren adopt --undo`, atomic backup      |
@@ -42,6 +51,42 @@ Options:
   -h, --help                 Show help information
 ```
 
+`--clean` is accepted as an alias of `--wipe`. It is not listed in the script's help text.
+`--encrypt` is the interactive default (the prompt is `[Y/n]`). `--no-encrypt` turns it off.
+
+### Partition layout
+
+| Boot  | Encryption                         | Layout                                                                                                      |
+| ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| UEFI  | On (default)                       | GPT: 512 MiB ESP (`TOREN_ESP`, 1–513 MiB), 1 GiB ext4 `/boot` (`TOREN_BOOT`, 513–1537 MiB), LUKS2 `TorenRoot` |
+| UEFI  | Off (`--no-encrypt`)               | GPT: 512 MiB ESP, then `TorenRoot`                                                                          |
+| BIOS  | On                                 | MBR: 1 GiB ext4 `/boot` (1–1025 MiB, boot flag), LUKS2 root. No ESP.                                        |
+| BIOS  | Off                                | MBR: one root partition from 1 MiB, boot flag set. No ESP.                                                  |
+
+Alongside is UEFI-only and never creates or formats an ESP. An encrypted alongside install adds
+`TOREN_BOOT` (1024 MiB) and `TorenRoot` in the free gap. An unencrypted one adds only `TorenRoot`.
+New partitions are identified by comparing the partition list before and after `parted`.
+
+The root filesystem is Btrfs by default (`mkfs.btrfs -L TOREN_ROOT`, subvolumes `@` mounted at
+`/`, `@home` at `/home`, `@snapshots` at `/.snapshots`, `compress=zstd:1`). `filesystem: ext4`
+in an answer file formats ext4 (`-L TOREN_ROOT`, `noatime`) instead.
+
+LUKS2 is `cryptsetup luksFormat --type luks2 --pbkdf argon2id --label TOREN_CRYPT`. The
+installer opens that container as `/dev/mapper/toren_root`. The installed `/etc/crypttab` names
+the mapping `luks-<UUID>`, and GRUB's command line gets `rd.luks.uuid=<UUID>` and
+`rd.luks.allow-discards`.
+
+### Login after install
+
+Unencrypted installs enable SDDM when `usr/share/toren/session/sddm/toren.conf`,
+`sddm-greeter-qt6`, Weston, and the runit service `sddm` are present. The service is linked
+into `/etc/runit/runsvdir/default/sddm`, and tty1 does not auto-login. Plymouth is quit from
+`/etc/rc.local` so it does not cover the greeter.
+
+Encrypted installs do not enable SDDM. After the LUKS passphrase, tty1 auto-logs in as the
+new user (`agetty --autologin`) and `/etc/profile.d/toren-autologin.sh` starts
+`/usr/share/toren/session/toren-session`.
+
 ---
 
 ## 3. Dual-Boot Next to Windows / Other OS (`--alongside`)
@@ -63,9 +108,9 @@ sudo toren install --alongside /dev/nvme0n1
 2. **GPT Table Required**: Target disk must use GPT. MBR partition tables are refused.
 3. **BitLocker Detection**: Partitions are scanned using `blkid`. If Windows BitLocker encryption
    is active, the installer halts with instructions to suspend or disable BitLocker in Windows.
-4. **Windows Fast Startup / Dirty NTFS Guard**: All NTFS partitions are checked. If Windows Fast
-   Startup or hibernation left the volume dirty, the installer refuses to proceed to prevent
-   filesystem corruption, guiding the user to perform a clean shutdown in Windows.
+4. **Windows Fast Startup / Dirty NTFS Guard**: When `ntfsfix` is installed, every NTFS partition
+   is checked with `ntfsfix -n`. If that reports hibernation, a dirty volume, or Fast Startup,
+   the installer stops and tells the user to shut Windows down cleanly.
 5. **ESP Preservation**: The existing EFI System Partition is found by its GPT type
    (`c12a7328-…`, the first FAT partition only when no type says so) and preserved. It is
    **never** formatted with `mkfs.vfat`.
@@ -75,8 +120,11 @@ sudo toren install --alongside /dev/nvme0n1
 7. **Other systems in the boot menu**: The systems on the disk are found with `os-prober` from
    the live session before anything changes, listed in the review, and
    `GRUB_DISABLE_OS_PROBER=false` is set. If `grub-mkconfig`, running inside the new system,
-   misses a Windows install, the installer adds its chainload entry to `/boot/grub/custom.cfg`,
-   which GRUB reads at boot. The boot menu waits 5 seconds instead of 3.
+   misses an EFI system the live session's `os-prober` found (including Windows), the installer
+   adds its chainload entry to `/boot/grub/custom.cfg`, which GRUB reads at boot. Alongside
+   shows that menu for 3 seconds (`GRUB_TIMEOUT=3`, `GRUB_TIMEOUT_STYLE=menu`). A clean install
+   hides the menu and waits 1 second. On unencrypted Btrfs, GRUB cannot write `grubenv`, so
+   `GRUB_DEFAULT=0` and `GRUB_SAVEDEFAULT=false`.
 8. **Preserve Fallback Bootloader**: In dual-boot mode, `/boot/efi/EFI/BOOT/BOOTX64.EFI` is
    never overwritten, preserving vendor and Windows fallback boot options.
 
@@ -147,14 +195,17 @@ sudo toren install --config /path/to/toren-answer.yaml
 
 ## 5. What the Installer Sets Up for You
 
-- **Network**: The graphical installer's first page lists Wi-Fi networks and connects through
-  NetworkManager. Toren installs without a connection; with one, the next two happen too.
-- **Time zone**: Detected from the network (the same `ipwho.is` lookup the desktop's weather
-  uses for "auto"), shown as detected, and changeable on the Hub's time zone map or by name.
-- **Package mirror**: The installer times the Void mirrors (`toren mirror fastest`) and keeps
-  the quickest. If it was offline, or no mirror answered in time, `toren-maintenance` does it
-  once the installed system is online, retrying every 30 seconds for up to 30 minutes. A
-  mirror set with `toren mirror set` is never replaced.
+- **Network**: The graphical installer's first page (`shell/installer/Installer.qml`) lists
+  Wi-Fi networks and connects with NetworkManager (`nmcli`). The install proceeds with no
+  connection.
+- **Time zone**: With a connection, that page detects a zone from `ipwho.is` (the same lookup
+  the desktop's weather uses for "auto"). The answer file's `timezone` is written to
+  `/etc/localtime` and `TIMEZONE` in `/etc/rc.conf` when the zoneinfo file exists.
+- **Package mirror**: The installer does not time mirrors, so the copy does not stall. On the
+  installed system, the runit service `toren-maintenance` (`system/runit/services/toren-maintenance/run`)
+  runs `toren mirror fastest` once a default route exists, retrying every 30 seconds for up to
+  60 tries (30 minutes). If `/etc/xbps.d/00-toren-mirror.conf` is already present (`toren mirror set`),
+  it is left alone.
 - **Initramfs**: Built host-only (`/etc/dracut.conf.d/20-toren-hostonly.conf`): just the
   drivers this machine uses, so it builds and boots faster; kernel updates keep the setting.
   The root disk's driver modules are named explicitly. If no host-only image builds, the
@@ -168,44 +219,57 @@ sudo toren install --config /path/to/toren-answer.yaml
 
 ## 6. Converting an Existing Void Linux Install (`toren adopt`)
 
-`toren adopt` installs the Toren desktop shell, portal graph, and services in-place onto an
-existing Void Linux glibc x86_64 system without reinstalling, repartitioning, or touching the kernel.
+`toren adopt` (`desktop/cmd/toren/adopt.go`) turns an existing Void Linux glibc x86_64 system
+into a Toren session in place. It does not repartition and it does not replace the kernel.
+It writes `/usr/share/wayland-sessions/toren.desktop` (`Name=Toren`, `DesktopNames=ASURA:Hyprland`)
+and `/usr/share/xdg-desktop-portal/asura-portals.conf`, then runs `apply-repo.sh` when that
+script is at `/usr/share/toren/installation/apply-repo.sh` or at `installation/apply-repo.sh`
+in the current directory.
 
 ### Commands
 
 ```sh
-# 1. Preflight check (inspects Void, glibc, x86_64, disk space >= 5GB)
-toren adopt --check
+# 1. Preflight (Void, glibc, x86_64, >= 5120 MiB free, xbps-install). Changes nothing.
+toren adopt --check          # --plan is the same check; --json prints the report
 
-# 2. Execute adoption (atomic backup to /etc/toren/adopt/backup/<timestamp>/)
+# 2. Adopt (backup under /etc/toren/adopt/backup/<timestamp>/)
 sudo toren adopt
 
-# 3. Verify deployed session registrations and integrity
-toren adopt --verify
+# 3. Verify the files recorded in state.json are still present
+toren adopt --verify         # --json prints the same result
 
-# 4. Check for obsolete or conflicting display managers
+# 4. Report leftover display-manager directories. Removes nothing.
 toren adopt --prune
 
-# 5. Full rollback (byte-for-byte undo using self-contained restore.sh)
+# 5. Roll back from the backup (alias: --rollback)
 sudo toren adopt --undo
 ```
 
 ### Adoption Guardrails
 
-- **Distribution Check**: Strictly requires Void Linux (`/etc/os-release` `ID=void`).
-- **Architecture Check**: Strictly requires `x86_64`.
-- **C Library Check**: Strictly requires `glibc`. Musl installations are refused.
-- **Reversibility**: Generates `/etc/toren/adopt/backup/<timestamp>/restore.sh` and `/etc/toren/adopt/state.json`.
-  Running `toren adopt --undo` restores all replaced files byte-for-byte and unregisters Toren session components.
+- **Distribution Check**: Void Linux only. `/etc/os-release` must contain `ID=void`, `ID="void"`,
+  `ID_LIKE=void`, or `ID_LIKE="void"`.
+- **Architecture Check**: `x86_64` (`runtime.GOARCH == amd64`).
+- **C Library Check**: Musl (`ld-musl*` under `/lib` or `/usr/lib`) is refused. Anything else is
+  treated as glibc.
+- **Disk space**: At least 5120 MiB free on `/`.
+- **Package manager**: `xbps-install` must be on `PATH`.
+- **Reversibility**: Copies existing files into `/etc/toren/adopt/backup/<timestamp>/` and writes
+  `restore.sh` there before it creates the session files. `/etc/toren/adopt/state.json` is written
+  when adoption finishes. `sudo toren adopt --undo` removes the files it created
+  (`/usr/share/wayland-sessions/toren.desktop` and
+  `/usr/share/xdg-desktop-portal/asura-portals.conf`), copies the backed-up files back, and
+  deletes `state.json`. `restore.sh` in that backup directory does the same rollback without
+  the `toren` binary. `--prune` only prints whichever of `/etc/gdm`, `/etc/lightdm`, and
+  `/usr/share/xsessions` exist.
 
 ---
 
 ## Fast Offline Install Pipeline
 
-`installation/build-iso-void.sh` and `installation/toren-installer.sh` optimize install speed with zero network I/O:
+`installation/build-iso-void.sh` prepares a few artifacts. `installation/toren-installer.sh` copies the live system with parallel workers and does not download packages during the copy.
 
-- **Pre-built Btrfs block image (`rootfs.btrfs.zst`)**: When built with loop/Btrfs support, the ISO stages `/usr/share/toren/rootfs.btrfs.zst` (with `@`, `@home`, `@snapshots` subvolumes) and `SHA256SUM`. `deploy_rootfs_btrfs_image()` streams `zstd -dc` directly onto the target partition, assigns a fresh UUID (`btrfstune -u`), and expands it (`btrfs filesystem resize max`), falling back cleanly to `deploy_rootfs_fast()` when absent.
-- **Background pre-warming & calibration**: While the user answers prompts (`DRY_RUN=0`), `start_background_speedups()` warms the SquashFS / root image into page cache (when RAM ≥ 4 GiB), verifies `SHA256SUM`, and calibrates LUKS Argon2id parameters (`cryptsetup benchmark`).
-- **Pre-built `crypt`+`btrfs`+`plymouth` initramfs**: `initramfs_has_crypt_btrfs()` detects an existing `crypt` + `btrfs` initramfs and skips synchronous `dracut --force` during install.
-- **Parallel `grub-install`**: Bootloader installation runs in the background alongside final system provisioning before `grub-mkconfig`.
-- **Console Quick-Install (`toren.console=1`)**: Booting the ISO's `Console Quick-Install` GRUB entry (`toren.console=1`) launches `sudo -n toren install` directly on `tty1` without starting Hyprland or Quickshell.
+- **Pre-built Btrfs image (ISO build only)**: When the ISO build runs as root with a loop device, `btrfs`, `zstd`, and `rsync`, it stages `/usr/share/toren/rootfs.btrfs.zst` (subvolumes `@`, `@home`, `@snapshots`) and `SHA256SUM`. The installer does not format the target by streaming that image. It always copies the live root with `deploy_rootfs_fast()` (parallel `cp`, then `rsync` if that copy fails).
+- **Initramfs reuse**: `initramfs_has_crypt_btrfs()` skips a synchronous `dracut --force --hostonly` when `/etc/toren/initramfs-crypt-btrfs` is present or the image already contains cryptsetup and btrfs. It leaves `/var/lib/toren/maintenance/hostonly-initramfs-pending` so `toren-maintenance` builds a host-only image after the first boot. If no image can be reused or built host-only, the installer drops the host-only dracut drop-in and builds a generic initramfs.
+- **Bootloader**: `grub-install` runs to completion, then `grub-mkconfig`. They are not overlapped. UEFI uses `--target=x86_64-efi --bootloader-id=Toren`. BIOS uses `--target=i386-pc` on the target disk.
+- **Console Quick-Install (`toren.console=1`)**: The ISO GRUB entry `Toren Linux (Console Quick-Install)` appends `toren.console=1`. On tty1 the live `/etc/profile.d/toren-autologin.sh` runs `exec sudo -n toren install` and does not start Hyprland or Quickshell.

@@ -25,7 +25,7 @@ control tools, its hardware matrix, its updater, and its supervised session daem
 Toren is not a Void spin. Void supplies the minimalist, lightning-fast substrate and nothing else. Toren is the
 distribution; Void Linux is what Toren is built on top of.
 
-> **Status: Beta.** Live bootable ISO images (`toren-linux-<version>-x86_64.iso`, published on the [Releases](https://github.com/mohitjoer/Toren-Linux/releases) page) build cleanly in CI and run a fully functional live environment with automated Wayland desktop login. The guided desktop installer (`toren install` / `toren-installer.desktop`) partitions disks, installs rootfs, and configures GRUB EFI.
+> **Status: Beta.** Live bootable ISO images (`toren-linux-<version>-x86_64.iso`, published on the [Releases](https://github.com/mohitjoer/Toren-Linux/releases) page) build cleanly in CI and run a fully functional live environment with automated Wayland desktop login. The guided desktop installer (`toren install` / `toren-installer.desktop`) partitions disks, installs rootfs, and configures GRUB.
 
 ---
 
@@ -39,8 +39,8 @@ care about first.
 |           |                                                                                                                                                  |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | CPU       | 64-bit x86 (x86_64), Intel or AMD                                                                                                                |
-| Memory    | 4 GB minimum, 8 GB or more recommended (the live session boots in 2 GB)                                                                          |
-| Storage   | A whole disk for Toren (the installer erases it), 32 GB or more recommended, SSD preferred                                                       |
+| Memory    | 2 GB practical, 4 GB or more recommended. 1 GB boots the live installer and an idle desktop, with little room left. Measured figures are under [System Requirements & Idle Compute Usage](#system-requirements--idle-compute-usage). |
+| Storage   | A disk for Toren. A 12 GB disk completed an unencrypted Btrfs install (about 4.3 GiB used). Alongside another system needs 20 GiB of contiguous free space on a UEFI disk. 32 GB or more is recommended for updates and snapshots. A clean install erases the disk you pick. |
 | Firmware  | UEFI or legacy BIOS. **Secure Boot must be turned off** in the firmware settings; it is [not supported yet](docs/system-services.md#secure-boot) |
 | USB stick | 4 GB or larger, for the installer image                                                                                                          |
 | Network   | Optional for the install, needed for updates                                                                                                     |
@@ -90,7 +90,7 @@ Any of these work:
 
 - **[Ventoy](https://www.ventoy.net/)**: copy the ISO onto a Ventoy stick and pick it from
   Ventoy's menu.
-- **[Fedora Media Writer](https://github.com/FedoraQt/MediaWriter)** (Windows, macOS, Linux):
+- **[Fedora Media Writer](https://github.com/FedoraQt/MediaWriter)** (Windows and Linux):
   choose "Select .iso file" and pick the Toren ISO.
 
 ### 4. Boot the live session
@@ -102,21 +102,30 @@ Any of these work:
 
 ### 5. Install
 
-Open **Install Toren Linux** from the launcher, or run this in a terminal:
+Open **Install Toren Linux** from the launcher. That entry is
+`session/applications/toren-installer.desktop`, and it runs `toren-installer-ui`, the Quickshell
+window in `shell/installer/`. The window asks for Wi-Fi, language, keyboard and time zone (the
+time zone is filled in when you are online), then the disk, whether to erase it or install
+alongside another system, the filesystem (Btrfs with snapshots, or ext4), full-disk encryption
+(LUKS2, on by default), and your user account and hostname. Review the summary and choose
+**Install Now**. The window writes an answer file and runs `installation/toren-installer.sh`.
+
+The same installer from a terminal:
 
 ```bash
 toren install
 ```
 
-The installer walks you through Wi-Fi, language, keyboard and time zone (detected for you when
-you're online), then the disk, the filesystem (Btrfs with snapshots, or ext4), full-disk
-encryption (LUKS2, on by default), your user account and hostname. It shows a summary and asks
-you to type `YES` before it erases anything. `toren install --dry-run` shows what it would do
-without touching the disk.
+The text installer starts at the target disk, then the filesystem, LUKS2, the user and the
+hostname. It shows a summary and waits until you type `YES` before it changes the disk.
+`toren install --dry-run` prints the plan and does not touch the disk. Language, keyboard and
+time zone on this path come from an answer file (`toren install --config FILE`).
 
-To keep Windows or another system, choose **Install alongside**. Boot the USB stick in UEFI
-mode for this. Toren uses free space, or shrinks a partition you pick with a slider, and adds
-the other systems to its boot menu. Back up first; see
+To keep Windows or another system, choose **Install alongside** in the window, or run
+`toren install --alongside`. Boot the USB stick in UEFI mode for this. Legacy BIOS can do a
+clean install (GRUB `i386-pc`) and refuses alongside. Toren uses free space, or shrinks a
+partition you pick with a slider, and adds the other systems to its boot menu. Back up first;
+see
 [the installation guide](docs/installation.md#3-dual-boot-next-to-windows--other-os---alongside).
 
 When it finishes, reboot and remove the USB stick. If you chose encryption, you'll be asked for
@@ -124,6 +133,29 @@ the disk passphrase at boot.
 
 After installing, `toren hardware report --profile` produces a profile of your machine that you
 can [contribute](CONTRIBUTING.md), so the next person with the same laptop gets a verified setup.
+
+---
+
+## System Requirements & Idle Compute Usage
+
+Measured in a VirtualBox guest (VMSVGA, 128 MB video memory, 1280×800) from the live ISO and from one unencrypted UEFI Btrfs install. The idle CPU figures are a ceiling for a quiet desktop of this image: a VM spends extra time drawing into a virtual display.
+
+|                         | Minimum tested                                                                                          | Practical minimum                                              | Recommended                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Architecture            | x86_64                                                                                                  | x86_64                                                         | x86_64                                                                                       |
+| CPU                     | 1 vCPU reached the login greeter. Desktop login on 1 vCPU was not tested.                              | 2 cores                                                        | 2 or more cores                                                                              |
+| RAM, live ISO           | 1 GB. The graphical installer came up, with heavy swap use.                                            | 2 GB                                                           | 4 GB                                                                                         |
+| RAM, installed desktop  | 1 GB reaches an idle Hyprland session. That is an idle floor, with no room to open a browser.          | 2 GB, swap unused                                              | 4 GB or more                                                                                 |
+| Storage                 | 12 GB GPT disk, Btrfs, unencrypted. The install used about 4.3 GiB. Nothing smaller was tested.        | 20 GiB contiguous free on a UEFI disk, for an alongside install | 32 GB or more, so updates and Btrfs snapshots fit                                            |
+| Graphics                | VMSVGA, 128 MB video memory, 3D acceleration off, still reached Hyprland. Less video memory was not tested. | VMSVGA, or a Mesa Intel or AMD GPU, at 128 MB video memory | 3D acceleration on in a VM. On bare metal, Intel or AMD through Mesa                         |
+| Firmware                | Legacy BIOS booted the live ISO. A BIOS-mode install was not run in this test.                         | UEFI for an installed system                                   | UEFI. Alongside installs require UEFI                                                        |
+
+### Idle compute usage
+
+On the 4 GB, 2 vCPU install with 3D acceleration on:
+
+- **SDDM Wayland greeter**, before login: about 470 MB of RAM used, no swap, and about 90–92% of the CPU idle.
+- **Logged-in Hyprland and Quickshell**, after the desktop had settled: about 878 MB of RAM used, no swap, and **93–95% of the CPU idle**. With 3D acceleration off, Hyprland's own CPU rose from 0.8% to 6.7%, and the machine stayed about 94–98% idle.
 
 ---
 
@@ -139,14 +171,14 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Init System      | runit (system daemons) + user-level runit supervisor (`toren-user-services`)                                                                                                              |
 | Seat Management  | seatd (`LIBSEAT_BACKEND=seatd`) / elogind                                                                                                                                                 |
 | Compositor       | Hyprland (Wayland)                                                                                                                                                                        |
-| Desktop shell    | Quickshell (QML) — bar, dock, launcher, popouts, widgets. The engine is built by Toren; the surfaces are vendored open-source components, re-themed to Toren's monochrome design language |
-| Control tools    | Go — `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-wallpaper`, and `tpm`                             |
+| Desktop shell    | Quickshell (QML). The default desktop is `shell-desktop/` (bar, dock, launcher, overview, control centre). `shell/` is the optional Toren shell, plus Hub, Store, the installer window and other Quickshell surfaces. Toren builds the Quickshell engine and ships that binary unmodified (LGPL-3.0-only) |
+| Control tools    | Go, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-store`, `toren-vm`, `toren-wallpaper`, and `tpm` (`tpm` forwards to `toren pkg`) |
 | Settings store   | GSettings schemas + dconf, one writer per setting                                                                                                                                         |
-| GPU & Power      | `toren gpu` (PCI inspection & `prime-run` offload), `toren power` (profiles & NVIDIA RTX 3050 D3cold management)                                                                          |
+| GPU & Power      | `toren gpu` (PCI inspection, hybrid/integrated/discrete switch, `toren gpu run` offload) and `prime-run` (`system/helpers/prime-run`); `toren power` (profiles, charge limit, sleep mode, NVIDIA runtime D3cold) |
 | Terminal         | Ghostty (shipped default, configured by Toren), with full support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
 | User shell       | zsh + starship                                                                                                                                                                            |
 | Editor           | Neovim                                                                                                                                                                                    |
-| Boot chain       | GRUB EFI                                                                                                                                                                                  |
+| Boot chain       | GRUB: `x86_64-efi` on UEFI, `i386-pc` on legacy BIOS (`installation/toren-installer.sh`)                                                                                                  |
 | Installer        | `toren install` / `toren-installer.desktop` guided system installer                                                                                                                       |
 | Desktop services | pipewire + wireplumber, tlp, NetworkManager, seatd                                                                                                                                        |
 | Portals          | `xdg-desktop-portal-hyprland` + `-gtk`, and `-lxqt` for Secret interface                                                                                                                  |
@@ -160,20 +192,21 @@ hardware profile for your specific machine, and an updater that can roll back.
 Void Linux provides a clean, bloat-free foundation:
 
 1. **glibc x86_64**: Complete binary compatibility with NVIDIA proprietary drivers, Steam, Electron, and modern developer toolchains.
-2. **runit init system**: Fast, predictable service supervision without systemd overhead, paired with Toren's user-level session supervisor (`toren-user-services`).
+2. **runit init system**: Fast, predictable service supervision, paired with Toren's user-level session supervisor (`session/runit/toren-user-services`).
 3. **XBPS package manager**: Fast package installation and native binary package generation (`xbps-create`, `xbps-rindex`).
 4. **Hardware reach**: Direct support for hybrid graphics offloading (`prime-run`) and fine-grained power management.
 
-### No GNOME
+### Its own shell
 
-Toren contains no GNOME — not GNOME Shell, not the GNOME daemons, not the GNOME portal backend.
-It draws its own shell on Hyprland and owns the surfaces a stock desktop used to provide:
-notifications, global shortcuts, locking, idle handling, and quick settings.
+Toren draws its shell on Hyprland and owns the surfaces a stock desktop used to provide:
+notifications, global shortcuts, locking, idle handling, and quick settings. The package
+manifest (`system/packages-void.yaml`) excludes `gnome-shell`, `gnome-control-center`,
+`mutter`, and `xdg-desktop-portal-gnome`. The session package list includes `gnome-keyring`,
+which holds secrets for the desktop. Portals are `xdg-desktop-portal-hyprland`,
+`xdg-desktop-portal-gtk`, and `xdg-desktop-portal-lxqt`.
 
-What this costs: Toren writes those surfaces itself. What it simplifies: there is no
-`xdg-desktop-portal-gnome` to convince, and no GNOME daemon stack to fight. See
-[`docs/architecture.md`](docs/architecture.md) for the portal arrangement, and
-[`agents/agents.md`](agents/agents.md) for the archived GNOME Shell notes.
+See [`docs/architecture.md`](docs/architecture.md) for the portal arrangement, and
+[`agents/gnome-shell-notes.md`](agents/gnome-shell-notes.md) for the archived GNOME Shell notes.
 
 ---
 
@@ -206,35 +239,39 @@ into a union of working setups that grows without anyone owning a hardware lab.
 ## Repository layout
 
 ```
-apps/                built-in desktop applications (Hub, Store, Sysmon, VM)
-desktop/             the control tools: cmd/toren, toren-sysd, toren-userd, toren-shell, toren-hubd, tpm
+apps/                shipped app configuration (btop, ghostty, gtk, mimeapps, starship, wireplumber, zsh)
+desktop/             Go control tools under cmd/: toren, toren-sysd, toren-userd, toren-shell,
+                     toren-hubd, toren-agent, toren-store, toren-vm, toren-wallpaper, tpm
 system/hardware/     detection, matching, redaction, reports, profiles and tiers
-system/kernel/       pinned kernel fleet
-installation/        installer backend (toren-installer.sh) and ISO builder (build-iso-void.sh)
-packaging/           packaging infrastructure: packaging/xbps/ with binary repo generator
-session/             session startup, Hyprland configs, binds, SDDM greeter theme, GRUB snapshots
-shell/               Quickshell QML desktop shell (bar, dock, launcher, popouts, Hub)
-system/              system services (runit), hardware detection, kernel fleet, packages manifest
-docs/                guides, roadmap, and architecture records
+system/kernel/       pinned kernel fleet (fleet.yaml)
+installation/        text installer (toren-installer.sh) and ISO builder (build-iso-void.sh)
+packaging/           XBPS templates and the binary repo generator (packaging/xbps/)
+plugins/             Quickshell widgets shipped with the desktop (sysmon-glance, media-hud)
+session/             session startup, Hyprland configs, binds, SDDM theme, GRUB snapshot script
+shell-desktop/       default Quickshell desktop (bar, dock, overview, launcher)
+shell/               optional Toren shell, plus Hub, Store, installer, welcome and other windows
+system/              runit services, packages-void.yaml, hardware detection, kernel fleet
+migrations/          one-shot scripts toren update runs on machines already installed
+docs/                guides, the user manual, roadmap, and architecture records
 agents/              the agent contract and the design system
 tests/               contract tests and CI suites
-public/              branding assets, wallpapers, and logos
+public/              branding assets, wallpapers, fonts, and logos
 ```
 
 The desktop source lives under `desktop/`, never in a directory named after one of the
 control tools — a `toren/` directory collides with the built binary of the same name and
 silently defeats the repository's own ignore rules.
 
-The four design documents, and what each one decides:
+Design documents, and what each one decides:
 
 | Document                                                   | Decides                                                                                                                                                  |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`docs/architecture.md`](docs/architecture.md)             | The stack and the reasoning behind it — settled decisions, rejected options, the base-layer boundary, the portal seam                                    |
-| [`docs/hardware.md`](docs/hardware.md)                     | Hardware compatibility matrix, supported laptop families, support levels, and submission workflow                                                        |
+| [`docs/hardware.md`](docs/hardware.md)                     | Laptop compatibility matrix: Works, Works with Notes, Partial, and Not Supported. Tiers 1–3 live in `system/hardware/tiers.yaml`                          |
 | [`docs/hardware-detection.md`](docs/hardware-detection.md) | The subsystem that decides whether Toren works on someone else's laptop — probes, matching, PII stripping, tier assignment                               |
 | [`docs/session.md`](docs/session.md)                       | The boot and login chain — GRUB through runit to Hyprland, the session entry point, what starts in what order, and who owns logout, suspend and shutdown |
-| [`docs/menu.md`](docs/menu.md)                             | `toren menu` — the unified "do everything" menu on Super+Alt+Space coordinating apps, setup, themes, updates and power                                   |
-| [`docs/adopting-toren.md`](docs/adopting-toren.md)         | `toren adopt` (Legacy — Ubuntu/APT design) — historical in-place adoption design; current installation uses the live ISO and `toren install`             |
+| [`docs/menu.md`](docs/menu.md)                             | `toren menu` and Super+Alt+Space. On the default desktop that call opens the overview; the old categorized menu is not shipped there                      |
+| [`docs/adopting-toren.md`](docs/adopting-toren.md)         | In-place adoption. The command in the tree is `toren adopt` (`desktop/cmd/toren/adopt.go`) for an existing Void Linux glibc install. A new machine uses the live ISO and `toren install` |
 
 [`docs/roadmap.md`](docs/roadmap.md) orders the work.
 
@@ -243,7 +280,7 @@ profiles the probes resolve against, and the Go that reads them —
 
 ```
 system/hardware/
-  probe/               five sysfs readers, each taking a filesystem root
+  probe/               sysfs readers rooted at one tree (match order: dmi, pci, usb, acpi, edid; also device tree and modules)
   match/               pure resolution: candidates, tie-breaks, conflicts
   redact/              the report redaction policy, two layers
   tiers.yaml           the three support tiers, the authority
@@ -253,14 +290,14 @@ system/hardware/
 It lives there rather than under `desktop/` because every byte of hardware-dependent code is
 behind a filesystem root, which is what makes the whole subsystem testable without a hardware
 lab: `probe` readers take a root, so a captured directory tree is a machine. `TestNoAbsoluteSysfsPath`
-walks the AST of package `probe` and fails on any hard-coded `/sys` or `/proc` path, so the
+walks the AST of package `probe` and fails on any string literal beginning `/sys` or `/proc`, except the `RootDefault` declaration, so the
 property cannot decay into a review comment. `system/hardware/` is its own Go module and depends
 on nothing outside the standard library; `desktop/` is a second module that depends on it.
 
 The commands that reach it:
 
 ```console
-$ toren menu                         # open the unified "do everything" menu
+$ toren menu                         # IPC togglePopover menu; the default desktop opens the overview
 $ toren install                      # launch the guided disk installer
 $ toren hardware report              # this machine, redacted, safe to paste
 $ toren hardware report --profile    # a candidate profile to review and submit
@@ -280,14 +317,20 @@ $ toren update          # snapshot, fetch, re-materialize; your edits survive
 $ toren rollback        # re-materialize the previous revision
 ```
 
-Every command takes `--root DIR`, so the whole surface runs against a temporary tree or a
-captured machine as happily as against the live one. Exit code 3 from `match` means no profile
-matched — an answer, not a failure.
+`toren hardware report`, `match` and `capture`, and the overlay commands above, take
+`--root DIR`, so that surface runs against a temporary tree or a captured machine as happily
+as against the live one. `toren hardware lint-profiles` takes `--profiles DIR` and has no
+`--root`. Exit code 3 from `match` means no profile matched, or two profiles tie and disagree
+— an answer, not a failure (`desktop/cmd/toren/usage.go`).
 
 The one rule the overlay model exists to keep: **a user's override wins at its mirrored path,
 and no update can clobber it.**
 
-The legacy in-place adoption design (`toren adopt`) is documented in [`docs/adopting-toren.md`](docs/adopting-toren.md); current installation is driven by the bootable ISO and `toren install`.
+A new machine is installed from the live ISO with `toren install`. `toren adopt`
+(`desktop/cmd/toren/adopt.go`) adopts an existing Void Linux glibc install in place, and
+`toren adopt --undo` reverses it. The design note is
+[`docs/adopting-toren.md`](docs/adopting-toren.md); the install paths are in
+[`docs/installation.md`](docs/installation.md).
 
 ## Branches
 
@@ -316,7 +359,7 @@ are binding, not advisory:
 - Dark and light variants declare the same properties in the same order and differ only in
   token values.
 - Contrast floor: 4.5:1 for body ink, 3:1 for UI shapes and indicators.
-- **Typography hierarchy**: `Space Grotesk` for display headings and section marks, `Inter` for primary UI text, and `JetBrainsMono Nerd Font` for monospace code and terminal environments.
+- **Typography hierarchy**: [`docs/architecture.md`](docs/architecture.md) names `Space Grotesk` for display headings, `Inter` for primary UI text (`font-inter` in `system/packages-void.yaml`), and `JetBrainsMono Nerd Font` for monospace. The default desktop config (`shell-desktop/modules/common/Config.qml`) still sets main, title and numbers to Google Sans Flex, expressive text to Space Grotesk, and monospace to JetBrains Mono NF. `shell-desktop/modules/waffle/looks/Looks.qml` sets the UI family to Noto Sans. The font files Toren ships itself are under `public/fonts/` (Space Grotesk and JetBrains Mono Nerd Font).
 - **Strict white mark**: `public/toren-logo-on-dark.svg` (`#ffffff`) is exclusively used across all dark UI surfaces; colored or red logos are forbidden to preserve the clean monochrome identity.
 
 Aesthetic character comes from material, shape and rhythm — never from hue.

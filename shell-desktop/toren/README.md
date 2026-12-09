@@ -26,12 +26,12 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 | ---------------------------- | -------------------------------------- | --------------------------------- |
 | Super+Space, Super+Alt+Space | `togglePopover launcher` / `menu`      | overview with search              |
 | Super+Escape, Super+N        | `togglePopover quick` / `sidebar`      | right sidebar                     |
-| overview keys                | `toggleOverview`, `overviewDesktop ±1` | overview, workspace step          |
+| Super+Tab, Super+Alt+Tab     | `toggleOverview`, `overviewDesktop 1`  | overview, workspace step          |
 | Alt+Tab, Alt+Shift+Tab       | `advanceSwitcher` / `reverseSwitcher`  | cycle windows                     |
 | Ctrl+Alt+Delete              | `session`                              | session menu                      |
 | Super+Shift+T                | `ocr`                                  | region selector, text recognition |
 | Super+K                      | `toggleCheatsheet`                     | cheatsheet                        |
-| clipboard key                | `toggleSurface clipboard`              | overview, clipboard search        |
+| Super+V                      | `toggleSurface clipboard`              | overview, clipboard search        |
 
 ## Toren's own pieces here
 
@@ -52,5 +52,5 @@ Toren.
 
 This desktop is a modified version of a GPL-3.0 Quickshell configuration and is distributed
 under the GPL-3.0 (`COPYING`); the rounded-polygon widgets in
-`modules/common/widgets/shapes/` are Apache-2.0 (`LICENSE.apache-2.0`). `LICENSING.md` at the
+`../modules/common/widgets/shapes/` are Apache-2.0 (`LICENSE.apache-2.0`). `LICENSING.md` at the
 repository root carries the copyright notices.

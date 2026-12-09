@@ -1,18 +1,43 @@
 # Adopting Toren on an existing machine (Legacy — Ubuntu/APT design)
 
-`toren adopt` switches a stock machine's desktop over to the Toren shell, in place, without
-reinstalling and without touching the kernel, the bootloader or the user's data. This document
-is the design for that feature: what it is, what it refuses to do, how it stays reversible at
-every step, and how a user gets back to a working GNOME desktop if anything goes wrong.
+## What `toren adopt` actually does
 
-> **Implementation status:** `toren adopt` does not exist in this tree; `desktop/internal/adopt/`
-> is absent. This is a design document. **It documents the Ubuntu/APT-based adoption design.**
-> A Void/XBPS-based adoption would follow the same principles but with different package manager
-> commands, runit instead of systemd, and SDDM instead of GDM. The Void runit service graph in
-> [`session.md`](session.md) is the shipped session reality.
+The command that ships is `toren adopt` in `desktop/cmd/toren/adopt.go`. It converts an existing
+Void Linux glibc x86_64 system in place. It does not repartition and it does not replace the
+kernel. The same behavior is summarized in [`installation.md`](installation.md).
 
-Read [`architecture.md`](architecture.md) first. Every decision referenced here is settled
-there; this document does not reopen any of it.
+`toren adopt --check` (alias `--plan`) changes nothing. It requires `x86_64`, Void
+(`/etc/os-release` contains `ID=void`, `ID="void"`, `ID_LIKE=void`, or `ID_LIKE="void"`), glibc (a `ld-musl*` loader is refused),
+at least 5120 MiB free on `/`, and `xbps-install` on `PATH`. `--json` prints that report. Exit
+status is 0 when the check passes and 1 when it does not. It does not need root.
+
+`sudo toren adopt` copies any of these that already exist into
+`/etc/toren/adopt/backup/<timestamp>/`: `/etc/sddm.conf`, `/etc/pam.d/sddm`, `/etc/environment`,
+`/etc/issue`, `/etc/motd`, `/usr/share/wayland-sessions/toren.desktop`, and
+`/usr/share/xdg-desktop-portal/asura-portals.conf`. It writes `restore.sh` in that directory,
+then installs a session file named Toren (`DesktopNames=ASURA:Hyprland`,
+`Exec=/usr/share/toren/session/toren-session`) and the portal file above. If
+`/usr/share/toren/installation/apply-repo.sh` or `./installation/apply-repo.sh` is present, it
+runs that script. It records `/etc/toren/adopt/state.json`.
+
+`toren adopt --verify` checks that every path in `state.json` still exists. `toren adopt --prune`
+only reports `/etc/gdm`, `/etc/lightdm`, and `/usr/share/xsessions` when they are present. It
+does not remove packages. `sudo toren adopt --undo` (alias `--rollback`) deletes the created
+files, restores the backup, and removes `state.json`. `restore.sh` does that without the
+`toren` binary.
+
+These flags are not accepted: `--display-manager`, `--apply`, `--status`, `--force`,
+`--prune --apply`, and `--prune --purge`.
+
+## Unimplemented Ubuntu/APT design
+
+Everything below this heading is an older design for adopting a GNOME desktop with APT. It was
+not implemented. `desktop/internal/adopt/` is not in this tree. Do not treat the flags, package
+names, systemd units, or sample output below as the behavior of `desktop/cmd/toren/adopt.go`.
+The Void session that a Toren install actually runs is described in [`session.md`](session.md).
+
+Read [`architecture.md`](architecture.md) for the decisions this design was written against.
+This document does not reopen any of them.
 
 ---
 
@@ -200,22 +225,23 @@ user likes.
 
 | Check                     | Reads                                                                                        | Fail condition                                                                                   |
 | ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Base release              | `/etc/os-release`                                                                            | Not `ID=void` (Void Linux rolling)                                                               |
+| Base release              | `/etc/os-release`                                                                            | Not Ubuntu (this table is the unimplemented design; the shipped check requires Void)             |
 | Desktop session           | `$XDG_CURRENT_DESKTOP`                                                                       | Not GNOME — a non-GNOME session is already an Toren session or something else entirely           |
 | Display manager           | `/etc/X11/default-display-manager`                                                           | Neither `gdm3` nor `sddm`                                                                        |
 | GNOME version             | `dpkg-query -W gnome-shell`                                                                  | Not installed; there is nothing to switch away from                                              |
 | GPU and driver            | `lspci -nnk`, `/sys/class/drm/card*/device/driver`                                           | Report only. Warns loudly on NVIDIA discrete, hybrid mux and PRIME.                              |
 | Composite support         | `ls /dev/dri/render*`, `glxinfo -B`                                                          | No render node                                                                                   |
-| Portal backends available | `xbps-query -Rs xdg-desktop-portal-hyprland xdg-desktop-portal-gtk`                          | Either is not installable — this is a hard blocker, Toren's shell has no portal backend          |
+| Portal backends available | `apt-cache policy xdg-desktop-portal-hyprland xdg-desktop-portal-gtk`                        | Either is not installable — this is a hard blocker, Toren's shell has no portal backend          |
 | Disk space                | `statvfs /usr`                                                                               | Less than 2 GiB free                                                                             |
-| XBPS health               | `xbps-check`, `/var/lib/xbps/lock`                                                           | A held lock or a broken package — a hard blocker                                                 |
+| APT health                | `dpkg --audit`, the dpkg lock                                                                | A held lock or a broken package — a hard blocker                                                 |
 | Third-party extensions    | `~/.local/share/gnome-shell/extensions/`, `gsettings get org.gnome.shell enabled-extensions` | Report only                                                                                      |
 | Boot chain                | `efi/`, `/boot/efi`, Secure Boot state                                                       | Report only. Warns if the machine would need a cmdline change, which puts it outside the funnel. |
 
-> **Note:** A Void/XBPS adoption design would use `xbps-query`, `xbps-install`, runit service checks,
-> and SDDM instead of GDM. The table above reflects the original Ubuntu design.
+> **Note:** The table and the sample below are the unimplemented Ubuntu design (GDM, APT, 2 GiB
+> free on `/usr`). The shipped preflight is the one in the section
+> [What `toren adopt` actually does](#what-toren-adopt-actually-does).
 
-Exit codes, so the same command is usable from a script:
+Design exit codes (the shipped command uses 0 or 1 only):
 
 | Code | Meaning                                                        |
 | ---- | -------------------------------------------------------------- |
@@ -245,11 +271,15 @@ Boot chain      UEFI, Secure Boot on, MOK enrolled       ok  (unchanged)
   2 warnings, 0 blockers.  `toren adopt` will proceed.
 ```
 
-> **Note:** A Void/XBPS adoption would show `Base: Void Linux rolling`, `Portal xbps: ...`, `XBPS: ...`, and `Display manager: sddm`.
+> **Note:** The shipped preflight does not print this Ubuntu sample. It prints distribution,
+> architecture, C library, free disk space in MiB, and whether `xbps-install` is on `PATH`.
 
 ---
 
 ## What `toren adopt` does
+
+> This section is the unimplemented Ubuntu design. The binary's steps are in
+> [What `toren adopt` actually does](#what-toren-adopt-actually-does).
 
 `toren adopt` with no flags runs the preflight, prints the plan, asks once for elevation, and
 performs steps 0 through 11. Nothing is removed. Nothing outside the contract table above is
@@ -737,8 +767,7 @@ directly rather than by shelling out:
 }
 ```
 
-Restoring is a dconf write, not a `gnome-extensions enable` call, for the reason recorded in
-[`agents/gnome-shell-notes.md`](../agents/gnome-shell-notes.md): GNOME Shell scans
+Restoring is a dconf write, not a `gnome-extensions enable` call. GNOME Shell scans
 `~/.local/share/gnome-shell/extensions` **once at session start and never re-scans**, so
 `gnome-extensions enable` against a freshly linked directory reports that the extension does
 not exist and does not write the uuid. `--undo` therefore sets the key directly, using the
@@ -1272,6 +1301,9 @@ login back, and the missing packages can be reinstalled afterwards from any netw
 
 ## Command surface
 
+> These flags are the unimplemented Ubuntu design. `desktop/cmd/toren/adopt.go` accepts
+> `--check`, `--plan`, `--verify`, `--undo`, `--rollback`, `--prune`, `--json`, and `--help`.
+
 Consistent with `toren update | rollback | materialize | reset | doctor` from
 [`architecture.md`](architecture.md#overlay-and-rollback): one verb per job, flags for the
 variation, `--help` is the reference, and nothing writes a setting another command owns.
@@ -1403,6 +1435,5 @@ sudo apt update && sudo apt install --no-install-recommends \
 | The `Settings` portal                                                     | No backend implements it on a non-GNOME stack. The mitigation is GSettings, and whether that is sufficient for real applications has not been measured.                                                                                                                                            |
 
 Related documents: [`architecture.md`](architecture.md) for the settled decisions this
-implements, [`agents/gnome-shell-notes.md`](../agents/gnome-shell-notes.md) for the GNOME
-Shell internals this design has to work around, and [`agents/agents.md`](../agents/agents.md)
-for the ownership rules that make `--undo` possible.
+design was written against, and [`installation.md`](installation.md) for the `toren adopt`
+command that ships. The GNOME Shell notes this design refers to are not in this tree.

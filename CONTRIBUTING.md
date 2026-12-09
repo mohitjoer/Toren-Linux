@@ -16,7 +16,7 @@ This is the most valuable contribution in Toren and the cheapest to make. It nee
 and no code.
 
 1. Install Toren and boot it.
-2. Run `toren hardware report`. It emits a candidate profile from live detection, with
+2. Run `toren hardware report --profile`. It emits a candidate profile from live detection, with
    identifying data stripped.
 3. Fill in what only a human on the machine knows: does suspend work, does the GPU switch,
    what fails.
@@ -49,7 +49,7 @@ Two rules in [`agents/agents.md`](agents/agents.md) bind every contribution to t
 repository, not just some of them.
 
 **One writer per setting.** If a setting has a command or a tool that owns it, that tool is
-the only thing allowed to write it. `toren-shell` and `toren-hub` are the only writers of
+the only thing allowed to write it. `toren-shell` and `toren-hubd` are the only writers of
 `org.toren.shell` and `org.toren.desktop`. Hand-editing dconf causes drift, and drift is the most
 expensive bug class in a distribution. A new setting needs a schema entry and an owning tool
 in the same pull request, or it does not land.
@@ -98,13 +98,38 @@ GPL-3.0 code, the base layer, and the firmware blobs each oblige you to.
   usable. "Display is broken" is not.
 - **A link to the issue**, and one sentence saying which milestone in
   [`docs/roadmap.md`](docs/roadmap.md) this advances.
+- **The correct branch.** Documentation-only changes go to `main`; code, hardware profiles,
+  packaging and installer changes go to `dev-unstable`. See
+  [Branches](agents/agents.md#branches) in [`agents/agents.md`](agents/agents.md).
 - **A dated note** in [`docs/journal/`](docs/journal/) if you investigated a failure. See
   [when something breaks](agents/agents.md#when-something-breaks).
-- **Nothing identifying in a profile.** No serial numbers, MAC addresses, usernames, hostnames
+- **Nothing identifying in a profile.** No serial numbers, hardware addresses, usernames, hostnames
   or home directory paths. A profile containing them is rejected rather than sanitised.
 
-Run the verification commands in [`agents/agents.md`](agents/agents.md) before you open the
-request. If a check is not configured yet, the checklist item says so — that is acceptable.
+Run these from the repository root before you open the request. They are the checks CI runs
+in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and the same list is recorded in
+[`agents/agents.md`](agents/agents.md#verification-commands). There is no `go.mod` at the
+repository root, so `go vet` and `go test` run inside each module — `desktop/` and
+`system/hardware/` — never from the root:
+
+```bash
+glib-compile-schemas --strict --dry-run shell/
+sh shell/shell_test.sh
+sh session/session_test.sh
+sh session/greeter_test.sh
+sh session/idle_test.sh
+sh installation/build-iso-void_test.sh
+sh installation/toren-installer_test.sh
+sh installation/apply-repo_test.sh
+gofmt -l desktop/ system/hardware/
+(cd desktop/ && go vet ./... && go test ./...)
+(cd system/hardware/ && go vet ./... && go test ./...)
+```
+
+`sh session/session_test.sh` also runs `session/scripts/workspace_test.sh` and
+`session/scripts/monitor_test.sh`. A check that is not configured on your machine — for
+example `shell/shell_test.sh` without quickshell — skips itself and says so; that is
+acceptable, and is not the same as a check that ran and failed.
 
 ---
 

@@ -1,12 +1,18 @@
 # The Hub
 
 Toren Settings: the Hub (a navigation rail in groups, a global search, one page per
-area of the desktop), plus one extra group, **Toren**, for the settings the GSettings schemas
-declare. `session/toren-hub [PAGE]` runs `quickshell -p /usr/share/toren/shell/hub.qml`; the
+area of the desktop) for the settings the GSettings schemas declare. `session/toren-hub [PAGE]`
+runs `quickshell -p /usr/share/toren/shell/hub.qml`; the
 window is titled exactly `Toren Settings` (its Wayland class is `org.quickshell`), which is what
-the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `keybinds`, `toren`)
+the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `keybinds`, `desktop-shell`)
 and reaches the window as `ASURA_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
+
+The export-driven Toren page described below (`TorenPage.qml`, `PageView.qml`, `Editor.qml`,
+`Controls/`, `Toren.qml`, `GVariant.qml`) is not currently routed: `Hub.qml`'s `groups` list and
+`pageFile()` map have no `toren` entry, and `navigate()` returns early when `pageFile()` is empty,
+so `session/toren-hub toren` does not open a Toren page. Those files remain in this directory and
+behave as described below where they are used.
 
 A Quickshell configuration's root is the directory of the file it is started on, so the entry file,
 `../hub.qml`, is at the shell's root, where `qs.*` resolves. Everything else is here.
@@ -17,11 +23,11 @@ A Quickshell configuration's root is the directory of the file it is started on,
 | The pages                                       | `pages/` (one file per rail entry), their rows in `schema/`                                        |
 | Page chrome shared by them                      | `SchemaPage.qml`, `SettingsSheet.qml`, `Combos.js`, `fuzzy.js`                                     |
 | The daemon, as the Hub sees it                  | `Singletons/` (`Settings.qml` is the `toren-shell` socket)                                         |
-| The Toren group                                 | `TorenPage.qml`, drawn with `PageView.qml`, `Editor.qml`, `Controls/`, `Toren.qml`, `GVariant.qml` |
+| The Toren page (not routed, see above)          | `TorenPage.qml`, drawn with `PageView.qml`, `Editor.qml`, `Controls/`, `Toren.qml`, `GVariant.qml` |
 
 Hub pages edit `shell.json` through the daemon and the compositor files through `toren-hubd`.
-The Toren group is the other store: GSettings, written only through `toren config set`. It shows a
-control only for a setting something reads (today the idle timeouts); the rest are on the `Unread`
+The Toren page's store is the other one: GSettings, written only through `toren config set`. The
+export puts a control only for a setting something reads (today the idle timeouts and the `desktop-shell` choice); the rest are on the `Unread`
 list in `desktop/internal/hub`, with the reason, and come off it when something starts reading them.
 
 ## Where the Toren pages come from
@@ -99,7 +105,7 @@ the same way.
 
 | Type    | The export writes                                  | The tool takes |
 | ------- | -------------------------------------------------- | -------------- |
-| `s`     | `'file:///usr/share/toren/backgrounds/galaxy.png'` | the same       |
+| `s`     | `'file:///usr/share/toren/backgrounds/wallhaven-jeeq.png'` | the same       |
 | `i`     | `32`                                               | the same       |
 | `b`     | `true`                                             | the same       |
 | `as`    | `['workspaces', 'clock']`                          | the same       |
@@ -169,8 +175,8 @@ is a radio button, a field is an editable text, and the buttons are buttons.
 sh shell/shell_test.sh
 ```
 
-loads both configurations, each named by its entry file: the desktop's `shell.qml` and the Hub's
-`hub.qml`. `toren doctor` reads the same tree for the things reading can see — that nothing names a
+loads both configurations, each named by its entry file: the shell's `shell/shell.qml` and the Hub's
+`shell/hub.qml`. `toren doctor` reads the same tree for the things reading can see — that nothing names a
 colour of its own, that every import is on the closed list, and that every command the tree runs is a
 command the tool has.
 

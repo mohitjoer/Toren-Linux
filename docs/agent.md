@@ -29,8 +29,14 @@ toren-agent unwire [agent]
 # Generate the resident agent knowledge vault (OKF v0.1) and the ACP engine config
 toren-agent vault
 
+# Where AI API keys are set (file and line, never the value)
+toren-agent keys [--json]
+
 # First-boot / crash triage: doctor report + recent logs, handed to the default agent
-toren-agent diagnose [--app] [--summary] [--file]
+toren-agent diagnose [--app NAME] [--summary TEXT] [--file PATH]
+
+# Hand an app crash dump to the default agent
+toren-agent diagnose-crash [--app NAME] [--summary TEXT] [--file PATH]
 ```
 
 `toren-agent` is installed with the system (`/usr/bin/toren-agent`), and every login wires the
@@ -104,8 +110,11 @@ The resident half of `toren-agent` implements the planned architecture:
   by `toren-agent vault`.
 - **Pluggable ACP Engine**: Connecting agents via JSON-RPC 2.0 through `engine.command` in
   `~/.config/toren/agent/config.json`, written by `toren-agent vault`.
-- **Crash and first-boot triage**: `toren-agent diagnose [--app] [--summary] [--file]` collects the
-  `toren doctor` report and the recent logs, and hands the brief to the default agent.
+- **Crash and first-boot triage**: `toren-agent diagnose [--app NAME] [--summary TEXT] [--file PATH]`
+  collects the `toren doctor` report and the recent logs, and hands the brief to the default agent.
+  `toren-agent diagnose-crash` does the same for one app crash dump.
+- **Key locations**: `toren-agent keys [--json]` reports which AI API key variables are set, and
+  the file and line, and never the value.
 
-The launcher and terminal integration (quick ask from the launcher and the terminal command safety
-tiers) remain planned.
+The shell's quick-ask and chat panels call `toren-agent ask` and `toren-agent chat`. Terminal
+command safety tiers remain planned.

@@ -1,4 +1,4 @@
-# Writing an Toren shell plugin
+# Writing a Toren shell plugin
 
 A plugin is a small widget you write that the **user** drops into the Toren
 desktop. You write the _content and the logic_. **Toren owns everything about how
@@ -19,7 +19,7 @@ key sounds) is a different thing, managed on Settings > Plugins; see
 
 Eleven rules make a plugin safe to install and native to the shell.
 `toren plugin new` writes them into the plugin's `AGENTS.md`, and
-`toren plugin audit` enforces the ones a machine can check.
+`toren plugin audit` enforces the ones that can be checked automatically.
 
 - **R1 Place.** A plugin is one folder named after its id, authored under
   `$(xdg-user-dir DOCUMENTS)/toren-plugins/<id>/` (fallback
@@ -67,7 +67,7 @@ install` fills) or `/usr/share/toren/` (the shipped shell). _Why:_ those trees
   pass argv arrays. _Why:_ a value spliced into a shell string is a command
   injection hole.
 - **R10 Secrets and binaries.** No tokens, keys or credentials in the tree; no
-  compiled binaries (ELF/Mach-O/`.so`) and no symlinks; scripts only. _Why:_ the
+  compiled binaries (ELF/`.so`) and no symlinks; scripts only. _Why:_ the
   tree is public and readable, so a secret leaks and a binary cannot be reviewed.
 - **R11 Honesty.** `official` is never `true` for a community plugin; `author` is
   `Name <mail>`; the README says what runs, what it reads, what it writes, and
@@ -106,7 +106,7 @@ to check, and one to install:
 | **One view** of your widget (`content/Widget.qml`) - the labels, buttons, grid, etc. | The **card / popout surface** behind your view: background, rounded corners, shadow, hairline.     |
 | A small **manifest** describing your plugin and its defaults.                        | **Dragging, resizing, the right-click menu, hover-to-open** - all the interaction.                 |
 | A **settings schema** in your manifest (`metadata.settings`).                        | **Sizing**: the popout grows to fit your content; the desktop tile scales as the user resizes it.  |
-| Optionally, **shipped scripts/binaries** (`bin/`).                                   | **Theming, motion, the brand look** (the "deck dialect"), so you match the shell automatically.    |
+| Optionally, **shipped scripts** (`bin/`).                                            | **Theming, motion, the brand look** (the "deck dialect"), so you match the shell automatically.    |
 
 **The golden rule:** never set your own position, never draw your own window
 chrome, never assume your size. You declare _how big your content naturally
@@ -122,11 +122,17 @@ bolted-on instead of native.
   manifest.json        what your plugin is + its suggested defaults   (required)
   service/Main.qml     persistent logic and state, no UI               (required)
   content/Widget.qml   ONE view of your widget                          (required)
-  bin/                 scripts or binaries your plugin runs            (optional)
-  README.md            what it is + a preview.gif                      (recommended)
+  content/Panel.qml    the bar panel view (bar plugins)                (optional)
+  bin/                 scripts your plugin runs                        (optional)
+  assets/preview-widget.png  a real capture of the widget             (required)
+  README.md            what it is                                       (required)
+  LICENSE              the plugin's licence                             (required)
 ```
 
 - **Installed** to `~/.local/share/toren/plugins/<id>/`.
+- **Shipped examples** live in the repo at `plugins/media-hud/` and
+  `plugins/sysmon-glance/` (both `topbarGlyph` + `desktopWidget`, `official: false`,
+  panel width 320) — read their `manifest.json` and `content/` for working shapes.
 - **For local dev**, point `ASURA_PLUGINS_DIR` at a folder of plugins (colon-
   separated for several): they shadow installed ones of the same id, and the
   shell discovers them live.
@@ -142,7 +148,7 @@ renders it differently.
 ### 1. Desktop widget - a tile on the wallpaper
 
 It sits on the wallpaper next to the clock and weather, and behaves **exactly
-like them**, because Toren gives it the identical machinery:
+like them**, because Toren gives it the identical host code:
 
 - **Left-drag** to move it anywhere (snaps to a grid).
 - **Right-click** it for its menu (Lock to freeze it, Hide to turn it off).
@@ -517,7 +523,7 @@ to a warning for the run. **Warning** rules are printed but do not block.
 | `internal-import`    | **yes** | importing `shell.*`, the prior project's module or any `qs.*` module but the kit, or climbing out of the folder (R4) |
 | `config-write`       | **yes** | writing to `shell.json`, `plugins.json`, `~/.ssh`, `/etc`, or shell rc files (R5, R8)                                |
 | `secret`             | **yes** | a token, key or credential in the tree (R10)                                                                         |
-| `binary`             | **yes** | a compiled binary, ELF/Mach-O/`.so` (R10)                                                                            |
+| `binary`             | **yes** | a compiled binary, ELF/`.so` (R10)                                                                                   |
 | `undeclared-command` | no      | a `Process` / `execDetached` `argv[0]` not in `bin/`, `dependencies.commands`, or the allowlist (R6)                 |
 | `undeclared-host`    | no      | an `https?://host` literal not in `capabilities.network` (R7)                                                        |
 | `dynamic-shell`      | no      | `sh` / `bash -c` whose argument is not a single string literal (R9)                                                  |
@@ -574,5 +580,4 @@ Publishing a plugin to a catalogue (`export`, `share`) is not part of Toren's
 An `Image` inside an inline QML `component` used as a delegate **loads but never
 paints** in Quickshell (a scene-graph quirk). Put image/thumbnail delegates
 inline - a plain `Rectangle { Image {} }` - or in their own `.qml` file, **not**
-inside an inline `component { ... }`. See `wallhaven`'s grid for the working
-pattern.
+inside an inline `component { ... }`.
