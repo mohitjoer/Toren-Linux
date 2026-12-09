@@ -147,7 +147,8 @@ DeviceTimeout=8
 EOF
 
 cat >"$INCLUDE_DIR/etc/dracut.conf.d/50-plymouth.conf" <<'EOF'
-add_dracutmodules+=" plymouth "
+add_dracutmodules+=" crypt btrfs plymouth "
+compress="zstd -3 -T0"
 add_drivers+=" vboxvideo vmwgfx bochs virtio_gpu qxl simpledrm "
 install_optional_items+=" /usr/lib/plymouth/script.so /usr/lib/plymouth/label.so /usr/lib/plymouth/label-pango.so /usr/lib/plymouth/renderers/frame-buffer.so /etc/fonts/fonts.conf /etc/fonts/local.conf /usr/share/fonts/TTF/DejaVuSans.ttf /usr/share/fonts/TTF/DejaVuSans-Bold.ttf /usr/share/fonts/TTF/DejaVuSansMono.ttf "
 EOF
@@ -291,8 +292,8 @@ cp "$REPO_ROOT/session/runit/toren-user-services" "$INCLUDE_DIR/usr/bin/toren-us
 # Copy session store wrapper, portal configuration, and session CLI scripts
 cp "$REPO_ROOT/session/toren-store" "$INCLUDE_DIR/usr/share/toren/session/toren-store"
 mkdir -p "$INCLUDE_DIR/usr/share/xdg-desktop-portal" "$INCLUDE_DIR/usr/share/toren/session"
-cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/toren-portals.conf"
-cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/toren-portals.conf"
+cp "$REPO_ROOT/session/asura-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/asura-portals.conf"
+cp "$REPO_ROOT/session/asura-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/asura-portals.conf"
 
 # Stage session units into /usr/share/toren/units and systemd user directory
 mkdir -p "$INCLUDE_DIR/usr/share/toren/units" "$INCLUDE_DIR/usr/share/toren/session/units" "$INCLUDE_DIR/usr/lib/systemd/user"
@@ -310,9 +311,11 @@ if [ -d "$REPO_ROOT/public/wallpapers" ]; then
 	cp "$REPO_ROOT/public/wallpapers"/* "$INCLUDE_DIR/etc/skel/Pictures/Wallpapers/"
 fi
 
+mkdir -p "$INCLUDE_DIR/usr/share/toren/session"
 for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover toren-shot toren-vm toren-wallpaper-ui toren-welcome toren-greeter; do
 	if [ -f "$REPO_ROOT/session/$s" ]; then
-		cp "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/bin/"
+		install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/bin/$s"
+		install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/share/toren/session/$s"
 	fi
 done
 if [ -d "$REPO_ROOT/session/scripts" ]; then
@@ -589,7 +592,12 @@ cp "$REPO_ROOT/system/sysctl.d/99-toren-coredump.conf" "$INCLUDE_DIR/etc/sysctl.
 cp "$REPO_ROOT/system/sysctl.d/99-toren-hardening.conf" "$INCLUDE_DIR/etc/sysctl.d/99-toren-hardening.conf"
 cp "$REPO_ROOT/session/scripts/toren-crash-capture" "$INCLUDE_DIR/usr/bin/toren-crash-capture"
 chmod 755 "$INCLUDE_DIR/usr/bin/toren-crash-capture"
+mkdir -p "$INCLUDE_DIR/etc/turnstile" "$INCLUDE_DIR/etc/polkit-1/rules.d"
 cp "$REPO_ROOT/session/turnstile/turnstile.conf" "$INCLUDE_DIR/etc/turnstile/turnstile.conf"
+cp "$REPO_ROOT/session/turnstile/turnstile.conf" "$INCLUDE_DIR/etc/turnstile/turnstiled.conf"
+for f in "$REPO_ROOT/system/polkit"/*.rules; do
+	[ -f "$f" ] && cp "$f" "$INCLUDE_DIR/etc/polkit-1/rules.d/$(basename "$f")"
+done
 cp "$REPO_ROOT/system/xbps.d/toren.conf" "$INCLUDE_DIR/etc/xbps.d/toren.conf"
 # Default host firewall (block inbound, allow outbound), loaded by the nftables runit service
 cp "$REPO_ROOT/system/nftables/nftables.conf" "$INCLUDE_DIR/etc/nftables.conf"
@@ -617,7 +625,7 @@ echo "build-iso-void: building Toren Go binaries..."
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-hubd" ./cmd/toren-hubd
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-shell" ./cmd/toren-shell
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-wallpaper" ./cmd/toren-wallpaper
-	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/apm" ./cmd/apm
+	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/tpm" ./cmd/tpm
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-agent" ./cmd/toren-agent
 	# Build Toren Store (prioritizing standalone repository https://github.com/Toren-Linux/toren-store)
 	STORE_SRC="${TOREN_STORE_SRC:-${ASURA_STORE_SRC:-}}"
@@ -649,28 +657,11 @@ echo "build-iso-void: building Toren Go binaries..."
 	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-vm-ssh" ./cmd/toren-vm/remote
 	cp -f "$REPO_ROOT/desktop/cmd/toren-vm/toren-vmd" "$INCLUDE_DIR/usr/bin/toren-vmd"
 
-	# Build Prowl from standalone org repository (https://github.com/Toren-Linux/Toren-prowl)
-	PROWL_SRC="${TOREN_PROWL_SRC:-}"
-	PROWL_TMP=""
-	if [ -z "$PROWL_SRC" ]; then
-		for cand in "$REPO_ROOT/../Toren-prowl" "$REPO_ROOT/../toren-prowl" "$REPO_ROOT/../prowl"; do
-			if [ -d "$cand" ]; then
-				PROWL_SRC="$cand"
-				break
-			fi
-		done
-	fi
-	if [ -z "$PROWL_SRC" ]; then
-		PROWL_TMP=$(mktemp -d)
-		if git clone --depth 1 https://github.com/Toren-Linux/Toren-prowl.git "$PROWL_TMP/toren-prowl" 2>/dev/null; then
-			PROWL_SRC="$PROWL_TMP/toren-prowl"
-		fi
-	fi
-	if [ -n "$PROWL_SRC" ] && [ -d "$PROWL_SRC/cmd/toren-prowl" ]; then
-		echo "build-iso-void: building toren-prowl from standalone repo ($PROWL_SRC)..."
-		( cd "$PROWL_SRC" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$INCLUDE_DIR/usr/bin/toren-prowl" ./cmd/toren-prowl )
-	fi
-	[ -n "$PROWL_TMP" ] && rm -rf "$PROWL_TMP" || true
+	# Build Prowl from its standalone org repository (https://github.com/Toren-Linux/Toren-prowl).
+	# The same helper builds the binary apply-repo.sh puts on an installed
+	# machine; packaging/xbps/toren-prowl/template builds it as a package.
+	sh "$REPO_ROOT/packaging/xbps/build-prowl.sh" "$INCLUDE_DIR/usr/bin" ||
+		echo "build-iso-void: toren-prowl did not build; the image will not ship it" >&2
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks
@@ -1042,7 +1033,7 @@ fi
 # Clean up void-mklive bootstrap repository flags and force-include plymouth and VM drivers in initramfs
 if [ -f "$MKLIVE_DIR/mklive.sh" ]; then
 	sed -i 's/VOID_LIVE/TOREN_LIVE/g' "$MKLIVE_DIR/mklive.sh"
-	sed -i 's/--force-add "vmklive autoinstaller"/--force-add "vmklive autoinstaller plymouth"/g' "$MKLIVE_DIR/mklive.sh"
+	sed -i 's/--force-add "vmklive autoinstaller"/--force-add "vmklive autoinstaller crypt btrfs plymouth"/g' "$MKLIVE_DIR/mklive.sh"
 	sed -i 's/--add-drivers "ahci"/--add-drivers "ahci vboxvideo vmwgfx virtio_gpu bochs qxl simpledrm"/g' "$MKLIVE_DIR/mklive.sh"
 	sed -i 's|--repository=https://repo-default.voidlinux.org/current/musl||g' "$MKLIVE_DIR/mklive.sh"
 	sed -i "s|https://repo-default.voidlinux.org/current|$MIRROR|g" "$MKLIVE_DIR/mklive.sh"
@@ -1082,7 +1073,7 @@ MENU AUTOBOOT Toren Linux starts in # second{,s}...
 MENU BACKGROUND @@SPLASHIMAGE@@
 MENU WIDTH 78
 MENU MARGIN 4
-MENU ROWS 6
+MENU ROWS 7
 MENU VSHIFT 2
 MENU TIMEOUTROW 10
 MENU TABMSGROW 2
@@ -1106,6 +1097,11 @@ MENU LABEL Toren Linux (Copy to RAM)
 
 KERNEL /boot/vmlinuz
 APPEND initrd=/boot/initrd root=live:CDLABEL=TOREN_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ vga=current @@BOOT_CMDLINE@@ rd.live.ram
+
+LABEL console
+MENU LABEL Toren Linux (Console Quick-Install)
+KERNEL /boot/vmlinuz
+APPEND initrd=/boot/initrd root=live:CDLABEL=TOREN_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ vga=current @@BOOT_CMDLINE@@ toren.console=1
 
 LABEL reboot
 MENU LABEL Reboot System
@@ -1134,6 +1130,7 @@ TOREN_VERSION="$TOREN_VERSION"
 ASURA_VERSION="$TOREN_VERSION"
 REPO_ROOT="$REPO_ROOT"
 INCLUDE_DIR="$INCLUDE_DIR"
+BUILD_DIR="$BUILD_DIR"
 EOF
 cat >>"$POSTSETUP_SCRIPT" <<'EOF'
 
@@ -1229,23 +1226,29 @@ chmod 0440 "$ROOTFS/etc/sudoers.d"/* 2>/dev/null || true
 grep -q '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' "$ROOTFS/etc/sudoers" 2>/dev/null || echo '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' >> "$ROOTFS/etc/sudoers"
 
 # Compile GSettings schemas for Toren Shell and Settings
-if command -v glib-compile-schemas >/dev/null 2>&1; then
-	glib-compile-schemas "$ROOTFS/usr/share/glib-2.0/schemas" 2>/dev/null || true
-fi
+chroot "$ROOTFS" glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
 
-# Enable automatic silent console login on tty1 for seamless graphical boot
+# Enable automatic silent console login on tty1 only (leave tty2-tty6 normal)
 mkdir -p "$ROOTFS/etc/sv/agetty-tty1" "$ROOTFS/home/toren"
-echo 'GETTY_ARGS="--autologin toren --skip-login --nonewline --noissue"' > "$ROOTFS/etc/sv/agetty-tty1/conf"
+cat >"$ROOTFS/etc/sv/agetty-tty1/conf" <<'AGETTY'
+if [ "${tty:-}" = "tty1" ]; then
+	GETTY_ARGS="--autologin toren --skip-login --nonewline --noissue"
+else
+	GETTY_ARGS="--noclear"
+fi
+BAUD_RATE=38400
+TERM_NAME=linux
+AGETTY
 touch "$ROOTFS/home/toren/.hushlogin"
-touch "$INCLUDE_DIR/etc/skel/.hushlogin"
+mkdir -p "$ROOTFS/etc/skel/Desktop"
+touch "$ROOTFS/etc/skel/.hushlogin"
 # Pre-materialize user configuration for toren user, skeleton, and XDG directories
 mkdir -p "$ROOTFS/home/toren/.config/toren" \
          "$ROOTFS/home/toren/.config/ghostty" "$ROOTFS/home/toren/.config/fastfetch" \
          "$ROOTFS/home/toren/Desktop" "$ROOTFS/home/toren/Documents" \
          "$ROOTFS/home/toren/Downloads" "$ROOTFS/home/toren/Music" \
          "$ROOTFS/home/toren/Pictures" "$ROOTFS/home/toren/Videos" \
-         "$ROOTFS/etc/skel/.config/toren" \
-         "$INCLUDE_DIR/etc/skel/Desktop"
+         "$ROOTFS/etc/skel/.config/toren"
 mkdir -p "$ROOTFS/home/toren/Desktop"
 chown -R toren:toren "$ROOTFS/home/toren/Desktop" 2>/dev/null || true
 if [ -f "$ROOTFS/usr/share/applications/nemo.desktop" ]; then
@@ -1357,6 +1360,12 @@ fi
 # Default host firewall. Copied again here because the nftables package's own
 # /etc/nftables.conf is laid down when packages install into the rootfs.
 cp "$REPO_ROOT/system/nftables/nftables.conf" "$ROOTFS/etc/nftables.conf"
+
+# Seed the system Flatpak remote when the tool is present. This is deliberately
+# best-effort: an offline build or CI job must still produce an image.
+if [ "${TOREN_ENABLE_FLATHUB:-1}" = 1 ] && [ -x "$ROOTFS/usr/bin/flatpak" ]; then
+	timeout 15 chroot "$ROOTFS" /usr/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+fi
 
 # Ensure wpa_supplicant does not run as a standalone runit service (managed by NetworkManager)
 rm -f "$ROOTFS/etc/runit/runsvdir/default/wpa_supplicant" "$ROOTFS/var/service/wpa_supplicant"
@@ -1501,6 +1510,9 @@ MOTD
 mkdir -p "$ROOTFS/etc/profile.d"
 cat >"$ROOTFS/etc/profile.d/toren-autologin.sh" <<'PROFILE'
 if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
+	if grep -qw 'toren.console=1' /proc/cmdline 2>/dev/null; then
+		exec sudo -n toren install
+	fi
 	# Suppress text console cursor and clear screen to eliminate terminal flicker before GUI
 	setterm -cursor off 2>/dev/null || true
 	clear 2>/dev/null || true
@@ -1547,6 +1559,71 @@ if [ ! -f "$ROOTFS/etc/zsh/zprofile" ] || ! grep -q 'toren-autologin.sh' "$ROOTF
 [ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'
 ZPROFILE
 fi
+
+# Ensure the target rootfs /boot/initramfs-*.img actually includes crypt, btrfs
+# and plymouth (50-plymouth.conf was overlaid after linux was configured) and
+# mark it so the installer can reuse it without running dracut again.
+INITRD_READY=0
+for kdir in "$ROOTFS"/usr/lib/modules/*; do
+	[ -d "$kdir" ] || continue
+	kver=${kdir##*/}
+	img="/boot/initramfs-${kver}.img"
+	if [ -f "$ROOTFS$img" ] && chroot "$ROOTFS" sh -c "command -v lsinitrd >/dev/null 2>&1 && lsinitrd '$img' 2>/dev/null | grep -q 'cryptsetup' && lsinitrd '$img' 2>/dev/null | grep -qE '(^|/)btrfs(\\.ko|/|$)'"; then
+		INITRD_READY=1
+	elif chroot "$ROOTFS" sh -c "command -v dracut >/dev/null 2>&1 && dracut --force --no-hostonly '$img' '$kver' >/dev/null 2>&1"; then
+		INITRD_READY=1
+	fi
+done
+if [ "$INITRD_READY" -eq 1 ]; then
+	mkdir -p "$ROOTFS/etc/toren"
+	: >"$ROOTFS/etc/toren/initramfs-crypt-btrfs"
+else
+	rm -f "$ROOTFS/etc/toren/initramfs-crypt-btrfs"
+fi
+
+# Build an optional Btrfs root image for the installer. Uses loop+subvolumes
+# when available, or offline mkfs.btrfs --rootdir when loop mounts are blocked.
+if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
+	command -v mkfs.btrfs >/dev/null 2>&1 && command -v zstd >/dev/null 2>&1 &&
+	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1; then
+	modprobe btrfs 2>/dev/null || true
+	IMAGE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/rootfs-image.XXXXXX")
+	IMAGE="$IMAGE_TMP/rootfs.btrfs"
+	IMAGE_ZST="$IMAGE_TMP/rootfs.btrfs.zst"
+	IMAGE_MNT="$IMAGE_TMP/mnt"
+	IMAGE_SIZE=$(du -sx -BM "$ROOTFS" | awk '{gsub(/M/, "", $1); print $1 + 1024}')
+	mkdir -p "$IMAGE_MNT"
+	BUILT_BTRFS_RAW=0
+	if [ -c /dev/loop-control ] &&
+		truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
+		mkfs.btrfs -f -L TOREN_ROOT "$IMAGE" >/dev/null 2>&1 &&
+		mount -o loop "$IMAGE" "$IMAGE_MNT" 2>/dev/null &&
+		btrfs subvolume create "$IMAGE_MNT/@" >/dev/null &&
+		btrfs subvolume create "$IMAGE_MNT/@home" >/dev/null &&
+		btrfs subvolume create "$IMAGE_MNT/@snapshots" >/dev/null &&
+		rsync -aHAX --delete --exclude='/home' "$ROOTFS/" "$IMAGE_MNT/@/" &&
+		mkdir -p "$IMAGE_MNT/@/home" &&
+		rsync -aHAX --delete "$ROOTFS/home/" "$IMAGE_MNT/@home/" &&
+		umount "$IMAGE_MNT" 2>/dev/null; then
+		BUILT_BTRFS_RAW=1
+	else
+		umount "$IMAGE_MNT" 2>/dev/null || true
+		rm -f "$IMAGE"
+		echo "build-iso-void: loop mount unavailable; skipping pre-built Btrfs root image so installer uses parallel copy"
+	fi
+	if [ "$BUILT_BTRFS_RAW" -eq 1 ] &&
+		zstd -T0 -3 -f "$IMAGE" -o "$IMAGE_ZST" &&
+		mkdir -p "$ROOTFS/usr/share/toren" &&
+		cp "$IMAGE_ZST" "$ROOTFS/usr/share/toren/rootfs.btrfs.zst" &&
+		(cd "$ROOTFS/usr/share/toren" && sha256sum rootfs.btrfs.zst > SHA256SUM); then
+		echo "build-iso-void: staged pre-built Btrfs root image"
+	else
+		echo "build-iso-void: warning: skipping pre-built Btrfs root image" >&2
+	fi
+	rm -rf "$IMAGE_TMP"
+else
+	echo "build-iso-void: pre-built Btrfs root image unavailable; continuing"
+fi
 exit 0
 EOF
 chmod +x "$POSTSETUP_SCRIPT"
@@ -1581,17 +1658,19 @@ echo "build-iso-void: generating ISO with void-mklive..."
 	for url in $HYPR_REPOS; do
 		repo_args="$repo_args -r $url"
 	done
+	mkdir -p "$BUILD_DIR/xbps-cache"
 	# shellcheck disable=SC2086 # one word per flag and URL
 	./mklive.sh \
 		-a "$ARCH" \
 		-b base-system \
+		-c "${TOREN_XBPS_CACHE:-$BUILD_DIR/xbps-cache}" \
 		-v linux \
 		$repo_args \
 		-r "$MIRROR" \
 		-r "$MIRROR/nonfree" \
 		-p "$PACKAGES" \
 		-I "$INCLUDE_DIR" \
-		-i gzip \
+		-i zstd \
 		-s zstd \
 		-S "dbus seatd elogind NetworkManager bluetoothd zramen" \
 		-C "quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0 console=ttyS0,115200 live.user=toren live.autologin nowatchdog mitigations=off preempt=full" \

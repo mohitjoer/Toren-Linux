@@ -20,10 +20,11 @@ Void does not package Hyprland, so Toren keeps the stack's recipes on the
 side checks the other before anything reaches a machine:
 
 - **A stack change** (a new Hyprland, a rebuild for a Void library) is built
-  on a push to `Toren`, only the packages whose version changed. Before it is
-  published, the new Hyprland must parse `session/hyprland/hyprland.lua` from
-  `dev-unstable` (`.toren/verify.sh` there). If it does not, nothing is
-  published and machines keep the stack they have.
+  on a push to `Toren`, only the packages in `.toren/stack` whose version or
+  revision changed. Before it is published, the new Hyprland must parse
+  `session/hyprland/hyprland.lua` from `dev-unstable` (`.toren/verify.sh`
+  there). If it does not, nothing is published and machines keep the stack
+  they have.
 - **A configuration change** here must be accepted by the Hyprland that is
   published: the `ci` job `hyprland-config` runs
   `packaging/xbps/check-hyprland.sh`, and `Packages` waits for it.
@@ -42,7 +43,9 @@ adds the stack repository to machines installed before it existed.
 ## How it is built
 
 1. `installation/apply-repo.sh --no-packages . build/stage` fills a staging
-   tree, Go tools included.
+   tree, Go tools included. `toren-prowl` is built from its standalone
+   repository by `packaging/xbps/build-prowl.sh` (the same helper the ISO
+   uses) and must be in the stage for the package build to proceed.
 2. `packaging/xbps/build-repo.sh OUT STAGE` (in a Void container) checks the
    stage holds the essentials, makes `toren-0.1.<commits>_1`, indexes `OUT`,
    and signs both when `XBPS_SIGNING_KEY` names a private key.
@@ -51,16 +54,25 @@ adds the stack repository to machines installed before it existed.
      update.
    - `/etc/nftables.conf` and `/etc/turnstile/turnstile.conf` belong to other
      Void packages, so they stay out of the package; `apply-repo.sh` still
-     installs Toren's copies.
+     installs Toren's copies. `/usr/bin/hyprland-dialog` is removed for the
+     same reason: `hyprland-guiutils` owns it (`system/packages-void.yaml`).
 3. The package is installed in a clean Void container with both
    repositories, so a broken package fails CI. Until the stack repository is
    published, the job builds the stack (`packaging/xbps/build-stack.sh`) into
    this repository, as before, so a publish never leaves machines and the ISO
    without Hyprland; once the stack repository answers, it stops.
 
-Every pull request that touches the packaging, and every `dev-unstable` commit
-whose `ci` workflow passed, runs this. The built repository is kept as the
-`toren-xbps-repo` artifact for seven days.
+A pull request into `main` or `dev-unstable` that changes `packaging/xbps/`,
+`installation/apply-repo.sh`, `system/xbps.d/`, or
+`.github/workflows/xbps-repo.yml` runs this build. So does every `dev-unstable`
+push whose required `ci` jobs passed: the `Packages` job calls `xbps-repo.yml`.
+The built repository is kept as the `toren-xbps-repo` artifact for seven days.
+
+The signing pipeline is verified end to end by `tests/xbps-repo-e2e.sh`: it
+builds and signs a repository with `build-repo.sh`, serves it locally, and
+confirms `xbps-install` accepts the signed repository/package when the key is
+trusted and refuses it when it is not. It skips on machines without xbps and
+runs in the Void CI container.
 
 ## Turning publishing on (once, by the owner)
 

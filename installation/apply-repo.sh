@@ -109,8 +109,8 @@ put_as session/runit/toren-user-services /usr/share/toren/session/toren-user-ser
 put_as session/toren-graphics-env /usr/share/toren/session/toren-graphics-env
 put_bin session/runit/toren-user-services /usr/bin/toren-user-services
 put_as session/toren-store /usr/share/toren/session/toren-store
-put_as session/toren-portals.conf /usr/share/xdg-desktop-portal/toren-portals.conf
-put_as session/toren-portals.conf /usr/share/toren/session/toren-portals.conf
+put_as session/asura-portals.conf /usr/share/xdg-desktop-portal/asura-portals.conf
+put_as session/asura-portals.conf /usr/share/toren/session/asura-portals.conf
 put session/units /usr/share/toren/units
 put session/units /usr/share/toren/session/units
 put session/units /usr/lib/systemd/user
@@ -118,7 +118,7 @@ put session/grub /usr/share/toren/session/grub
 put session/sddm /usr/share/toren/session/sddm
 for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover toren-shot toren-vm toren-wallpaper-ui toren-welcome toren-greeter; do
 	put_bin "session/$s" "/usr/bin/$s"
-	put_as "session/$s" "/usr/share/toren/session/$s"
+	put_bin "session/$s" "/usr/share/toren/session/$s"
 done
 for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
 	case "$f" in *.md) continue ;; esac
@@ -128,6 +128,11 @@ for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
 done
 put session/applications /usr/share/applications
 put_as session/turnstile/turnstile.conf /etc/turnstile/turnstile.conf
+# turnstile package owns /etc/turnstile/turnstiled.conf; only update it on a live system,
+# never in XBPS package staging ($ROOT != "").
+if [ -z "$ROOT" ] && [ -f /etc/turnstile/turnstiled.conf ]; then
+	put_as session/turnstile/turnstile.conf /etc/turnstile/turnstiled.conf
+fi
 
 # ── Helpers and the installer ───────────────────────────────────────────────
 log "helpers"
@@ -168,12 +173,15 @@ put_as shell-desktop/assets/icons/computer.svg /usr/share/icons/hicolor/scalable
 put_as shell-desktop/assets/icons/utilities-terminal.svg /usr/share/icons/hicolor/scalable/apps/utilities-terminal.svg
 put_as shell-desktop/assets/icons/utilities-system-monitor.svg /usr/share/icons/hicolor/scalable/apps/utilities-system-monitor.svg
 put_as shell-desktop/assets/icons/opencode.svg /usr/share/icons/hicolor/scalable/apps/opencode.svg
-gtk-update-icon-cache -qtf /usr/share/icons/hicolor 2>/dev/null || true
+gtk-update-icon-cache -qtf "$ROOT/usr/share/icons/hicolor" 2>/dev/null || true
 
 # ── System configuration ────────────────────────────────────────────────────
 log "system configuration"
 for f in "$REPO"/system/udev/*.rules; do
 	[ -f "$f" ] && put_as "${f#"$REPO"/}" "/etc/udev/rules.d/$(basename "$f")"
+done
+for f in "$REPO"/system/polkit/*.rules; do
+	[ -f "$f" ] && put_as "${f#"$REPO"/}" "/etc/polkit-1/rules.d/$(basename "$f")"
 done
 put system/modprobe.d /etc/modprobe.d
 put system/modules-load.d /etc/modules-load.d
@@ -188,7 +196,7 @@ put_as system/xbps.d/toren.conf /etc/xbps.d/00-repository-main.conf
 put system/xbps-keys /usr/share/toren/xbps/keys
 put system/xbps-keys /var/db/xbps/keys
 put_as system/nftables/nftables.conf /etc/nftables.conf
-put system/ananicy /etc/ananicy-cpp
+put system/ananicy /etc/ananicy.d
 for svc in "$REPO"/system/runit/services/*; do
 	[ -d "$svc" ] || continue
 	name=$(basename "$svc")
@@ -205,26 +213,15 @@ if [ "$BUILD" -eq 1 ]; then
 			cd "$REPO/desktop"
 			export GOWORK=off GOFLAGS=-buildvcs=false CGO_ENABLED=0
 			go build -o "$out/" ./cmd/toren ./cmd/toren-sysd ./cmd/toren-userd ./cmd/toren-hubd \
-				./cmd/toren-shell ./cmd/toren-wallpaper ./cmd/apm ./cmd/toren-store ./cmd/toren-agent
+				./cmd/toren-shell ./cmd/toren-wallpaper ./cmd/tpm ./cmd/toren-store ./cmd/toren-agent
 			go build -o "$out/toren-vm-mon" ./cmd/toren-vm/mon
 			go build -o "$out/toren-vm-ssh" ./cmd/toren-vm/remote
 			# toren-prowl lives in its own repository (Toren-Linux/Toren-prowl), as
-			# in the ISO build: $TOREN_PROWL_SRC, a checkout beside this one, or a
-			# fresh clone. Offline with none of them, it is left as it is.
-			prowl="${TOREN_PROWL_SRC:-}"
-			if [ -z "$prowl" ]; then
-				for cand in "$REPO/../Toren-prowl" "$REPO/../toren-prowl" "$REPO/../prowl"; do
-					[ -d "$cand/cmd/toren-prowl" ] && { prowl=$cand; break; }
-				done
-			fi
-			if [ -z "$prowl" ] && git clone -q --depth 1 https://github.com/Toren-Linux/Toren-prowl.git "$out/.prowl-src" 2>/dev/null; then
-				prowl="$out/.prowl-src"
-			fi
-			if [ -n "$prowl" ] && [ -d "$prowl/cmd/toren-prowl" ]; then
-				(cd "$prowl" && go build -trimpath -o "$out/toren-prowl" ./cmd/toren-prowl) ||
-					echo "apply-repo: toren-prowl did not build; keeping the installed one" >&2
-			fi
-			rm -rf "$out/.prowl-src"
+			# in the ISO build. The helper finds $TOREN_PROWL_SRC, a checkout
+			# beside this one, or a fresh clone. Offline with none of them, it
+			# leaves the binary as it is.
+			sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
+				echo "apply-repo: toren-prowl did not build; keeping the installed one" >&2
 		) && for b in "$out"/*; do
 			# Replace by rename: a running daemon keeps its old binary until it restarts.
 			install -m 0755 "$b" "$ROOT/usr/bin/.$(basename "$b").new"
@@ -246,7 +243,7 @@ fi
 # ── Packages new in the manifest ────────────────────────────────────────────
 if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null 2>&1; then
 	missing=""
-	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*$/\1/p' "$REPO/system/packages-void.yaml"); do
+	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*\(#.*\)\?$/\1/p' "$REPO/system/packages-void.yaml"); do
 		xbps-query "$p" >/dev/null 2>&1 || missing="$missing $p"
 	done
 	if [ -n "$missing" ]; then

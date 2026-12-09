@@ -25,7 +25,7 @@ import (
 	"path/filepath"
 )
 
-var version = "0.1.0-beta.1"
+var version = "0.2.5-beta.1"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -149,7 +149,7 @@ var helpText = map[string]string{
 	"status":      statusUsage,
 	"state":       "Usage: toren state\n\nPrints the live desktop state as JSON, for the sidebar.\n",
 	"windows":     "Usage: toren windows\n\nPrints the switchable windows as JSON, most recently focused first.\n",
-	"version":     "Usage: toren version [--commit | -v]\n\n  (none)    the edition, e.g. 0.1.0-beta.1\n  --commit  the dev-unstable commit applied to this system\n  -v        both\n",
+	"version":     "Usage: toren version [--commit | -v]\n\n  (none)    the edition, e.g. 0.2.5-beta.1\n  --commit  the commit applied to this system\n  -v        both\n",
 	"brightness":  brightnessUsage,
 	"channel":     channelUsage,
 	"gpu":         gpuUsage,
@@ -170,7 +170,7 @@ var helpText = map[string]string{
 }
 
 // runVersion prints the edition (the line the shell's About page and the Hub
-// parse, unchanged) or, with --commit, the dev-unstable commit applied to this
+// parse, unchanged) or, with --commit, the commit applied to this
 // system, which is what "the latest version" means for an update; -v prints
 // both.
 func runVersion(args []string) int {

@@ -1,9 +1,9 @@
-// apm forwards to `toren pkg`, which is where the verbs live.
+// tpm forwards to `toren pkg`, which is where the verbs live.
 //
 // The package layer's name was asked for before the control tool's verbs
 // were, and starting TWO tools with two argv grammars for one package layer
 // would make the second question "which tool owns the repo" — a question no
-// answer to improves. So apm is a keyboard surface: its argument list is the
+// answer to improves. So tpm is a keyboard surface: its argument list is the
 // control tool's, its exit status is the manager's, and every specialised
 // grammar (the repo flag, the channel, the update flow) gets a single place
 // in the control tool's own explanation.
@@ -27,12 +27,12 @@ func forward(torenPath string, argv []string) int {
 	if err := command.Run(); err != nil {
 		var exited *exec.ExitError
 		if errors.As(err, &exited) {
-			// The control tool's own status IS the answer: apm passing back a
-			// different one is apm telling its caller something else were
+			// The control tool's own status IS the answer: tpm passing back a
+			// different one is tpm telling its caller something else were
 			// truth.
 			return exited.ExitCode()
 		}
-		fmt.Fprintf(os.Stderr, "apm: %v\n", err)
+		fmt.Fprintf(os.Stderr, "tpm: %v\n", err)
 		return 1
 	}
 	return 0
@@ -40,12 +40,12 @@ func forward(torenPath string, argv []string) int {
 
 func main() {
 	if len(os.Args) == 2 && (os.Args[1] == "-h" || os.Args[1] == "--help") {
-		fmt.Print("Usage: apm [-flatpak] [-repo URL] install|remove|search|update|upgrade [package...]\n\napm is `toren pkg`: the same verbs and flags, shorter to type.\n")
+		fmt.Print("Usage: tpm [-flatpak] [-mise] [-repo URL] install|remove|search|update|upgrade [package...]\n\napm is `toren pkg`: the same verbs and flags, shorter to type.\n")
 		return
 	}
 	torenPath, err := exec.LookPath("toren")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "apm: the toren control tool is not installed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "tpm: the toren control tool is not installed: %v\n", err)
 		os.Exit(1)
 	}
 	os.Exit(forward(torenPath, os.Args[1:]))

@@ -67,6 +67,17 @@ Item {
             return null
         }
 
+        function named(item, objectName) {
+            if (item.objectName === objectName)
+                return item
+            for (var i = 0; i < item.children.length; ++i) {
+                var found = named(item.children[i], objectName)
+                if (found)
+                    return found
+            }
+            return null
+        }
+
         function type(text) {
             for (var i = 0; i < text.length; ++i)
                 keyClick(text[i])
@@ -98,9 +109,22 @@ Item {
         }
 
         function test_choosing_a_session_and_a_user_changes_the_login() {
+            var button = named(loader.item, "settingsButton")
+            var menu = named(loader.item, "settingsMenu")
+            mouseClick(button)
+            verify(menu.visible)
+            verify(chip(loader.item, "Toren").active)
             mouseClick(chip(loader.item, "Hyprland"))
+            verify(!menu.visible)
+            compare(loader.item.sessions[loader.item.sessionPos].name, "Hyprland")
+            mouseClick(button)
+            verify(menu.visible)
             mouseClick(chip(loader.item, "guest"))
+            verify(!menu.visible)
+            compare(loader.item.userName, "guest")
+            type("secret")
             keyClick(Qt.Key_Return)
+            compare(sddm.calls.length, 1)
             compare(sddm.calls[0][1], "guest")
             compare(sddm.calls[0][3], 1)
         }
@@ -118,6 +142,105 @@ Item {
             keyClick(Qt.Key_Return)
             compare(sddm.calls.length, 0)
             loader.item.testMode = false
+        }
+
+        function test_clock_shows_time_and_date() {
+            var timeText = named(loader.item, "clockTime")
+            var dateText = named(loader.item, "clockDate")
+            verify(timeText !== null)
+            verify(dateText !== null)
+            verify(timeText.text.length >= 4)
+            verify(dateText.text.length >= 5)
+        }
+
+        function test_empty_face_shows_the_user_initial() {
+            var mark = named(loader.item, "avatarMark")
+            var fallback = named(loader.item, "avatarFallback")
+            var label = named(loader.item, "userLabel")
+            verify(mark !== null)
+            verify(fallback !== null)
+            verify(label !== null)
+            verify(fallback.visible)
+            compare(label.text, "Mohit")
+            compare(mark.text, "M")
+            mouseClick(named(loader.item, "settingsButton"))
+            verify(named(loader.item, "settingsMenu").visible)
+            mouseClick(chip(loader.item, "guest"))
+            compare(loader.item.userName, "guest")
+            compare(label.text, "guest")
+            compare(mark.text, "G")
+        }
+
+        function test_password_pill_submits_from_its_button() {
+            var pill = named(loader.item, "passwordPill")
+            var hint = named(loader.item, "passwordHint")
+            var submit = named(loader.item, "submitLogin")
+            verify(pill !== null)
+            verify(hint !== null)
+            verify(submit !== null)
+            compare(pill.radius, pill.height / 2)
+            compare(hint.text, "Password")
+            verify(hint.visible)
+            type("secret")
+            verify(!hint.visible)
+            mouseClick(submit)
+            compare(sddm.calls.length, 1)
+            compare(sddm.calls[0], ["login", "mohit", "secret", 2])
+        }
+
+        function test_settings_menu_opens_on_the_gear_and_toren_is_active() {
+            var button = named(loader.item, "settingsButton")
+            var menu = named(loader.item, "settingsMenu")
+            verify(button !== null)
+            verify(menu !== null)
+            verify(!menu.visible)
+            var buttonAt = button.mapToItem(loader.item, 0, 0)
+            verify(buttonAt.x > loader.item.width * 0.7)
+            verify(buttonAt.y > loader.item.height * 0.7)
+            mouseClick(button)
+            verify(menu.visible)
+            verify(chip(loader.item, "Toren").active)
+            verify(chip(loader.item, "Mohit").active)
+            verify(userModel.count > 0)
+            mouseClick(button)
+            verify(!menu.visible)
+        }
+
+        function test_escape_and_scrim_close_the_settings_menu() {
+            var button = named(loader.item, "settingsButton")
+            var menu = named(loader.item, "settingsMenu")
+            mouseClick(button)
+            verify(menu.visible)
+            keyClick(Qt.Key_Escape)
+            verify(!menu.visible)
+            verify(loader.status === Loader.Ready)
+            mouseClick(button)
+            verify(menu.visible)
+            mouseClick(named(loader.item, "settingsScrim"), 80, 450)
+            verify(!menu.visible)
+        }
+
+        function test_battery_charge_shows_percent_and_hides_when_unknown() {
+            var pill = named(loader.item, "batteryPill")
+            var percent = named(loader.item, "batteryPercent")
+            var glyph = named(loader.item, "batteryGlyph")
+            var shutdown = chip(loader.item, "Shut down")
+            verify(pill !== null)
+            verify(percent !== null)
+            verify(glyph !== null)
+            verify(shutdown !== null)
+            var powerAt = shutdown.mapToItem(loader.item, 0, 0)
+            verify(powerAt.x > loader.item.width * 0.45)
+            verify(powerAt.y < loader.item.height * 0.25)
+            loader.item.chargePercent = 80
+            loader.item.chargeStatus = "Charging"
+            verify(pill.visible)
+            compare(percent.text, "80%")
+            verify(glyph.showBolt)
+            loader.item.chargeStatus = "Not charging"
+            verify(!glyph.showBolt)
+            loader.item.chargePercent = -1
+            verify(!pill.visible)
         }
     }
 }

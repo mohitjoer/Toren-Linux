@@ -29,10 +29,10 @@ a boundary that is not written down gets crossed by accident.
 
 | Path                                                                                                   | What it is                                                                 | Why it cannot live under `/usr/share/toren/`                                                                                                            |
 | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/usr/share/wayland-sessions/toren.desktop`                                                            | Session registration                                                       | The login manager scans the fixed `wayland-sessions` directory and nowhere else                                                                         |
-| `/etc/sv/toren-sysd`, `/etc/sv/scx-lavd`, `/etc/sv/ananicy-cpp` and `~/.config/service/` user services | runit service registration                                                 | runit supervises services from `/etc/sv/` (system) and `~/.config/service/` (user)                                                                      |
+| `/usr/share/wayland-sessions/toren.desktop`, `/usr/share/wayland-sessions/toren-safe.desktop` | Session registration, including safe mode                                      | The login manager scans the fixed `wayland-sessions` directory and nowhere else                                                                         |
+| `/etc/sv/toren-sysd`, `/etc/sv/toren-boot-guard`, `/etc/sv/toren-maintenance`, `/etc/sv/earlyoom`, `/etc/sv/scx-lavd`, `/etc/sv/ananicy-cpp`, and `~/.config/service/` user services | runit service registration                             | runit supervises services from `/etc/sv/` (system) and `~/.config/service/` (user). turnstile's config is `/etc/turnstile/turnstile.conf`                |
 | `/usr/share/glib-2.0/schemas/org.toren.*.gschema.xml`                                                  | GSettings schema                                                           | GLib compiles schemas from the fixed schema directory                                                                                                   |
-| `/usr/share/xdg-desktop-portal/toren-portals.conf`                                                     | Portal backend preference                                                  | The dispatcher reads it from a fixed directory. On the sanctioned list in [`architecture.md`](architecture.md#the-sanctioned-list-outside-the-boundary) |
+| `/usr/share/xdg-desktop-portal/asura-portals.conf`                                                     | Portal backend preference                                                  | The dispatcher lower-cases `XDG_CURRENT_DESKTOP` (`ASURA`) and reads `<name>-portals.conf` from this fixed directory. On the sanctioned list in [`architecture.md`](architecture.md#the-sanctioned-list-outside-the-boundary) |
 | `/usr/bin/toren`, `/usr/bin/toren-*` and the bare-name helpers                                         | The executables, and the scripts the shell and the compositor call by name | `PATH` resolution looks nowhere else, and the user manager's `PATH` has no `~/.local/bin`. Same list                                                    |
 | `/usr/share/applications/toren-*.desktop`, `toren-mimeapps.list`                                       | Desktop entries, and the default applications for Toren sessions           | The desktop-entry and mime-apps lookups scan `XDG_DATA_DIRS/applications` and nowhere else. Same list                                                   |
 | `/boot/grub/grub.cfg`                                                                                  | Boot configuration                                                         | The boot loader reads its configuration from the boot volume, which the installer writes via `grub-mkconfig`                                            |
@@ -55,9 +55,13 @@ And the list of things Toren deliberately does **not** touch:
 - `/etc/sddm.conf` and `/etc/sddm.conf.d/` — the login manager's configuration. No package
   writes it; the opt-in `10-toren.conf` drop-in is installed by the user, with the command
   `toren greeter enable` prints.
-- `/etc/pam.d/` — the PAM stack. The keyring is unlocked by the base layer's own PAM module.
-- `/etc/dracut.conf` — the initramfs configuration. Toren's copy lives in
-  `/etc/toren/initramfs/`.
+- `/etc/pam.d/sddm` and the rest of SDDM's own PAM service. The image build appends
+  `session optional pam_turnstile.so` and `session optional pam_elogind.so` to
+  `/etc/pam.d/system-login` (`installation/build-iso-void.sh`). The keyring is unlocked
+  by the base layer's own PAM module.
+- `/etc/dracut.conf` — the initramfs configuration. Toren's drop-in is
+  `/etc/dracut.conf.d/40-toren-crypt.conf`. The installer records
+  `/etc/toren/initramfs-crypt-btrfs` when a crypt and btrfs image was built.
 - `/usr/share/xdg-desktop-portal/portals/` — the dispatcher's backend directory.
 - `/usr/lib/udev/rules.d/`, `/etc/NetworkManager/`, and every other package's configuration.
 
@@ -75,7 +79,7 @@ settings before booting the ISO (see [`system-services.md`](system-services.md#s
 | Stage            | Owner                                           | What it owns                                                             | Toren's part                                         |
 | ---------------- | ----------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
 | Firmware         | The machine                                     | Secure Boot verification, the EFI variable store, the boot order         | Nothing                                              |
-| Secure Boot shim | Base layer (Void-shipped GRUB shim)             | First-stage verification, the MOK manager, the chainloader slot          | Nothing                                              |
+| Secure Boot      | Not implemented                                 | Unsigned GRUB. There is no shim and no MOK enrolment                     | Nothing; disable Secure Boot before booting the ISO |
 | GRUB             | Base layer                                      | The boot menu, loading the kernel and the initramfs, the boot parameters | The installer writes `/boot/grub/grub.cfg`           |
 | Kernel           | Base layer, pinned by `system/kernel/`          | Drivers, the initramfs unpacker, early microcode                         | The fleet, the initramfs contents                    |
 | initramfs        | Base layer's dracut integration, tuned by Toren | Root discovery, the microcode blob, zram                                 | The config directory, the module list                |
@@ -95,8 +99,9 @@ applies it before unpacking the real initramfs.
 
 ### The initramfs
 
-The base layer's dracut integration builds the initramfs. Toren customises it through
-`/etc/toren/initramfs/`.
+The base layer's dracut integration builds the initramfs. The installer writes
+`/etc/dracut.conf.d/40-toren-crypt.conf` and the marker
+`/etc/toren/initramfs-crypt-btrfs`. Toren does not edit `/etc/dracut.conf` itself.
 
 zram is configured by `zramen` in `/etc/sv/zramen/conf`.
 
@@ -108,38 +113,58 @@ The system side first, then the user side.
 
 ### The system instance
 
-runit (system services in `/etc/sv/`) starts the base layer. Toren adds:
+runit (system services in `/etc/sv/`) starts the base layer. The image links these into
+`/etc/runit/runsvdir/default/` for the seat and the session, among the other host services
+in [`system-services.md`](system-services.md):
+
+- `seatd` — DRM and input for `LIBSEAT_BACKEND=seatd` when `/run/seatd.sock` is writable
+- `elogind` — session registration, `/run/user/$UID`, and the logind seat fallback
+- `turnstiled` — per-user `runsvdir`, from `session/turnstile/turnstile.conf`
+
+Toren's own system service directories, copied from `system/runit/services/` to `/etc/sv/`:
 
 - `toren-sysd` (`system/runit/services/toren-sysd/run`) — root daemon at `/run/toren/sysd.sock`
-- `scx-lavd` (`system/runit/services/scx-lavd/run`) — sched_ext LAVD scheduler
-- `ananicy-cpp` (`system/runit/services/ananicy-cpp/run`) — gaming/desktop priority rules
 - `toren-boot-guard` (`system/runit/services/toren-boot-guard/run`) — boot health marker
+- `toren-maintenance` (`system/runit/services/toren-maintenance/run`) — fstrim, scrub, first-boot mirror and host-only initramfs
+- `earlyoom` (`system/runit/services/earlyoom/run`) — out-of-memory killer
+- `scx-lavd` (`system/runit/services/scx-lavd/run`) — sched_ext LAVD scheduler, linked only when `/usr/bin/scx_lavd` exists
+- `ananicy-cpp` (`system/runit/services/ananicy-cpp/run`) — process priority rules, linked when the binary exists (the installer names it in its enable loop)
 
 runit services are enabled by creating a symlink in `/etc/runit/runsvdir/default/`.
 
 ### The user instance
 
-The session is not a system service. It is a set of user-level runit services supervised by
-`toren-user-services` (`session/runit/toren-user-services`, installed at
-`~/.config/service/toren-user-services` via the user runit supervisor):
+The session is not a system service. Hyprland's `exec-once` runs
+`/usr/share/toren/session/toren-activate`, which runs `toren-user-services`
+(`session/runit/toren-user-services`, installed at
+`/usr/share/toren/session/toren-user-services` and `/usr/bin/toren-user-services`).
+That script copies `system/runit/user-services/` (packaged at
+`/usr/share/toren/runit/services/`) into `~/.config/service/`. turnstile already runs
+`runsvdir -P ~/.config/service` for the login (`backend = runit`, `manage_rundir = no`
+in `session/turnstile/turnstile.conf`). `toren-user-services` starts a second `runsvdir`
+only when nothing is supervising that directory yet.
 
-- `toren-userd` (`system/runit/user-services/toren-userd/run`)
-- `torend` (`system/runit/user-services/torend/run`) — shell state daemon
-- `toren-wallpaper` (`system/runit/user-services/toren-wallpaper/run`) — wallpaper daemon
-- `quickshell` (`system/runit/user-services/quickshell/run`) — the shell
-- `portal` (`system/runit/user-services/portal/run`) — xdg-desktop-portal dispatcher
-- `portal-hyprland` (`system/runit/user-services/portal-hyprland/run`) — Hyprland backend
-- `toren-idle` (`system/runit/user-services/toren-idle/run`) — hypridle with the idle timeouts
+The user services are:
+
+- `dbus` (`system/runit/user-services/dbus/run`) — session bus
 - `pipewire` (`system/runit/user-services/pipewire/run`) — audio
 - `wireplumber` (`system/runit/user-services/wireplumber/run`) — audio policy
-
-So the session owns its anchor, and starts it once the compositor is up:
+- `portal-hyprland` (`system/runit/user-services/portal-hyprland/run`) — Hyprland portal backend
+- `portal` (`system/runit/user-services/portal/run`) — xdg-desktop-portal dispatcher
+- `torend` (`system/runit/user-services/torend/run`) — runs `/usr/bin/toren-shell daemon`
+- `quickshell` (`system/runit/user-services/quickshell/run`) — the shell
+- `toren-userd` (`system/runit/user-services/toren-userd/run`)
+- `toren-wallpaper` (`system/runit/user-services/toren-wallpaper/run`) — wallpaper daemon
+- `toren-idle` (`system/runit/user-services/toren-idle/run`) — hypridle with the idle timeouts
+- `toren-updates` (`system/runit/user-services/toren-updates/run`) — update check
 
 ### The services Toren ships
 
 The runit service scripts (`system/runit/user-services/*/run`) are the units. Whichever
-daemon each one runs is fixed by its `run` script. The shell's QML is read by
-`quickshell -p /usr/share/toren/shell` from the `quickshell` runit service.
+daemon each one runs is fixed by its `run` script. The `quickshell` service runs
+`quickshell -p /usr/share/toren/shell-desktop` by default, and
+`quickshell -p /usr/share/toren/shell` only when `org.toren.shell` `desktop-shell` is
+`toren` and `/usr/share/toren/shell/shell.qml` exists.
 
 The daemon listens on a Unix socket at `$XDG_RUNTIME_DIR/toren-shell.sock` and speaks
 `toren-shell/1` over it — line-framed, one JSON document per line. The socket lives in the
@@ -168,7 +193,7 @@ The greeter is a **Wayland** surface. The base layer's login manager has no Wayl
 its own, so Toren supplies one: `DisplayServer=wayland` in a drop-in under `/etc/sddm.conf.d/`,
 with `CompositorCommand` pointing at `toren-greeter`, which runs `weston --shell=kiosk` to hold
 the DRM card and hosts Toren's own login surface on it. The package manifest therefore excludes
-the Xorg metapackage and ships XWayland, and nothing is needed for the login screen at all —
+an Xorg server and ships `xorg-server-xwayland`, and nothing is needed for the login screen at all —
 which is the point. XWayland remains the compositor serving X11 applications inside the session;
 it is not a second session type, and it is not what draws the login screen.
 
@@ -190,7 +215,7 @@ Name=Toren
 Comment=Toren Linux desktop
 TryExec=/usr/share/toren/session/toren-session
 Exec=/usr/share/toren/session/toren-session
-DesktopNames=Toren
+DesktopNames=ASURA
 Keywords=Hyprland;Quickshell;Toren;
 ```
 
@@ -198,22 +223,26 @@ Three lines carry the design:
 
 - **`Exec=/usr/share/toren/session/toren-session`.** The session entry point is Toren's
   own script, and it runs from the packaged base rather than from a copy in the user's home.
-- **`DesktopNames=Toren`**, not `GNOME`. The login manager uses this to group and label
-  the session, and the portal dispatcher derives its per-desktop configuration file name
-  from it. Setting it to anything else would make a display manager treat a Toren session
-  as one of its own.
+- **`DesktopNames=ASURA`**, not `GNOME`. The login manager uses this to group and label
+  the session. The portal file name comes from `XDG_CURRENT_DESKTOP`, which
+  `toren-session` sets to the same string, `ASURA`, so the dispatcher reads
+  `asura-portals.conf`. Setting the desktop name to anything else would make the
+  dispatcher look for a file the image does not ship.
 - **The file lives in `/usr/share/wayland-sessions/`, not `/usr/share/xsessions/`.** The
   directory is what decides the session type: the login manager sets
   `XDG_SESSION_TYPE=wayland` for a file found there, and `x11` for one found in the other.
 
-`/etc/toren/session/toren.desktop` overrides the packaged base, and
-`~/.config/toren/session/` — through the usual overlay — overrides both. That is where a
-machine-specific `Exec` line goes.
+Machine and user additions are environment files, not a second desktop entry. The script
+sources `/etc/toren/session/toren-session.env` and then
+`${XDG_CONFIG_HOME:-$HOME/.config}/toren/session/toren-session.env` when each file is
+readable. The login manager has already chosen `Exec=` from `wayland-sessions` before
+either file is read.
 
 ### What `toren-session` does
 
-`/usr/share/toren/session/toren-session` is a small shell script, because it runs before
-anything else exists and it must be readable when the disk is having a bad day.
+`/usr/share/toren/session/toren-session` (`session/toren-session`) is a shell script,
+because it runs before anything else exists and it must be readable when the disk is
+having a bad day. It logs to `${XDG_STATE_HOME:-$HOME/.local/state}/toren/session.log`.
 
 ```sh
 #!/bin/sh
@@ -227,9 +256,20 @@ exec >>"$LOG" 2>&1
 echo "--- toren-session $(date -Is) ${XDG_SESSION_ID:-no-session-id}"
 
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=Toren
+export XDG_CURRENT_DESKTOP=ASURA
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
+
+# Writable /run/seatd.sock, or a _seatd member when the socket exists: seatd.
+# Otherwise elogind (/run/elogind, or the elogind process): logind.
+# The image also sets LIBSEAT_BACKEND=seatd in /etc/environment.
+# $XDG_RUNTIME_DIR is /run/user/$(id -u). elogind creates it. turnstile has
+# manage_rundir = no, so it must not mount over that directory. The script
+# exits if the directory still does not exist.
+# QT_QPA_PLATFORMTHEME is qt6ct when that binary exists, otherwise gtk3.
+# qt6ct is in system/packages-void.yaml. WLR_NO_HARDWARE_CURSORS=1 is set
+# unconditionally. A toren.console=1 kernel command line runs
+# `sudo -n toren install` and does not start Hyprland.
 
 # Native Wayland dialogs everywhere, so scaling and theming are the shell's
 # problem and not the app's. Set unconditionally rather than inherited: a
@@ -240,8 +280,10 @@ export XDG_SESSION_TYPE=wayland
 export GDK_BACKEND=wayland
 export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM=wayland
-export QT_QPA_PLATFORMTHEME=gtk3
+# qt6ct when `command -v qt6ct` succeeds, otherwise gtk3
+export QT_QPA_PLATFORMTHEME=qt6ct
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export WLR_NO_HARDWARE_CURSORS=1
 
 # Cursor sizing and theming for the XWayland apps that do not read GTK.
 export XCURSOR_SIZE=24
@@ -257,15 +299,22 @@ if [ -r "${XDG_CONFIG_HOME:-$HOME/.config}/toren/session/toren-session.env" ]; t
     . "${XDG_CONFIG_HOME:-$HOME/.config}/toren/session/toren-session.env"
 fi
 
-# Make dbus-activated user services and anything the compositor spawns see the
-# desktop identity, or apps probe for GNOME and get confused.
-export XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP DESKTOP_SESSION XDG_SESSION_TYPE WAYLAND_DISPLAY
-dbus-update-activation-environment XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP \
-    DESKTOP_SESSION XDG_SESSION_TYPE WAYLAND_DISPLAY
+# dbus-update-activation-environment --all when the command exists.
+# A failure there does not stop the session.
 
+# Binary: start-hyprland if present, else Hyprland, else hyprland.
+# Config: hyprland.lua when Hyprland --version is 0.57 or newer and the file
+# exists, else hyprland.conf. The first launch is not exec'd. A non-zero exit
+# retries once with LIBGL_ALWAYS_SOFTWARE=1, and that retry is exec'd.
+# A missing compositor exits 127.
 echo "toren-session: env ok, starting Hyprland"
-exec /usr/bin/Hyprland -c /usr/share/toren/hyprland/hyprland.conf
 ```
+
+The block above is the load-bearing part of `session/toren-session`, not a line-for-line
+copy. The file also creates `$HOME/.config/toren/hyprland/toren.conf` when it is missing,
+because the packaged configuration sources that path with `~` and Hyprland expands nothing
+else. Empty siblings (`monitors-auto.conf`, `monitors-user.conf`, `settings.conf`,
+`rebinds.conf`, `user.conf`, `vm-perf.conf`, and the `.lua` twins) are created the same way.
 
 The compositor is started with Toren's own configuration, because the keybinds live there
 and nowhere else. It is the only place the keyboard is described: a bind names the shell's
@@ -273,25 +322,22 @@ IPC target and the shell decides what the key means, so the compositor never has
 what a launcher is. A compositor started without that file runs on Hyprland's own
 defaults, which is a desktop with no keybindings at all.
 
-The configuration sources the user's own file, which the session creates — empty, in the
-user's configuration directory — before the compositor reads it. Hyprland treats a source
-that resolves to nothing as a configuration error and refuses to start, so the file has to
-exist; the user's half is theirs, and it is sourced after the packaged one, so it can
-override anything and add anything.
+The user's `toren.conf` is sourced after the packaged file, so it can override anything
+and add anything. Hyprland treats a source that resolves to nothing as a configuration
+error and refuses to start, which is why the session creates the file first.
 
-The `exec` at the end is what makes a failure safe: anything that goes wrong before it — a
-bad `/etc/toren/session/toren-session.env`, an unreadable schema, a disk-full — exits with
-the compositor never started, and the display manager puts the user back on the login
-screen. A broken session that exits before the compositor is a safe failure mode by
-construction. Every step above is also written so that it cannot exit for a trivial reason,
-which is why the overlay files are guarded with `if` rather than with `&&`.
+Anything that fails under `set -e` before the compositor is started — a bad
+`toren-session.env` is not one of those, because the overlays are guarded with `if` —
+returns the user to the login screen. The first compositor launch is not `exec`'d, so a
+GPU failure can be retried with software GL. The overlay files are guarded with `if`
+rather than with `&&` because under `set -e` a false test in an AND-list aborts the
+session.
 
-Two details in the script are load-bearing beyond the obvious:
-
-- **`XDG_CURRENT_DESKTOP=Toren` and `XDG_SESSION_DESKTOP=toren` are different strings,
+- **`XDG_CURRENT_DESKTOP=ASURA` and `XDG_SESSION_DESKTOP=toren` are different strings,
   and both are deliberate.** The dispatcher lower-cases the current desktop to derive its
-  per-desktop configuration file name, so `Toren` finds `toren-portals.conf`. The session
+  per-desktop configuration file name, so `ASURA` finds `asura-portals.conf`. The session
   desktop is the lower-case name the login manager records in `loginctl show-session`.
+  `DesktopNames=ASURA` in `toren.desktop` is the same current-desktop string.
 
 ### How this differs from a stock desktop session
 
@@ -299,23 +345,38 @@ Two details in the script are load-bearing beyond the obvious:
 | ---------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Session file     | `/usr/share/wayland-sessions/<desktop>.desktop`                 | The same mechanism, `toren.desktop`                                       |
 | `Exec=`          | A session manager that owns a private list of what a session is | A shell script that sets the environment and hands over to the compositor |
-| Services         | Started by the session manager from a private list              | runit user services with the user-level supervisor                        |
+| Services         | Started by the session manager from a private list              | turnstile's `runsvdir` on `~/.config/service/`, seeded by `toren-user-services` |
 | The display      | The session manager talks to the compositor                     | The compositor is the session's anchor                                    |
-| The display name | The stock desktop's own name                                    | `Toren`, which is what every library branches on                          |
+| The display name | The stock desktop's own name                                    | `ASURA` (`XDG_CURRENT_DESKTOP`); `XDG_SESSION_DESKTOP` is `toren`          |
+
+### Safe mode
+
+`session/toren-safe.desktop` is installed at `/usr/share/toren/session/toren-safe.desktop`
+and `/usr/share/wayland-sessions/toren-safe.desktop`. Its `Exec=` is
+`/usr/share/toren/session/toren-session-safe`, and `DesktopNames=ASURA`. The script sets
+the same desktop identity as the normal session, plus `ASURA_SAFE_MODE=1`, and `exec`s
+Hyprland on `/usr/share/toren/safe-mode/hyprland.lua` when Hyprland is 0.57 or newer and
+that file exists, otherwise `hyprland.conf`. It does not run `toren-activate`, so the
+shell and the user services do not start. Super+Return opens Ghostty. Super+M exits.
 
 ---
 
-## What starts, in order
+## What starts
 
-| Order | Service                         | Started by            | What it is                                                                    |
-| ----- | ------------------------------- | --------------------- | ----------------------------------------------------------------------------- |
-| 0     | `toren-session`                 | The display manager   | Environment, bus activation, `exec Hyprland`                                  |
-| 1     | `wireplumber`                   | runit user supervisor | Audio policy, so the shell's volume widget has something to talk to           |
-| 2     | `portal`                        | runit user supervisor | The portal dispatcher, which activates the backends on demand                 |
-| 3     | `torend`                        | runit user supervisor | The shell daemon, which the shell subscribes to over its socket               |
-| 4     | `toren-wallpaper`, `toren-idle` | runit user supervisor | The wallpaper daemon, and hypridle with the idle timeouts                     |
-| 5     | `quickshell`                    | runit user supervisor | The shell                                                                     |
-| 6     | The shell's children            | The shell             | Quick settings, notification server — inside the shell, not separate services |
+`toren-session` starts the compositor. Hyprland's `exec-once` then runs `toren-activate`,
+which starts user runit supervision. `runsvdir` starts the services in `~/.config/service/`
+together. It does not apply the numbers below. The waits are inside the `run` scripts:
+`portal/run` waits for the Hyprland backend's bus name (read from `hyprland.portal`) before
+it execs the dispatcher, `quickshell/run` waits for the Wayland socket, and
+`wireplumber/run` sleeps briefly so pipewire can bind. `dbus` is one of those services;
+the others are listed under [the user instance](#the-user-instance).
+
+| Step | What                         | When it runs                                      | What it is                                                         |
+| ---- | ---------------------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
+| 0    | `toren-session`              | The display manager                               | Environment, seat backend, then Hyprland                           |
+| 1    | `toren-activate`             | Hyprland `exec-once`                              | Starts `toren-user-services` once the display exists               |
+| 2    | `dbus`, `pipewire`, the rest | `runsvdir` on `~/.config/service/`                | User services, in parallel, each with its own wait                 |
+| 3    | The shell's children         | The shell                                         | Quick settings, notification server — inside the shell, not services |
 
 ### Why the compositor comes before the portal dispatcher
 
@@ -342,8 +403,9 @@ Three more dependencies hide in the same backend:
 - **Screen sharing needs pipewire.** The backend opens a pipewire context; without it the
   screencopy portal is never created.
 
-So the image carries `grim`, `slurp`, `hyprpicker` and pipewire, and the order is compositor
-first.
+`grim`, `slurp` and `pipewire` are in `system/packages-void.yaml`. `hyprpicker` is part of
+the Hyprland stack (`packaging/xbps/build-stack.sh`), which the ISO installs from Toren's
+stack repository. The portal stack still has to come after the compositor.
 
 ### Why the portal dispatcher comes before the shell
 
@@ -374,28 +436,31 @@ such call pays for it, and if the activation cannot run at all the call fails wi
 that the file chooser could not be opened. The shell is the first thing the user touches, so
 it must not be the thing that triggers an activation.
 
-Ordering the dispatcher first removes both failures: the backend set is resolved from an
-environment that already names Toren, and the dispatcher is already on the bus when the
-user first clicks something.
+`portal/run` sets `XDG_CURRENT_DESKTOP` to `ASURA` when the supervisor did not pass it, then
+waits for the Hyprland backend before starting the dispatcher. That does not put `portal`
+ahead of `quickshell` in `runsvdir`. A cold session can still hit the activation race
+above if the user clicks before the dispatcher owns its bus name.
 
 ### The portal configuration
 
 The dispatcher reads its backend preference from a per-desktop file whose name is derived
-from `XDG_CURRENT_DESKTOP`, lower-cased. For an Toren session that is `toren-portals.conf`.
-The packaged base lives at `/usr/share/toren/portal/toren-portals.conf` and is
-materialized to the registration path, so the overlay rules apply to it like everything
-else.
+from `XDG_CURRENT_DESKTOP`, lower-cased. For this session that is `asura-portals.conf`.
+The file is `session/asura-portals.conf`, packaged at
+`/usr/share/toren/session/asura-portals.conf` and materialized to
+`/usr/share/xdg-desktop-portal/asura-portals.conf`.
 
 ```ini
-# /usr/share/toren/portal/toren-portals.conf
-# materialized to /usr/share/xdg-desktop-portal/toren-portals.conf
+# /usr/share/toren/session/asura-portals.conf
+# materialized to /usr/share/xdg-desktop-portal/asura-portals.conf
 [preferred]
-default=hyprland;gtk
-org.freedesktop.impl.portal.ScreenCast=hyprland
-org.freedesktop.impl.portal.Screenshot=hyprland
-org.freedesktop.impl.portal.GlobalShortcuts=hyprland
-org.freedesktop.impl.portal.InputCapture=hyprland
-org.freedesktop.impl.portal.Secret=lxqt
+default=hyprland;gtk;
+org.freedesktop.impl.portal.ScreenCast=hyprland;
+org.freedesktop.impl.portal.Screenshot=hyprland;
+org.freedesktop.impl.portal.FileChooser=gtk;
+org.freedesktop.impl.portal.OpenURI=gtk;
+org.freedesktop.impl.portal.Print=gtk;
+org.freedesktop.impl.portal.Secret=lxqt;
+org.freedesktop.impl.portal.Access=gtk;
 ```
 
 Reading it:
@@ -408,12 +473,18 @@ Reading it:
   `hyprland` is the source name of the Hyprland backend's `.portal` file and `gtk` is the
   source name of the GTK backend's; a backend's source name is its file name without the
   `.portal` suffix.
-- **The explicit lines override the default** for those interfaces, so the compositor
-  interfaces cannot be taken by another backend that happens to sort first.
-- **The GTK backend is the fallback for everything it implements**: FileChooser, AppChooser,
-  Print, Notification, Inhibit, Access, Account, Email, DynamicLauncher, Lockdown and
-  Settings. `OpenURI` is not implemented by it directly, but the dispatcher's OpenURI only
-  needs an AppChooser backend, which the GTK backend is, so it resolves in practice.
+- **The explicit lines override the default** for ScreenCast, Screenshot, FileChooser,
+  OpenURI, Print, Secret and Access. GlobalShortcuts and InputCapture are not named.
+  The file's own comment leaves GlobalShortcuts out because the shell owns those keys
+  directly. An interface with no line still follows `default`, so hyprland is tried first.
+- **`Access=gtk` is named on purpose.** Camera is implemented by the dispatcher itself and
+  asks an Access backend for consent. Hyprland does not implement Access, so leaving it
+  to the default would ask hyprland and the camera portal would not open.
+- **The GTK backend is the fallback for everything it implements** that the file does not
+  name: AppChooser, Notification, Inhibit, Account, Email, DynamicLauncher, Lockdown and
+  Settings. FileChooser, Print and OpenURI are named `gtk` explicitly. `OpenURI` is not
+  implemented by the GTK backend directly, but the dispatcher's OpenURI only needs an
+  AppChooser backend, which the GTK backend is, so it resolves in practice.
 - **`Secret` names `lxqt`**, which is not in the default list: no other backend in the stack
   implements the interface, and `gnome-keyring` does not substitute, because the dispatcher
   never asks the session bus's Secret service. See
@@ -487,8 +558,9 @@ else sees the key. The split is:
   `hyprctl binds`.
 
 The _portal_ interface is a different thing and is not the shell's. The Hyprland backend
-implements `org.freedesktop.impl.portal.GlobalShortcuts`, and the portal configuration above
-routes it there. The shell's bindings are faster and more reliable than the portal route,
+implements `org.freedesktop.impl.portal.GlobalShortcuts`. `asura-portals.conf` does not name
+that interface; `default=hyprland;gtk` is what would select a backend for it. The shell's
+bindings are faster and more reliable than the portal route,
 which is a request over D-Bus answered by a client that may not be running, and whose
 binding is not installed until somebody answers.
 
@@ -714,7 +786,7 @@ the one in play:
 
 ```bash
 grep -H '^Interfaces=' /usr/share/xdg-desktop-portal/portals/*.portal
-ls -l /usr/share/xdg-desktop-portal/toren-portals.conf
+ls -l /usr/share/xdg-desktop-portal/asura-portals.conf
 ```
 
 To check the file chooser itself:
@@ -732,7 +804,7 @@ ScreenCast and Screenshot.
 ### The secret gap
 
 The gap is closed: `xdg-desktop-portal-lxqt` implements `org.freedesktop.portal.Secret` and
-`toren-portals.conf` names it. This section is the failure mode for when it reopens.
+`asura-portals.conf` names it. This section is the failure mode for when it reopens.
 
 **What the user sees.** An application that asks for a password to store gets no error and
 no store. A Flatpak that uses the Secret interface — Firefox, Thunderbird, Evolution, VS
@@ -740,7 +812,7 @@ Code — has nowhere to keep a password. The request appears to succeed and the 
 gone.
 
 **Why.** The dispatcher looks for a portal backend that declares the interface. With
-`xdg-desktop-portal-lxqt` not installed, or `toren-portals.conf` not the file being read, it
+`xdg-desktop-portal-lxqt` not installed, or `asura-portals.conf` not the file being read, it
 finds none and returns success without exporting the portal at all. `gnome-keyring` does not
 substitute: it exposes `org.freedesktop.Secret.Service` on the session bus, and the
 dispatcher never asks it.
@@ -759,7 +831,7 @@ The absence of `org.freedesktop.portal.Secret` in the dispatcher's object tree i
 finding.
 
 **Recovery.** Install `xdg-desktop-portal-lxqt` (`sudo xbps-install -S xdg-desktop-portal-lxqt`)
-and make sure `toren-portals.conf` is the file in use (`toren doctor` reads each named
+and make sure `asura-portals.conf` is the file in use (`toren doctor` reads each named
 backend's `.portal` file and reports an interface pointed at a backend that cannot serve
 it), then `sv restart ~/.config/service/portal`. The image's own `gnome-keyring` PAM
 module, which unlocks the keyring at login so a prompt does not ask for a second password,
@@ -774,11 +846,12 @@ greeter.
 
 **Why, in order of likelihood.**
 
-1. The compositor never started, so `toren-session` never reached its `exec`, and the
-   display manager returned the user to the login screen. This is the safe failure, and it
-   is safe by construction.
-2. The user bus is not up, so `toren-session` cannot publish the environment and the
-   session never starts.
+1. The compositor never started. The script exits 127 when no Hyprland binary is found,
+   and a failed launch is retried once with software GL. If that also fails, the display
+   manager returns the user to the login screen.
+2. `$XDG_RUNTIME_DIR` never appeared. The script waits, tries to create it, and exits if
+   it is still missing. elogind creates `/run/user/$UID`. turnstile is configured with
+   `manage_rundir = no`, so it does not.
 3. The session file is missing or its `Exec=` line points at a file that is not there.
 4. The shell failed to start after a successful compositor start. The desktop is empty, but
    the session is alive.
@@ -787,7 +860,7 @@ greeter.
 of this — or from another session:
 
 ```bash
-journalctl -b -u sddm.service
+sudo sv status sddm elogind seatd turnstiled
 cat ~/.local/state/toren/session.log
 ```
 
@@ -825,8 +898,8 @@ command.
 
 | Question                              | Why it matters                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ~~The login screen's display server~~ | **Settled** — SDDM in Wayland greeter mode with a Weston kiosk compositor hosted by Toren. The package manifest keeps the Xorg metapackage excluded. See [architecture.md](architecture.md#what-draws-the-login-screen).                                                                                                   |
-| ~~The Secret portal~~                 | **Settled** — `xdg-desktop-portal-lxqt`, named for Secret in `toren-portals.conf`; see [the portal seam](architecture.md#the-portal-seam). [The secret gap](#the-secret-gap) is the failure mode if it reopens.                                                                                                            |
+| ~~The login screen's display server~~ | **Settled** — SDDM in Wayland greeter mode with a Weston kiosk compositor hosted by Toren. The package manifest ships `xorg-server-xwayland` and does not install an Xorg server. See [architecture.md](architecture.md#what-draws-the-login-screen).                                                                                                   |
+| ~~The Secret portal~~                 | **Settled** — `xdg-desktop-portal-lxqt`, named for Secret in `asura-portals.conf`; see [the portal seam](architecture.md#the-portal-seam). [The secret gap](#the-secret-gap) is the failure mode if it reopens.                                                                                                            |
 | The shell as a portal backend         | The shell owns `org.freedesktop.Notifications`, so every ordinary application is served. The portal's own Notification interface still resolves to the GTK backend, because the shell is not a registered portal backend. Whether it becomes one decides whether a portal client sees the shell's surface or a GTK window. |
 | The `toren-session` script's scope    | It is the session entry point today. Whether it also owns the pre-flight checks — the portal preference file, the PAM stack, the keyring — is not decided. The failure modes above are all "something was wrong and nobody was told", and that is the argument for it.                                                     |
 | ~~Idle reporting to logind~~          | **Settled** — hypridle drives the timers from the `org.toren.desktop` idle keys (see [lock.md](lock.md)), so nothing relies on logind's own `IdleAction`.                                                                                                                                                                  |

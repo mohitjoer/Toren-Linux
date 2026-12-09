@@ -268,3 +268,4 @@ hl.bind("XF86TouchpadOff", hl.dsp.exec_cmd("toren-touchpad off"), { locked = tru
 
 -- Thermal and fan profiles (Fn+F5 on ASUS TUF/ROG and laptops with fan switch keys)
 hl.bind("XF86Launch4", hl.dsp.exec_cmd("fan-profile"), { locked = true })
+hl.bind("SUPER + F12", hl.dsp.exec_cmd("toren-cmd-screensaver"))

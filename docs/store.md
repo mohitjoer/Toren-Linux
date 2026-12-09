@@ -9,12 +9,12 @@ The tree in this repository keeps byte-identical mirrors of the standalone store
 - `shell/store/` and `shell/store.qml` mirror `ui/`
 - `desktop/catalog/` mirrors `catalog/`
 
-CI parity is automatically enforced on every push and PR via `.github/workflows/store-sync.yml`.
+CI parity is checked by `.github/workflows/store-sync.yml` on pushes and pull requests that touch the store tree (`desktop/cmd/toren-store/`, `shell/store/`, `shell/store.qml`, `desktop/catalog/`, and the workflow itself), and once a day.
 
 | Component                     | Path                                                            | Function                                                                                   |
 | ----------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `toren-store` (`toren-store`) | `desktop/cmd/toren-store` (binary `/usr/bin/toren-store`)       | The Go data plane: catalogue, search, check, install, remove, open, settings.              |
-| Store Window                  | `shell/store.qml`, `shell/store/` (`/usr/share/toren/store/ui`) | Quickshell showroom window: discover stage, search shelf, product overlays.                |
+| Store Window                  | `shell/store.qml`, `shell/store/` (`/usr/share/toren/shell/store.qml`, `/usr/share/toren/shell/store/`) | Quickshell showroom window: discover stage, search shelf, product overlays. The launcher and `toren-store open` both start `/usr/share/toren/shell/store.qml`. |
 | Catalog                       | `desktop/catalog/` (`/usr/share/toren/store/catalog/`)          | Local catalogue JSON (`plugins/`, `themes/`, `barstyles/`). Updated without recompilation. |
 | Launcher                      | `session/toren-store` (`/usr/share/toren/session/toren-store`)  | Starts the store window under a single-instance lock.                                      |
 
@@ -22,15 +22,22 @@ CI parity is automatically enforced on every push and PR via `.github/workflows/
 
 The store UI executes `toren-store install CATEGORY ID`. The data plane outputs JSON progress events on stdout (`{"stage":"...", "percent":...}`) and status or error messages on stderr.
 
+Before a non-app install, the window-manager gate (below) can refuse the item. Native `apps` skip that check.
+
+### The window-manager gate
+
+A catalogue item may name the window manager it was written for (`requiredWindowManager`). `toren-store install` reads the running provider from `toren wm status` (`Provider: <name>`) and refuses the install when the names differ. An item that names no manager is installed on any session. A missing or unreadable `toren wm status` leaves the item installable. Removal goes straight to the provider, so an installed copy can still be removed. `apps` skip this check.
+
 ### 1. Applications (`apps`)
 
-Applications are native packages.
+The apps shelf mixes curated native packages with Flatpak application ids.
 
-1. The store uses native package management tools (`xbps-query`, `xbps-install`, `xbps-remove`).
-2. Elevated transactions run through `pkexec`, querying the active desktop authentication agent (`toren-shell` polkit agent) for authorization.
-3. Progress transitions through defined stages: `AUTHORIZING`, `DOWNLOADING`, and `INSTALLING` (or `REMOVING`).
-4. If authentication is canceled or denied, `pkexec` returns cleanly and the store presents a clear authorization message.
-5. `toren-store` ignores `SIGPIPE` and `SIGHUP` to ensure background package transactions finish cleanly even if the window closes.
+1. Native packages are queried with `xbps-query` and changed with `xbps-install -y` or `xbps-remove -y`.
+2. Those transactions run through `pkexec`, which asks the desktop authentication agent (`toren-shell`'s polkit agent). This path is separate from `toren pkg` / `tpm`: that front end runs `xbps-install` behind `sudo` in the terminal (`desktop/cmd/toren/pkg.go`).
+3. A native install emits `AUTHORIZING`, then `INSTALLING`. A native removal emits `AUTHORIZING`, then `REMOVING`.
+4. When `pkexec` exits 126 or 127, the store reports that authorization was declined or that no authentication agent is running.
+5. An id with at least three dot-separated labels (the Flatpak application-id shape, such as `org.mozilla.firefox`) is installed or removed with `flatpak` for the current user. Install adds the `flathub` remote when it is missing (`flatpak remote-add --user --if-not-exists`), then runs `flatpak install --user -y --noninteractive flathub ID`. Install emits `AUTHORIZING` then `INSTALLING`; removal runs `flatpak uninstall --user -y` and emits `REMOVING`.
+6. `toren-store` ignores `SIGPIPE` and `SIGHUP` so a package transaction continues if the window closes. `SIGTERM` and `SIGINT` cancel it.
 
 ### 2. Plugins (`plugins`)
 
@@ -49,26 +56,26 @@ Themes modify desktop styling and colors:
 
 ### 4. Bar Styles (`barstyles`)
 
-Bar styles (`top`, `side`) belong to Toren's own shell, removed in `acca0f6`: the default desktop does not read `barStyle`, so installing one changes nothing there. The default desktop's bar is set in **Settings → Desktop → Bar & dock**.
+Bar styles (`top`, `side`) are the built-ins this category still lists. `toren-store install barstyles <id>` returns `the <id> bar style is built in and already installed`, and `remove` returns `the <id> bar style is built in and cannot be removed`. Neither writes `barStyle`. They belonged to Toren's own shell, removed in `acca0f6`. The default desktop's bar is set in **Settings → Desktop → Bar & dock**, stored in `~/.config/toren/desktop/config.json` (`shell/hub/schema/DesktopShellPage.js`).
 
 ## CLI Commands
 
 ```text
 toren-store catalog [--refresh] [--category ID]    JSON: categories and items
 toren-store check                                  JSON: {"revision","updateAvailable","offline"}
-toren-store search QUERY                           JSON: {"items": [...]} from repository
+toren-store search QUERY                           JSON: {"items": [...]} from xbps and flatpak
 toren-store install CATEGORY ID                    Streamed progress lines on stdout, status on stderr
 toren-store remove CATEGORY ID                     Streamed progress lines on stdout, status on stderr
 toren-store open SECTION                           discover | library | window section
-toren-store settings CATEGORY [ID]                 Navigates Settings Hub (toren-shell hub open)
+toren-store settings CATEGORY [ID]                 Hub page for that category via toren-shell hub open; the id is unused
 ```
 
 ### Catalog Categories
 
-- `apps`: Curated desktop applications with summaries, descriptions, and install status queryable via `xbps-query`.
-- `plugins`: Antigravity and Toren Linux plugins from verified upstreams.
+- `apps`: Curated desktop applications, native packages and Flatpak ids, with summaries, descriptions, and install status from `xbps-query -l` or `flatpak list`.
+- `plugins`: Toren Linux plugins whose catalogue entries name an upstream repository. The two entries shipped in `desktop/catalog/plugins/` are `media-hud` and `sysmon-glance`.
 - `themes`: Local and curated desktop themes.
-- `barstyles`: Built-in bar styles for desktop customization.
+- `barstyles`: Built-in `top` and `side` entries. Install and remove are refused. The default desktop's bar is set under **Settings → Desktop → Bar & dock**.
 
 ## Revisions and Update Checks
 
@@ -80,12 +87,12 @@ Every freshly built catalog computes a deterministic revision hash (SHA-256 over
 
 ## Search
 
-`toren-store search <query>` queries native repository indices using `xbps-query -Rs`, ranking exact matches first, filtering system libraries and debug packages, and combining results with installed state.
+`toren-store search <query>` runs `xbps-query -Rs` and, when `flatpak` is installed, `flatpak search`. Hits are ranked exact name, then prefix, then substring, capped at 60, and each row includes installed state from `xbps-query -l` or `flatpak list`.
 
 ## Deep Links & Settings Navigation
 
-- `toren-store open [section]` activates or raises the single-instance store window and navigates to the target section (`discover`, `library`, `apps`, etc.).
-- `toren-store settings CATEGORY [ID]` directly opens the relevant section in Toren Settings Hub (`toren-shell hub open`).
+- `toren-store open SECTION` starts `session/toren-store` (the single-instance lock drops a second start) and then calls `quickshell ipc` `nav open` on that section. The section is required. Accepted names include `discover`, `library`, `apps`, `themes`, `plugins`, and `barstyles`.
+- `toren-store settings CATEGORY [ID]` runs `toren-shell hub open` on the Hub page for that category: `themes` and `rices` open `appearance`, `plugins` and `bundles` open `addons`, `barstyles` opens `bar-studio`, and `fastfetch` opens `fastfetch`. The optional id is accepted and left unused. Any other category is rejected.
 
 ## Test Suite
 

@@ -7,8 +7,8 @@ runs.
 
 | Piece           | Where                                                             | Job                                                                            |
 | --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| hyprlock        | `session/hyprland/hyprlock.conf`                                  | the look: blurred wallpaper, clock, date, password field, battery, now playing |
-| hypridle        | `session/hyprland/hypridle.conf`                                  | the idle stages (dim, lock, screen off) and locking before sleep               |
+| hyprlock        | `session/hyprland/hyprlock.conf`                                  | the look: blurred wallpaper, clock, date, password field, battery              |
+| hypridle        | `session/hyprland/hypridle.conf`                                  | dim, an ungated screensaver, lock, screen off, and locking before sleep        |
 | `toren-idle`    | `session/toren-idle`, `system/runit/user-services/toren-idle/run` | runs hypridle with the timeouts                                                |
 | the desktop     | `shell-desktop/scripts/colors/switchwall.sh`                      | keeps the lock's wallpaper link current                                        |
 | Lockscreen page | `shell/hub/pages/LockscreenPage.qml`                              | says what is missing; locks now                                                |
@@ -19,35 +19,49 @@ runs.
 `idle-lock-seconds`; 0 means never. hypridle cannot read GSettings, so
 `toren-idle start` reads them with `gsettings` and exports `ASURA_IDLE_DIM`,
 `ASURA_IDLE_BLANK` and `ASURA_IDLE_LOCK`, leaving a variable unset for a 0.
-`hypridle.conf` wraps each listener in `# hyprlang if VAR`, so an unset variable
-drops its stage. There is no generated file.
+`hypridle.conf` wraps the dim, lock and screen-off listeners in `# hyprlang if VAR`,
+so an unset variable drops that stage. A fourth listener is not gated: at 300
+seconds it runs `toren-cmd-screensaver`. There is no generated file.
 
-A write through `toren config set` calls the shell's `reloadSettings`, which runs
-`toren-idle apply`: it restarts the service only when a timeout differs from the
-one it started with. A change made by hand takes effect at the next
-`toren-idle apply` or login.
+`toren config set` asks a running shell for `reloadSettings`
+(`desktop/cmd/toren/config.go`). On the default desktop that function is empty
+(`shell-desktop/toren/TorenBridge.qml`), and nothing in the tree calls
+`toren-idle apply` after a write. `apply` restarts idle only when the three
+timeouts differ from the ones it started with. If `systemctl` is on `PATH` it
+runs `systemctl --user try-restart toren-idle.service`; otherwise, when
+`~/.config/service/toren-idle` exists, it runs `sv restart` on that service;
+otherwise it `pkill`s `hypridle`.
+A change made by hand or in the Hub takes effect at the next `toren-idle apply`,
+service restart, or login.
 
 ## One clock
 
 hypridle is the only idle clock. It respects D-Bus and elogind inhibitors (a
 browser playing a video, Keep Awake) as well as Wayland ones. The dim stage does
-not touch the backlight: it writes `dim` to `$XDG_RUNTIME_DIR/toren-idle`, the
-shell watches that file and draws the scrim, and `awake` on activity clears it.
-The screen-off stage is `hyprctl dispatch dpms off`, so there is no blank scrim.
+not touch the backlight: it writes `dim` to `$XDG_RUNTIME_DIR/toren-idle`, and
+`awake` on activity clears it. Nothing in the current desktop reads that file.
+The screen-off stage is `hyprctl dispatch 'hl.dsp.dpms({ action = "off" })'`,
+and resume turns DPMS back on, so there is no blank scrim.
 
 ## The lock command
 
-`toren-shell lock` is what every trigger runs (the bind, hypridle's lock stage,
-`loginctl lock-session`, before sleep). It must:
+`toren-shell lock` is the client of the `toren-shell` daemon
+(`desktop/cmd/toren-shell/main.go` forwards every ordinary verb over the socket;
+`desktop/cmd/toren-shell/actions.go` starts hyprlock). Super+L, hypridle's lock
+stage, and hypridle's `before_sleep_cmd` all run that command. The client
+fails if the daemon is not reachable. When the daemon handles it:
 
-1. do nothing, successfully, when this user's hyprlock is already running;
-2. run `hyprlock -c CONF`, with CONF the first readable of
+1. it returns success and starts nothing when this user's hyprlock is already running;
+2. it runs `hyprlock -c CONF`, with CONF the first path that exists of
    `~/.config/toren/hyprland/hyprlock.conf` and
-   `/usr/share/toren/hyprland/hyprlock.conf` (hyprlock exits without locking
-   when its config is missing, as a bare `hyprlock` does with no
-   `~/.config/hypr/hyprlock.conf`);
-3. work when the daemon is not running, since hypridle calls it directly;
-4. fail loudly when hyprlock is not installed.
+   `/usr/share/toren/hyprland/hyprlock.conf`, or plain `hyprlock` when neither exists;
+3. it fails with an error that names hyprlock when hyprlock is not installed.
+
+`loginctl lock-session` is not wired to this command. The default desktop's
+Lock button runs `toren-shell lock` and falls back to `loginctl lock-session`
+only if that fails (`shell-desktop/modules/common/functions/Session.qml`).
+The daemon's own sleep path also locks before suspend
+(`desktop/cmd/toren-shell/sleepwake.go`).
 
 ## Choices and limits
 
@@ -56,11 +70,15 @@ The screen-off stage is `hyprctl dispatch dpms off`, so there is no blank scrim.
   on `XDG_CONFIG_DIRS` for it.
 - `inhibit_sleep = 3` makes the machine wait for the lock before it suspends. If
   hyprlock never starts, logind suspends after its delay anyway.
-- hyprlock's own fingerprint support is left off. Void's `libpam-fprintd` puts
-  the reader in the PAM stack, and enabling both would have each ask for it.
-- The lock background is a link at `~/.config/toren/current/background`, kept at
-  the current wallpaper by the desktop's `switchwall.sh` whenever the wallpaper
-  changes. A video wallpaper keeps the last image.
+- hyprlock's own fingerprint support is left off (`hyprlock.conf` has no
+  fingerprint block). `toren enable fingerprint` installs `fprintd` and adds
+  `pam_fprintd.so` to `/etc/pam.d/hyprlock` (`desktop/cmd/toren/fingerprint.go`,
+  `fprintd` in `system/packages-void.yaml`). Turning on hyprlock's own reader
+  as well would ask twice.
+- The lock background is a link at `~/.config/toren/current/background`.
+  `shell-desktop/scripts/colors/switchwall.sh` points it at the wallpaper,
+  including a video. hyprlock cannot draw a video, so a video path falls back
+  to the solid colour in `hyprlock.conf`.
 - **The dim stage draws nothing under the default desktop.** hypridle still
   writes `dim` to `$XDG_RUNTIME_DIR/toren-idle` on time, but the only reader was
   Toren's own shell (`shell/Idle.qml`, removed in `acca0f6`), so the
@@ -69,5 +87,10 @@ The screen-off stage is `hyprctl dispatch dpms off`, so there is no blank scrim.
 - There is no suspend stage: `org.toren.desktop` has no key for it. Adding
   `idle-suspend-seconds` (schema and registry page) and one more `# hyprlang if`
   block in `hypridle.conf` that runs `toren-shell suspend` is all it takes.
-- Session confirmations (logout, reboot, shutdown) are the desktop's session
-  screen (**Ctrl+Alt+Delete**); nothing offers suspend or hibernate to confirm.
+- **Ctrl+Alt+Delete** opens the session screen
+  (`shell-desktop/modules/ii/sessionScreen/SessionScreen.qml` when
+  `panelFamily` is `ii`, the default). It offers Lock, Sleep, Logout, Shutdown,
+  Reboot, and Firmware. Sleep runs `loginctl suspend`, then `systemctl suspend`
+  if that fails. `Session.hibernate()` is implemented in
+  `shell-desktop/modules/common/functions/Session.qml` and is not a button on
+  that screen.

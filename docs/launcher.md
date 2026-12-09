@@ -15,8 +15,11 @@ the overview's search; there is no separate launcher window.
 
 ## Prefixes
 
-Typed first, a prefix sends the query to one kind of result. They are settings, shown in
-**Settings → Desktop → Tools → Search prefixes**:
+Typed first, a prefix sends the query to one kind of result. They live in
+`~/.config/toren/desktop/config.json`. **Settings → Desktop → Tools → Search prefixes**
+edits every row below except quick actions: `search.prefix.action` defaults to `/` in
+`shell-desktop/modules/common/Config.qml` and is not a row in
+`shell/hub/schema/DesktopShellPage.js`.
 
 | Prefix | Searches        | Setting                     |
 | ------ | --------------- | --------------------------- |
@@ -33,8 +36,9 @@ The web search opens `search.engineBaseUrl` with the query appended. **Forgiving
 
 ## History
 
-Toren's own shell (`shell/`, removed in `acca0f6`) had a separate launcher window in
-`shell/modules/launcher/`, styled from `~/.config/toren/launcher.json` with providers for
-files, packages and radio. None of that runs under the default desktop, and the Hub's
-**App Launcher** page, which edits `launcher.json`, shows only when the removed shell is
-selected.
+Toren's own shell (removed in `acca0f6`) had a separate launcher window in
+`shell/modules/launcher/`, styled from `~/.config/toren/launcher.json`, with providers
+that included file search (`find`), packages and radio. None of that runs under the
+default desktop. The Hub's **App Launcher** page still edits `launcher.json`, and
+`shell/hub/Hub.qml` lists it only when `org.toren.shell desktop-shell` is `toren`.
+There is no `shell/shell.qml` and no `shell/modules/launcher/` for that choice to start.

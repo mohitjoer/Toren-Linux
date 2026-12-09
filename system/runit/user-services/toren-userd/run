@@ -18,4 +18,21 @@ GFX=/usr/share/toren/session/toren-graphics-env
 # shellcheck source=/dev/null
 if [ -r "$GFX" ]; then . "$GFX"; fi
 
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR="$RUNTIME_DIR"
+for sock in "$RUNTIME_DIR"/wayland-[0-9]*; do
+	if [ -S "$sock" ]; then
+		export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-$(basename "$sock")}"
+		break
+	fi
+done
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$RUNTIME_DIR/hypr" ]; then
+	for sig_dir in $(ls -td "$RUNTIME_DIR"/hypr/*_* 2>/dev/null); do
+		if [ -S "$sig_dir/.socket.sock" ]; then
+			export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$sig_dir")"
+			break
+		fi
+	done
+fi
+
 exec /usr/bin/toren-userd

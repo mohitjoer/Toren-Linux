@@ -10,13 +10,13 @@ import (
 )
 
 // session.go runs the session power actions the confirmation dialog triggers.
-// Reboot and shutdown are system-level, so they go through systemctl. Logout
-// ends the session by asking the compositor to exit, through the wm seam.
+// Reboot and shutdown are system-level, so they go through loginctl (elogind).
+// Logout ends the session by asking the compositor to exit, through the wm seam.
 //
 // There is deliberately no suspend action: the reference tree has none.
 var sessionActions = map[string][]string{
-	"reboot":   {"systemctl", "reboot"},
-	"shutdown": {"systemctl", "poweroff"},
+	"reboot":   {"loginctl", "reboot"},
+	"shutdown": {"loginctl", "poweroff"},
 }
 
 // sessionActionArgv returns the argv for a session power action, or false for an

@@ -68,7 +68,7 @@ it also updates all base system packages (XBPS) and creates a Btrfs snapshot.
   --wait           wait for CI still running on the newest commit instead of
                    taking the last one that passed
 
-Order: system packages (as root), then Toren from its branch (dev-unstable by
+Order: system packages (as root), then Toren from its branch (main by
 default), Flatpaks, and a refresh of the running desktop.
 
 Toren follows the branch safely: the fetch is bounded and never prompts (offline,

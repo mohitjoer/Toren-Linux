@@ -117,6 +117,8 @@ Rectangle {
     readonly property var shrinkable: (probe && probe.partitions) ? probe.partitions.filter(function (p) { return p.shrinkable; }) : []
     function gib(mib) { return (mib / 1024).toFixed(mib >= 102400 ? 0 : 1) + " GB"; }
     function runProbe() {
+        probeProc.running = false;
+        root.probing = false;
         root.probe = null;
         root.shrinkPart = "";
         if (root.selectedDisk === "" || root.installMode !== "alongside") return;
@@ -128,7 +130,6 @@ Rectangle {
             'elif sudo -n true 2>/dev/null; then exec sudo "$BIN" --probe "$1"',
             'else exec pkexec "$BIN" --probe "$1"; fi'
         ].join("\n"), "toren-installer-ui", root.selectedDisk];
-        probeProc.running = false;
         probeProc.running = true;
     }
     onSelectedDiskChanged: runProbe()
@@ -175,8 +176,17 @@ Rectangle {
     }
     // Alongside: room for Toren is either free space already there, or space
     // freed by shrinking one partition (the probe says which can be shrunk).
+    readonly property bool alongsideHasEsp: {
+        if (!probe || !probe.partitions) return false;
+        for (var i = 0; i < probe.partitions.length; i++) {
+            var fs = (probe.partitions[i].fs || "").toLowerCase();
+            if (fs === "vfat" || fs === "fat32") return true;
+        }
+        return false;
+    }
     readonly property bool alongsideReady: {
         if (!probe || probe.error) return false;
+        if (probe.ptable === "msdos" || !alongsideHasEsp) return false;
         if (shrinkPart !== "") return shrinkInfo !== null && shrinkTorenMiB >= 20480;
         return (probe.largestFreeMiB || 0) >= 20480;
     }
@@ -441,6 +451,7 @@ Rectangle {
         stdout: StdioCollector { id: probeOut }
         onExited: (code) => {
             root.probing = false;
+            if (root.installMode !== "alongside") return;
             try { root.probe = JSON.parse(probeOut.text); }
             catch (e) { root.probe = { "error": I18n.tr("Could not read the disk (%1)").arg(code) }; }
         }
@@ -485,7 +496,7 @@ Rectangle {
 
     Process {
         id: rebootProc
-        command: ["sh", "-c", "systemctl reboot || loginctl reboot || sudo reboot"]
+        command: ["sh", "-c", "loginctl reboot || sudo -n reboot || sudo -n /sbin/reboot"]
     }
 
     // ── layout: left step rail + main step body ─────────────────────────────
@@ -931,6 +942,23 @@ Rectangle {
                                     color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fBody
                                 }
                             }
+                            Text {
+                                visible: root.probe !== null && !root.probe.error && root.probe.partitions && root.probe.partitions.length > 0
+                                text: I18n.tr("PARTITIONS ON THIS DISK")
+                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel
+                            }
+                            Repeater {
+                                model: (root.probe && root.probe.partitions) ? root.probe.partitions : []
+                                delegate: Text {
+                                    required property var modelData
+                                    width: parent ? parent.width : 0
+                                    wrapMode: Text.WordWrap
+                                    text: "\u2022  " + modelData.device
+                                        + (modelData.label ? " — " + modelData.label : "")
+                                        + " (" + (modelData.fs ? modelData.fs.toUpperCase() : I18n.tr("unformatted")) + ", " + root.gib(modelData.sizeMiB) + ")"
+                                    color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                                }
+                            }
 
                             Text { visible: root.probe !== null && !root.probe.error; text: I18n.tr("ROOM FOR TOREN"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
                             Flow {
@@ -966,7 +994,7 @@ Rectangle {
                                 color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                             Repeater {
-                                model: (root.probe && root.probe.partitions) ? root.probe.partitions.filter(function (p) { return !p.shrinkable; }) : []
+                                model: (root.probe && root.probe.partitions) ? root.probe.partitions.filter(function (p) { return !p.shrinkable && p.sizeMiB >= 2048; }) : []
                                 delegate: Text {
                                     required property var modelData
                                     width: parent ? parent.width : 0
@@ -1018,7 +1046,7 @@ Rectangle {
                                         radius: 8
                                         color: Tokens.ink
                                         border.width: 2
-                                        border.color: Tokens.bg
+                                        border.color: Tokens.paper
                                     }
                                 }
                                 Item {
@@ -1358,7 +1386,10 @@ Rectangle {
                         visible: root.step === 4 && root.installDone && root.installOk
                         primary: true
                         text: I18n.tr("Reboot Now")
-                        onClicked: rebootProc.running = true
+                        onClicked: {
+                            rebootProc.running = false;
+                            rebootProc.running = true;
+                        }
                     }
                 }
             }

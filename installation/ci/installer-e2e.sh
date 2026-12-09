@@ -6,9 +6,8 @@
 #   MODE plain  Btrfs, no encryption. The installed disk is then booted in
 #               QEMU (BIOS), and the test passes when runit reaches stage 2.
 #   MODE luks   Btrfs on LUKS2. The installed disk is unlocked with the
-#               passphrase and its crypttab, fstab and GRUB command line are
-#               checked. (Booting it would need the passphrase typed on the
-#               serial console; that is a follow-up.)
+#               passphrase, its crypttab, fstab and GRUB command line are
+#               checked, then it is booted in QEMU and unlocked over serial.
 #
 # The installer that runs is this checkout's installation/toren-installer.sh,
 # inside the ISO's own live rootfs (read-only, with a tmpfs overlay on top),
@@ -37,6 +36,7 @@ CHROOT="$WORK/chroot"
 DISK="$WORK/disk.img"
 TARGET_MNT="$WORK/target"
 LOOP=""
+SERIAL_HELPER_PID=""
 PASSPHRASE="toren-ci-passphrase"
 USER_NAME="ciuser"
 USER_PASS="ci-password-123"
@@ -54,7 +54,8 @@ cleanup() {
 	[ -e /dev/mapper/toren_ci ] && sudo cryptsetup close toren_ci
 	[ -e /dev/mapper/toren_root ] && sudo cryptsetup close toren_root
 	[ -n "$LOOP" ] && sudo losetup -d "$LOOP"
-	[ -f "$WORK/qemu.pid" ] && sudo kill "$(cat "$WORK/qemu.pid")" 2>/dev/null
+	[ -f "$WORK/qemu.pid" ] && sudo kill "$(sudo cat "$WORK/qemu.pid")" 2>/dev/null
+	[ -n "$SERIAL_HELPER_PID" ] && kill "$SERIAL_HELPER_PID" 2>/dev/null
 	sudo rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -141,9 +142,24 @@ if [ "$MODE" = luks ]; then
 	sudo grep -q "rd.luks.uuid=$LUKS_UUID" "$TARGET_MNT/boot/grub/grub.cfg" || { echo "::error::grub.cfg lacks rd.luks.uuid"; exit 1; }
 	sudo grep -qE '^UUID=[^ ]+ +/ +btrfs' "$TARGET_MNT/etc/fstab" || { echo "::error::fstab has no Btrfs root"; exit 1; }
 	sudo grep -qE ' /boot +ext4' "$TARGET_MNT/etc/fstab" || { echo "::error::fstab has no /boot"; exit 1; }
-	log "LUKS install: unlocks with the passphrase; crypttab, fstab and GRUB agree ($LUKS_UUID)"
-	exit 0
+	log "LUKS install: crypttab, fstab and GRUB agree ($LUKS_UUID)"
+	GRUB_CFG="$TARGET_MNT/boot/grub/grub.cfg"
+	# Verify session startup & Plymouth handling on the installed rootfs
+[ -x "$TARGET_MNT/etc/profile.d/toren-autologin.sh" ] || { echo "::error::missing /etc/profile.d/toren-autologin.sh" >&2; exit 1; }
+grep -q 'toren-autologin.sh' "$TARGET_MNT/etc/zsh/zprofile" || { echo "::error::zprofile does not source toren-autologin.sh" >&2; exit 1; }
+if [ "$MODE" = luks ]; then
+	grep -q 'GETTY_ARGS="--autologin' "$TARGET_MNT/etc/sv/agetty-tty1/conf" || { echo "::error::missing tty1 autologin for luks install" >&2; exit 1; }
+else
+	grep -q 'plymouth' "$TARGET_MNT/etc/rc.local" || { echo "::error::missing plymouth quit in rc.local for plain install" >&2; exit 1; }
 fi
+
+sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
+	sudo umount "$TARGET_MNT/boot"
+	sudo umount "$TARGET_MNT"
+	sudo cryptsetup close toren_ci
+	sudo losetup -d "$LOOP"
+	LOOP=""
+else
 
 # ── 3b. Plain: boot the installed disk ──────────────────────────────────────
 # The installed command line is quiet and ends on console=tty0. For the test,
@@ -152,19 +168,76 @@ ROOT_PART="${LOOP}p1"
 sudo mount -o subvol=@ "$ROOT_PART" "$TARGET_MNT"
 GRUB_CFG="$TARGET_MNT/boot/grub/grub.cfg"
 sudo test -s "$GRUB_CFG" || { echo "::error::no grub.cfg on the installed disk"; exit 1; }
+# Verify session startup & Plymouth handling on the installed rootfs
+[ -x "$TARGET_MNT/etc/profile.d/toren-autologin.sh" ] || { echo "::error::missing /etc/profile.d/toren-autologin.sh" >&2; exit 1; }
+grep -q 'toren-autologin.sh' "$TARGET_MNT/etc/zsh/zprofile" || { echo "::error::zprofile does not source toren-autologin.sh" >&2; exit 1; }
+if [ "$MODE" = luks ]; then
+	grep -q 'GETTY_ARGS="--autologin' "$TARGET_MNT/etc/sv/agetty-tty1/conf" || { echo "::error::missing tty1 autologin for luks install" >&2; exit 1; }
+else
+	grep -q 'plymouth' "$TARGET_MNT/etc/rc.local" || { echo "::error::missing plymouth quit in rc.local for plain install" >&2; exit 1; }
+fi
+
 sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
 sudo umount "$TARGET_MNT"
 sudo losetup -d "$LOOP"
 LOOP=""
+fi
 
 ACCEL="-cpu qemu64"
 [ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
+SERIAL_SOCKET="$WORK/serial.sock"
+if [ "$MODE" = luks ]; then
+	sudo python3 - "$SERIAL_SOCKET" "$OUT/serial.log" "$PASSPHRASE" <<'PY' &
+import re
+import socket
+import sys
+import time
+
+sock_path, log_path, passphrase = sys.argv[1:]
+deadline = time.time() + 90
+while time.time() < deadline:
+    try:
+        stream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stream.connect(sock_path)
+        break
+    except OSError:
+        time.sleep(0.1)
+else:
+    raise SystemExit("serial helper: QEMU socket did not open")
+
+prompt = re.compile(rb"passphrase|password|unlock", re.I)
+sent = False
+buf = b""
+with open(log_path, "ab", buffering=0) as log:
+    while True:
+        data = stream.recv(4096)
+        if not data:
+            break
+        log.write(data)
+        if not sent:
+            buf = (buf + data)[-256:]
+            if prompt.search(buf):
+                stream.sendall(passphrase.encode() + b"\n")
+                sent = True
+PY
+	SERIAL_HELPER_PID=$!
+fi
 log "booting the installed disk ($ACCEL)"
 # shellcheck disable=SC2086
-sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 \
-	-drive file="$DISK",format=raw,if=virtio \
-	-display none -serial file:"$OUT/serial.log" \
-	-daemonize -pidfile "$WORK/qemu.pid"
+if [ "$MODE" = luks ]; then
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -chardev socket,id=serial,path="$SERIAL_SOCKET",server=on,wait=off \
+		-serial chardev:serial -qmp unix:"$WORK/qmp.sock",server,nowait \
+		-runas "$(id -un)" -daemonize -pidfile "$WORK/qemu.pid"
+else
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -serial file:"$OUT/serial.log" \
+		-daemonize -pidfile "$WORK/qemu.pid"
+fi
 
 booted=0
 for i in $(seq 1 120); do
@@ -184,4 +257,49 @@ tail -n 60 "$OUT/serial.log" 2>/dev/null || true
 if [ "$booted" -ne 1 ]; then
 	echo "::error::the installed system did not reach runit stage 2"
 	exit 1
+fi
+
+if [ "$MODE" = luks ]; then
+	sleep 15
+	sudo python3 - "$WORK/qmp.sock" <<'PY' || true
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+s.recv(1024)
+s.sendall(b'{"execute":"qmp_capabilities"}\n')
+s.recv(1024)
+s.sendall(b'{"execute":"system_powerdown"}\n')
+s.recv(1024)
+s.close()
+PY
+	for _ in $(seq 1 20); do
+		sudo test -f "$WORK/qemu.pid" || break
+		QPID=$(sudo cat "$WORK/qemu.pid" 2>/dev/null || true)
+		[ -n "$QPID" ] && sudo kill -0 "$QPID" 2>/dev/null || break
+		sleep 1
+	done
+	QPID=$(sudo cat "$WORK/qemu.pid" 2>/dev/null || true)
+	if [ -n "$QPID" ]; then
+		sudo kill "$QPID" 2>/dev/null || true
+		sudo rm -f "$WORK/qemu.pid"
+		sleep 2
+	fi
+	LOOP=$(sudo losetup -fP --show "$DISK")
+	printf '%s' "$PASSPHRASE" | sudo cryptsetup open --key-file=- "${LOOP}p2" toren_ci_verify
+	sudo mount -o subvol=@home /dev/mapper/toren_ci_verify "$TARGET_MNT"
+	SESSION_LOG="$TARGET_MNT/$USER_NAME/.local/state/toren/session.log"
+	echo "== session.log =="
+	sudo cat "$SESSION_LOG" 2>/dev/null || true
+	if ! sudo test -s "$SESSION_LOG"; then
+		sudo umount "$TARGET_MNT" 2>/dev/null || true
+		sudo cryptsetup close toren_ci_verify 2>/dev/null || true
+		sudo losetup -d "$LOOP" 2>/dev/null || true
+		LOOP=""
+		echo "::error::autologin did not start toren-session (missing $SESSION_LOG)"
+		exit 1
+	fi
+	sudo umount "$TARGET_MNT"
+	sudo cryptsetup close toren_ci_verify
+	sudo losetup -d "$LOOP"
+	LOOP=""
 fi

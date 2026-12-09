@@ -9,9 +9,11 @@ This directory is that mechanism.
 ## The three tiers
 
 [`tiers.yaml`](tiers.yaml) is the definition of a tier in Toren, and there is exactly one of
-them. The installer, the matcher and `toren hardware report` all read that file. Everything in
-this section is a rendering of it for a human reader: where the two disagree, `tiers.yaml`
-is right and this file is stale.
+them. The matcher implements the rules recorded there — probe order, exact-then-narrowing,
+and the higher-tier tie-break — and does not open the file (`system/hardware/match` reads
+only the profile directory). The installer and `toren hardware report` do not parse it
+either. Everything in this section is a rendering of it for a human reader: where the two
+disagree, `tiers.yaml` is right and this file is stale.
 
 Every machine is exactly one tier, and the tier is decided by whether a profile exists —
 not by marketing.
@@ -87,7 +89,7 @@ gpu:
 network:
   wifi:
     - driver: mt7921e
-      firmware: [linux-firmware, linux-firmware-mediatek]
+      firmware: [linux-firmware-network]
 notes: >
   Suspend requires the discrete GPU to be powered down first; the profile sets
   nvidia.PreserveVideoMemoryAllocations=1.
@@ -102,28 +104,30 @@ copyright file governs. A profile that carries something a third party wrote —
 patch, a quoted licence, firmware terms — records that work's terms in the same field.
 See [`LICENSING.md`](../../LICENSING.md).
 
-`kernel:` is one of `generic`, `hwe` or `oem`, which is exactly the `key:` list in
-[`fleet.yaml`](../../system/kernel/fleet.yaml) and is closed. `generic` and `hwe` are fleet
-flavours with an upstream package on the base layer, and each installs the fleet's common
-packages alongside itself — headers, because DKMS is unavoidable for parts of the laptop
-market. `oem` is not a flavour in that sense: it is a per-profile escape hatch for a
-machine that boots on nothing else, the fleet carries no upstream for it, and neither
-`default` nor the tier 3 fallback ever resolves to it.
+`kernel:` is one of `generic`, `hwe`, `cachyos-bore` or `oem`, which is exactly the
+`key:` list in [`fleet.yaml`](../../system/kernel/fleet.yaml) and is closed. `generic`,
+`hwe` and `cachyos-bore` are fleet flavours with an upstream package on the base layer,
+and each installs the fleet's common packages alongside itself — headers, because DKMS
+is unavoidable for parts of the laptop market. `oem` is not a flavour in that sense: it
+is a per-profile escape hatch for a machine that boots on nothing else, the fleet
+carries no upstream for it, and neither `default` nor the tier 3 fallback ever resolves
+to it.
 
-Firmware is named as packages, and only with names the base archive carries:
+Firmware is named as packages, and only with names the base archive carries. The Void
+manifest's firmware group (`system/packages-void.yaml`) is the current set:
 
-| Package shape                   | Names that exist                                                                                                                                        |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Metapackage pulling all of them | `linux-firmware`                                                                                                                                        |
-| Per-vendor, pulled in by it     | `linux-firmware-mediatek`, `linux-firmware-intel-wireless`, `linux-firmware-broadcom-wireless`, `linux-firmware-realtek`, `linux-firmware-amd-graphics` |
-| Signed audio firmware           | `firmware-sof-signed`                                                                                                                                   |
+| Package shape                   | Names that exist                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Per-device firmware             | `linux-firmware-amd`, `linux-firmware-intel`, `linux-firmware-nvidia`, `linux-firmware-network`               |
+| Signed audio firmware           | `sof-firmware`                                                                                                |
+| Microcode and the non-free repo | `intel-ucode`, `void-repo-nonfree`                                                                            |
 
-There is no `linux-firmware-nonfree` and no `firmware-nonfree`: the base layer has no
-`non-free-firmware` component, and every firmware blob it carries is in the packages
-above. The split is a property of the archive rather than of this file, so read the
-current set from `linux-firmware`'s dependencies rather than from a document, and fail
+Read the current set from that firmware group rather than from a document, and fail
 loudly on a name the archive does not carry — a profile naming a package outside the
 reviewed set does not install it, and the machine falls back to tier 3 and says so.
+[`profiles/example.yaml`](profiles/example.yaml) still lists `linux-firmware` and
+`linux-firmware-mediatek` in its annotated wifi block; those names are absent from
+the firmware group above.
 
 ## How a profile gets added
 
@@ -142,11 +146,14 @@ cheapest. It needs one machine and no code.
 
 ## Detection order
 
-The probes are not in this directory. They belong to `toren hardware`, and
-[`docs/hardware-detection.md`](../../docs/hardware-detection.md) is their implementation
-record; what this directory holds is the data they read and the tier they resolve against.
-Their order is fixed by `matching.probe_order` in [`tiers.yaml`](tiers.yaml), cheapest and
-most decisive first, so the common case never reaches the slow probes:
+The probes live in [`probe/`](probe/) in this directory (`dmi.go`, `pci.go`, `usb.go`,
+`acpi.go`, `edid.go`, and `devicetree.go`). `toren hardware`
+(`desktop/cmd/toren/hardware.go`) drives them and merges a present device tree onto
+empty match-key fields, so DMI wins where both answer. Device tree is not its own step in
+`matching.probe_order`. [`docs/hardware-detection.md`](../../docs/hardware-detection.md)
+is their implementation record. The order below is `matching.probe_order` in
+[`tiers.yaml`](tiers.yaml), cheapest and most decisive first, so the common case never
+reaches the slow probes:
 
 1. **DMI** — `sys_vendor`, `product_name`, `product_version`, `board_name`. Free, and enough
    for most profiles.
@@ -161,13 +168,14 @@ the **higher tier**, because a confirmed-working recipe beats a more specific gu
 
 ## What a profile must not contain
 
-- **Anything identifying.** No usernames, no hostnames, no serial numbers, no MAC addresses,
-  no home directory paths. `toren hardware report` strips these before emitting, and a profile
+- **Anything identifying.** No usernames, no hostnames, no serial numbers, no hardware
+  addresses, no home directory paths. `toren hardware report` strips these before emitting, and a profile
   containing them will be rejected.
-- **A kernel version pinned to a patch number.** Pin the flavour — `generic`, `hwe` or
-  `oem`, the closed set in [`fleet.yaml`](../../system/kernel/fleet.yaml) — never
-  `6.8.0-31-generic`. Profiles that pin patch versions stop matching on the next security
-  update, and a flavour name that is not a fleet key installs no kernel at all.
+- **A kernel version pinned to a patch number.** Pin the flavour — `generic`, `hwe`,
+  `cachyos-bore` or `oem`, the closed set in
+  [`fleet.yaml`](../../system/kernel/fleet.yaml) — never `6.8.0-31-generic`. Profiles that
+  pin patch versions stop matching on the next security update, and a flavour name that
+  is not a fleet key installs no kernel at all.
 - **Firmware blobs, or a firmware file path.** A profile names firmware _packages_, by the
   names above. Never a blob, never a `modinfo` filename, and never a package the archive
   does not carry.
@@ -179,8 +187,9 @@ download it. This is the failure mode that makes a Linux distribution unusable o
 machine, and it is why:
 
 - The ISO carries a broad firmware rescue bundle rather than only what detection matched.
-- `toren-firmware load <source>` accepts a USB stick, a local directory, or another machine on
-  the LAN.
+- The design recorded in [`docs/hardware-detection.md`](../../docs/hardware-detection.md)
+  has `toren-firmware load <source>` accepting a USB stick, a local directory, or another
+  machine on the LAN; no `toren-firmware` executable ships in this tree yet.
 - Tier 3 is a real tier with real behaviour, not a shrug.
 
 Any profile that documents a machine needing this should say so in `notes:`.

@@ -10,7 +10,7 @@ exec >>"$LOG" 2>&1
 echo "--- toren-session-safe $(date -Is)"
 
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=Toren
+export XDG_CURRENT_DESKTOP=ASURA
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
 export ASURA_SAFE_MODE=1

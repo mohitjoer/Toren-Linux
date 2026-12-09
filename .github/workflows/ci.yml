@@ -264,7 +264,6 @@ jobs:
   # ==========================================================================
   release-scripts:
     name: Release — script syntax
-    if: github.ref == 'refs/heads/main'
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
@@ -279,6 +278,9 @@ jobs:
       - name: ISO builder test
         run: |
           sh installation/build-iso-void_test.sh
+      - name: Installer test
+        run: |
+          sh installation/toren-installer_test.sh
       - name: apply-repo mirrors the ISO build
         run: |
           sh installation/apply-repo_test.sh

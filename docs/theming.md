@@ -1,8 +1,10 @@
 # Theming
 
 How a wallpaper becomes colours, which file carries them, and who writes it. The generator is
-Toren's own, in `desktop/internal/theme`: there is no matugen on the machine, so `toren theme` makes
-the scheme matugen would and fills the templates itself.
+Toren's own, in `desktop/internal/theme`: the `toren-shell` pipeline calls no external matugen
+binary, so `toren theme` makes the scheme matugen would and fills the templates itself. (The
+desktop shell is a different path: `shell-desktop/scripts/colors/switchwall.sh` runs the real
+`matugen` when it is installed, and `system/packages-void.yaml` ships it for that path.)
 
 ## The pipeline
 
@@ -45,8 +47,11 @@ canonical.
   terminal, GTK. There is one palette and no split between "our" surfaces and the apps.
 - A grey wallpaper has no hue to take, so no scheme invents one.
 
-The daemon and the Hub pass `--scheme` from `matugen.json`, so the default only holds if their
-shipped `schemeType` is `scheme-monochrome`; the upstream default is `scheme-tonal-spot`.
+The daemon passes `--scheme` from `matugen.json` (`schemeType`); with no `schemeType` there it
+falls back to `scheme-monochrome` (`desktop/cmd/toren-shell/matugen.go`, `matugenSchemeType` /
+`defaultMatugenKnobs`). `toren-hubd`'s own persisted-knob default is instead `scheme-tonal-spot`
+(`desktop/cmd/toren-hubd/matugen.go`, `defaultMatugenConfig`), so a Hub save that omits
+`schemeType` writes that value and overrides the monochrome default.
 
 ## Generating
 
@@ -55,8 +60,10 @@ toren theme generate [--image PATH | IMAGE] [--mode dark|light|smart] [--scheme 
     [--contrast N] [--lightness-dark N] [--lightness-light N] [--source-color-index N] [--json]
 ```
 
-`--scheme` takes the nine names the Hub lists, with or without `scheme-`. `--mode smart` follows
-the image's brightness. `--prefer` and `--dry-run` are accepted and ignored: matugen ignores
+`--scheme` takes the nine names `toren theme` lists, with or without `scheme-` (the same nine the
+wallpaper picker's scheme list carries, `shell/wallpaper-ui/qml/wallpaper/MonitorPickerPopup.qml`).
+`--mode smart` follows the image's brightness. `--prefer` and `--dry-run` are accepted and ignored:
+matugen ignores
 `--prefer` when an index is given and the daemon always gives one, and `--json` writes nothing.
 
 With `--json` the output is `{"colors": {ROLE: {"dark", "light", "default": {"color": "#rrggbb"}}},
@@ -92,8 +99,9 @@ its own:
 - Under `~/.config/toren`, a file with a mirror under `user_edits/` is left alone.
 - Under `~/.cache/toren`, the file is replaced.
 - Anywhere else, an existing file is replaced only if its first 512 bytes still carry
-  `Rendered by toren theme`; a symlink is never written through. Every shipped template has the
-  line, so keep it in one you edit.
+  `Rendered by toren theme`; a symlink is never written through. The shipped templates that write
+  outside those two directories carry the line (the `kde` template writes under `~/.cache/toren`
+  and has none), so keep it in one you edit.
 
 Each block prints `wrote`, `unchanged`, `left alone: <why>` or `error: <why>`.
 
@@ -102,15 +110,19 @@ Each block prints `wrote`, `unchanged`, `left alone: <why>` or `error: <why>`.
 | Block          | File                                                     | Reads it                                           |
 | -------------- | -------------------------------------------------------- | -------------------------------------------------- |
 | `ghostty`      | `~/.config/toren/apps/ghostty/colors`                    | `apps/ghostty/config`, with `config-file = colors` |
+| `ghostty_user` | `~/.config/ghostty/colors`                               | the user's ghostty config, with `config-file = colors`; its `post_hook` signals running ghostty (`SIGUSR2`) |
 | `btop`         | `~/.config/btop/themes/toren.theme`                      | btop, with `color_theme = "toren"`                 |
 | `qt6ct`        | `~/.config/qt6ct/colors/toren.conf`                      | qt6ct, with `color_scheme_path` set to this file   |
 | `gtk3`, `gtk4` | `~/.config/gtk-3.0/gtk.css`, `~/.config/gtk-4.0/gtk.css` | GTK apps, while "Theme apps" is on                 |
+| `kde`          | `~/.cache/toren/kdeglobals-colors.conf` (merged into `~/.config/kdeglobals`) | KDE apps through KColorScheme, while "Theme apps" is on |
 
-`config.toml` holds the first three and always renders; `apps.toml` holds the GTK pair and the
-daemon filters it by the roster. The shipped `apps/ghostty/colors` is a static default; a render
+`config.toml` holds `ghostty`, `ghostty_user`, `btop` and `qt6ct` and renders regardless of the
+"Theme apps" toggle; `apps.toml` holds the GTK pair and `kde` and renders only while it is on.
+The daemon filters both files by the roster (`desktop/cmd/toren-shell/matugen.go`,
+`matugenRenderTemplates`). The shipped `apps/ghostty/colors` is a static default; a render
 replaces it, and `toren materialize` puts the static one back until the next render.
 
-Dropped, because Toren does not ship the app: kitty, fish, yazi, KDE, cava, zathura, tmux, micro,
+Dropped, because Toren does not ship the app: kitty, fish, yazi, cava, zathura, tmux, micro,
 alacritty, OBS, Zed, Discord (vesktop, equibop), Steam, Telegram, Heroic, Obsidian, Sidra and
 toren-tunes. Papirus folders are gone too (the package is excluded, `papirus-folders` is not in the
 archive). Two more blocks of the upstream set have no reader here: the Hyprland border file (the daemon recolours the

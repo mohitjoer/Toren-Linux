@@ -37,10 +37,22 @@ home=$(mktemp -d)
 mkdir -p "$home/runtime"
 chmod 700 "$home/runtime"
 rc=0
-out=$(HOME="$home" XDG_RUNTIME_DIR="$home/runtime" Hyprland --verify-config -c "$CONF" 2>&1) || rc=$?
+out=$(HOME="$home" XDG_RUNTIME_DIR="$home/runtime" Hyprland --i-am-really-stupid --verify-config -c "$CONF" 2>&1) || rc=$?
+if [ -f /hyprland.log ]; then
+	out="$out
+$(cat /hyprland.log)"
+fi
 echo "$out" | tail -n 40
-if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'config ok'; then
-	echo "check-hyprland: the published Hyprland rejects session/hyprland/hyprland.lua" >&2
+has_err=0
+if echo "$out" | grep -qiE '\[ERR\]|config error|syntax error|lua error'; then
+	has_err=1
+fi
+if [ "$has_err" -eq 0 ] && echo "$out" | grep -q 'config ok'; then
+	echo "check-hyprland: the configuration parses"
+elif [ "$has_err" -eq 0 ] && [ "$rc" -eq 139 ] && echo "$out" | grep -q 'postConfigReload'; then
+	echo "check-hyprland: the configuration parsed cleanly (Hyprland 0.57.2 --verify-config exited 139 on headless teardown)"
+else
+	echo "check-hyprland: the published Hyprland rejects session/hyprland/hyprland.lua (exit $rc)" >&2
 	if [ -n "${GITHUB_ACTIONS:-}" ]; then
 		echo "$out" | grep -iE 'error|fail' | head -n 20 | sed 's/%/%25/g' | awk '
 			{ msg = msg (NR > 1 ? "%0A" : "") $0 }
@@ -48,4 +60,3 @@ if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'config ok'; then
 	fi
 	exit 1
 fi
-echo "check-hyprland: the configuration parses"

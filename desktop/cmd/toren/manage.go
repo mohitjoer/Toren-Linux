@@ -177,6 +177,7 @@ func sessionChecks(root string, fix bool) []func() int {
 		func() int { return reportDesktopShell(root, runner.Exec(5*time.Second)) },
 		func() int { return reportHub(root) },
 		func() int { return reportCommands(root) },
+		func() int { return reportProwl(root) },
 		func() int { return reportVoidRepo(root) },
 		func() int { return reportRunitServices(root) },
 		func() int { return reportCoreServices(root, fix) },

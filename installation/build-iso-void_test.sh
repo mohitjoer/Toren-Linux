@@ -61,10 +61,29 @@ grep -Fq 'etc/issue' "$SCRIPT"
 grep -Fq 'etc/motd' "$SCRIPT"
 grep -Fq 'DejaVuSans.ttf' "$SCRIPT"
 grep -Fq 'plymouth --quit' "$SCRIPT"
+grep -Fq 'add_dracutmodules+=" crypt btrfs plymouth "' "$SCRIPT"
+grep -Fq 'compress="zstd -3 -T0"' "$SCRIPT"
+grep -Fq -- '-i zstd' "$SCRIPT"
+grep -Fq 'rootfs.btrfs.zst' "$SCRIPT"
+grep -Fq 'btrfs subvolume create "$IMAGE_MNT/@"' "$SCRIPT"
+grep -Fq 'btrfs subvolume create "$IMAGE_MNT/@home"' "$SCRIPT"
+grep -Fq 'btrfs subvolume create "$IMAGE_MNT/@snapshots"' "$SCRIPT"
+grep -Fq 'SHA256SUM' "$SCRIPT"
+grep -Fq 'toren.console=1' "$SCRIPT"
+grep -Fq 'Console Quick-Install' "$SCRIPT"
+grep -Fq "exec sudo -n toren install" "$REPO_ROOT/session/toren-session"
 grep -Fq 'toren-store' "$SCRIPT"
 grep -Fq 'toren-prowl' "$SCRIPT"
+grep -Fq 'packaging/xbps/build-prowl.sh' "$SCRIPT"
 test -s "$REPO_ROOT/shell/agent/skills/toren/prowl.md"
 test -s "$REPO_ROOT/shell/agent/skills/toren-prowl/SKILL.md"
+test -s "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+grep -Fq 'build_style=go' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+grep -Fq 'go_import_path="github.com/Toren-Linux/prowl"' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+if ! sh -n "$REPO_ROOT/packaging/xbps/build-prowl.sh"; then
+	echo "build-iso-void_test: shell syntax check failed on packaging/xbps/build-prowl.sh" >&2
+	exit 1
+fi
 grep -Fq 'toren-store.desktop' "$SCRIPT"
 grep -Fq 'toren-store' "$REPO_ROOT/shell/Services/Dock.qml"
 test -s "$REPO_ROOT/session/applications/toren-store.desktop"
@@ -217,6 +236,8 @@ grep -Fq 'ATTR{type}=="Mains"' "$REPO_ROOT/system/udev/99-toren-power.rules"
 test -x "$REPO_ROOT/system/runit/services/toren-sysd/log/run"
 grep -Fq 'svlogd' "$REPO_ROOT/system/runit/services/toren-sysd/log/run"
 grep -Fq 'sddm' "$MANIFEST"
+grep -Eq '^[[:space:]]+- weston$' "$MANIFEST"
+grep -Fq 'install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/share/toren/session/$s"' "$SCRIPT"
 if grep -Fq 'greetd' "$MANIFEST"; then
 	echo "build-iso-void_test: greetd found in manifest" >&2
 	exit 1
@@ -237,10 +258,7 @@ grep -Fq 'cmake' "$MANIFEST"
 grep -Fq 'nvim' "$REPO_ROOT/session/hyprland/env.conf"
 
 # STAGE 5: Performance & Light Cleanup Verifications
-if grep -Fq 'xdg-desktop-portal-lxqt' "$MANIFEST"; then
-	echo "build-iso-void_test: lxqt portal found in manifest" >&2
-	exit 1
-fi
+grep -Fq 'xdg-desktop-portal-lxqt' "$MANIFEST"
 grep -Fq 'xdg-desktop-portal-hyprland' "$MANIFEST"
 grep -Fq 'xdg-desktop-portal-gtk' "$MANIFEST"
 grep -Fq 'elogind' "$MANIFEST"
@@ -284,5 +302,4 @@ if grep -Eq 'HYPR_PKGS|HYPR_CACHE|raw.githubusercontent.com/[^/]+/hyprland-void'
 fi
 
 echo "build-iso-void_test: ok"
-
 

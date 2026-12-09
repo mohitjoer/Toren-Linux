@@ -11,16 +11,39 @@ It was originally ported from another project's shell daemon. What differs on th
 ## Processes
 
 ```
-runit user supervisor
-  ├─ torend              toren-shell daemon     socket $XDG_RUNTIME_DIR/toren-shell.sock
-  └─ quickshell          quickshell -p /usr/share/toren/shell
+runit user supervisor (~/.config/service)
+  ├─ torend              /usr/bin/toren-shell daemon     socket $XDG_RUNTIME_DIR/toren-shell.sock
+  └─ quickshell          quickshell -p <shell dir>
 ```
 
-runit starts and restarts both; the daemon does not start or supervise Quickshell. It reaches the
-running shell with `quickshell ipc -p /usr/share/toren/shell call ...`, and `toren-shell reload` is
-`sv reload quickshell`. The unit has no `WAYLAND_DISPLAY` condition: nothing the daemon
-probes is a Wayland client. It conflicts with `hyprpolkitagent` because only one agent can hold
-the session's polkit slot.
+Turnstile, or [`session/runit/toren-user-services`](../session/runit/toren-user-services) when
+nothing else is supervising `~/.config/service`, starts and restarts both. The daemon does not
+start or supervise Quickshell. The quickshell run script
+([`system/runit/user-services/quickshell/run`](../system/runit/user-services/quickshell/run))
+starts `quickshell -p /usr/share/toren/shell-desktop` unless `TOREN_SHELL_DIR` or
+`ASURA_SHELL_DIR` names another directory. It switches that default to
+`/usr/share/toren/shell` only when `TOREN_DESKTOP_SHELL`, `ASURA_DESKTOP_SHELL`, or
+`org.toren.shell desktop-shell` is not `desktop` and `/usr/share/toren/shell/shell.qml`
+exists. That entry is not in this tree (`shell/shell.qml` was removed), so a `toren`
+setting still starts the desktop shell. The daemon's IPC path is separate:
+`quickshell ipc -p <dir> call ...`, where `<dir>` is `ASURA_SHELL_DIR` or
+`/usr/share/toren/shell` (`shellRoot` in `desktop/cmd/toren-shell/actions.go`). It does
+not read `TOREN_SHELL_DIR`.
+
+`toren-shell reload` runs `systemctl --user reload toren-shell.service`. Toren's `systemctl`
+helper ([`system/helpers/systemctl`](../system/helpers/systemctl)) maps that user unit to the
+`quickshell` service and `sv restart`s `~/.config/service/quickshell`. `toren reload` is a
+different command: it `sv restart`s both `quickshell` and `torend`.
+
+The `torend` run script
+([`system/runit/user-services/torend/run`](../system/runit/user-services/torend/run)) resolves
+`WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` from `$XDG_RUNTIME_DIR` when they are
+unset, because the daemon starts hyprlock and talks to the compositor, then execs the daemon
+either way. It registers its PolicyKit agent only when `ASURA_POLKIT_AGENT=1`. The run script
+sets that when `ASURA_DESKTOP_SHELL`, or `gsettings get org.toren.shell desktop-shell`,
+is `toren`, and leaves it at `0` otherwise. It does not read `TOREN_DESKTOP_SHELL`.
+The desktop shell's agent (`shell-desktop/modules/ii/polkit`) keeps the session's
+polkit slot when the value is not `toren`.
 
 The compositor is reached through `desktop/internal/wm`, in-process: `hyprctl` and Hyprland's event
 socket. `toren wm` uses the same package.
@@ -31,7 +54,7 @@ socket. `toren wm` uses the same package.
 | ----------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
 | tray              | StatusNotifier on the session bus                                                             | empty tray                         |
 | network           | NetworkManager (system bus); DNS edits through `toren-dns`                                    | no Wi-Fi controls                  |
-| power profiles    | `net.hadess.PowerProfiles` (power-profiles-daemon)                                            | control hidden                     |
+| power profiles    | `org.freedesktop.UPower.PowerProfiles` (power-profiles-daemon)                                | control hidden                     |
 | clipboard         | `wl-paste --watch`, `wl-copy`                                                                 | empty history                      |
 | night light       | `toren-cmd-nightlight`, backend `gammastep`                                                   | control hidden                     |
 | lock, sleep       | `hyprlock`; logind delay inhibitors and `PrepareForSleep`                                     | `lock` says hyprlock is missing    |
@@ -39,7 +62,7 @@ socket. `toren wm` uses the same package.
 | updates           | `toren status --json`                                                                         | no update glyph                    |
 | polkit, keyring   | polkitd, `polkit-agent-helper-1`; gnome-keyring's prompter                                    | no auth dialog                     |
 | key presses       | `/dev/input/event*`                                                                           | the topic says it cannot read them |
-| weather, holidays | open-meteo; ipwho.is only for the location `auto`; nager.at; nothing while no location is set | quiet "set a location" state       |
+| weather, holidays | open-meteo; ipwho.is only for the location `auto`; nagerholidays.com; nothing while no location is set | quiet "set a location" state       |
 
 A missing tool is detected and reported in the topic or the reply; the daemon never fails to start
 over one.
@@ -49,6 +72,8 @@ over one.
 Never against the live socket. A private runtime directory and session bus keep it away from the real
 desktop:
 
+From `desktop/`:
+
 ```
 T=$(mktemp -d); mkdir -m 700 $T/run $T/home
 XDG_RUNTIME_DIR=$T/run HOME=$T/home dbus-run-session -- \
@@ -56,4 +81,5 @@ XDG_RUNTIME_DIR=$T/run HOME=$T/home dbus-run-session -- \
 ```
 
 `go test ./cmd/toren-shell/ ./internal/wm/` is hermetic. `ASURA_BIN=<built toren>` also runs the
-palette round trip against the real generator and renderer.
+palette round trip against the real generator and renderer (`matugen_test.go` still reads that
+name).

@@ -82,11 +82,10 @@ check "the compositor is started with Toren's configuration" $?
 [ -f "$WORK/.config/toren/hyprland/toren.conf" ]
 check "the user's compositor configuration is created" $?
 
-# The two desktop names are different strings on purpose: the dispatcher
-# lower-cases XDG_CURRENT_DESKTOP to derive its config file name, and the login
-# manager records the lower-case session name.
-grep -qx 'XDG_CURRENT_DESKTOP=Toren' "$WORK/seen.env"
-check "XDG_CURRENT_DESKTOP is Toren, capitalised" $?
+# The session identity is shared by the desktop entry, environment, and portal
+# preference filename. Keep the exact value in one assertion chain.
+grep -qx 'XDG_CURRENT_DESKTOP=ASURA' "$WORK/seen.env"
+check "XDG_CURRENT_DESKTOP is ASURA" $?
 
 grep -qx 'XDG_SESSION_DESKTOP=toren' "$WORK/seen.env"
 check "XDG_SESSION_DESKTOP is toren, lower-case" $?
@@ -96,6 +95,27 @@ check "DESKTOP_SESSION is set" $?
 
 grep -qx 'XDG_SESSION_TYPE=wayland' "$WORK/seen.env"
 check "XDG_SESSION_TYPE is wayland" $?
+
+# End-to-end portal parity: the login entry, session environment, preference
+# file, and image packages must describe the same backend graph.
+grep -qx 'DesktopNames=ASURA' "$REPO_ROOT/session/toren.desktop"
+check "the desktop entry advertises ASURA" $?
+
+for mapping in \
+    'org.freedesktop.impl.portal.ScreenCast=hyprland;' \
+    'org.freedesktop.impl.portal.Screenshot=hyprland;' \
+    'org.freedesktop.impl.portal.FileChooser=gtk;' \
+    'org.freedesktop.impl.portal.Access=gtk;' \
+    'org.freedesktop.impl.portal.Secret=lxqt;'; do
+    grep -qx "$mapping" "$REPO_ROOT/session/asura-portals.conf"
+    check "portal mapping $mapping" $?
+done
+
+for package in xdg-desktop-portal xdg-desktop-portal-hyprland \
+    xdg-desktop-portal-gtk xdg-desktop-portal-lxqt gnome-keyring; do
+    grep -q "^[[:space:]]*-[[:space:]]*$package$" "$REPO_ROOT/system/packages-void.yaml"
+    check "portal package $package is packaged" $?
+done
 
 # ------------------------------------------------------- the toolkit backends
 # Set unconditionally rather than inherited: a GDK_BACKEND left in

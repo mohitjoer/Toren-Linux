@@ -38,11 +38,10 @@ this subsystem.
 2. **Degrade, never guess.** A probe that cannot read its input returns `unknown`. It never
    substitutes a plausible default, because a wrong default is a profile-shaped lie: it
    produces a machine that boots into a broken desktop with a tier number attached.
-3. **Unprivileged by default.** `toren hardware report` runs as the user. Root is requested only
-   where a source genuinely needs it — the `dmidecode` fallback and the ACPI table dump — and
-   both are opt-in.
-4. **Bounded.** The common path is fast enough that the installer never shows a spinner for it.
-   Expensive probes are behind a flag, not in the default path.
+3. **Unprivileged by default.** `toren hardware report` runs as the user. The probes read sysfs.
+   There is no `dmidecode` fallback and no ACPI table dump.
+4. **Bounded.** The common path is a sysfs walk. `--deep` only adds ACPI table names that walk
+   already collected; it does not decompile AML.
 5. **Total.** No machine may end with no resolution at all. The worst permitted outcome is tier
    3 with a named reason, and that reason is written down so the user can act on it.
 
@@ -74,14 +73,14 @@ Four rules apply to every probe, and they are what keeps the subsystem maintaina
 - **Read sysfs directly.** Detection walks `/sys` itself rather than shelling out to `lspci`,
   `lsusb`, `acpidump` and `edid-decode`. A shell-out costs a process spawn and a `pci.ids` parse
   to obtain data that is two `read()` calls away — `lspci -Dnn` and `lspci -tv` measured 70–200 ms
-  on the reference machine against a sysfs walk that is not metorenble beside them — and it
+  on the reference machine against a sysfs walk that is not measurable beside them — and it
   makes detection depend on four packages being present. Detection must assume none of them is:
   the ISO's package set is a reviewed artefact that can change without warning, and a subprocess
-  design has four ways to return nothing that a sysfs walk does not. `lspci` and `edid-decode`
-  are used for the _human_ output in the report, where their formatting earns the cost, and
-  never as the source of truth.
-- **One filesystem root per probe.** Every probe takes a root path as its first argument and
-  reads nothing outside it. That single property is what makes the whole subsystem testable
+  design has four ways to return nothing that a sysfs walk does not. The report is rendered
+  from those sysfs reads. `toren hardware report` does not invoke `lspci`, `lsusb`, `acpidump`,
+  or `edid-decode`.
+- **One filesystem root per probe.** `probe.New(root)` opens one tree. Every reader takes that
+  `*probe.FS` and reads nothing outside it. That is what makes the whole subsystem testable
   without a hardware lab; see [testing](#testing-without-a-hardware-lab).
 - **Absent is a result.** No DMI on an ARM board, no ACPI tables, no EDID on a disconnected
   connector, no bound driver on a device that needs one — these are recorded as
@@ -104,8 +103,8 @@ contains `product_uuid`, `product_serial`, `board_serial`, `chassis_serial`,
 [redaction](#pii-stripping-for-toren-hardware-report) rather than by the reader.
 
 ```go
-// probe/dmi.go
-func DMI(root string) (dmi.Fields, error)
+// system/hardware/probe/dmi.go
+func DMI(fs *FS) (Fields, error)
 ```
 
 The kernel already helps: on the reference machine `sys_vendor` is mode `0444` and
@@ -120,14 +119,14 @@ tower, `7` tower, `8` portable, `9` laptop, `10` notebook, `11` hand held, `12` 
 station, `13` all-in-one, `14` sub-notebook, `30` tablet, `31` convertible, `32` detachable,
 `34` embedded, `35` mini PC.
 
-`bios_date` is `mm/dd/yyyy` — the reference machine reports `12/03/2024` — so the
-`bios_date: ">=2024-01-01"` comparator in the profile schema needs a real parser. A date that
-does not parse is a validation error, never a guess; `01/02/2024` is parsed as 1 February per
-the SMBIOS definition, and a value that is not six digits and two separators is rejected.
+`bios_date` is `MM/DD/YYYY` — the reference machine reports `12/03/2024`, which is 3 December —
+so the `bios_date` comparator in the profile schema needs a real parser. `ParseBIOSDate` in
+`system/hardware/probe/dmi.go` uses Go layout `01/02/2006`. A value whose length is not exactly
+that of `MM/DD/YYYY` is a validation error, never a guess. `01/02/2024` is 2 January.
+`toren hardware report --profile` writes the comparator as `>=2020-01-01`, not an equality.
 
-**Fallbacks.** `dmidecode` reads the SMBIOS table directly when sysfs is unavailable or
-unreadable, and `dmi_decode` parses the same table without root. Both need the raw I/O port or
-privileged `/dev/mem`, so both are root-only and both are opt-in.
+**Fallbacks.** The shipped probe does not call `dmidecode` or `dmi_decode`. `probe.DMI` reads
+`/sys/class/dmi/id/` through `probe.FS` and returns `Present: false` when that directory is empty.
 
 **Cannot determine:**
 
@@ -188,11 +187,11 @@ _would_ bind even when only one has bound — on the reference machine it reads
 `Kernel modules: i915, xe`, which is what lets a profile record `integrated: auto` with a real
 basis instead of a hope.
 
-**Names** come from a hardware ID database whose location has moved between releases: probe
-`/usr/share/hwdata/pci.ids` first and fall back to `/usr/share/misc/pci.ids`, checking both at
-startup rather than assuming one. The file is pure data, parsed lazily, and only for the vendor
-and device actually being named. A probe that hard-codes one path loses every device name on
-the other layout. `usb.ids` in the same directory serves the USB probe.
+**Names** are not looked up in `pci.ids`. The probe keeps the raw vendor and device IDs.
+Candidate modules come from matching the device `modalias` against a `modules.alias` file
+passed in as `[]AliasRule` (`probe.AliasRules`, `probe.CandidateModules` in
+`system/hardware/probe/pci.go`). An absent alias file leaves `CandidateModules` empty; that is
+a result, not an error. `PCI` is `func PCI(fs *FS, rules []AliasRule) ([]Device, error)`.
 
 The class codes that matter:
 
@@ -234,8 +233,9 @@ is reconstructed from the device directory names themselves, which encode it —
 `usb1`, `1-0:1.0`, `3-10:1.0` — and `lsusb -t` is the human rendering of the same tree.
 
 The devices a profile actually cares about are fingerprint readers, card readers, docks, WWAN
-modems, Bluetooth adapters, headsets and game controllers. Names come from `usb.ids` in the
-hardware ID database, resolved by the same two-path probe the PCI reader uses.
+modems, Bluetooth adapters, headsets and game controllers. The probe keeps `idVendor`,
+`idProduct`, `manufacturer`, and `product` from sysfs. It does not read `usb.ids`.
+`USB` is `func USB(fs *FS) ([]USBDevice, error)`.
 
 **Cannot determine:**
 
@@ -261,17 +261,11 @@ a mask such as `[s2idle] deep` — the brackets mark the default, and that is th
 machine will actually use. Wake sources are the `wakeup` attributes under
 `/sys/devices/platform/ACPI0003:00/wakeup/` and each device's `power/wakeup`.
 
-**The deep path** is `acpidump` (package `acpica-tools`), which writes every AML table to a
-binary file, optionally split per table with `acpixtract` and decompiled to ASL source with
-`iasl -d`. From that source, detection can establish which `_CST` sleep states exist and their
-types (S0 low-power idle versus S3), whether `_PSR` power resources are available, which `_HID`
-devices exist under the lid, battery and hotkey paths, and what `_STA` gating is applied to
-any of them.
-
-The deep path is **opt-in and off by default**, for three reasons: it writes a few hundred
-kilobytes to disk, `iasl -d` is CPU-bound, and the answer it produces is needed by roughly one
-profile in fifty — the machine with a sleep problem. `toren hardware report --deep` runs it and
-records the derived facts.
+**`--deep` does not dump AML.** `probe.ACPI` (`func ACPI(fs *FS) (ACPIState, error)`) reads
+table names, sleep masks, and the platform profile from sysfs and returns. It does not run
+`acpidump`, `acpixtract`, or `iasl`, and there is no `probe/acpi_aml.go`. `toren hardware report
+--deep` only adds those table names to the report (`system/hardware/report/report.go`). Sleep
+state *types* (`_CST`, `_PSR`, `_HID`, `_STA`) are not derived.
 
 **A trap worth stating plainly: an AML table dump must never appear in a report.** ACPI tables
 are machine-generated and routinely embed identifiers as `_DSM` method GUIDs and as strings in
@@ -313,7 +307,8 @@ the difference between "the panel dims" and "the panel does not dim at all".
    corroborated by the fact that exactly one connector has a backlight device. It is a naming
    convention, so it is recorded as a hint with its evidence, never as a bare fact.
 
-`edid-decode` parses the block for the report: the manufacturer PNP ID (three characters, such
+`probe.EDID` parses the block in-process (`func EDID(fs *FS) ([]Panel, error)`). It does not
+shell out to `edid-decode`. The report gets the manufacturer PNP ID (three characters, such
 as `NCP` for the reference panel), the product code, the monitor name string
 (`LM156LF-2F01` on the reference panel), detailed timings and therefore the native mode and
 maximum refresh, range limits, colour characteristics, and HDR metadata where present.
@@ -324,8 +319,9 @@ maximum refresh, range limits, colour characteristics, and HDR metadata where pr
   connector name and the backlight device, and it is an inference.
 - **Which physical port an external monitor is in**, or whether a dock is passing video or
   charging at the rate the port advertises.
-- **That a listed mode works.** EDID describes what the panel was told to support. Runtime
-  behaviour is `toren hardware verify`'s job.
+- **That a listed mode works.** EDID describes what the panel was told to support. There is no
+  `toren hardware verify` subcommand. The hardware commands are `report`, `match`,
+  `lint-profiles`, `capture`, and `quirks`.
 - **Everything the firmware omitted.** Many internal panels ship a sparse block with no HDR
   metadata, no display name, and no serial at all. Absence in EDID is absence of data, not
   absence of capability.
@@ -416,40 +412,24 @@ often turns into a conflict once someone adds a third.
 
 ### Resolution output
 
-The resolution is written to `/etc/toren/hardware/resolution.yaml` at install time, which is
-inside the only directory structure Toren owns outright, so nothing is written outside
-`/usr/share/toren/` and `/etc/toren/`. `toren hardware match` reads it and answers the two questions a
-user actually has: which tier am I, and what would change it.
+`toren hardware match` does not read or write `/etc/toren/hardware/resolution.yaml`. It probes
+the live machine (or `--root`) and prints plain lines from `printResolution` in
+`desktop/cmd/toren/hardware.go`:
 
-```yaml
-version: 1
-detected_at: "2026-10-17T21:58:04Z"
-detection_digest: sha256:7b1c4e8a90d35f6218a4bd77c0e93f14
-profile: asus-tuf-gaming-f15
-tier: 1
-reason: >-
-  Exact match on sys_vendor and product_family. Tier 1 selected over two
-  narrower tier 2 candidates because a verified recipe outranks a more
-  specific guess from an unverified machine.
-kernel: hwe
-matched_fields: [sys_vendor, product_family]
-unconstrained_fields: [board_version, product_sku, bios_date]
-also_matched:
-  - id: asus-tuf-gaming-f15-fx507zc
-    tier: 2
-    specificity: [3, 0, 0]
-    rejected_by: tier
-  - id: asus-tuf-gaming-f15-fx507zc4
-    tier: 2
-    specificity: [4, 0, 0]
-    rejected_by: tier
-offline_risk: false
+```text
+profile:  asus-tuf-gaming-f15
+tier:     1
+kernel:   hwe
+matched:  sys_vendor, product_family
+also matched, not selected:
+  asus-tuf-gaming-f15-fx507zc (tier 2, specificity 3/0/0)
+  asus-tuf-gaming-f15-fx507zc4 (tier 2, specificity 4/0/0)
+reason:   Exact match on sys_vendor and product_family.
 ```
 
 The winner is the **least specific** of the three and that is correct, which is what rule 1
 means in practice. `specificity` is the tuple from the table above — identity fields, narrowing
-fields, comparator — and `rejected_by` records which rule discarded each candidate, so a user
-whose machine is on the wrong profile can see that a narrower one existed and why it lost.
+fields, comparator — printed as three numbers. The command does not print a `rejected_by` label.
 
 `also_matched` is not decoration. It is what turns "why is my machine tier 3" into a one-line
 answer, and it is what the lint uses to spot a database about to develop a conflict.
@@ -577,22 +557,23 @@ data is not a check.
 Two rules from the profile rules apply to the report's own output, because the report is what a
 profile is written from:
 
-- **No kernel patch version in anything that becomes a profile.** The report prints the running
-  kernel for a bug report, because it is needed to diagnose one. The profile section carries
-  the flavour only — `generic`, `hwe`, `oem` — resolved from `/etc/toren/kernel` or from the
-  flavour component of `uname -r`. A candidate profile containing `6.8.0-31-generic` is a
-  validation failure, not a warning.
-- **No firmware file, ever.** A profile names firmware _packages_: `linux-firmware`,
-  `linux-firmware-mediatek`, `linux-firmware-intel-wireless`. The report lists a device's
-  required firmware as the package that ships it, resolved through the reviewed set below,
-  and never as a blob, a path, or a `modinfo` filename.
+- **No kernel patch version in anything that becomes a profile.** The report prints the flavour
+  only — `generic`, `hwe`, or `oem` — or `unknown`. `currentKernelFlavour` in
+  `desktop/cmd/toren/hardware.go` reads `/proc/sys/kernel/osrelease` when the probe root is the
+  live sysfs tree, and keeps the trailing component only when it contains no digit. It does not
+  read `/etc/toren/kernel`. A candidate profile containing `6.8.0-31-generic` is a validation
+  failure, not a warning.
+- **No firmware file, ever.** A profile names firmware _packages_, never a blob, a path, or a
+  `modinfo` filename. `renderProfile` leaves `firmware.packages` empty: there is no
+  `firmware-set.yaml` in this tree, and the renderer says so in a comment. The Void packages
+  the hardware components and `system/packages-void.yaml` actually name are `intel-ucode`,
+  `linux-firmware-intel`, `linux-firmware-amd`, `linux-firmware-nvidia`,
+  `linux-firmware-network`, and `sof-firmware`. `infer` still writes `intel-microcode` for PCI
+  vendor `0x8086` and `amd64-microcode` for `0x1022`; those two names are not in
+  `system/packages-void.yaml`.
 
-The set of packages a profile is allowed to name is data, at
-`/usr/share/toren/hardware/firmware-set.yaml`, mapping every firmware blob the resolver knows
-about to the package that contains it. A profile naming a package outside this set does not
-install it; it falls back to tier 3 and says so. This is the same boundary
-[`SECURITY.md`](../SECURITY.md) draws for packaging: a profile must not be able to introduce
-a package, a firmware file or a kernel flavour outside the reviewed set.
+[`SECURITY.md`](../SECURITY.md) draws the same packaging boundary: a profile must not introduce
+a package, a firmware file, or a kernel flavour outside the reviewed set.
 
 ### Output shapes
 
@@ -601,14 +582,14 @@ a package, a firmware file or a kernel flavour outside the reviewed set.
 | `toren hardware report`               | Diagnostic text, for pasting into the hardware support form | Tokens only      |
 | `toren hardware report --format json` | The same content, machine-readable                          | Tokens only      |
 | `toren hardware report --profile`     | Candidate profile YAML, schema-validated                    | No tokens at all |
-| `toren hardware report --deep`        | Diagnostic text plus ACPI-derived facts                     | Tokens only      |
+| `toren hardware report --deep`        | Diagnostic text plus ACPI table names from sysfs           | Tokens only      |
 | `toren hardware report --raw`         | Unredacted local dump for debugging                         | **Yes**          |
 
-`--raw` writes to a path matching the patterns already excluded in
-[`.gitignore`](../.gitignore) — `*.hardware.raw.yaml`, `*-report-raw.yaml` — prints the
-absolute path and a warning that the file must not be attached to anything, and **refuses
-outright when `CI` is set**, so a pipeline cannot produce a file intended for humans to keep
-local.
+`--raw` writes an unredacted DMI dump, mode `0600`, default name `toren.hardware.raw.yaml`
+(any `--out` path that does not already end in `.yaml` gets that suffix appended). It prints
+the absolute path and a warning that the file must not be attached to anything, and **refuses
+outright when `CI` is set**. [`.gitignore`](../.gitignore) does not currently ignore
+`*.hardware.raw.yaml` or `*-report-raw.yaml`.
 
 ```console
 $ toren hardware report --profile
@@ -617,6 +598,7 @@ $ toren hardware report --profile
 # machine; detection cannot fill it in. Fields that would identify this
 # machine have been removed, not redacted.
 version: 1
+license: GPL-3.0
 id: vendor-model-variant
 tier: 2
 match:
@@ -628,19 +610,17 @@ match:
   board_name: "FX507ZC4"
   board_version: "1.0"
   chassis_type: notebook
-  bios_date: ">=2024-01-01"
+  bios_date: ">=2020-01-01"
 kernel: hwe
 gpu:
   discrete: nvidia-open
   integrated: auto
   hybrid_mux:
     enabled: true
-    mechanism: supergfxctl
-    default: hybrid
 network:
   wifi:
     - driver: iwlwifi
-      firmware: [linux-firmware]
+      firmware: []
 audio:
   codec: sof
   quirks: []
@@ -768,21 +748,24 @@ items:
   - id: net-intel-cnvi-2723
     match:
       pci: ["8086:2723"]
-    provides: [linux-firmware]
-    packages: [linux-firmware]
+    provides: [linux-firmware-intel]
+    packages: [linux-firmware-intel]
   - id: net-broadcom-bcm4360
     match:
       pci: ["14e4:4360", "14e4:4365"]
-    provides: [linux-firmware-broadcom-wireless]
-    packages: [linux-firmware-broadcom-wireless, linux-firmware]
+    provides: [linux-firmware-network]
+    packages: [linux-firmware-network]
   - id: net-realtek-8821ce
     match:
       pci: ["10ec:c832"]
-    provides: [rtl8821ce-dkms]
-    packages: [rtl8821ce-dkms, linux-firmware]
-    requires_headers: true
-    secure_boot: mok_required
+    provides: [linux-firmware-network]
+    packages: [linux-firmware-network]
 ```
+
+Those package names are the Void set. `system/hardware/components/wifi-realtek.yaml` matches
+`rtw88` / `rtw89` and installs `linux-firmware-network`; it does not install `rtl8821ce-dkms`.
+`wifi-broadcom.yaml` documents `brcmfmac` and lists no package. `broadcom-wl` is not in
+`system/packages-void.yaml`.
 
 Each `provides` names a package from the reviewed set, so a rescue item can never widen what
 the installer is allowed to install. An ID that appears in no item is reported as an unknown
@@ -811,6 +794,10 @@ machine that already works, it indexes **its own installed packages** against th
 it can see, so the transfer carries what that particular machine needed and nothing else. It is
 a machine's working state moved as data, not a downloaded bundle.
 
+No `toren-firmware` program is in this repository. The transcript below is the intended
+interface, not output from a shipped binary. The package it installs is the Void network
+firmware package, and the driver that binds is the in-tree Realtek module.
+
 ```console
 # On a machine that already has the driver, for the machine that does not
 $ toren-firmware push toren-installer:/srv/toren-firmware
@@ -820,13 +807,10 @@ indexed 3 hardware ids from 2 installed packages, wrote /srv/toren-firmware (412
 $ toren-firmware load /dev/sdb1
 scanned /dev/sdb1: found /toren-firmware/BUNDLE.IDX, signature ok
 matching 1 hardware id: net-realtek-8821ce
-  rtl8821ce-dkms 1.912.0-1  amd64  sha256 ok
-installed 1 package; module built for 6.17.0-31-generic
-Secure Boot is active: a one-time enrolment is required for the out-of-tree module.
-Reboot and choose "Enroll MOK" at the prompt, or run:
-  mokutil --import /var/lib/toren/firmware/MOK.der
+  linux-firmware-network  x86_64  sha256 ok
+installed 1 package
 re-running detection
-  network: 10ec:c832 now has driver rtl8821ce bound
+  network: 10ec:c832 now has driver rtw89_pci bound
   offline_risk: false
   tier: 2 (unchanged — firmware rescue does not promote a tier)
 ```
@@ -880,9 +864,8 @@ Three reasons, and the first is the practical one.
 `external_display` and — for some machines — `bluetooth` and `fingerprint`. Whether suspend
 and resume are _clean_ on a given laptop, whether an external display works through that
 machine's USB-C dock, is a judgement made by a person looking at the machine. No probe reads
-it and no script infers it. `toren hardware verify` collects what _can_ be collected — boots,
-login manager, session, network, audio output, GPU acceleration, panel backlight writable,
-bluetooth enumerated — and leaves exactly the judgement calls to the human.
+it and no script infers it. There is no `toren hardware verify` command to collect the
+checklist. `verified:` in a generated profile is `untested` until a person fills it in.
 
 **Tier 1 is a claim somebody answers for.** The note in `tiers.yaml` says it plainly: tier 1
 requires a maintainer's sign-off precisely because someone has to answer for it when it breaks.
@@ -923,21 +906,23 @@ puts every hardware-dependent byte behind a filesystem root.
 
 ```
 system/hardware/
-  probe/dmi.go          func DMI(root string) (dmi.Fields, error)
-  probe/pci.go          func PCI(root string) ([]pci.Device, error)
-  probe/usb.go          func USB(root string) ([]usb.Device, error)
-  probe/acpi.go         func ACPI(root string) (acpi.State, error)
-  probe/acpi_aml.go     // opt-in: writes to a caller-supplied directory
-  probe/edid.go         func EDID(root string) ([]edid.Panel, error)
-  redact/redact.go      func Verify(fields Fields, rendered []byte) error
-  match/match.go        func Resolve(r Result, db []Profile) Resolution
+  probe/dmi.go          func DMI(fs *FS) (Fields, error)
+  probe/devicetree.go   func DeviceTree(fs *FS) (Tree, error)
+  probe/pci.go          func PCI(fs *FS, rules []AliasRule) ([]Device, error)
+  probe/usb.go          func USB(fs *FS) ([]USBDevice, error)
+  probe/acpi.go         func ACPI(fs *FS) (ACPIState, error)
+  probe/edid.go         func EDID(fs *FS) ([]Panel, error)
+  probe/modules.go      func Modules(fs *FS) ([]string, error)
+  redact/redact.go      func Verify(rendered []byte, context Context) []Findings
+  match/match.go        func Resolve(machine Machine, db []Profile) Resolution
   profiles/*.yaml
   lint/lint.go          // every rule in "what a profile must not contain"
 ```
 
-No function in `probe/` or `match/` reads an absolute path. Every one takes a root, and the
-only absolute paths in the package are the defaults the binary passes in. That is a
-mechanically checkable property, and it is checked:
+Readers in `probe/` take a `*FS` opened by `probe.New(root)`. `probe.RootDefault` is `/sys`,
+and `TestNoAbsoluteSysfsPath` fails if another `/sys` or `/proc` string literal appears in
+non-test probe code. `AliasRules` is the exception: it reads a `modules.alias` path the caller
+passes in, which is outside sysfs.
 
 ```go
 // probe/root_test.go — the property that makes the rest of this section possible
@@ -1003,13 +988,15 @@ Each one asserts that detection degrades to `unknown` and still reaches a total 
 _Never a crash and never a wrong profile_ is the bar, and the "never a wrong profile" half is
 what the negative fixtures exist for.
 
-Three parsers take untrusted input and are fuzzed, because each of them is attacker-influenced
-in a virtual machine or through a third-party pull request:
+Four parsers in the `toren/hardware` module (`system/hardware/go.mod`) take untrusted input
+and are fuzzed. There is no `FuzzParseModalias` and no `FuzzLoadProfile`. From the repository
+root:
 
 ```bash
-go test -fuzz=FuzzParseEDID      -fuzztime=60s ./system/hardware/probe/
-go test -fuzz=FuzzParseModalias  -fuzztime=60s ./system/hardware/probe/
-go test -fuzz=FuzzLoadProfile    -fuzztime=60s ./system/hardware/profiles/
+go test -C system/hardware -fuzz=FuzzParseEDID        -fuzztime=60s ./probe/
+go test -C system/hardware -fuzz=FuzzCandidateModules -fuzztime=60s ./probe/
+go test -C system/hardware -fuzz=FuzzParseBIOSDate    -fuzztime=60s ./probe/
+go test -C system/hardware -fuzz=FuzzParseUSBName     -fuzztime=60s ./probe/
 ```
 
 The corpus seeds are the committed fixtures, which is one more reason they are worth keeping
@@ -1039,4 +1026,4 @@ conflates them.
 | Detection on every boot, or once at install    | A BIOS update can rewrite a DMI string, and a machine silently drops from tier 2 to tier 3. Re-detecting at boot would catch it; it would also make the resolution non-deterministic across an update, which is a different cost.                                                                                                 |
 | Whether the report carries any failure context | A journal excerpt would help enormously and is full of usernames, hostnames and paths. The hardware support form asks for journal text in its own field, beside the report, which keeps the report a pure inventory. Whether that separation survives contact with a real submission is worth watching.                           |
 | Rescue bundle signing granularity              | Per ISO or per release. Per release means a machine with an old ISO cannot be helped by a current bundle; per ISO means more keys in the image.                                                                                                                                                                                   |
-| Tier 1 evidence collection                     | `toren hardware verify` can check most of the `tiers.yaml` checklist mechanically. Whether the machine-generated evidence block is ever attached to a tier 1 sign-off, or whether it is deliberately kept out to preserve the human judgement, is a call to make before the first tier 1 is granted.                              |
+| Tier 1 evidence collection                     | There is no `toren hardware verify` subcommand, so nothing collects the `tiers.yaml` checklist mechanically. Whether a later command should attach machine-generated evidence to a tier 1 sign-off, or whether that stays a human judgement, is still open.                                                                                              |

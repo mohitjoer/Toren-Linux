@@ -39,7 +39,7 @@ func torenReinstall(args []string) int {
 		}
 	}
 
-	repoDir, err := findOrCloneRepo("dev-unstable")
+	repoDir, err := findOrCloneRepo("main")
 	if err != nil {
 		// If running in development checkout, try using the current repository
 		if _, errStat := os.Stat("installation/apply-repo.sh"); errStat == nil {

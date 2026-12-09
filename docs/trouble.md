@@ -8,14 +8,42 @@ When a machine fails to boot graphically, displays a blank screen, or has broken
 
 If the graphical desktop or login greeter fails to start, crash loops, or hangs:
 
-1. Press **`Ctrl + Alt + F2`** (or **`Ctrl + Alt + F3`** through **`F6`**).
+1. Press **`Ctrl + Alt + F3`** (or **`Ctrl + Alt + F4`** through **`F6`**).
 2. The display switches immediately to a text virtual console (TTY).
 3. Log in with your username and password.
 4. From here, you have full terminal access and can run all Toren recovery tools.
 
-To switch back to the graphical session when working:
+To switch back to the graphical session when working, press **`Ctrl + Alt + F1`**
+on installs that start the session from TTY1, or switch back to the virtual
+console you came from on SDDM installs.
 
-- Press **`Ctrl + Alt + F1`** (or **`Ctrl + Alt + F7`** depending on the display manager).
+### If the login screen (SDDM) is broken
+
+From a TTY, remove Toren's SDDM drop-in so SDDM falls back to its own theme,
+then restart the greeter:
+
+```sh
+sudo rm /etc/sddm.conf.d/10-toren.conf
+sudo sv restart sddm
+```
+
+If SDDM still does not come up, stop it (`sudo sv stop sddm`) and log in from
+the TTY instead; the getty on `Ctrl + Alt + F3` does not depend on SDDM.
+
+### Checking a service with runit
+
+Toren is Void Linux with runit: system services live in `/etc/sv/` and are
+enabled by a symlink in `/etc/runit/runsvdir/default/`, while desktop services
+run as user services under `~/.config/service/`. From a TTY:
+
+```sh
+sudo sv status sddm elogind seatd   # system services by name
+sv status ~/.config/service/quickshell
+sv restart ~/.config/service/quickshell
+```
+
+Use `sudo vsv <service>` to edit a system service's run script under
+`/etc/sv/<service>/`, then `sudo sv restart <service>` to apply the change.
 
 ---
 
@@ -31,11 +59,11 @@ toren recovery
 
 ```
 ============================================================
-                Toren System Recovery
+                ASURA System Recovery
 ============================================================
 1) Run Doctor (system diagnostics & configuration drift)
 2) Reset Desktop (restore defaults, back up current files)
-3) Reinstall Toren (re-apply files for installed commit)
+3) Reinstall ASURA (re-apply files for installed commit)
 4) System Snapshots (list & restore Btrfs root snapshots)
 5) Safe-Mode Session (start minimal recovery desktop)
 6) Show Logs (inspect recent session and shell error logs)
@@ -60,7 +88,7 @@ toren reset --desktop
 
 - Creates a dated backup under `~/.local/state/toren/backups/desktop-YYYYMMDD-HHMMSS/`.
 - Backs up and resets:
-  - `~/.config/toren/desktop/config.json` (desktop shell settings)
+  - `~/.config/toren/desktop/` (desktop shell settings, including `config.json`)
   - `~/.config/toren/hyprland/` (user Hyprland overrides and custom binds)
   - `~/.config/toren/user_edits/` (materialized overlay overrides)
   - `~/.local/state/toren/` (shell state and dynamic caches)
@@ -86,7 +114,7 @@ If core desktop files or scripts were accidentally modified or deleted from `/us
 toren reinstall
 ```
 
-- Reads the exact dev-unstable commit currently applied (`/usr/share/toren/applied-commit`).
+- Reads the exact commit currently applied (`/usr/share/toren/applied-commit`), whatever channel it came from.
 - Re-applies the repository files for that exact commit without pulling anything newer.
 - Restores all shipped shell components, desktop entries, and scripts cleanly.
 
@@ -96,9 +124,13 @@ toren reinstall
 
 If you need a graphical desktop to troubleshoot but your custom Hyprland configuration or shell is crashing:
 
-1. At the login screen (SDDM/GDM), select the session menu.
+1. At the login screen (SDDM), select the session menu.
 2. Select **`Toren Linux (safe mode)`**.
 3. Log in.
+
+On installs that autologin from TTY1 instead of showing SDDM, start the same
+session from a TTY with `toren recovery` option 5, which runs
+`/usr/share/toren/session/toren-session-safe`.
 
 ### What Safe Mode provides:
 
@@ -121,6 +153,13 @@ toren rollback --system
 # Restore a specific snapshot (e.g., pre-update-20261122-140000)
 sudo toren rollback --system pre-update-20261122-140000
 ```
+
+Snapshots are named `pre-update-YYYYMMDD-HHMMSS`, `pre-install-YYYYMMDD-HHMMSS`,
+or `manual-YYYYMMDD-HHMMSS`. A restore stages the snapshot as the new root
+subvolume and takes effect at the next reboot; the current root is kept aside
+as `@pre-rollback-<time>`. `/boot` is its own partition and is not rolled
+back, so a snapshot with no modules for the installed kernel is refused
+unless you pass `--force` (`sudo toren rollback --system --force <name>`).
 
 ---
 

@@ -21,6 +21,11 @@ exec >>"$LOG" 2>&1
 
 echo "--- toren-session $(date -Is) ${XDG_SESSION_ID:-no-session-id}"
 
+# The ISO's console boot entry must never start the graphical session.
+if grep -qw 'toren.console=1' /proc/cmdline 2>/dev/null; then
+    exec sudo -n toren install
+fi
+
 # Dismiss Plymouth boot splash synchronously so DRM master and VT are released before Hyprland starts
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
     sudo -n plymouth deactivate 2>/dev/null || plymouth deactivate 2>/dev/null || true
@@ -38,12 +43,16 @@ fi
 
 # The two desktop names are different strings and both are deliberate.
 # XDG_CURRENT_DESKTOP is what the portal dispatcher lower-cases to derive its
-# per-desktop configuration file name, so "Toren" finds "toren-portals.conf".
+# per-desktop configuration file name, so "ASURA" finds "asura-portals.conf".
 # XDG_SESSION_DESKTOP is the lower-case name the login manager records.
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=Toren
+export XDG_CURRENT_DESKTOP=ASURA
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
+
+# Make mise-installed tools visible to the compositor, launchers, and every
+# process they spawn, including non-interactive app launches.
+export PATH="$HOME/.local/share/mise/shims:$PATH"
 
 # Ensure UTF-8 locale environment across desktop and terminal clients
 if [ -z "${LANG:-}" ] || [ "$LANG" = "C" ] || [ "$LANG" = "POSIX" ]; then
@@ -108,7 +117,7 @@ fi
 # Ensure D-Bus user session socket is discoverable at $XDG_RUNTIME_DIR/bus
 if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
     for s in /tmp/dbus-*; do
-        if [ -S "$s" ]; then
+        if [ -S "$s" ] && [ -O "$s" ]; then
             ln -sf "$s" "$XDG_RUNTIME_DIR/bus"
             export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
             break
@@ -131,6 +140,8 @@ fi
 # GPU enter dynamic sleep (RTD3).
 unset __NV_PRIME_RENDER_OFFLOAD
 unset DRI_PRIME
+unset GBM_BACKEND
+unset __GLX_VENDOR_LIBRARY_NAME
 export GDK_BACKEND=wayland
 export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM=wayland
@@ -182,22 +193,25 @@ export WLR_NO_HARDWARE_CURSORS=1
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 export AQ_NO_MODIFIERS=1
 
-# If multiple DRM render devices exist, prioritize integrated GPU (Intel/AMD) over discrete NVIDIA
-if [ -z "${AQ_DRM_DEVICES:-}" ] && [ -e /dev/dri/card1 ] && [ -e /dev/dri/card0 ]; then
-    igpu=""
-    for card in /sys/class/drm/card[0-9]; do
-        driver=$(readlink -f "$card/device/driver" 2>/dev/null || true)
-        case "$driver" in
-            *i915*|*xe*|*amdgpu*)
-                igpu="/dev/dri/$(basename "$card")"
-                break
-                ;;
+# If multiple DRM devices exist (e.g. card1+card2 when simpledrm drops card0),
+# pin AQ_DRM_DEVICES to the integrated GPU(s) so Hyprland does not hold the
+# discrete NVIDIA DRM node open and block PCIe RTD3 power-down.
+if [ -z "${AQ_DRM_DEVICES:-}" ]; then
+    _igpus=""
+    _has_other=0
+    for card in /sys/class/drm/card[0-9]*; do
+        case "${card##*/}" in *-*) continue ;; esac
+        [ -e "$card" ] || continue
+        _dev="/dev/dri/${card##*/}"
+        [ -e "$_dev" ] || continue
+        _driver=$(readlink -f "$card/device/driver" 2>/dev/null || true)
+        case "$_driver" in
+            *i915*|*xe*|*amdgpu*) _igpus="${_igpus:+$_igpus:}$_dev" ;;
+            *)                    _has_other=1 ;;
         esac
     done
-    if [ "$igpu" = "/dev/dri/card1" ]; then
-        export AQ_DRM_DEVICES="/dev/dri/card1:/dev/dri/card0"
-    elif [ "$igpu" = "/dev/dri/card0" ]; then
-        export AQ_DRM_DEVICES="/dev/dri/card0:/dev/dri/card1"
+    if [ -n "$_igpus" ] && [ "$_has_other" -eq 1 ]; then
+        export AQ_DRM_DEVICES="$_igpus"
     fi
 fi
 
@@ -280,7 +294,7 @@ fi
 # never clobbers a user's choice (which replaces the symlink).
 USER_WALLPAPER_DIR="$HOME/.config/toren/current"
 USER_WALLPAPER_LINK="$USER_WALLPAPER_DIR/background"
-DEFAULT_WALLPAPER="/usr/share/toren/backgrounds/eva-berserk.jpg"
+DEFAULT_WALLPAPER="/usr/share/toren/backgrounds/wallhaven-jeeq.png"
 if [ ! -e "$USER_WALLPAPER_LINK" ]; then
     mkdir -p "$USER_WALLPAPER_DIR"
     ln -sf "$DEFAULT_WALLPAPER" "$USER_WALLPAPER_LINK"
@@ -290,7 +304,15 @@ fi
 # skills, so it knows this desktop from the first question. Idempotent, and
 # assistants that are not installed get nothing.
 if command -v toren-agent >/dev/null 2>&1; then
-    toren-agent wire --installed >/dev/null 2>&1 || true
+    toren-agent wire --installed >/dev/null 2>&1 &
+fi
+
+# Register prowl's MCP search in the same assistants, so they read a project
+# through it (cited, secrets masked) instead of opening files raw. It only
+# changes tools that are installed, and a failure here must not keep the
+# desktop from starting.
+if command -v toren-prowl >/dev/null 2>&1; then
+    toren-prowl wire --installed >/dev/null 2>&1 &
 fi
 
 # Fire user post-login extension hooks in background
@@ -394,25 +416,28 @@ else
 fi
 echo "toren-session: Hyprland $(Hyprland --version 2>/dev/null | sed -n '1s/^Hyprland \([0-9][0-9.]*\).*/\1/p'), config $HYPR_CONF"
 
-# Launch Hyprland with automatic fallback if hardware EGL/DRM fails on VM
+# Launch Hyprland with automatic fallback if hardware EGL/DRM fails
 if echo "$COMPOSITOR" | grep -q "start-hyprland"; then
-    exec "$COMPOSITOR" -- -c "$HYPR_CONF" "$@"
+    "$COMPOSITOR" -- -c "$HYPR_CONF" "$@" || RC=$?
 else
-    # Run compositor, falling back to software rasterizer if first run exits with error
     "$COMPOSITOR" -c "$HYPR_CONF" "$@" || RC=$?
-    RC=${RC:-0}
-    
-    if [ "$RC" -ne 0 ]; then
-        echo "toren-session: compositor exited ($RC)" >&2
-        if [ -z "${ASURA_RETRY_DONE:-}" ]; then
-            echo "toren-session: compositor exited with error; attempting software llvmpipe fallback..." >&2
-            export ASURA_RETRY_DONE=1
-            export LIBGL_ALWAYS_SOFTWARE=1
-            export WLR_RENDERER_ALLOW_SOFTWARE=1
-            export AQ_NO_MODIFIERS=1
-            export WLR_NO_HARDWARE_CURSORS=1
+fi
+RC=${RC:-0}
+
+if [ "$RC" -ne 0 ]; then
+    echo "toren-session: compositor exited ($RC)" >&2
+    if [ -z "${ASURA_RETRY_DONE:-}" ]; then
+        echo "toren-session: compositor exited with error; attempting software llvmpipe fallback..." >&2
+        export ASURA_RETRY_DONE=1
+        export LIBGL_ALWAYS_SOFTWARE=1
+        export WLR_RENDERER_ALLOW_SOFTWARE=1
+        export AQ_NO_MODIFIERS=1
+        export WLR_NO_HARDWARE_CURSORS=1
+        if echo "$COMPOSITOR" | grep -q "start-hyprland"; then
+            exec "$COMPOSITOR" -- -c "$HYPR_CONF" "$@"
+        else
             exec "$COMPOSITOR" -c "$HYPR_CONF" "$@"
         fi
     fi
-    exit "$RC"
 fi
+exit "$RC"

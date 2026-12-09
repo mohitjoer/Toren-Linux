@@ -25,11 +25,33 @@ toren-agent wire --installed
 
 # Remove the Toren skill symlink from all or a specific agent
 toren-agent unwire [agent]
+
+# Generate the resident agent knowledge vault (OKF v0.1) and the ACP engine config
+toren-agent vault
+
+# Where AI API keys are set (file and line, never the value)
+toren-agent keys [--json]
+
+# First-boot / crash triage: doctor report + recent logs, handed to the default agent
+toren-agent diagnose [--app NAME] [--summary TEXT] [--file PATH]
+
+# Hand an app crash dump to the default agent
+toren-agent diagnose-crash [--app NAME] [--summary TEXT] [--file PATH]
 ```
 
 `toren-agent` is installed with the system (`/usr/bin/toren-agent`), and every login wires the
 skills into the assistants that are on PATH, so OpenCode (shipped in the ISO) knows Toren out of
 the box. Assistants that are not installed get no folders.
+
+`toren-session` then runs `toren-prowl wire --installed`, which registers prowl's MCP search
+(`prowl_search`, `prowl_read`, `prowl_files`) in those same installed tools. It is idempotent,
+leaves tools that are not installed alone, and never starts a server: a tool starts
+`toren-prowl mcp` when it needs it and stops it with itself.
+
+`toren-agent vault` writes the resident agent knowledge vault under `~/.local/share/toren/agent/`
+and the pluggable ACP engine config at `~/.config/toren/agent/config.json`.
+`toren-agent diagnose` collects the machine evidence a first boot or a crash leaves behind (the
+`toren doctor` report and the recent logs) and hands the triage brief to the default agent.
 
 ### The shell panels (`ask`, `chat`)
 
@@ -48,8 +70,10 @@ failing. `toren-agent chat --skills` lists the wired skills.
 | **Claude Code**              | `~/.claude/skills/toren`          |
 | **Gemini CLI / Antigravity** | `~/.gemini/skills/toren`          |
 
-When wired, the agent gains direct access to the Toren skill suite (`shell/agent/skills/toren`)
-and runit system shims (`shell/agent/skills/systemd-bridge`).
+When wired, the agent gains direct access to the Toren skill suite (`shell/agent/skills/toren`),
+the self-creation guide (`shell/agent/skills/toren-create`), prowl's code-intelligence skill
+(`shell/agent/skills/toren-prowl`) and runit system shims
+(`shell/agent/skills/systemd-bridge`).
 
 ---
 
@@ -65,7 +89,10 @@ installed systems) expose deep OS integration to coding agents:
   - `update.md`: `toren update`, the CI gate, `--check`/`--wait`/`--force`, rollback.
   - `store.md`: installing apps, themes and plugins with `toren-store`.
   - `diagnostics.md`: `toren doctor --json`, logs, runit services, a desktop that will not load.
+  - `prowl.md`: `toren-prowl` and the masked project search the session wires into coding tools.
   - `bar.md`, `gui.md`, `plugins.md`: Toren's own shell (`desktop-shell` = `toren`) only.
+- **`toren-prowl`**: The `toren-prowl` command and its MCP tools (`prowl_search`,
+  `prowl_read`, `prowl_files`), with the rules for using a masked search.
 - **`systemd-bridge`**: Bridges traditional `systemctl` and `journalctl` invocations to native
   Void Linux `runit` (`sv`) and `svlogd` logging structures.
 
@@ -74,13 +101,20 @@ subcommand or `toren-*` tool that does not exist, so the skills cannot drift fro
 
 ---
 
-## Planned Architecture: Resident ACP Daemon
+## The Resident Agent
 
-A resident knowledge vault and Agent Client Protocol (ACP) daemon are planned for future
-milestones:
+The resident half of `toren-agent` implements the planned architecture:
 
 - **Google Open Knowledge Format (OKF v0.1)**: Structured markdown vault generated under
-  `~/.local/share/toren/agent/` (`index.md`, `system.md`, `desktop.md`, `packages.md`, `habits.md`).
+  `~/.local/share/toren/agent/` (`index.md`, `system.md`, `desktop.md`, `packages.md`, `habits.md`)
+  by `toren-agent vault`.
 - **Pluggable ACP Engine**: Connecting agents via JSON-RPC 2.0 through `engine.command` in
-  `~/.config/toren/agent/config.json`.
-- **Launcher & Terminal Integration**: Quick ask from the launcher and terminal command safety tiers.
+  `~/.config/toren/agent/config.json`, written by `toren-agent vault`.
+- **Crash and first-boot triage**: `toren-agent diagnose [--app NAME] [--summary TEXT] [--file PATH]`
+  collects the `toren doctor` report and the recent logs, and hands the brief to the default agent.
+  `toren-agent diagnose-crash` does the same for one app crash dump.
+- **Key locations**: `toren-agent keys [--json]` reports which AI API key variables are set, and
+  the file and line, and never the value.
+
+The shell's quick-ask and chat panels call `toren-agent ask` and `toren-agent chat`. Terminal
+command safety tiers remain planned.

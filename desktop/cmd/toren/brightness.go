@@ -21,23 +21,28 @@ func init() {
 	register("brightness", "screen and keyboard backlight, with no group to join", torenBrightness)
 }
 
-const brightnessUsage = `Usage: toren brightness <command> [--device panel|kbd|NAME]
+const brightnessUsage = `Usage: toren brightness <command> [--device panel|kbd|external|NAME]
 
   get                 the level, as a percentage
   set VALUE           40 or 40% to go there; +5, -5, 5%+ or 5%- to step
   up [N], down [N]    step N points (default 5; a keyboard steps whole levels)
   name                the backlight the device resolves to
-  list                every backlight, and the route a change would take
+  list                every backlight and DDC/CI monitor, and the route a change would take
 
 --device is panel (the laptop's screen, the default), kbd (the keyboard
-backlight), or the name of a /sys/class/backlight or /sys/class/leds entry.
+backlight), external (the first DDC/CI monitor), or the name of a
+/sys/class/backlight or /sys/class/leds entry. A DDC/CI monitor also accepts
+its ddc-N name, its DRM connector (DP-2 or card1-DP-2), or its i2c bus number.
 
 A screen never goes below 1%. Steps are even to the eye rather than to the duty
 cycle: five points of perceived brightness, so a key feels the same at 90% and at
 5%. A number with no sign is a level and a number with one is a step.
 
-The change is written through systemd-logind, which needs no privileges for the
-person at the machine, then brightnessctl, then the sysfs file if it is writable.
+A sysfs change is written through systemd-logind, which needs no privileges for
+the person at the machine, then brightnessctl, then the sysfs file if it is
+writable. An external monitor is written with ddcutil over its i2c bus; when the
+machine has no internal panel, the default panel falls back to the first
+external monitor.
 `
 
 // brightnessEnv is what the command touches besides its arguments, so a test can
@@ -45,6 +50,7 @@ person at the machine, then brightnessctl, then the sysfs file if it is writable
 type brightnessEnv struct {
 	Sys   backlight.Sysfs
 	Chain backlight.Chain
+	Ddc   backlight.Ddc
 	Out   io.Writer
 	Err   io.Writer
 	// State holds the lock that serialises key repeat and the stamps that keep a
@@ -62,7 +68,8 @@ func torenBrightness(args []string) int {
 		state = filepath.Join(rt, "toren")
 	}
 	return runBrightness(args, brightnessEnv{
-		Sys: sys, Chain: backlight.DefaultChain(), Out: os.Stdout, Err: os.Stderr, State: state,
+		Sys: sys, Chain: backlight.DefaultChain(), Ddc: backlight.Ddc{},
+		Out: os.Stdout, Err: os.Stderr, State: state,
 	})
 }
 
@@ -158,17 +165,86 @@ func (e brightnessEnv) pick(name string) (backlight.Device, bool) {
 	switch name {
 	case "", "panel":
 		d, ok = e.Sys.Panel()
+		if !ok {
+			// A desktop has no internal panel. Falling back to the first
+			// external monitor keeps the brightness keys from being dead.
+			if ext, err := e.detectExternals(); err == nil && len(ext) > 0 {
+				d, ok = e.refreshDdc(ext[0]), true
+			}
+		}
+		if !ok {
+			what = "no screen backlight or DDC/CI monitor on this machine"
+		}
 	case "kbd":
 		d, ok = e.Sys.Keyboard()
 		what = "no keyboard backlight on this machine"
+	case "external", "ddc":
+		ext, err := e.detectExternals()
+		if err != nil {
+			fmt.Fprintln(e.Err, "toren brightness: external displays:", err)
+			return backlight.Device{}, false
+		}
+		if len(ext) == 0 {
+			what = "no external DDC/CI monitor on this machine"
+			break
+		}
+		d, ok = e.refreshDdc(ext[0]), true
 	default:
 		d, ok = e.Sys.Find(name)
-		what = fmt.Sprintf("no backlight named %q (`toren brightness list` shows them)", name)
+		if !ok {
+			if ext, err := e.detectExternals(); err == nil {
+				if match, found := matchDdc(ext, name); found {
+					d, ok = e.refreshDdc(match), true
+				}
+			}
+		}
+		what = fmt.Sprintf("no backlight named %q and no DDC/CI monitor with that name (`toren brightness list` shows them)", name)
 	}
 	if !ok {
 		fmt.Fprintln(e.Err, "toren brightness:", what)
 	}
 	return d, ok
+}
+
+// detectExternals finds DDC/CI monitors, but only after sysfs has said an
+// external connector is attached: ddcutil detect walks every i2c bus.
+func (e brightnessEnv) detectExternals() ([]backlight.Device, error) {
+	if len(e.Sys.Externals()) == 0 {
+		return nil, nil
+	}
+	return e.Ddc.Detect(context.Background())
+}
+
+// refreshDdc replaces the guessed level of a DDC monitor with the real one.
+// Failure leaves it Unread, which list shows as "?" and a relative step refuses.
+func (e brightnessEnv) refreshDdc(d backlight.Device) backlight.Device {
+	if d.Class != backlight.ClassDDC {
+		return d
+	}
+	if fresh, err := e.Ddc.Read(context.Background(), d); err == nil {
+		return fresh
+	}
+	return d
+}
+
+// matchDdc accepts the names a person can reasonably type for a monitor: the
+// ddc-N name, ddcutil's connector with or without its card prefix, or the bus.
+func matchDdc(devices []backlight.Device, name string) (backlight.Device, bool) {
+	for _, d := range devices {
+		candidates := []string{
+			d.Name,
+			d.Label,
+			backlight.ShortLabel(d.Label),
+			fmt.Sprintf("ddc-%d", d.Bus),
+			strconv.Itoa(d.Bus),
+		}
+		for _, candidate := range candidates {
+			if candidate != "" && strings.EqualFold(candidate, name) {
+				return d, true
+			}
+		}
+	}
+	return backlight.Device{}, false
 }
 
 // percentLabel is the whole-number level. A keyboard backlight with three levels
@@ -180,7 +256,10 @@ func percentLabel(d backlight.Device) string {
 // change applies a request to one device and prints the level it ended at.
 // byDefault means the request carries only a direction.
 func (e brightnessEnv) change(device string, req backlight.Request, byDefault bool) int {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// A DDC/CI pick may have to walk the i2c buses with `ddcutil detect`, which
+	// is far slower than any sysfs write. The per-call timeouts in backlight.Ddc
+	// still keep a hung monitor from holding the key for the whole budget.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	// A held brightness key fires faster than a process starts, so without this
@@ -201,10 +280,28 @@ func (e brightnessEnv) change(device string, req backlight.Request, byDefault bo
 		req.Value = math.Copysign(step, req.Value)
 	}
 
+	// A relative DDC step needs a current level. pick normally supplies it; try
+	// once more here because this context may outlive the one pick used.
+	if req.Relative && d.Class == backlight.ClassDDC && d.Unread {
+		if fresh, err := e.Ddc.Read(ctx, d); err == nil {
+			d = fresh
+		} else {
+			e.report(d.Name, "could not read %s before stepping: %v", d.Name, err)
+			return exitFail
+		}
+	}
+
 	raw := d.Target(req)
 	if _, err := e.Chain.Write(ctx, d, raw); err != nil {
 		e.report(d.Name, "could not set %s to %d of %d: %v\n  `toren brightness list` shows which route each device has", d.Name, raw, d.Max, err)
 		return exitFail
+	}
+	if d.Class == backlight.ClassDDC {
+		// There is no sysfs file to read back, and a second getvcp would only
+		// make the key feel slower. The write went to the level that was asked for.
+		d.Brightness = raw
+		fmt.Fprintln(e.Out, percentLabel(d))
+		return exitOK
 	}
 	if fresh, ok := e.Sys.Find(d.Class + "/" + d.Name); ok {
 		d = fresh
@@ -215,6 +312,16 @@ func (e brightnessEnv) change(device string, req backlight.Request, byDefault bo
 
 func (e brightnessEnv) list() int {
 	devices := e.Sys.Devices()
+	externals, err := e.detectExternals()
+	if err != nil {
+		// A laptop with no ddcutil should still list its own backlights; the
+		// note says why the external entries are missing.
+		fmt.Fprintln(e.Err, "toren brightness: external displays:", err)
+	}
+	for i := range externals {
+		externals[i] = e.refreshDdc(externals[i])
+	}
+	devices = append(devices, externals...)
 	if len(devices) == 0 {
 		fmt.Fprintln(e.Out, "no backlight on this machine")
 		return exitOK
@@ -233,11 +340,21 @@ func (e brightnessEnv) list() int {
 		if d.Kind == backlight.KindKeyboard {
 			level = fmt.Sprintf("%d of %d", d.Brightness, d.Max)
 		}
+		if d.Unread {
+			level = "?"
+		}
 		route := backlight.WritableBy(d, e.Chain)
 		if route == "" {
 			route = "no route: not in a login session, and the sysfs file is not writable"
+			if d.Class == backlight.ClassDDC {
+				route = "no route: ddcutil is not installed"
+			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", mark, d.Name, d.Kind, level, route)
+		name := d.Name
+		if d.Class == backlight.ClassDDC && d.Label != "" {
+			name = fmt.Sprintf("%s (%s)", d.Name, backlight.ShortLabel(d.Label))
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", mark, name, d.Kind, level, route)
 	}
 	w.Flush()
 	return exitOK

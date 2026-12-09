@@ -789,6 +789,14 @@
       ]
     },
     {
+      "id": "screensaver",
+      "category": "display",
+      "label": "Launch the Toren ASCII screensaver",
+      "chord": "SUPER + F12",
+      "kind": "shell",
+      "action": "toren-cmd-screensaver"
+    },
+    {
       "id": "fan-profile",
       "category": "display",
       "label": "Cycle thermal and fan profiles (Balanced, Turbo, Silent)",

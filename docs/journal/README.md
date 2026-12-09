@@ -14,6 +14,14 @@ One file per day, named `YYYY-MM-DD.md`. Keep entries short — the symptom, the
 and the evidence that the cause was the cause. Evidence is what makes a note worth reading
 twice.
 
+## Entries
+
+- [`2026-10-23.md`](2026-10-23.md) — six faults found while bringing the desktop up to the
+  shell baseline: an empty bar from a package that omitted imported directories, a missing
+  shell daemon, a window switcher that closed itself in the same instant it opened, secondary
+  windows breaking shell keybinds, a `PATH` the shell does not inherit, and brightness keys
+  that need logind rather than group membership.
+
 ## What belongs here
 
 - A failure traced to an update, and which update.

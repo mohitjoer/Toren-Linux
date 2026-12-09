@@ -206,12 +206,13 @@ probe_disk() {
 	fi
 	uefi=false
 	[ -d /sys/firmware/efi ] && uefi=true
-	ptable=$(parted -s "$disk" print 2>/dev/null | awk -F': ' '/^Partition Table:/ {print $2}')
-	free_mb=$(parted -s "$disk" unit MiB print free 2>/dev/null | awk '/Free Space/ { sz = $3; sub(/MiB/, "", sz); if (sz + 0 > m) m = sz + 0 } END { printf "%d", m }')
+	ptable=$(parted -s "$disk" print 2>/dev/null | awk -F': ' '/^Partition Table:/ {print $2}' || true)
+	free_mb=$(parted -s "$disk" unit MiB print free 2>/dev/null | awk '/Free Space/ { sz = $3; sub(/MiB/, "", sz); if (sz + 0 > m) m = sz + 0 } END { printf "%d", m }' || true)
 
 	# Other systems on this disk (os-prober finds them on every disk; keep this one's).
 	systems=""
 	if command -v os-prober >/dev/null 2>&1; then
+		os_prober_tmp="/tmp/toren-probe-os.$$"
 		os-prober 2>/dev/null | while IFS= read -r line; do
 			pdev=${line%%:*}
 			pdev=${pdev%%@*}
@@ -223,30 +224,54 @@ probe_disk() {
 			long=${rest%%:*}
 			kind=${line##*:}
 			printf '{"device": %s, "name": %s, "kind": %s}\n' "$(json_str "$pdev")" "$(json_str "$long")" "$(json_str "$kind")"
-		done >"/tmp/toren-probe-os.$$" || true
-		systems=$(paste -sd, "/tmp/toren-probe-os.$$" 2>/dev/null || true)
-		rm -f "/tmp/toren-probe-os.$$"
+		done >"$os_prober_tmp" || true
+		systems=$(paste -sd, "$os_prober_tmp" 2>/dev/null || true)
+		rm -f "$os_prober_tmp"
 	fi
 
-	# Partitions that could make room.
+	# All partitions on this disk (so the UI can show the layout and which ones
+	# can be shrunk to make room).
 	parts=""
 	for name in $(lsblk -lno NAME,TYPE "$disk" 2>/dev/null | awk '$2 == "part" {print $1}'); do
 		dev="/dev/$name"
 		fstype=$(blkid -s TYPE -o value "$dev" 2>/dev/null || true)
-		case "$fstype" in ntfs | ext4) ;; *) continue ;; esac
 		size_mb=$(($(cat "/sys/class/block/$name/size" 2>/dev/null || echo 0) * 512 / 1048576))
 		label=$(blkid -s LABEL -o value "$dev" 2>/dev/null || true)
+		[ -n "$label" ] || label=$(blkid -s PARTLABEL -o value "$dev" 2>/dev/null || true)
 		mounted=false
 		[ -n "$(lsblk -no MOUNTPOINTS "$dev" 2>/dev/null | tr -d '[:space:]')" ] && mounted=true
 		reason=""
 		min_mb=0
-		if [ "$mounted" = true ]; then
-			reason="it is in use (mounted)"
-		elif ! min_mb=$(fs_min_mb "$dev" 2>"/tmp/toren-probe-err.$$"); then
-			reason=$(cat "/tmp/toren-probe-err.$$" 2>/dev/null)
-			min_mb=0
-		fi
-		rm -f "/tmp/toren-probe-err.$$"
+		case "$fstype" in
+			ntfs | ext4)
+				if [ "$mounted" = true ]; then
+					reason="it is in use (mounted)"
+				elif ! min_mb=$(fs_min_mb "$dev" 2>"/tmp/toren-probe-err.$$"); then
+					reason=$(cat "/tmp/toren-probe-err.$$" 2>/dev/null || true)
+					[ -n "$reason" ] || reason="could not inspect filesystem"
+					min_mb=0
+				fi
+				rm -f "/tmp/toren-probe-err.$$"
+				;;
+			BitLocker)
+				reason="BitLocker encrypted (shrink it inside Windows first)"
+				;;
+			crypto_LUKS)
+				reason="LUKS encrypted (shrink it before installing)"
+				;;
+			vfat | fat32)
+				reason="EFI/FAT partition (cannot be shrunk here)"
+				;;
+			swap)
+				reason="swap partition"
+				;;
+			"")
+				reason="unformatted or unknown filesystem"
+				;;
+			*)
+				reason="only NTFS and ext4 partitions can be shrunk here ($fstype)"
+				;;
+		esac
 		keep_mb=0
 		[ "$min_mb" -gt 0 ] && keep_mb=$((min_mb + $(shrink_headroom_mb "$min_mb")))
 		if [ -z "$reason" ] && [ $((size_mb - keep_mb)) -lt 20480 ]; then
@@ -298,6 +323,7 @@ cleanup_installer() {
 		umount "$TARGET_DIR/boot/efi" 2>/dev/null || true
 		umount "$TARGET_DIR/boot" 2>/dev/null || true
 		umount "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
+		umount "$TARGET_DIR/run" 2>/dev/null || true
 		umount "$TARGET_DIR/sys" 2>/dev/null || true
 		umount "$TARGET_DIR/proc" 2>/dev/null || true
 		umount "$TARGET_DIR/dev/pts" 2>/dev/null || true
@@ -306,6 +332,10 @@ cleanup_installer() {
 		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
 		umount "$TARGET_DIR" 2>/dev/null || true
 		rmdir "$TARGET_DIR" 2>/dev/null || true
+	fi
+	if [ -n "${TMP_BTRFS:-}" ] && [ -d "$TMP_BTRFS" ]; then
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
 	fi
 	if [ -b /dev/mapper/toren_root ]; then
 		cryptsetup close toren_root 2>/dev/null || true
@@ -329,6 +359,7 @@ on_signal() {
 		umount "$TARGET_DIR/boot/efi" 2>/dev/null || true
 		umount "$TARGET_DIR/boot" 2>/dev/null || true
 		umount "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
+		umount "$TARGET_DIR/run" 2>/dev/null || true
 		umount "$TARGET_DIR/sys" 2>/dev/null || true
 		umount "$TARGET_DIR/proc" 2>/dev/null || true
 		umount "$TARGET_DIR/dev/pts" 2>/dev/null || true
@@ -337,6 +368,10 @@ on_signal() {
 		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
 		umount "$TARGET_DIR" 2>/dev/null || true
 		rmdir "$TARGET_DIR" 2>/dev/null || true
+	fi
+	if [ -n "${TMP_BTRFS:-}" ] && [ -d "$TMP_BTRFS" ]; then
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
 	fi
 	if [ -b /dev/mapper/toren_root ]; then
 		cryptsetup close toren_root 2>/dev/null || true
@@ -755,10 +790,12 @@ find_unallocated_slice() {
 		sub(/MiB/, "", sz);
 		sub(/MiB/, "", start);
 		sub(/MiB/, "", end);
-		if (sz+0 > max_sz) {
-			max_sz = sz+0;
-			best_start = start;
-			best_end = end;
+		s = int(start); if (start > s) s = s + 1;
+		e = int(end);
+		if (e - s > max_sz) {
+			max_sz = e - s;
+			best_start = s;
+			best_end = e;
 		}
 	}
 	END {
@@ -1158,7 +1195,7 @@ step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
 deploy_rootfs_fast() {
 	COPY_JOBS=$(nproc 2>/dev/null || echo 4)
-	[ "$COPY_JOBS" -gt 8 ] && COPY_JOBS=8
+	[ "$COPY_JOBS" -gt 4 ] && COPY_JOBS=4
 	[ "$COPY_JOBS" -lt 2 ] && COPY_JOBS=2
 
 	mkdir -p \
@@ -1212,10 +1249,10 @@ deploy_rootfs_fast() {
 		' _ "$TARGET_DIR"
 	}
 
-	# Pass 1: the heavy folders, piece by piece.
+	# Pass 1: the heavy folders, batched in 16s to avoid per-file sh fork overhead.
 	for heavy in /usr/lib/firmware /usr/lib/modules /usr/share/fonts /usr/share/icons /usr/share/locale; do
 		[ -d "$heavy" ] && [ ! -L "$heavy" ] && { mkdir -p "$TARGET_DIR$heavy"; emit "$heavy"; }
-	done | copy_items 1
+	done | copy_items 16
 
 	# Pass 2: everything else.
 	{
@@ -1280,8 +1317,9 @@ if [ "$ENCRYPT_DISK" -eq 1 ]; then
 		echo "ERROR: Failed to retrieve UUID for $PART_ROOT_RAW" >&2
 		exit 1
 	fi
-	# Configure /etc/crypttab with UUID and discard support
-	echo "toren_root UUID=$LUKS_UUID none luks,discard" > "$TARGET_DIR/etc/crypttab"
+	# Match dracut's default /dev/mapper/luks-<UUID> name so runit stage 1
+	# cryptsetup and dracut agree on the mapped device name.
+	echo "luks-$LUKS_UUID UUID=$LUKS_UUID none luks,discard" > "$TARGET_DIR/etc/crypttab"
 	chmod 0600 "$TARGET_DIR/etc/crypttab"
 
 	# Configure dracut crypt module drop-in
@@ -1374,6 +1412,11 @@ chroot "$TARGET_DIR" getent group docker >/dev/null 2>&1 || chroot "$TARGET_DIR"
 # Record live user hash from running environment to verify against later
 LIVE_SHADOW_HASH=$(grep -E '^(anon|toren):' /etc/shadow 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 
+# Mount /dev, /proc, /sys before running chroot commands
+mount --bind /dev "$TARGET_DIR/dev"
+mount --bind /proc "$TARGET_DIR/proc"
+mount --bind /sys "$TARGET_DIR/sys"
+
 # Completely purge live user account, credentials, and live home directory from target
 for live_user in anon toren; do
 	if chroot "$TARGET_DIR" id -u "$live_user" >/dev/null 2>&1 && [ "$live_user" != "$USERNAME_INPUT" ]; then
@@ -1381,6 +1424,8 @@ for live_user in anon toren; do
 	fi
 	if [ "$live_user" != "$USERNAME_INPUT" ]; then
 		rm -rf "$TARGET_DIR/home/$live_user"
+	else
+		rm -rf "$TARGET_DIR/home/$live_user/.config/service" "$TARGET_DIR/home/$live_user/.local/state/toren" "$TARGET_DIR/home/$live_user/.cache" 2>/dev/null || true
 	fi
 done
 
@@ -1402,13 +1447,13 @@ fi
 if [ -n "${USER_PASS_HASH:-}" ]; then
 	chroot "$TARGET_DIR" usermod -p "$USER_PASS_HASH" "$USERNAME_INPUT"
 else
-	echo "$USERNAME_INPUT:$USER_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
+	printf '%s:%s\n' "$USERNAME_INPUT" "$USER_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
 fi
 
 # Localization and keymap configuration
 if [ -n "${CFG_TIMEZONE:-}" ] && [ -f "$TARGET_DIR/usr/share/zoneinfo/$CFG_TIMEZONE" ]; then
 	ln -sf "/usr/share/zoneinfo/$CFG_TIMEZONE" "$TARGET_DIR/etc/localtime"
-	sed -i "s/^#\?TIMEZONE=.*/TIMEZONE=\"$CFG_TIMEZONE\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
+	sed -i "s|^#\?TIMEZONE=.*|TIMEZONE=\"$CFG_TIMEZONE\"|" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
 fi
 if [ -n "${CFG_KEYMAP:-}" ]; then
 	# The answer is an XKB layout name (what the desktop uses). The text console
@@ -1419,6 +1464,12 @@ if [ -n "${CFG_KEYMAP:-}" ]; then
 		*) console_map="$CFG_KEYMAP" xkb_layout="$CFG_KEYMAP" ;;
 	esac
 	sed -i "s/^#\?KEYMAP=.*/KEYMAP=\"$console_map\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
+
+	# Weston's greeter (session/toren-greeter) reads /etc/default/keyboard for XKB layout.
+	mkdir -p "$TARGET_DIR/etc/default"
+	cat >"$TARGET_DIR/etc/default/keyboard" <<KBDEOF
+XKBLAYOUT="$xkb_layout"
+KBDEOF
 
 	# The desktop: Hyprland reads the layout from the user's generated settings,
 	# which toren-hubd renders from desktop.json. Seed both, so the first login
@@ -1440,14 +1491,16 @@ if [ -n "${CFG_LOCALE:-}" ]; then
 	# and rebuild, or a non-English choice falls back to C.
 	if [ -f "$TARGET_DIR/etc/default/libc-locales" ]; then
 		loc_line=$(printf '%s' "$CFG_LOCALE" | sed 's/\.UTF-8$//; s/\.utf8$//')
-		sed -i "s/^#[[:space:]]*\(${loc_line}\.UTF-8 UTF-8\)/\1/" "$TARGET_DIR/etc/default/libc-locales" 2>/dev/null || true
-		chroot "$TARGET_DIR" xbps-reconfigure -f glibc-locales >/dev/null 2>&1 || true
+		if ! chroot "$TARGET_DIR" locale -a 2>/dev/null | grep -qiE "^${loc_line}\.utf-?8$"; then
+			sed -i "s/^#[[:space:]]*\(${loc_line}\.UTF-8 UTF-8\)/\1/" "$TARGET_DIR/etc/default/libc-locales" 2>/dev/null || true
+			chroot "$TARGET_DIR" xbps-reconfigure -f glibc-locales >/dev/null 2>&1 || true
+		fi
 	fi
 fi
 
 # Configure root password or lock root account
 if [ -n "$ROOT_PASS" ]; then
-	echo "root:$ROOT_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
+	printf 'root:%s\n' "$ROOT_PASS" | chroot "$TARGET_DIR" chpasswd -c SHA512
 else
 	chroot "$TARGET_DIR" usermod -p '!' root
 fi
@@ -1459,11 +1512,62 @@ rm -f "$TARGET_DIR/etc/shadow-" "$TARGET_DIR/etc/passwd-" "$TARGET_DIR/etc/group
 rm -f "$TARGET_DIR/etc/sudoers.d/99-toren-live" "$TARGET_DIR/etc/sudoers.d/99-void-live" "$TARGET_DIR/etc/sudoers.d/"*live*
 rm -f "$TARGET_DIR/etc/polkit-1/rules.d/toren-live.rules"
 rm -f "$TARGET_DIR/etc/default/live.conf"
-rm -f "$TARGET_DIR/etc/sv/agetty-tty1/conf"
-rm -f "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
 rm -f "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
 rm -f "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
+
+# Start the installed user's Wayland session on tty1 login (and autologin on
+# tty1 only when encrypted boot already authenticated the user at LUKS unlock).
+mkdir -p "$TARGET_DIR/etc/profile.d" "$TARGET_DIR/etc/sv/agetty-tty1"
+cat >"$TARGET_DIR/etc/profile.d/toren-autologin.sh" <<'PROFILE'
+if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+	if ! /usr/share/toren/session/toren-session; then
+		if command -v plymouth >/dev/null 2>&1; then
+			sudo -n plymouth deactivate 2>/dev/null || true
+			sudo -n plymouth --quit --wait 2>/dev/null || sudo -n plymouth --quit 2>/dev/null || plymouth --quit 2>/dev/null || sudo -n pkill -9 -x plymouthd 2>/dev/null || true
+		fi
+		echo "Toren desktop session exited. See ~/.local/state/toren/session.log"
+		echo "Run 'toren-session' to retry."
+	fi
+fi
+PROFILE
+chmod 0755 "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
+if [ -f "$TARGET_DIR/etc/zsh/zprofile" ] && ! grep -q 'toren-autologin.sh' "$TARGET_DIR/etc/zsh/zprofile"; then
+	printf '%s\n' "[ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'" >> "$TARGET_DIR/etc/zsh/zprofile"
+fi
+if [ "$ENCRYPT_DISK" -eq 1 ]; then
+	cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<AGETTY
+if [ "\${tty:-}" = "tty1" ]; then
+	GETTY_ARGS="--autologin $USERNAME_INPUT --noclear"
+else
+	GETTY_ARGS="--noclear"
+fi
+BAUD_RATE=38400
+TERM_NAME=linux
+AGETTY
+else
+	cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<'AGETTY'
+GETTY_ARGS="--noclear"
+BAUD_RATE=38400
+TERM_NAME=linux
+AGETTY
+	# Without LUKS autologin, quit Plymouth in rc.local and restore tty1 cursor/screen
+	# so it never leaves a black screen over SDDM or the fallback login prompt.
+	if [ ! -f "$TARGET_DIR/etc/rc.local" ] || ! grep -q 'plymouth' "$TARGET_DIR/etc/rc.local"; then
+		[ -f "$TARGET_DIR/etc/rc.local" ] || printf '#!/bin/sh\n' >"$TARGET_DIR/etc/rc.local"
+		cat >>"$TARGET_DIR/etc/rc.local" <<'RCLOCAL'
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
+	plymouth deactivate 2>/dev/null || true
+	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
+fi
+if [ -w /dev/tty1 ]; then
+	setterm -cursor on >/dev/tty1 2>/dev/null || true
+	printf '\033[H\033[2J' >/dev/tty1 2>/dev/null || true
+fi
+RCLOCAL
+		chmod 0755 "$TARGET_DIR/etc/rc.local"
+	fi
+fi
 
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
@@ -1551,18 +1655,29 @@ fi
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
 
-# The quickest Void mirror for this machine (toren mirror; updates keep it).
-# Best effort: offline, or no mirror answering, keeps the default, and
-# toren-maintenance tries again on the installed system once it is online.
-# Every mirror is timed at once with a 5 s limit each, so 15 s is room enough;
-# 4 s (the old limit) cut the run off whenever any mirror was slow.
-if [ -x "$TARGET_DIR/usr/bin/toren" ] && ip route show default 2>/dev/null | grep -q .; then
-	echo "Choosing the quickest package mirror..."
-	if timeout 15 chroot "$TARGET_DIR" /usr/bin/toren mirror fastest >/dev/null 2>&1; then
-		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
-		date +%s >"$TARGET_DIR/var/lib/toren/maintenance/mirror"
+# Configure SDDM in Wayland mode with Toren's greeter; enable it by default
+# for unencrypted installs (encrypted installs auto-login after LUKS unlock).
+if [ -f "$TARGET_DIR/usr/share/toren/session/sddm/toren.conf" ] && \
+   [ -x "$TARGET_DIR/usr/bin/sddm-greeter-qt6" ] && \
+   [ -x "$TARGET_DIR/usr/bin/weston" ] && \
+   [ -d "$TARGET_DIR/etc/sv/sddm" ]; then
+	mkdir -p "$TARGET_DIR/etc/sddm.conf.d"
+	install -m 0644 "$TARGET_DIR/usr/share/toren/session/sddm/toren.conf" "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf"
+	if ! grep -q 'plymouth --quit' "$TARGET_DIR/etc/sv/sddm/conf" 2>/dev/null; then
+		cat >>"$TARGET_DIR/etc/sv/sddm/conf" <<'SDDMCONF'
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
+	plymouth deactivate 2>/dev/null || true
+	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
+fi
+SDDMCONF
+	fi
+	if [ "$ENCRYPT_DISK" -eq 0 ]; then
+		ln -sf /etc/sv/sddm "$TARGET_DIR/etc/runit/runsvdir/default/sddm"
 	fi
 fi
+
+# Package mirror probing is handled on the installed system by toren-maintenance
+# so installation does not stall for up to 15s probing mirrors.
 
 # Layer 3 Tuning: Configure zramen zstd compression
 mkdir -p "$TARGET_DIR/etc/sv/zramen"
@@ -1578,14 +1693,23 @@ rm -f "$TARGET_DIR/etc/ld.so.preload"
 # Configure GRUB bootloader identity
 mkdir -p "$TARGET_DIR/etc/default"
 OS_PROBER_DISABLE="true"
-GRUB_WAIT=3
-[ "$DUAL_BOOT" -eq 1 ] && OS_PROBER_DISABLE="false" && GRUB_WAIT=5
+GRUB_WAIT=1
+GRUB_STYLE="hidden"
+[ "$DUAL_BOOT" -eq 1 ] && OS_PROBER_DISABLE="false" && GRUB_WAIT=3 && GRUB_STYLE="menu"
+GRUB_DEF_MODE="saved"
+GRUB_SAVE_DEFAULT="true"
+if [ "$FS_TYPE" = "btrfs" ] && [ "$ENCRYPT_DISK" -eq 0 ]; then
+	# GRUB cannot write grubenv on Btrfs ("sparse file not allowed")
+	GRUB_DEF_MODE="0"
+	GRUB_SAVE_DEFAULT="false"
+fi
 cat >"$TARGET_DIR/etc/default/grub" <<GRUBDEF
 GRUB_DISTRIBUTOR="Toren Linux"
-GRUB_DEFAULT=saved
-GRUB_SAVEDEFAULT=true
+GRUB_DEFAULT=$GRUB_DEF_MODE
+GRUB_SAVEDEFAULT=$GRUB_SAVE_DEFAULT
 GRUB_TIMEOUT=$GRUB_WAIT
-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0 console=ttyS0,115200"
+GRUB_TIMEOUT_STYLE=$GRUB_STYLE
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 udev.log_level=3 rd.plymouth=1 plymouth.enable=1 plymouth.ignore-serial-consoles vt.global_cursor_default=0 fbcon=nodefer console=tty0"
 GRUB_DISABLE_OS_PROBER=$OS_PROBER_DISABLE
 GRUBDEF
 
@@ -1603,7 +1727,7 @@ cat >"$TARGET_DIR/etc/plymouth/plymouthd.conf" <<'EOF'
 [Daemon]
 Theme=toren
 ShowDelay=0
-DeviceTimeout=8
+DeviceTimeout=2
 EOF
 
 cat >"$TARGET_DIR/etc/dracut.conf.d/50-plymouth.conf" <<'EOF'
@@ -1616,11 +1740,6 @@ if [ -d "$TARGET_DIR/usr/share/plymouth/themes/toren" ]; then
 	ln -sf /usr/share/plymouth/themes/toren/toren.plymouth "$TARGET_DIR/usr/share/plymouth/themes/default.plymouth" 2>/dev/null || true
 fi
 chroot "$TARGET_DIR" plymouth-set-default-theme toren 2>/dev/null || true
-
-# Bind mounts for chroot maintenance and hardware detection
-mount --bind /dev "$TARGET_DIR/dev"
-mount --bind /proc "$TARGET_DIR/proc"
-mount --bind /sys "$TARGET_DIR/sys"
 
 # Apply hardware quirks across matched layers if this machine matches known profiles
 if [ -x "$TARGET_DIR/usr/bin/toren" ]; then
@@ -1657,10 +1776,23 @@ HOSTONLY
 # dracut reads udev's view of the devices from /run; give the chroot the live one.
 mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0
 INITRD_OK=0
+initramfs_has_crypt_btrfs() {
+	initrd="$1"
+	[ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] && return 0
+	command -v lsinitrd >/dev/null 2>&1 || return 1
+	contents=$(lsinitrd "$initrd" 2>/dev/null || true)
+	echo "$contents" | grep -qE '(^|/)(crypt|cryptsetup)(/|$)' || echo "$contents" | grep -q 'cryptsetup' || return 1
+	echo "$contents" | grep -qE '(^|/)btrfs(\.ko|/|$)' || return 1
+}
 for kver_dir in "$TARGET_DIR"/usr/lib/modules/*; do
 	[ -d "$kver_dir" ] || continue
 	kver=${kver_dir##*/}
-	if chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
+	if initramfs_has_crypt_btrfs "$TARGET_DIR/boot/initramfs-$kver.img"; then
+		INITRD_OK=1
+		mkdir -p "$TARGET_DIR/var/lib/toren/maintenance"
+		: >"$TARGET_DIR/var/lib/toren/maintenance/hostonly-initramfs-pending"
+		printf "  Reusing existing initramfs for %s (crypt+btrfs present).\n" "$kver"
+	elif chroot "$TARGET_DIR" dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
 		INITRD_OK=1
 		printf "  Built a host-only initramfs for %s (disk drivers: %s).\n" "$kver" "${DISK_MODULES:-built in}"
 	fi
@@ -1791,14 +1923,16 @@ fi
 
 V_SERVICES="FAIL"
 if [ -L "$TARGET_DIR/etc/runit/runsvdir/default/dbus" ] && [ -L "$TARGET_DIR/etc/runit/runsvdir/default/seatd" ]; then
-	V_SERVICES="PASS"
+	if [ "$ENCRYPT_DISK" -ne 0 ] || [ ! -f "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf" ] || [ -L "$TARGET_DIR/etc/runit/runsvdir/default/sddm" ]; then
+		V_SERVICES="PASS"
+	fi
 fi
 
 V_CRYPT="N/A"
 if [ "$ENCRYPT_DISK" -eq 1 ]; then
 	V_CRYPT="FAIL"
 	if [ -s "$TARGET_DIR/etc/crypttab" ] && grep -q "$LUKS_UUID" "$TARGET_DIR/etc/crypttab"; then
-		if lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
+		if [ -f "$TARGET_DIR/etc/toren/initramfs-crypt-btrfs" ] || lsinitrd "$INITRD_IMG" 2>/dev/null | grep -qE "crypt|cryptsetup"; then
 			V_CRYPT="PASS"
 		fi
 	fi

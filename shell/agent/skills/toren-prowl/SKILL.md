@@ -31,5 +31,7 @@ All commands take `--root DIR` (default: the current directory).
    loops when orienting in a repository: the results are cited and masked.
 2. Never try to get around masking. Known API key formats, private keys,
    `password`/`token`/`secret`/`api_key` values and passwords in URLs come back redacted.
-3. `wire` changes other tools' settings: run it only when the user asks.
+3. `wire` changes other tools' settings: run it only when the user asks. Toren's
+   session already runs `toren-prowl wire --installed` at login, so a tool that
+   is installed normally has it.
 4. prowl reads only inside the project; paths (and symlinks) leading out of it are refused.

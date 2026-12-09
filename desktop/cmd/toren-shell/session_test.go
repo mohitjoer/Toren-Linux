@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// Reboot and shutdown map to their systemctl commands; logout is no longer an
+// Reboot and shutdown map to their loginctl commands; logout is no longer an
 // argv action (it exits through the wm seam), and suspend/hibernate never exist.
 func TestSessionActionArgv(t *testing.T) {
 	want := map[string][]string{
-		"reboot":   {"systemctl", "reboot"},
-		"shutdown": {"systemctl", "poweroff"},
+		"reboot":   {"loginctl", "reboot"},
+		"shutdown": {"loginctl", "poweroff"},
 	}
 	for action, argv := range want {
 		got, ok := sessionActionArgv(action)

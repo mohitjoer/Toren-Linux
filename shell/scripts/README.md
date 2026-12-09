@@ -1,36 +1,52 @@
 # shell/scripts
 
 The helper scripts the shell and the compositor config call by bare name. The shell
-runs under `systemd --user`, whose PATH has no `~/.local/bin`, so each one is installed
-into `/usr/bin` (`release/build.d/W13.build`). Every script detects its tools: a missing
-one is a notification (these run with no terminal to print to) plus a stderr line naming
-the apt package, and exit 127. The toren-hubd, toren-shell and Hyprland sides are
-reached directly (`hyprctl`, `toren-shell`), not through a wrapper.
+runs under a user-level runit supervisor (`session/runit/toren-user-services`, services
+in `system/runit/user-services/`), whose PATH has no `~/.local/bin`, so each one is
+installed into `/usr/bin` (`installation/build-iso-void.sh` copies `shell/scripts/*`
+there; `installation/apply-repo.sh` installs them the same way). Every script detects
+its tools: a missing one is a notification (these run with no terminal to print to)
+plus a stderr line, and exits 127. Where that line names a package, the table shows
+the name the script prints. Many of those lines still say `sudo apt install`. The
+toren-hubd, toren-shell and Hyprland sides are reached directly (`hyprctl`,
+`toren-shell`), not through a wrapper.
 
-| script                                               | tools it needs                                                             | Ubuntu package                                                        |
-| ---------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `toren-app`                                          | `jq`, `ghostty` / `nautilus` (any terminal and file manager), `gtk-launch` | `jq`, `libgtk-3-bin`                                                  |
-| `toren-summon`                                       | `hyprctl`, `jq`                                                            | `jq`                                                                  |
-| `toren-sysinfo`, `toren-profile-stats`               | `lspci`, `hyprctl`, `jq`, `dpkg-query`                                     | `pciutils`, `jq`                                                      |
-| `toren-cmd-caffeine`                                 | `systemd-inhibit`, `systemd-run`                                           | base                                                                  |
-| `toren-cmd-game-mode`                                | `hyprctl`, `powerprofilesctl`; optional `pkexec` helpers                   | `power-profiles-daemon`                                               |
-| `toren-cmd-calc`                                     | `qalc` (python3 fallback)                                                  | `qalc`                                                                |
-| `toren-cmd-color-picker`                             | `hyprpicker`, `wl-copy`                                                    | `hyprpicker`, `wl-clipboard`                                          |
-| `toren-cmd-ocr`                                      | `grim`, `slurp`, `tesseract`, `wl-copy`                                    | `grim`, `slurp`, `tesseract-ocr`, `tesseract-ocr-eng`, `wl-clipboard` |
-| `toren-cmd-qr-scan`                                  | `grim`, `slurp`, `zbarimg`, `wl-copy`, `xdg-open`                          | `zbar-tools`, `xdg-utils`                                             |
-| `toren-cmd-google-lens`                              | `grim`, `slurp`, `curl`, `jq`, `xdg-open`                                  | `curl`, `jq`                                                          |
-| `toren-cmd-songrec`                                  | `songrec`, `wl-copy`                                                       | not in the archive: `ppa:marin-m/songrec`                             |
-| `toren-cmd-folders`                                  | Papirus icons, `gsettings`                                                 | `papirus-icon-theme`                                                  |
-| `toren-cmd-radio`                                    | `mpv`, `jq`; `yt-dlp` for the YouTube stations                             | `mpv`, `mpv-mpris`, `yt-dlp`                                          |
-| `toren-cmd-screenrecord`                             | `wf-recorder`, `slurp`, `pactl`; `gpu-screen-recorder` if installed        | `wf-recorder`, `slurp`                                                |
-| `toren-cmd-studiorecord`, `toren-cmd-edit-recording` | the recorder above, `toren-motion`                                         | not in the archive                                                    |
-| `toren-cmd-recording-saved`                          | `notify-send`, `ffprobe`                                                   | `libnotify-bin`, `ffmpeg`                                             |
-| `toren-cmd-discord-compress`                         | `ffmpeg`, `ffprobe`                                                        | `ffmpeg`                                                              |
-| `stash-install.sh`                                   | `pkexec` + `apt-get` for a `.deb`; `flatpak`, `bsdtar` optional            | `pkexec`, `flatpak`, `libarchive-tools`                               |
-| `stash-download.sh`, `stash-cobalt.sh`               | `yt-dlp`, `curl`, `jq`, `ffmpeg`; `docker` for the cobalt engine           | `yt-dlp`, `docker.io`                                                 |
-| `stash-compress.sh`                                  | `ffmpeg`, `magick`                                                         | `ffmpeg`, `imagemagick`                                               |
-| `localsend.sh`                                       | `python3`, `curl`, `openssl`, `ip`, `file`                                 | base                                                                  |
-| `cliphist-thumbs.sh`                                 | `cliphist`, `magick`                                                       | `cliphist`, `imagemagick`                                             |
+| script                                               | tools it needs                                                                                          | Package the script names                                                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `toren-app`                                          | `jq`; `ghostty` then other terminals; `nemo` then other file managers; `gtk-launch` for the browser     | not named                                                                                                         |
+| `toren-summon`                                       | `hyprctl`, `jq`                                                                                         | not named                                                                                                         |
+| `toren-sysinfo`                                      | `lspci`, `hyprctl`, `jq`, `dpkg-query` (the package count)                                              | not named; the count is a Debian status query                                                                     |
+| `toren-profile-stats`                                | `hyprctl`, `jq`, `dpkg --print-architecture`, `/var/lib/dpkg/status`, `/var/lib/apt/extended_states`    | not named                                                                                                         |
+| `toren-cmd-caffeine`                                 | `systemd-inhibit`, `systemd-run`, `setsid`                                                              | not named                                                                                                         |
+| `toren-cmd-game-mode`                                | `hyprctl`, `powerprofilesctl`; optional `pkexec` helpers `toren-wifi-powersave` and `toren-game-tune`   | not named                                                                                                         |
+| `toren-cmd-calc`                                     | `qalc`, else `python3`                                                                                  | not named                                                                                                         |
+| `toren-cmd-color-picker`                             | `notify-send`, `hyprpicker`, `wl-copy`                                                                  | apt: `libnotify-bin`, `hyprpicker`, `wl-clipboard`                                                                |
+| `toren-cmd-ocr`                                      | `notify-send`, `tesseract`, `wl-copy`, `grim`, `slurp`                                                  | apt: `libnotify-bin`, `tesseract-ocr`, `tesseract-ocr-eng`, `wl-clipboard`, `grim`, `slurp`                       |
+| `toren-cmd-qr-scan`                                  | `notify-send`, `zbarimg`, `wl-copy`, `xdg-open`, `grim`, `slurp`                                        | apt: `libnotify-bin`, `zbar-tools`, `wl-clipboard`, `xdg-utils`, `grim`, `slurp`                                  |
+| `toren-cmd-google-lens`                              | `notify-send`, `curl`, `jq`, `xdg-open`, `grim`, `slurp`                                                | apt: `libnotify-bin`, `curl`, `jq`, `xdg-utils`, `grim`, `slurp`                                                  |
+| `toren-cmd-songrec`                                  | `songrec`, `wl-copy`                                                                                    | apt: `ppa:marin-m/songrec` then `songrec`; `wl-clipboard`                                                         |
+| `toren-cmd-folders`                                  | Papirus icons, `gsettings`, `jq`, `gtk-update-icon-cache`                                               | apt: `papirus-icon-theme`                                                                                         |
+| `toren-cmd-radio`                                    | `mpv`, `jq`; `yt-dlp` for the YouTube stations                                                          | apt: `mpv mpv-mpris`                                                                                              |
+| `toren-cmd-screenrecord`                             | `gpu-screen-recorder` when it is installed, else `wf-recorder`; `slurp`; `pactl`                        | apt: `wf-recorder`, `slurp`; the script says `gpu-screen-recorder` is not in the Ubuntu archive                   |
+| `toren-cmd-studiorecord`, `toren-cmd-edit-recording` | `toren-motion` (studio capture is `gpu-screen-recorder`)                                                | `toren-motion` is described as not in the Ubuntu archive                                                         |
+| `toren-cmd-recording-saved`                          | `notify-send`, `ffprobe`, `xdg-open`, `numfmt`, `wl-copy`                                               | not named                                                                                                         |
+| `toren-cmd-discord-compress`                         | `ffmpeg`, `ffprobe`, `notify-send`                                                                      | not named                                                                                                         |
+| `toren-cmd-brightness`                               | `toren brightness set`                                                                                  | not named                                                                                                         |
+| `toren-cmd-nightlight`                               | `toren wm caps`, `toren wm act` (the provider's process, gammastep on this desktop)                     | not named; the script does not invoke `gammastep` itself                                                          |
+| `toren-cmd-screensaver`                              | `ghostty`                                                                                               | not named                                                                                                         |
+| `toren-eq`                                           | `jq`, `pw-cli` (PipeWire filter-chain)                                                                  | not named                                                                                                         |
+| `toren-plugins-place`                                | `jq`, `flock`                                                                                           | not named                                                                                                         |
+| `toren-reload-cover`                                 | `quickshell`, `setsid`                                                                                  | not named                                                                                                         |
+| `toren-stage`                                        | `python3` ≥3.11 (or `uv` to provision one); `rembg` inside its venv                                     | apt: `python3-venv`                                                                                               |
+| `stash-install.sh`                                   | `pkexec` + `xbps-install` for a `.xbps`; `flatpak` and `bsdtar` optional                                | `pkexec xbps-install -y libarchive` when `bsdtar` is missing                                                      |
+| `stash-download.sh`                                  | `yt-dlp` (it expects `ffmpeg` on `PATH` for merges)                                                     | apt: `yt-dlp`                                                                                                     |
+| `stash-cobalt.sh`                                    | `curl`, `jq`, `ffmpeg`, `yt-dlp`                                                                        | apt: `yt-dlp`                                                                                                     |
+| `stash-cobalt-server.sh`                             | `docker` (directly, or via the `toren-docker` polkit helper)                                            | not named                                                                                                         |
+| `stash-compress.sh`                                  | `ffmpeg`, `magick`                                                                                      | apt: `ffmpeg`, `imagemagick`                                                                                      |
+| `localsend.sh`                                       | `python3`, `curl`, `openssl`, `ip`, `file`, `md5sum`                                                    | not named                                                                                                         |
+| `cliphist-thumbs.sh`                                 | `cliphist`, `magick`                                                                                    | apt: `cliphist`, `imagemagick`                                                                                    |
 
-`../bin/{claude,codex,opencode}-usage` are run by `toren-ai-usage.service` (timer in
-`session/units/`), not by name. Checks live in `system/helpers/tools/tests/`.
+`../bin/{claude,codex,opencode}-usage` write `~/.cache/claude-usage.json`,
+`~/.cache/codex-usage.json` and `~/.cache/opencode-usage.json`. Nothing in this
+tree reads those paths or starts the collectors, and nothing in `shell/scripts/`
+runs them by name. Checks live in `system/helpers/tools/tests/`.

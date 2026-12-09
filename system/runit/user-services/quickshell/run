@@ -17,7 +17,7 @@ fi
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
 export QT_QPA_PLATFORM=wayland
-export XDG_CURRENT_DESKTOP=Toren
+export XDG_CURRENT_DESKTOP=ASURA
 export XDG_SESSION_DESKTOP=toren
 export DESKTOP_SESSION=toren
 export GDK_BACKEND=wayland

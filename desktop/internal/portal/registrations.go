@@ -48,8 +48,8 @@ var registrations = []Registration{
 	},
 	{
 		Name:       "portal preference",
-		Path:       "/usr/share/xdg-desktop-portal/toren-portals.conf",
-		Target:     "/usr/share/toren/session/toren-portals.conf",
+		Path:       "/usr/share/xdg-desktop-portal/asura-portals.conf",
+		Target:     "/usr/share/toren/session/asura-portals.conf",
 		Sanctioned: true,
 	},
 	{

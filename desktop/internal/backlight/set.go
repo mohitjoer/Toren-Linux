@@ -49,10 +49,11 @@ func (c Chain) Write(ctx context.Context, d Device, raw int) (string, error) {
 
 // DefaultChain is the order the user's session should try: logind first, which
 // needs no privileges for the session's owner; brightnessctl, which covers a
-// build that has logind support of its own or a user who is in video; and the
-// sysfs file itself, only if it is writable.
+// build that has logind support of its own or a user who is in video; the
+// sysfs file itself, only if it is writable; and finally ddcutil for an
+// external monitor, which has no sysfs brightness file at all.
 func DefaultChain() Chain {
-	return Chain{Logind{}, Brightnessctl{}, Direct{}}
+	return Chain{Logind{}, Brightnessctl{}, Direct{}, Ddc{}}
 }
 
 // logindDest is the bus name, and logindSession the object a caller reaches its
@@ -92,6 +93,9 @@ type Logind struct {
 func (Logind) Name() string { return "logind" }
 
 func (l Logind) Write(ctx context.Context, d Device, raw int) error {
+	if d.Class == ClassDDC {
+		return fmt.Errorf("%w: logind only writes sysfs backlights and LEDs", ErrUnavailable)
+	}
 	dial := l.Dial
 	if dial == nil {
 		dial = func() (Bus, error) {
@@ -146,6 +150,9 @@ type Brightnessctl struct{}
 func (Brightnessctl) Name() string { return "brightnessctl" }
 
 func (Brightnessctl) Write(ctx context.Context, d Device, raw int) error {
+	if d.Class == ClassDDC {
+		return fmt.Errorf("%w: brightnessctl only writes sysfs backlights", ErrUnavailable)
+	}
 	bin, err := exec.LookPath("brightnessctl")
 	if err != nil {
 		return fmt.Errorf("%w: brightnessctl is not installed", ErrUnavailable)
@@ -169,6 +176,9 @@ type Direct struct{}
 func (Direct) Name() string { return "sysfs" }
 
 func (Direct) Write(_ context.Context, d Device, raw int) error {
+	if d.Class == ClassDDC {
+		return fmt.Errorf("%w: a DDC/CI monitor has no sysfs brightness file", ErrUnavailable)
+	}
 	path := d.File()
 	if err := unix.Access(path, unix.W_OK); err != nil {
 		return fmt.Errorf("%w: %s is not writable by this user", ErrUnavailable, path)
@@ -193,15 +203,34 @@ func WritableBy(d Device, c Chain) string {
 	for _, w := range c {
 		switch w := w.(type) {
 		case Logind:
+			if d.Class == ClassDDC {
+				continue
+			}
 			if logindReachable(w) {
 				return w.Name()
 			}
 		case Brightnessctl:
+			if d.Class == ClassDDC {
+				continue
+			}
 			if _, err := exec.LookPath("brightnessctl"); err == nil && unix.Access(d.File(), unix.W_OK) == nil {
 				return w.Name()
 			}
 		case Direct:
+			if d.Class == ClassDDC {
+				continue
+			}
 			if unix.Access(d.File(), unix.W_OK) == nil {
+				return w.Name()
+			}
+		case Ddc:
+			if d.Class != ClassDDC || d.Bus <= 0 {
+				continue
+			}
+			if w.Run != nil {
+				return w.Name()
+			}
+			if _, err := exec.LookPath("ddcutil"); err == nil {
 				return w.Name()
 			}
 		}

@@ -30,7 +30,7 @@ fi
 # black one (ASURA's default galaxy) gives a grey desktop: unless the user chose
 # another wallpaper, the desktop starts on a colourful one of ASURA's.
 LOOK_MARK="$STATE/toren/desktop-look-2"
-VIVID=/usr/share/toren/backgrounds/eva-berserk.jpg
+VIVID=/usr/share/toren/backgrounds/wallhaven-jeeq.png
 if [ ! -e "$LOOK_MARK" ] || [ ! -s "$STATE/quickshell/user/generated/colors.json" ]; then
 	if ! command -v matugen >/dev/null 2>&1; then
 		echo "matugen is not installed; desktop keeps its default palette (sudo xbps-install -S matugen)"

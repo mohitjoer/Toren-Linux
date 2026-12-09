@@ -11,12 +11,13 @@ Singleton {
         id: hibernateReadyFile
         path: "/run/toren/hibernate.ready"
     }
-    readonly property bool canHibernate: hibernateReadyFile.loaded && hibernateReadyFile.text().trim() === "1"
+    readonly property bool canHibernate: hibernateReadyFile.loaded && (hibernateReadyFile.text().trim() === "1" || hibernateReadyFile.text().trim() === "ready")
 
 
     function closeAllWindows() {
-        HyprlandData.windowList.map(w => w.pid).forEach(pid => {
-            Quickshell.execDetached(["kill", pid]);
+        (HyprlandData.windowList || []).map(w => w.pid).forEach(pid => {
+            if (pid)
+                Quickshell.execDetached(["kill", String(pid)]);
         });
     }
 
@@ -25,16 +26,16 @@ Singleton {
     }
 
     function lock() {
-        Quickshell.execDetached(["loginctl", "lock-session"]);
+        Quickshell.execDetached(["bash", "-c", "toren-shell lock || loginctl lock-session"]);
     }
 
     function suspend() {
-        Quickshell.execDetached(["bash", "-c", "systemctl suspend || loginctl suspend"]);
+        Quickshell.execDetached(["bash", "-c", "loginctl suspend || systemctl suspend"]);
     }
 
     function logout() {
         closeAllWindows();
-        Quickshell.execDetached(["pkill", "-i", "Hyprland"]);
+        Quickshell.execDetached(["bash", "-c", "hyprctl dispatch exit || pkill -i Hyprland"]);
     }
 
     function launchTaskManager() {
@@ -42,21 +43,21 @@ Singleton {
     }
 
     function hibernate() {
-        Quickshell.execDetached(["bash", "-c", `systemctl hibernate || loginctl hibernate`]);
+        Quickshell.execDetached(["bash", "-c", `loginctl hibernate || systemctl hibernate`]);
     }
 
     function poweroff() {
         closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `systemctl poweroff || loginctl poweroff`]);
+        Quickshell.execDetached(["bash", "-c", `loginctl poweroff || systemctl poweroff`]);
     }
 
     function reboot() {
         closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `reboot || loginctl reboot`]);
+        Quickshell.execDetached(["bash", "-c", `loginctl reboot || reboot`]);
     }
 
     function rebootToFirmware() {
         closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `systemctl reboot --firmware-setup || loginctl reboot --firmware-setup`]);
+        Quickshell.execDetached(["bash", "-c", `loginctl reboot --firmware-setup || systemctl reboot --firmware-setup`]);
     }
 }
