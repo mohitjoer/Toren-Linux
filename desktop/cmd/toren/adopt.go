@@ -241,7 +241,7 @@ func runAdoptExecute(root string) int {
 
 	state := adoptState{
 		Timestamp:    time.Now().UTC().Format(time.RFC3339),
-		Version:      "0.1.0-beta.1",
+		Version:      "0.2.5-beta.1",
 		User:         currentUser,
 		BackupDir:    backupDir,
 		BackedUp:     []string{},
