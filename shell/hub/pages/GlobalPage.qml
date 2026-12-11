@@ -29,7 +29,7 @@ Item {
     // write shell.json keys that desktop never reads (it keeps its own language
     // and weather settings, on the Desktop page), so only the rows that still act
     // there are shown: the time zone, and the app fonts toren-shell applies.
-    readonly property var desktopOnlyRows: ["timezone", "fontFamily", "fontSize"]
+    readonly property var desktopOnlyRows: GlobalSchema.desktopOnlyRows
     readonly property bool onDesktopShell: !pg.hub || pg.hub.desktopShell !== "toren"
     readonly property var schema: {
         var out = [];

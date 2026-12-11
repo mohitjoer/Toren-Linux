@@ -27,8 +27,8 @@ Rectangle {
 
     implicitWidth: lab.width + (compact ? 20 : 30)
     implicitHeight: compact ? 24 : (Tokens.cards ? 34 : 32)
-    // the card look: a rounded pill, the primary one filled with the accent
-    radius: Tokens.cards ? height / 2 : Tokens.radius
+    // the card look: a sharp rectangle, the primary one filled with the accent
+    radius: Tokens.radius
     // 0.5, not 0.3: a control that cannot act must still be legible as itself
     // (the reader needs to see what is there and why it is inert), while the
     // dimming keeps it from reading as available.

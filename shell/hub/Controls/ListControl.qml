@@ -21,6 +21,7 @@ import QtQuick
 // can, so the module is imported by name.
 import qs
 import qs.hub
+import qs.Ui.Singletons
 
 Editor {
     id: control
@@ -112,7 +113,7 @@ Editor {
     Column {
         id: options
         width: parent.width
-        spacing: Theme.space1
+        spacing: Tokens.s1
         height: implicitHeight
 
         Repeater {
@@ -126,7 +127,7 @@ Editor {
 
                 width: options.width
                 height: 36
-                radius: Theme.radiusSmall
+                radius: Tokens.radius
                 color: "transparent"
 
                 // The item.
@@ -136,11 +137,11 @@ Editor {
                     anchors.right: remove.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    anchors.rightMargin: Theme.space1
-                    radius: Theme.radiusField
-                    color: Theme.surfaceSunken
-                    border.width: entry.focused ? 2 : Theme.hairlineWidth
-                    border.color: entry.focused ? Theme.focusRing : Theme.hairline
+                    anchors.rightMargin: Tokens.s1
+                    radius: Tokens.radius
+                    color: Tokens.tint10
+                    border.width: entry.focused ? 2 : Tokens.border
+                    border.color: entry.focused ? Tokens.sun : Tokens.lineSoft
 
                     // Whether this row's field has the keyboard.
                     //
@@ -152,16 +153,16 @@ Editor {
                     TextInput {
                         id: input
                         anchors.fill: parent
-                        anchors.leftMargin: Theme.space2
-                        anchors.rightMargin: Theme.space2
+                        anchors.leftMargin: Tokens.s2
+                        anchors.rightMargin: Tokens.s2
                         verticalAlignment: TextInput.AlignVCenter
                         text: row.modelData.text
-                        color: Theme.inkPrimary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.typeBodySize
+                        color: Tokens.ink
+                        font.family: Tokens.ui
+                        font.pixelSize: Tokens.fBody
                         selectByMouse: true
-                        selectionColor: Theme.indicatorMuted
-                        selectedTextColor: Theme.canvas
+                        selectionColor: Tokens.inkDim
+                        selectedTextColor: Tokens.paper
 
                         // An item is a word and not the width of the field: an
                         // unclipped input draws over the button beside it.
@@ -192,23 +193,23 @@ Editor {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 32
                     height: 32
-                    radius: Theme.radiusSmall
+                    radius: Tokens.radius
                     color: "transparent"
-                    border.width: Theme.hairlineWidth
-                    border.color: Theme.hairline
+                    border.width: Tokens.border
+                    border.color: Tokens.lineSoft
 
                     Text {
                         anchors.centerIn: parent
                         text: "×"
-                        color: Theme.inkSecondary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.typeBodySize
+                        color: Tokens.inkDim
+                        font.family: Tokens.ui
+                        font.pixelSize: Tokens.fBody
                     }
 
                     Rectangle {
                         anchors.fill: parent
                         radius: parent.radius
-                        color: Theme.stateLayer
+                        color: Tokens.tint10
                         opacity: removeHover.hovered ? 1 : 0
                     }
 
@@ -232,9 +233,9 @@ Editor {
             width: options.width
             visible: control.items.length === 0
             text: "No items."
-            color: Theme.inkTertiary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.typeCaptionSize
+            color: Tokens.inkFaint
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fSmall
         }
 
         // The button that puts one in.
@@ -242,23 +243,23 @@ Editor {
             id: add
             width: 72
             height: 28
-            radius: Theme.radiusSmall
+            radius: Tokens.radius
             color: "transparent"
-            border.width: Theme.hairlineWidth
-            border.color: Theme.hairline
+            border.width: Tokens.border
+            border.color: Tokens.lineSoft
 
             Text {
                 anchors.centerIn: parent
                 text: "Add"
-                color: Theme.inkPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.typeLabelSize
+                color: Tokens.ink
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fMicro
             }
 
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
-                color: Theme.stateLayer
+                color: Tokens.tint10
                 opacity: addHover.hovered ? 1 : 0
             }
 

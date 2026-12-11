@@ -23,6 +23,7 @@ import QtQuick
 // can, so the module is imported by name.
 import qs
 import qs.hub
+import qs.Ui.Singletons
 
 Editor {
     id: control
@@ -39,7 +40,7 @@ Editor {
     Column {
         id: options
         width: parent.width
-        spacing: Theme.space1
+        spacing: Tokens.s1
         height: implicitHeight
 
         Repeater {
@@ -53,7 +54,7 @@ Editor {
 
                 width: options.width
                 height: 28
-                radius: Theme.radiusSmall
+                radius: Tokens.radius
                 color: "transparent"
 
                 // The mark that says "this one".
@@ -69,32 +70,32 @@ Editor {
                     width: 12
                     height: 12
                     radius: width / 2
-                    color: parent.selected ? Theme.inkPrimary : "transparent"
-                    border.width: parent.selected ? 0 : Theme.hairlineWidth
-                    border.color: Theme.inkTertiary
+                    color: parent.selected ? Tokens.ink : "transparent"
+                    border.width: parent.selected ? 0 : Tokens.border
+                    border.color: Tokens.inkFaint
                 }
 
                 Text {
                     anchors.left: marker.right
-                    anchors.leftMargin: Theme.space2
+                    anchors.leftMargin: Tokens.s2
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: option.modelData
-                    color: option.selected ? Theme.inkPrimary : Theme.inkSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.typeLabelSize
+                    color: option.selected ? Tokens.ink : Tokens.inkDim
+                    font.family: Tokens.ui
+                    font.pixelSize: Tokens.fMicro
                     elide: Text.ElideRight
                 }
 
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
-                    color: Theme.stateLayer
+                    color: Tokens.tint10
                     opacity: hover.hovered ? 1 : 0
 
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: Theme.reducedMotion ? 0 : Theme.motionMicro
+                            duration: Tokens.snap
                         }
                     }
                 }
@@ -109,7 +110,7 @@ Editor {
                     radius: parent.radius + 2
                     color: "transparent"
                     border.width: 2
-                    border.color: Theme.focusRing
+                    border.color: Tokens.sun
                     visible: option.activeFocus
                 }
 
@@ -152,9 +153,9 @@ Editor {
             visible: !control.known
             text: "\"" + control.current
                 + "\" is not one of this setting's choices."
-            color: Theme.inkTertiary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.typeCaptionSize
+            color: Tokens.inkFaint
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fSmall
             wrapMode: Text.WordWrap
         }
     }

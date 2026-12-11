@@ -15,7 +15,7 @@ Item {
     id: pg
     property var hub
 
-    readonly property string pTitle: I18n.tr("Desktop")
+    readonly property string pTitle: I18n.tr("Toren Desktop")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
     readonly property string pBlurb: I18n.tr("The brand mark and the desktop pickers.")
     function focusKey(k) { sp.focusKey(k) }

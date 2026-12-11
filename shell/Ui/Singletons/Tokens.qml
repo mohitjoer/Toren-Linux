@@ -156,13 +156,19 @@ Singleton {
     readonly property int s7: px(48)
 
     // ── geometry ─────────────────────────────────────────────────────────
-    readonly property int radius: px(6)
+    // Sharp edges are a per-process choice, not a token change: a surface that
+    // wants square corners (the settings window binds both overrides to 0)
+    // sets its override; every other surface keeps the scaled defaults. A
+    // negative override means "no opinion", so px() scaling still applies.
+    property int radiusOverride: -1
+    readonly property int radius: radiusOverride >= 0 ? radiusOverride : px(6)
     // The settings window's card look: each setting a soft filled card, groups
     // unframed, the accent colour on selections and switches. The settings
     // window (hub.qml) turns it on for its own process; the shell keeps the
     // framed sheet.
     property bool cards: false
-    readonly property int radiusCard: px(10)
+    property int radiusCardOverride: -1
+    readonly property int radiusCard: radiusCardOverride >= 0 ? radiusCardOverride : px(10)
     readonly property real border: 1
     readonly property int rowH: px(48)
     readonly property int cellH: px(104)

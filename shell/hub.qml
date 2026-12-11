@@ -47,6 +47,12 @@ ShellRoot {
         Binding { target: Tokens; property: "cards"; value: true }
         Binding { target: Tokens; property: "ui"; value: Tokens.mono }
         Binding { target: Tokens; property: "display"; value: Tokens.mono }
+        // Sharp edges throughout the settings window: cards, fields, buttons
+        // and chrome all square. Only true circles (switch knobs, status
+        // dots) stay round. Scoped to this process via the radius overrides;
+        // the shell's own surfaces keep the scaled defaults.
+        Binding { target: Tokens; property: "radiusOverride"; value: 0 }
+        Binding { target: Tokens; property: "radiusCardOverride"; value: 0 }
 
         Binding {
             target: Tokens

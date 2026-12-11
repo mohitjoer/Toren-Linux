@@ -20,6 +20,7 @@ import QtQuick
 // can, so the module is imported by name.
 import qs
 import qs.hub
+import qs.Ui.Singletons
 
 Editor {
     id: control
@@ -89,10 +90,10 @@ Editor {
         property alias input: input
         width: parent.width
         height: 36
-        radius: Theme.radiusField
-        color: Theme.surfaceSunken
-        border.width: field.focused ? 2 : Theme.hairlineWidth
-        border.color: field.focused ? Theme.focusRing : Theme.hairline
+        radius: Tokens.radius
+        color: Tokens.tint10
+        border.width: field.focused ? 2 : Tokens.border
+        border.color: field.focused ? Tokens.sun : Tokens.lineSoft
 
         // Whether the field has the keyboard.
         //
@@ -103,16 +104,16 @@ Editor {
         TextInput {
             id: input
             anchors.fill: parent
-            anchors.leftMargin: Theme.space2
-            anchors.rightMargin: Theme.space2
+            anchors.leftMargin: Tokens.s2
+            anchors.rightMargin: Tokens.s2
             verticalAlignment: TextInput.AlignVCenter
             text: control.display
-            color: Theme.inkPrimary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.typeBodySize
+            color: Tokens.ink
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fBody
             selectByMouse: true
-            selectionColor: Theme.indicatorMuted
-            selectedTextColor: Theme.canvas
+            selectionColor: Tokens.inkDim
+            selectedTextColor: Tokens.paper
 
             // A value is not the width of its field. A wallpaper is a path and a
             // path is long, and a `TextInput` neither elides nor clips on its
@@ -145,12 +146,12 @@ Editor {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: field.bottom
-        anchors.topMargin: visible ? Theme.space1 : 0
+        anchors.topMargin: visible ? Tokens.s1 : 0
         visible: control.namesFile && control.missing
         text: "No such file: " + control.local
-        color: Theme.warningColour
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.typeCaptionSize
+        color: Tokens.alert
+        font.family: Tokens.ui
+        font.pixelSize: Tokens.fSmall
         wrapMode: Text.WordWrap
     }
 }

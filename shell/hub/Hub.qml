@@ -24,6 +24,7 @@ import "schema/WindowRulesPage.js" as WindowRulesSchema
 import "schema/AppOverridesPage.js" as AppOverridesSchema
 import "schema/SessionPage.js" as SessionSchema
 import "schema/PerformancePage.js" as PerformanceSchema
+import "schema/GlobalPage.js" as GlobalSchema
 import "schema/UpdatesPage.js" as UpdatesSchema
 import "ReloadCoverModel.js" as ReloadCoverModel
 import qs.FrameBars
@@ -47,7 +48,10 @@ Rectangle {
     focus: true
 
     // ── which page ───────────────────────────────────────────────────────
-    property string section: "windowmanager"
+    // Opens on the running desktop's own page (homeSection below): naming the
+    // compositor page here flashed it for a frame before the gsettings answer
+    // moved the Hub to the home page on every cold start.
+    property string section: "desktop-shell"
     // remember the last section so a reopen lands where you left, not the default.
     // Read once at startup by `sectionGet` below; written here on every change.
     onSectionChanged: Quickshell.execDetached(["toren-hubd", "config", "set", "section", hub.section])
@@ -106,24 +110,28 @@ Rectangle {
     // power-user section, and deep tuning knob is always accessible by default.
     readonly property bool advanced: true
 
-    // The full catalogue. `wired` marks the pages whose content and
-    // persistence are ported; the rest render an honest porting plate rather
-    // than a settings page that cannot save. `needs` is what the active window
-    // manager must offer for a page to mean anything: a behavioural capability
-    // (`cap`), a provider being present at all (`provider`), or the page holding
-    // at least one row the provider actually backs (`rows`, tested against the
-    // effective set of Hub rows plus the provider's own). A page with no `needs`
-    // is compositor-neutral and always shows. The rail lists every section it
-    // can back, grouped by task, so a control is never shown that nothing would
-    // write. The rail scrolls; the "Advanced" switch at its foot only reveals the
-    // deep per-page knobs inside a schema page, never whole sections, so a page
-    // stays calm until asked. Compositor-owned pages sit together under one group
-    // so a compositor's settings live in one place, not sprinkled through the list.
+    // The full catalogue. Every section here has a page file (pageFile below)
+    // that renders real, persisting controls; there is no ported/unported
+    // split. `needs` is what the active setup must offer for a page to mean
+    // anything: a behavioural capability (`cap`), a provider being present at
+    // all (`provider`), the page holding at least one row the provider backs
+    // (`rows`), or the matching desktop shell (`shell`). A page with no
+    // `needs` is always available. The rail lists every section it can back,
+    // grouped by task, so a control is never shown that nothing would write.
+    // Compositor-owned pages (window manager, its rules, overrides and binds)
+    // sit together under COMPOSITOR, so a compositor's settings live in one
+    // place, not sprinkled through the list. The two desktop pages carry
+    // distinct names — "Desktop" is the default desktop's page, "Toren
+    // Desktop" the Toren shell's — because search results, deep links and
+    // saved sections all name pages by these labels.
     readonly property var groups: [
         { name: "DESKTOP", items: [
             { key: "desktop-shell", name: "Desktop", needs: { shell: "desktop" } },
-            { key: "bar-studio", name: "Bar Studio", wired: true, needs: { shell: "toren" } }, { key: "desktop", name: "Desktop", wired: true, needs: { shell: "toren" } },
-            { key: "widgets", name: "Widgets", needs: { shell: "toren" } }, { key: "launcher", name: "App Launcher", needs: { shell: "toren" } } ] },
+            { key: "bar-studio", name: "Bar Studio", needs: { shell: "toren" } },
+            { key: "desktop", name: "Toren Desktop", needs: { shell: "toren" } },
+            { key: "toren", name: "Toren" },
+            { key: "widgets", name: "Widgets", needs: { shell: "toren" } },
+            { key: "launcher", name: "App Launcher", needs: { shell: "toren" } } ] },
         { name: "OVERVIEW", items: [ { key: "profile", name: "Profile", needs: { shell: "toren" } }, { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
         { name: "DEVICES", items: [
             { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" },
@@ -131,32 +139,16 @@ Rectangle {
         { name: "LOOK", items: [
             { key: "lockscreen", name: "Lockscreen" } ] },
         { name: "COMPOSITOR", items: [
-            { key: "windowmanager", name: "Window Manager", needs: { provider: true } } ] },
-        { name: "KEYS & APPS", items: [
-            { key: "keybinds", name: "Keybinds" }, { key: "appoverrides", name: "App Overrides", adv: true },
-            { key: "windowrules", name: "Window Rules", adv: true } ] },
-        { name: "AI", items: [ { key: "ai", name: "AI & agents" } ] },
+            { key: "windowmanager", name: "Window Manager", needs: { provider: true } },
+            { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
+            { key: "keybinds", name: "Keybinds" } ] },
         { name: "SYSTEM", items: [
             { key: "performance", name: "Performance" }, { key: "session", name: "Session" },
-            { key: "recording", name: "Recording", needs: { shell: "toren" } }, { key: "fastfetch", name: "Fastfetch", adv: true } ] },
+            { key: "recording", name: "Recording", needs: { shell: "toren" } }, { key: "fastfetch", name: "Fastfetch" } ] },
         { name: "EXTEND", items: [
-            { key: "addons", name: "Add-ons", needs: { shell: "toren" } } ] },
+            { key: "addons", name: "Add-ons", needs: { shell: "toren" } }, { key: "ai", name: "AI & agents" } ] },
         { name: "", items: [ { key: "about", name: "About" } ] }
     ]
-
-    // Each section's terse kanji, paired with its Latin name in the rail. Latin
-    // names the thing; the kanji is its seal. The two scripts sitting together
-    // is the texture, and every gloss is the real word, never decoration:
-    // Section rail navigation items
-    readonly property var jpName: ({
-        "profile": "", "displays": "", "input": "", "keybinds": "",
-        "connections": "", "gpu": "", "recording": "",
-        "bar-studio": "", "desktop": "", "launcher": "", "fastfetch": "",
-        "widgets": "", "lockscreen": "",
-        "addons": "", "windowrules": "", "appoverrides": "",
-        "session": "", "performance": "",
-        "updates": "", "about": "", "ai": "", "global": "", "windowmanager": "", "desktop-shell": ""
-    })
 
     // Extra search vocabulary per section: the words a user actually types that
     // the labels never use. This is what lets the search reach a page with no
@@ -186,6 +178,7 @@ Rectangle {
         "performance": "performance battery power saving save lowpower potato lag cpu gpu ram memory idle freeze reduce motion fps",
         "updates": "update upgrade version channel commit behind check origin",
         "about": "about toren os linux version hardware specs distribution system license thanks contributor",
+        "toren": "toren shell choice switch desktop idle dim blank lock timeout screensaver which shell runs gsettings session locking",
         "ai": "ai agent agents coding claude codex opencode gemini cursor zed windsurf pi skills prowl search api key keys token machine map llm"
     })
 
@@ -206,6 +199,11 @@ Rectangle {
         "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows,
         "session": SessionSchema.rows,
         "performance": PerformanceSchema.rows,
+        // Global's rows on the default desktop are the filtered set its page
+        // shows (GlobalPage desktopOnlyRows), so search never jumps to a row
+        // the page hides; on the Toren shell every row is shown and indexed.
+        "global": hub.desktopShell === "toren" ? GlobalSchema.rows
+            : GlobalSchema.rows.filter(function (r) { return GlobalSchema.desktopOnlyRows.indexOf(r.key) >= 0; }),
         "updates": UpdatesSchema.rows
     })
     readonly property var searchIndex: {
@@ -435,9 +433,8 @@ Rectangle {
     }
     function isShellSection(key) { return !hub.compositorSections[key]; }
 
-    readonly property var pageMeta: ({})
     function metaFor(s) {
-        return hub.pageMeta[s] || { title: hub.nameFor(s), eyebrow: hub.groupFor(s), blurb: "" };
+        return { title: hub.nameFor(s), eyebrow: hub.groupFor(s), blurb: "" };
     }
     function nameFor(s) {
         for (var g = 0; g < groups.length; g++)
@@ -450,12 +447,6 @@ Rectangle {
             for (var i = 0; i < groups[g].items.length; i++)
                 if (groups[g].items[i].key === s) return groups[g].name || "SETTINGS";
         return "SETTINGS";
-    }
-    function isWired(s) {
-        for (var g = 0; g < groups.length; g++)
-            for (var i = 0; i < groups[g].items.length; i++)
-                if (groups[g].items[i].key === s) return groups[g].items[i].wired === true;
-        return false;
     }
     // What a catalogue item's `needs` demands of the active window manager: a
     // behavioural capability (`cap`), a provider being present at all (`provider`),
@@ -509,6 +500,10 @@ Rectangle {
         var map = { "desktop-shell": "DesktopShellPage", "profile": "ProfilePage", "bar-studio": "BarStudioPage", "desktop": "DesktopPage", "session": "SessionPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "recording": "RecordingPage", "performance": "PerformancePage", "launcher": "LauncherPage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "addons": "AddonsPage", "widgets": "WidgetsPage", "about": "AboutPage", "ai": "AiPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
+        // The Toren page is the export-driven GSettings page; it lives at the
+        // Hub root, not in pages/, and needs no shell gate (its settings are
+        // the shell choice itself and the idle timeouts, both shells' concern).
+        if (s === "toren") return Qt.resolvedUrl("TorenPage.qml");
         return map[s] ? Qt.resolvedUrl("pages/" + map[s] + ".qml") : "";
     }
     function openPick(r) { picker.openFor(r); }
@@ -591,6 +586,9 @@ Rectangle {
     function settingsFiles() {
         var s = hub.section;
         if (hub.pageFile(s) === "") return [];
+        // The Toren page edits GSettings through `toren config`, not a file
+        // this window may name; the FILES chip would point at the wrong store.
+        if (s === "toren") return [];
         var ce = hub.cfgDir;
         var home = Quickshell.env("HOME") || "";
         var out = [];
@@ -1118,11 +1116,11 @@ Rectangle {
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
         "performance": "speed", "session": "power_settings_new", "recording": "videocam",
-        "fastfetch": "terminal", "import": "download", "addons": "extension", "about": "info", "ai": "smart_toy"
+        "fastfetch": "terminal", "toren": "settings", "addons": "extension", "about": "info", "ai": "smart_toy"
     })
     readonly property var groupIcon: ({
         "DESKTOP": "desktop_windows", "OVERVIEW": "home", "DEVICES": "devices",
-        "LOOK": "palette", "COMPOSITOR": "select_window", "KEYS & APPS": "keyboard", "AI": "smart_toy",
+        "LOOK": "palette", "COMPOSITOR": "select_window",
         "SYSTEM": "settings", "EXTEND": "extension"
     })
     readonly property var tabIcon: ({
@@ -1699,8 +1697,8 @@ Rectangle {
                 color: rrh.containsMouse ? Tokens.tint10 : "transparent"
                 Behavior on color { ColorAnimation { duration: Tokens.snap } }
                 Column {
-                    anchors { left: parent.left; right: kseal.left; verticalCenter: parent.verticalCenter }
-                    anchors.leftMargin: Tokens.s3; anchors.rightMargin: Tokens.s2
+                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                    anchors.leftMargin: Tokens.s3; anchors.rightMargin: Tokens.s3
                     spacing: 1
                     Text {
                         width: parent.width
@@ -1715,12 +1713,6 @@ Rectangle {
                         color: Tokens.inkFaint; font.family: Tokens.mono; font.pixelSize: 9
                         elide: Text.ElideRight
                     }
-                }
-                Text {
-                    id: kseal
-                    anchors { right: parent.right; rightMargin: Tokens.s3; verticalCenter: parent.verticalCenter }
-                    text: hub.jpName[rr.modelData.section] || ""
-                    color: Tokens.inkFaint; font.family: Tokens.jp; font.pixelSize: 12
                 }
                 MouseArea {
                     id: rrh

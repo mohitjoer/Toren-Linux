@@ -7,6 +7,14 @@
 // live. These were collected here from Desktop (weather) and from nowhere at all
 // (language, text size were config-only, with no editor), so each key lives in
 // exactly one page -- no overlap.
+//
+// Under the default desktop, the language, regional-format and weather rows
+// write shell.json keys that desktop never reads (it keeps its own language
+// and weather settings, on the Desktop page), so GlobalPage shows only these
+// there: the time zone, and the app fonts toren-shell applies. The one list
+// lives here so the page and the Hub's search index filter identically.
+var desktopOnlyRows = ["timezone", "fontFamily", "fontSize"];
+
 var rows = [
     {
         "tab": "",

@@ -31,6 +31,7 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import QtQuick
 import qs
+import qs.Ui.Singletons
 
 Item {
     id: editor
@@ -150,15 +151,15 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: body.bottom
-        anchors.topMargin: visible ? Theme.space1 : 0
+        anchors.topMargin: visible ? Tokens.s1 : 0
         visible: editor.error !== ""
         text: editor.error
-        color: Theme.error
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.typeCaptionSize
+        color: Tokens.alert
+        font.family: Tokens.ui
+        font.pixelSize: Tokens.fSmall
         wrapMode: Text.WordWrap
     }
 
     implicitHeight: body.height
-        + (message.visible ? message.height + Theme.space1 : 0)
+        + (message.visible ? message.height + Tokens.s1 : 0)
 }

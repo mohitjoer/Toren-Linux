@@ -79,7 +79,7 @@ Item {
                 readonly property bool on: seg.current === modelData
                 width: Math.max(seg.minSeg, lab.implicitWidth + seg.padSeg)
                 height: seg.segH
-                radius: Tokens.cards ? Tokens.px(8) : Tokens.radius
+                radius: Tokens.radius
                 // the card look fills the chosen segment with the accent
                 color: on ? (Tokens.cards ? Tokens.sun : Tokens.bone)
                     : (tap.pressed ? Tokens.tint16 : (sh.hovered ? Tokens.tint10 : (Tokens.cards ? Tokens.tint5 : "transparent")))

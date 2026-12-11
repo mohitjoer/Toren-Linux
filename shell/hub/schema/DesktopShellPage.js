@@ -306,6 +306,116 @@ var rows = [
         "def": true
     },
     {
+        "tab": "Bar & dock",
+        "group": "POSITION",
+        "key": "bar.autoHide.hoverRegionWidth",
+        "ctl": "step",
+        "label": "Reveal strip width",
+        "desc": "How close the pointer must be to the edge to reveal the hidden bar",
+        "def": 2,
+        "unit": "px",
+        "from": 1,
+        "to": 10
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "POSITION",
+        "key": "bar.autoHide.showWhenPressingSuper.delay",
+        "ctl": "step",
+        "label": "Super hold delay",
+        "desc": "How long Super is held before the hidden bar appears",
+        "def": 140,
+        "unit": "ms",
+        "from": 0,
+        "to": 1000
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "RESOURCES",
+        "key": "bar.resources.cpuWarningThreshold",
+        "ctl": "step",
+        "label": "CPU warning",
+        "desc": "Warns in the resources popup above this load",
+        "def": 90,
+        "unit": "%",
+        "from": 50,
+        "to": 100
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "RESOURCES",
+        "key": "bar.resources.memoryWarningThreshold",
+        "ctl": "step",
+        "label": "Memory warning",
+        "desc": "Warns in the resources popup above this use",
+        "def": 95,
+        "unit": "%",
+        "from": 50,
+        "to": 100
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "RESOURCES",
+        "key": "bar.resources.swapWarningThreshold",
+        "ctl": "step",
+        "label": "Swap warning",
+        "desc": "Warns in the resources popup above this use",
+        "def": 85,
+        "unit": "%",
+        "from": 50,
+        "to": 100
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "INDICATORS",
+        "key": "bar.workspaces.monochromeIcons",
+        "ctl": "sw",
+        "label": "Monochrome workspace icons",
+        "desc": "Draws workspace icons in one colour",
+        "def": true
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "TRAY",
+        "key": "tray.showItemId",
+        "ctl": "sw",
+        "label": "Show tray item ids",
+        "desc": "Adds each tray item's id to its tooltip",
+        "def": false
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "TRAY",
+        "key": "tray.invertPinnedItems",
+        "ctl": "sw",
+        "label": "Invert pinned tray items",
+        "desc": "Makes the pinned list a blocklist instead of a whitelist",
+        "def": true
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "DOCK",
+        "key": "dock.pinnedApps",
+        "ctl": "multi",
+        "label": "Pinned apps",
+        "desc": "Apps pinned in the dock, by desktop id",
+        "def": [
+            "com.mitchellh.ghostty",
+            "thunar",
+            "chromium",
+            "toren-store"
+        ]
+    },
+    {
+        "tab": "Bar & dock",
+        "group": "DOCK",
+        "key": "dock.ignoredAppRegexes",
+        "ctl": "multi",
+        "label": "Ignored apps",
+        "desc": "Regular expressions for apps the dock never shows",
+        "def": []
+    },
+    {
         "tab": "Look",
         "group": "COLOURS",
         "key": "appearance.palette.type",
@@ -732,6 +842,95 @@ var rows = [
         }
     },
     {
+        "tab": "Look",
+        "group": "FONTS",
+        "key": "appearance.fonts.expressive",
+        "ctl": "text",
+        "label": "Display font",
+        "desc": "Large display text in panels and popups",
+        "def": "Space Grotesk",
+        "eg": "Space Grotesk"
+    },
+    {
+        "tab": "Look",
+        "group": "FONTS",
+        "key": "appearance.fonts.numbers",
+        "ctl": "text",
+        "label": "Number font",
+        "desc": "Clocks, counters and readouts",
+        "def": "Google Sans Flex",
+        "eg": "Google Sans Flex"
+    },
+    {
+        "tab": "Look",
+        "group": "FONTS",
+        "key": "appearance.fonts.reading",
+        "ctl": "text",
+        "label": "Reading font",
+        "desc": "Body text meant to be read at length",
+        "def": "Readex Pro",
+        "eg": "Readex Pro"
+    },
+    {
+        "tab": "Look",
+        "group": "FONTS",
+        "key": "appearance.fonts.iconNerd",
+        "ctl": "text",
+        "label": "Symbol font",
+        "desc": "Nerd Font glyphs in the bar and menus",
+        "def": "JetBrains Mono NF",
+        "eg": "JetBrains Mono NF"
+    },
+    {
+        "tab": "Look",
+        "group": "BACKGROUND",
+        "key": "appearance.extraBackgroundTint",
+        "ctl": "sw",
+        "label": "Tinted layers",
+        "desc": "Tints the desktop's background layers toward the accent colour",
+        "def": true
+    },
+    {
+        "tab": "Look",
+        "group": "BACKGROUND",
+        "key": "background.hideWhenFullscreen",
+        "ctl": "sw",
+        "label": "Hide widgets over fullscreen apps",
+        "desc": "Hides the wallpaper widgets while a fullscreen app is up",
+        "def": true
+    },
+    {
+        "tab": "Look",
+        "group": "TRANSPARENCY",
+        "key": "appearance.transparency.backgroundTransparency",
+        "ctl": "slid",
+        "label": "Wallpaper transparency",
+        "desc": "How see-through the wallpaper layer is",
+        "def": 0.11,
+        "lo": 0,
+        "hi": 1
+    },
+    {
+        "tab": "Look",
+        "group": "TRANSPARENCY",
+        "key": "appearance.transparency.contentTransparency",
+        "ctl": "slid",
+        "label": "Panel transparency",
+        "desc": "How see-through panels and menus are",
+        "def": 0.57,
+        "lo": 0,
+        "hi": 1
+    },
+    {
+        "tab": "Look",
+        "group": "WALLPAPER",
+        "key": "wallpaperSelector.useSystemFileDialog",
+        "ctl": "sw",
+        "label": "System file picker",
+        "desc": "Uses the system dialog to choose a wallpaper",
+        "def": false
+    },
+    {
         "tab": "Clock",
         "group": "TIME",
         "key": "time.format",
@@ -766,6 +965,36 @@ var rows = [
         "desc": "How the bar shows the date (Qt date format)",
         "def": "ddd, dd/MM",
         "eg": "ddd, dd/MM"
+    },
+    {
+        "tab": "Clock",
+        "group": "TIME",
+        "key": "time.shortDateFormat",
+        "ctl": "text",
+        "label": "Short date format",
+        "desc": "How the bar shows the short date (Qt date format)",
+        "def": "dd/MM",
+        "eg": "dd/MM"
+    },
+    {
+        "tab": "Clock",
+        "group": "TIME",
+        "key": "time.dateWithYearFormat",
+        "ctl": "text",
+        "label": "Long date format",
+        "desc": "How the bar shows the date with its year (Qt date format)",
+        "def": "dd/MM/yyyy",
+        "eg": "dd/MM/yyyy"
+    },
+    {
+        "tab": "Clock",
+        "group": "DATE",
+        "key": "calendar.locale",
+        "ctl": "text",
+        "label": "Calendar language",
+        "desc": "The calendar's language and first weekday, as a locale",
+        "def": "en-GB",
+        "eg": "en-GB"
     },
     {
         "tab": "Lock screen",
@@ -820,6 +1049,47 @@ var rows = [
         "label": "Unlock the keyring",
         "desc": "Unlocking the screen also unlocks saved passwords",
         "def": true
+    },
+    {
+        "tab": "Lock screen",
+        "group": "LOCK SCREEN",
+        "key": "lock.blur.radius",
+        "ctl": "step",
+        "label": "Blur strength",
+        "desc": "How blurred the wallpaper is behind the lock screen",
+        "def": 100,
+        "unit": "px",
+        "from": 0,
+        "to": 200
+    },
+    {
+        "tab": "Lock screen",
+        "group": "LOCK SCREEN",
+        "key": "lock.blur.extraZoom",
+        "ctl": "slid",
+        "label": "Zoom while locked",
+        "desc": "How far the blurred wallpaper is enlarged",
+        "def": 1.1,
+        "lo": 1,
+        "hi": 1.5
+    },
+    {
+        "tab": "Lock screen",
+        "group": "LOCK SCREEN",
+        "key": "lock.materialShapeChars",
+        "ctl": "sw",
+        "label": "Material password shapes",
+        "desc": "Draws the password characters as material shapes",
+        "def": true
+    },
+    {
+        "tab": "Lock screen",
+        "group": "SECURITY",
+        "key": "lock.useHyprlock",
+        "ctl": "sw",
+        "label": "Use hyprlock",
+        "desc": "Locks through hyprlock instead of the desktop's own lock",
+        "def": false
     },
     {
         "tab": "Tools",
@@ -1010,6 +1280,225 @@ var rows = [
         "def": false
     },
     {
+        "tab": "Tools",
+        "group": "SEARCH",
+        "key": "search.prefix.action",
+        "ctl": "text",
+        "label": "Actions",
+        "desc": "Type this first to search desktop actions",
+        "def": "/",
+        "eg": "/"
+    },
+    {
+        "tab": "Tools",
+        "group": "SEARCH",
+        "key": "search.prefix.showDefaultActionsWithoutPrefix",
+        "ctl": "sw",
+        "label": "Actions without a prefix",
+        "desc": "Lists desktop actions in plain search too",
+        "def": true
+    },
+    {
+        "tab": "Tools",
+        "group": "SEARCH",
+        "key": "search.nonAppResultDelay",
+        "ctl": "step",
+        "label": "Result delay",
+        "desc": "How long search waits before showing non-app results",
+        "def": 30,
+        "unit": "ms",
+        "from": 0,
+        "to": 500
+    },
+    {
+        "tab": "Tools",
+        "group": "SEARCH",
+        "key": "search.excludedSites",
+        "ctl": "multi",
+        "label": "Excluded sites",
+        "desc": "Sites web search never opens",
+        "def": [
+            "quora.com",
+            "facebook.com"
+        ]
+    },
+    {
+        "tab": "Tools",
+        "group": "SEARCH",
+        "key": "launcher.pinnedApps",
+        "ctl": "multi",
+        "label": "Pinned search results",
+        "desc": "Apps and actions pinned at the top of search",
+        "def": [
+            "org.kde.dolphin",
+            "kitty",
+            "cmake-gui"
+        ]
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.targetRegions.showLabel",
+        "ctl": "sw",
+        "label": "Label regions",
+        "desc": "Names the region being selected",
+        "def": false
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.targetRegions.opacity",
+        "ctl": "slid",
+        "label": "Region shade",
+        "desc": "How dark the area outside the selection is",
+        "def": 0.3,
+        "lo": 0,
+        "hi": 1
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.targetRegions.contentRegionOpacity",
+        "ctl": "slid",
+        "label": "Content shade",
+        "desc": "How dark content regions are drawn",
+        "def": 0.8,
+        "lo": 0,
+        "hi": 1
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.targetRegions.selectionPadding",
+        "ctl": "step",
+        "label": "Selection padding",
+        "desc": "Gap kept around a whole-window selection",
+        "def": 5,
+        "unit": "px",
+        "from": 0,
+        "to": 20
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.circle.padding",
+        "ctl": "step",
+        "label": "Circle padding",
+        "desc": "Gap around a circular selection",
+        "def": 10,
+        "unit": "px",
+        "from": 0,
+        "to": 40
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.circle.strokeWidth",
+        "ctl": "step",
+        "label": "Circle outline",
+        "desc": "Thickness of a circular selection's outline",
+        "def": 6,
+        "unit": "px",
+        "from": 1,
+        "to": 20
+    },
+    {
+        "tab": "Tools",
+        "group": "SCREENSHOTS",
+        "key": "regionSelector.annotation.useSatty",
+        "ctl": "sw",
+        "label": "Annotate with Satty",
+        "desc": "Offers Satty to mark up screenshots",
+        "def": false
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.cornerOpen.bottom",
+        "ctl": "sw",
+        "label": "Bottom corners open sidebars too",
+        "desc": "The bottom corners open the sidebars like the top ones",
+        "def": false
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.cornerOpen.cornerRegionWidth",
+        "ctl": "step",
+        "label": "Corner width",
+        "desc": "How wide a screen corner's clickable area is",
+        "def": 250,
+        "unit": "px",
+        "from": 50,
+        "to": 500
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.cornerOpen.cornerRegionHeight",
+        "ctl": "step",
+        "label": "Corner height",
+        "desc": "How tall a screen corner's clickable area is",
+        "def": 5,
+        "unit": "px",
+        "from": 1,
+        "to": 20
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.cornerOpen.visualize",
+        "ctl": "sw",
+        "label": "Show corner hints",
+        "desc": "Marks the corners that open sidebars",
+        "def": false
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.cornerOpen.clicklessCornerEnd",
+        "ctl": "sw",
+        "label": "Clickless corners at the very edge",
+        "desc": "Hover-opening works right up to the screen edge",
+        "def": true
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.cornerOpen.valueScroll",
+        "ctl": "sw",
+        "label": "Scroll on corners",
+        "desc": "Scrolling over a corner adjusts values",
+        "def": true
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.quickSliders.showMic",
+        "ctl": "sw",
+        "label": "Microphone slider",
+        "desc": "Shows the microphone slider in quick settings",
+        "def": false
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.quickSliders.showVolume",
+        "ctl": "sw",
+        "label": "Volume slider",
+        "desc": "Shows the volume slider in quick settings",
+        "def": true
+    },
+    {
+        "tab": "Tools",
+        "group": "SIDEBARS",
+        "key": "sidebar.quickSliders.showBrightness",
+        "ctl": "sw",
+        "label": "Brightness slider",
+        "desc": "Shows the brightness slider in quick settings",
+        "def": true
+    },
+    {
         "tab": "System",
         "group": "NOTIFICATIONS",
         "key": "notifications.timeout",
@@ -1193,5 +1682,142 @@ var rows = [
         "label": "Faster touchpad scrolling",
         "desc": "Scrolls further per swipe in the desktop's panels",
         "def": false
+    },
+    {
+        "tab": "System",
+        "group": "UPDATES",
+        "key": "updates.enableCheck",
+        "ctl": "sw",
+        "label": "Check for updates",
+        "desc": "Looks for new packages in the background",
+        "def": true
+    },
+    {
+        "tab": "System",
+        "group": "UPDATES",
+        "key": "updates.checkInterval",
+        "ctl": "step",
+        "label": "Check interval",
+        "desc": "How often updates are checked for",
+        "def": 120,
+        "unit": "min",
+        "from": 5,
+        "to": 1440
+    },
+    {
+        "tab": "System",
+        "group": "UPDATES",
+        "key": "updates.adviseUpdateThreshold",
+        "ctl": "step",
+        "label": "Advise update at",
+        "desc": "Suggests an update above this many waiting packages",
+        "def": 75,
+        "unit": "",
+        "from": 1,
+        "to": 500
+    },
+    {
+        "tab": "System",
+        "group": "UPDATES",
+        "key": "updates.stronglyAdviseUpdateThreshold",
+        "ctl": "step",
+        "label": "Strongly advise update at",
+        "desc": "Pushes an update above this many waiting packages",
+        "def": 200,
+        "unit": "",
+        "from": 1,
+        "to": 1000
+    },
+    {
+        "tab": "System",
+        "group": "SOUND",
+        "key": "sounds.theme",
+        "ctl": "text",
+        "label": "Sound theme",
+        "desc": "The freedesktop sound theme the desktop plays",
+        "def": "freedesktop",
+        "eg": "freedesktop"
+    },
+    {
+        "tab": "System",
+        "group": "APPS",
+        "key": "apps.terminal",
+        "ctl": "text",
+        "label": "Terminal",
+        "desc": "The terminal shortcuts and shell actions open",
+        "def": "kitty -1",
+        "eg": "kitty -1"
+    },
+    {
+        "tab": "System",
+        "group": "INPUT",
+        "key": "osk.layout",
+        "ctl": "text",
+        "label": "On-screen keyboard layout",
+        "desc": "The keyboard layout the on-screen keyboard starts with",
+        "def": "qwerty_full",
+        "eg": "qwerty_full"
+    },
+    {
+        "tab": "System",
+        "group": "INPUT",
+        "key": "osk.pinnedOnStartup",
+        "ctl": "sw",
+        "label": "Pin the on-screen keyboard",
+        "desc": "Shows the on-screen keyboard at login",
+        "def": false
+    },
+    {
+        "tab": "System",
+        "group": "INPUT",
+        "key": "interactions.scrolling.mouseScrollDeltaThreshold",
+        "ctl": "step",
+        "label": "Mouse scroll threshold",
+        "desc": "The smallest wheel step treated as a mouse scroll",
+        "def": 120,
+        "from": 1,
+        "to": 500
+    },
+    {
+        "tab": "System",
+        "group": "INPUT",
+        "key": "interactions.scrolling.mouseScrollFactor",
+        "ctl": "step",
+        "label": "Mouse scroll speed",
+        "desc": "How far a mouse wheel step scrolls in the desktop's panels",
+        "def": 120,
+        "from": 1,
+        "to": 500
+    },
+    {
+        "tab": "System",
+        "group": "INPUT",
+        "key": "interactions.scrolling.touchpadScrollFactor",
+        "ctl": "step",
+        "label": "Touchpad scroll speed",
+        "desc": "How far a touchpad scroll moves in the desktop's panels",
+        "def": 450,
+        "from": 1,
+        "to": 1000
+    },
+    {
+        "tab": "System",
+        "group": "INPUT",
+        "key": "interactions.deadPixelWorkaround.enable",
+        "ctl": "sw",
+        "label": "Dead-pixel workaround",
+        "desc": "Keeps a margin off the very edge of the screen for the corner gestures",
+        "def": false
+    },
+    {
+        "tab": "System",
+        "group": "PERFORMANCE",
+        "key": "resources.historyLength",
+        "ctl": "step",
+        "label": "Graph history",
+        "desc": "How many samples the resource graphs keep",
+        "def": 60,
+        "from": 10,
+        "to": 600
     }
 ];

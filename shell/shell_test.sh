@@ -15,11 +15,13 @@
 # by URL, which gives a file no import of its own directory — so every settings
 # control failed to appear and the window looked like an empty page.
 #
-# Each window is named by its entry file rather than by its directory, because
-# the two windows share one tree: the Hub is drawn with the same component kit
-# as the desktop, and the kit's files reach each other through `qs.modules.*`,
-# which only resolves when the configuration's root is the directory both entry
-# files are in.
+# Each window is named by its entry file rather than by its directory: a
+# Quickshell configuration's root is the directory of the file it is started
+# on, and the desktop's entry (shell-desktop/shell.qml) and the Hub's
+# (shell/hub.qml) deliberately have different roots — their `qs.*` imports
+# resolve against different trees. (This script used to load shell/shell.qml,
+# the Toren shell's old entry; that file was removed when the desktop became
+# the default shell, so the check now loads the entry that actually runs.)
 #
 # The check needs two things the machine may not have: Quickshell, which is
 # built from source rather than taken from the archive, and a Wayland display,
@@ -113,6 +115,6 @@ check_load() {
 }
 
 rc=0
-check_load "the shell" "$REPO_ROOT/shell/shell.qml" || rc=$?
+check_load "the shell" "$REPO_ROOT/shell-desktop/shell.qml" || rc=$?
 check_load "the Hub" "$REPO_ROOT/shell/hub.qml" || rc=$?
 exit $rc

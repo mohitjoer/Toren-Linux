@@ -9,10 +9,17 @@ and reaches the window as `ASURA_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
 
 The export-driven Toren page described below (`TorenPage.qml`, `PageView.qml`, `Editor.qml`,
-`Controls/`, `Toren.qml`, `GVariant.qml`) is not currently routed: `Hub.qml`'s `groups` list and
-`pageFile()` map have no `toren` entry, and `navigate()` returns early when `pageFile()` is empty,
-so `session/toren-hub toren` does not open a Toren page. Those files remain in this directory and
-behave as described below where they are used.
+`Controls/`, `Toren.qml`, `GVariant.qml`) is routed as the `toren` section (`Hub.qml`'s `groups`
+list and `pageFile()` special case; `session/toren-hub toren` opens it). It is the only page for
+the GSettings keys the Go registry owns — today the `desktop-shell` choice and the idle
+timeouts. The idle timeouts also have editors on the Lockscreen page, which writes the same
+keys; the Toren page remains the registry's own surface, and its edits apply at once rather
+than through the Hub's action bar, so it is full-bleed and has no FILES entry. Its editors
+(`Editor.qml`, `Controls/`) draw with the Ui kit's `Tokens`, like every other page here —
+they previously read a `Theme` token API (`inkPrimary`, `space1`, `radiusPill`, …) that no
+singleton in the tree defines any more, which is why the page could not load. The settings
+window is sharp-edged throughout: `hub.qml` binds `Tokens.radiusOverride`/`radiusCardOverride`
+to 0 for its own process (true circles — switch knobs, status dots — stay round).
 
 A Quickshell configuration's root is the directory of the file it is started on, so the entry file,
 `../hub.qml`, is at the shell's root, where `qs.*` resolves. Everything else is here.
@@ -23,7 +30,7 @@ A Quickshell configuration's root is the directory of the file it is started on,
 | The pages                                       | `pages/` (one file per rail entry), their rows in `schema/`                                        |
 | Page chrome shared by them                      | `SchemaPage.qml`, `SettingsSheet.qml`, `Combos.js`, `fuzzy.js`                                     |
 | The daemon, as the Hub sees it                  | `Singletons/` (`Settings.qml` is the `toren-shell` socket)                                         |
-| The Toren page (not routed, see above)          | `TorenPage.qml`, drawn with `PageView.qml`, `Editor.qml`, `Controls/`, `Toren.qml`, `GVariant.qml` |
+| The Toren page (the `toren` section)            | `TorenPage.qml`, drawn with `PageView.qml`, `Editor.qml`, `Controls/`, `Toren.qml`, `GVariant.qml` |
 
 Hub pages edit `shell.json` through the daemon and the compositor files through `toren-hubd`.
 The Toren page's store is the other one: GSettings, written only through `toren config set`. The

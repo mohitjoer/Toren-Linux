@@ -21,6 +21,7 @@ import QtQuick
 // can, so the module is imported by name.
 import qs
 import qs.hub
+import qs.Ui.Singletons
 
 Editor {
     id: control
@@ -79,7 +80,7 @@ Editor {
 
     Row {
         id: row
-        spacing: Theme.space1
+        spacing: Tokens.s1
         height: implicitHeight
 
         Repeater {
@@ -92,28 +93,28 @@ Editor {
 
                 width: 32
                 height: 36
-                radius: Theme.radiusSmall
+                radius: Tokens.radius
                 color: "transparent"
-                border.width: Theme.hairlineWidth
-                border.color: Theme.hairline
+                border.width: Tokens.border
+                border.color: Tokens.lineSoft
 
                 Text {
                     anchors.centerIn: parent
                     text: step.modelData < 0 ? "−" : "+"
-                    color: Theme.inkPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.typeBodySize
+                    color: Tokens.ink
+                    font.family: Tokens.ui
+                    font.pixelSize: Tokens.fBody
                 }
 
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
-                    color: Theme.stateLayer
+                    color: Tokens.tint10
                     opacity: hover.hovered ? 1 : 0
 
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: Theme.reducedMotion ? 0 : Theme.motionMicro
+                            duration: Tokens.snap
                         }
                     }
                 }
@@ -143,10 +144,10 @@ Editor {
             property alias input: input
             width: 88
             height: 36
-            radius: Theme.radiusField
-            color: Theme.surfaceSunken
-            border.width: field.focused ? 2 : Theme.hairlineWidth
-            border.color: field.focused ? Theme.focusRing : Theme.hairline
+            radius: Tokens.radius
+            color: Tokens.tint10
+            border.width: field.focused ? 2 : Tokens.border
+            border.color: field.focused ? Tokens.sun : Tokens.lineSoft
 
             // Whether the field has the keyboard.
             //
@@ -157,16 +158,16 @@ Editor {
             TextInput {
                 id: input
                 anchors.fill: parent
-                anchors.leftMargin: Theme.space2
-                anchors.rightMargin: Theme.space2
+                anchors.leftMargin: Tokens.s2
+                anchors.rightMargin: Tokens.s2
                 verticalAlignment: TextInput.AlignVCenter
                 text: String(control.value)
-                color: Theme.inkPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.typeBodySize
+                color: Tokens.ink
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fBody
                 selectByMouse: true
-                selectionColor: Theme.indicatorMuted
-                selectedTextColor: Theme.canvas
+                selectionColor: Tokens.inkDim
+                selectedTextColor: Tokens.paper
 
                 onActiveFocusChanged: {
                     field.focused = activeFocus
@@ -189,9 +190,9 @@ Editor {
             anchors.verticalCenter: parent.verticalCenter
             visible: control.bounded
             text: control.minimum + "–" + control.maximum
-            color: Theme.inkTertiary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.typeCaptionSize
+            color: Tokens.inkFaint
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fSmall
         }
     }
 }

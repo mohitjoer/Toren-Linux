@@ -18,10 +18,11 @@ Rectangle {
 
     implicitWidth: Tokens.cards ? 44 : 54
     implicitHeight: 24
-    radius: Tokens.cards ? height / 2 : Tokens.radius
+    // Sharp track in every look; only the knob is a circle.
+    radius: Tokens.radius
     // off sits on a faint tint with a dim knob, on brightens the track and fills
     // the knob: two signals for one state, so it reads at a glance. The card
-    // look is a round switch whose track fills with the accent when on.
+    // look's track fills with the accent when on.
     color: Tokens.cards ? (sw.on ? Tokens.sun : (tap.pressed ? Tokens.tint16 : Tokens.tint10))
         : (tap.pressed ? Tokens.tint16 : (sw.on ? Tokens.tint16 : Tokens.tint5))
     border.width: Tokens.cards ? 0 : Tokens.border
