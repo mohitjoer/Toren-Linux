@@ -154,7 +154,7 @@ jobs:
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Parse the configuration with the published Hyprland (Void container)
         run: |
           docker run --rm -v "$PWD":/workspace -w /workspace -e GITHUB_ACTIONS \
