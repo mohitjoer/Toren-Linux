@@ -164,4 +164,44 @@ grep -Fq 'plymouth --quit' "$INSTALLER" || {
 	exit 1
 }
 
+# SDDM handles graphical login for both encrypted (one-shot Autologin with
+# Relogin=false) and unencrypted installs, leaving tty1 free of terminal flashes
+# while rc.shutdown shows Plymouth during reboot/poweroff.
+grep -Fq '20-toren-autologin.conf' "$INSTALLER" || {
+	echo "toren-installer_test: missing SDDM autologin drop-in for encrypted installs" >&2
+	exit 1
+}
+grep -Fq 'Session=toren.desktop' "$INSTALLER" || {
+	echo "toren-installer_test: missing toren.desktop SDDM autologin session" >&2
+	exit 1
+}
+grep -Fq 'Relogin=false' "$INSTALLER" || {
+	echo "toren-installer_test: missing Relogin=false so logout opens the greeter" >&2
+	exit 1
+}
+grep -Fq 'plymouth --quit --retain-splash' "$INSTALLER" || {
+	echo "toren-installer_test: missing --retain-splash Plymouth handoff" >&2
+	exit 1
+}
+grep -Fq 'etc/rc.shutdown' "$INSTALLER" || {
+	echo "toren-installer_test: missing Plymouth shutdown splash in rc.shutdown" >&2
+	exit 1
+}
+grep -Fq -- "--exclude='./usr/share/toren/rootfs.btrfs.zst'" "$INSTALLER" || {
+	echo "toren-installer_test: missing exclusion of prebuilt Btrfs image during rootfs deploy" >&2
+	exit 1
+}
+grep -Fq 'deploy_rootfs_btrfs_image' "$INSTALLER" || {
+	echo "toren-installer_test: missing prebuilt Btrfs image fast path" >&2
+	exit 1
+}
+grep -Fq 'btrfs filesystem resize max' "$INSTALLER" || {
+	echo "toren-installer_test: missing btrfs filesystem resize max in prebuilt fast path" >&2
+	exit 1
+}
+grep -Fq 'btrfstune' "$INSTALLER" || {
+	echo "toren-installer_test: missing UUID randomization in prebuilt fast path" >&2
+	exit 1
+}
+
 echo "toren-installer_test: ok"

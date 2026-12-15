@@ -199,6 +199,77 @@ row("Tools", "SIDEBARS", "sidebar.translator.enable", "sw", "Translator", "A tra
 row("System", "SCREEN", "light.antiFlashbang.enable", "sw", "Dim bright screens", "Darkens very bright windows a little so a white page does not dazzle at night")
 row("System", "INPUT", "interactions.scrolling.fasterTouchpadScroll", "sw", "Faster touchpad scrolling", "Scrolls further per swipe in the desktop's panels")
 
+# Second settings audit: Config.qml keys the desktop reads that still had no
+# control. Every key below was checked to be read in shell-desktop (a key
+# nothing reads — windows.showTitlebar, appearance.palette.accentColor —
+# gets no control, however tidy the list looks without it).
+row("Bar & dock", "POSITION", "bar.autoHide.hoverRegionWidth", "step", "Reveal strip width", "How close the pointer must be to the edge to reveal the hidden bar", unit="px", **{"from": 1, "to": 10})
+row("Bar & dock", "POSITION", "bar.autoHide.showWhenPressingSuper.delay", "step", "Super hold delay", "How long Super is held before the hidden bar appears", unit="ms", **{"from": 0, "to": 1000})
+row("Bar & dock", "RESOURCES", "bar.resources.cpuWarningThreshold", "step", "CPU warning", "Warns in the resources popup above this load", unit="%", **{"from": 50, "to": 100})
+row("Bar & dock", "RESOURCES", "bar.resources.memoryWarningThreshold", "step", "Memory warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
+row("Bar & dock", "RESOURCES", "bar.resources.swapWarningThreshold", "step", "Swap warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
+row("Bar & dock", "INDICATORS", "bar.workspaces.monochromeIcons", "sw", "Monochrome workspace icons", "Draws workspace icons in one colour")
+row("Bar & dock", "TRAY", "tray.showItemId", "sw", "Show tray item ids", "Adds each tray item's id to its tooltip")
+row("Bar & dock", "TRAY", "tray.invertPinnedItems", "sw", "Invert pinned tray items", "Makes the pinned list a blocklist instead of a whitelist")
+row("Bar & dock", "DOCK", "dock.pinnedApps", "multi", "Pinned apps", "Apps pinned in the dock, by desktop id",
+    **{"def": ["com.mitchellh.ghostty", "thunar", "chromium", "toren-store"]})
+row("Bar & dock", "DOCK", "dock.ignoredAppRegexes", "multi", "Ignored apps", "Regular expressions for apps the dock never shows")
+
+row("Look", "FONTS", "appearance.fonts.expressive", "text", "Display font", "Large display text in panels and popups", eg="Space Grotesk")
+row("Look", "FONTS", "appearance.fonts.numbers", "text", "Number font", "Clocks, counters and readouts", eg="Google Sans Flex")
+row("Look", "FONTS", "appearance.fonts.reading", "text", "Reading font", "Body text meant to be read at length", eg="Readex Pro")
+row("Look", "FONTS", "appearance.fonts.iconNerd", "text", "Symbol font", "Nerd Font glyphs in the bar and menus", eg="JetBrains Mono NF")
+row("Look", "BACKGROUND", "appearance.extraBackgroundTint", "sw", "Tinted layers", "Tints the desktop's background layers toward the accent colour")
+row("Look", "BACKGROUND", "background.hideWhenFullscreen", "sw", "Hide widgets over fullscreen apps", "Hides the wallpaper widgets while a fullscreen app is up")
+row("Look", "TRANSPARENCY", "appearance.transparency.backgroundTransparency", "slid", "Wallpaper transparency", "How see-through the wallpaper layer is", **{"lo": 0, "hi": 1})
+row("Look", "TRANSPARENCY", "appearance.transparency.contentTransparency", "slid", "Panel transparency", "How see-through panels and menus are", **{"lo": 0, "hi": 1})
+row("Look", "WALLPAPER", "wallpaperSelector.useSystemFileDialog", "sw", "System file picker", "Uses the system dialog to choose a wallpaper")
+
+row("Clock", "TIME", "time.shortDateFormat", "text", "Short date format", "How the bar shows the short date (Qt date format)", eg="dd/MM")
+row("Clock", "TIME", "time.dateWithYearFormat", "text", "Long date format", "How the bar shows the date with its year (Qt date format)", eg="dd/MM/yyyy")
+row("Clock", "DATE", "calendar.locale", "text", "Calendar language", "The calendar's language and first weekday, as a locale", eg="en-GB")
+
+row("Lock screen", "LOCK SCREEN", "lock.blur.radius", "step", "Blur strength", "How blurred the wallpaper is behind the lock screen", unit="px", **{"from": 0, "to": 200})
+row("Lock screen", "LOCK SCREEN", "lock.blur.extraZoom", "slid", "Zoom while locked", "How far the blurred wallpaper is enlarged", **{"lo": 1, "hi": 1.5})
+row("Lock screen", "LOCK SCREEN", "lock.materialShapeChars", "sw", "Material password shapes", "Draws the password characters as material shapes")
+row("Lock screen", "SECURITY", "lock.useHyprlock", "sw", "Use hyprlock", "Locks through hyprlock instead of the desktop's own lock")
+
+row("Tools", "SEARCH", "search.prefix.action", "text", "Actions", "Type this first to search desktop actions", eg="/")
+row("Tools", "SEARCH", "search.prefix.showDefaultActionsWithoutPrefix", "sw", "Actions without a prefix", "Lists desktop actions in plain search too")
+row("Tools", "SEARCH", "search.nonAppResultDelay", "step", "Result delay", "How long search waits before showing non-app results", unit="ms", **{"from": 0, "to": 500})
+row("Tools", "SEARCH", "search.excludedSites", "multi", "Excluded sites", "Sites web search never opens")
+row("Tools", "SEARCH", "launcher.pinnedApps", "multi", "Pinned search results", "Apps and actions pinned at the top of search")
+row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.showLabel", "sw", "Label regions", "Names the region being selected")
+row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.opacity", "slid", "Region shade", "How dark the area outside the selection is", **{"lo": 0, "hi": 1})
+row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.contentRegionOpacity", "slid", "Content shade", "How dark content regions are drawn", **{"lo": 0, "hi": 1})
+row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.selectionPadding", "step", "Selection padding", "Gap kept around a whole-window selection", unit="px", **{"from": 0, "to": 20})
+row("Tools", "SCREENSHOTS", "regionSelector.circle.padding", "step", "Circle padding", "Gap around a circular selection", unit="px", **{"from": 0, "to": 40})
+row("Tools", "SCREENSHOTS", "regionSelector.circle.strokeWidth", "step", "Circle outline", "Thickness of a circular selection's outline", unit="px", **{"from": 1, "to": 20})
+row("Tools", "SCREENSHOTS", "regionSelector.annotation.useSatty", "sw", "Annotate with Satty", "Offers Satty to mark up screenshots")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.bottom", "sw", "Bottom corners open sidebars too", "The bottom corners open the sidebars like the top ones")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.cornerRegionWidth", "step", "Corner width", "How wide a screen corner's clickable area is", unit="px", **{"from": 50, "to": 500})
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.cornerRegionHeight", "step", "Corner height", "How tall a screen corner's clickable area is", unit="px", **{"from": 1, "to": 20})
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.visualize", "sw", "Show corner hints", "Marks the corners that open sidebars")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.clicklessCornerEnd", "sw", "Clickless corners at the very edge", "Hover-opening works right up to the screen edge")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.valueScroll", "sw", "Scroll on corners", "Scrolling over a corner adjusts values")
+row("Tools", "SIDEBARS", "sidebar.quickSliders.showMic", "sw", "Microphone slider", "Shows the microphone slider in quick settings")
+row("Tools", "SIDEBARS", "sidebar.quickSliders.showVolume", "sw", "Volume slider", "Shows the volume slider in quick settings")
+row("Tools", "SIDEBARS", "sidebar.quickSliders.showBrightness", "sw", "Brightness slider", "Shows the brightness slider in quick settings")
+
+row("System", "UPDATES", "updates.enableCheck", "sw", "Check for updates", "Looks for new packages in the background")
+row("System", "UPDATES", "updates.checkInterval", "step", "Check interval", "How often updates are checked for", unit="min", **{"from": 5, "to": 1440})
+row("System", "UPDATES", "updates.adviseUpdateThreshold", "step", "Advise update at", "Suggests an update above this many waiting packages", unit="", **{"from": 1, "to": 500})
+row("System", "UPDATES", "updates.stronglyAdviseUpdateThreshold", "step", "Strongly advise update at", "Pushes an update above this many waiting packages", unit="", **{"from": 1, "to": 1000})
+row("System", "SOUND", "sounds.theme", "text", "Sound theme", "The freedesktop sound theme the desktop plays", eg="freedesktop")
+row("System", "APPS", "apps.terminal", "text", "Terminal", "The terminal shortcuts and shell actions open", eg="kitty -1")
+row("System", "INPUT", "osk.layout", "text", "On-screen keyboard layout", "The keyboard layout the on-screen keyboard starts with", eg="qwerty_full")
+row("System", "INPUT", "osk.pinnedOnStartup", "sw", "Pin the on-screen keyboard", "Shows the on-screen keyboard at login")
+row("System", "INPUT", "interactions.scrolling.mouseScrollDeltaThreshold", "step", "Mouse scroll threshold", "The smallest wheel step treated as a mouse scroll", **{"from": 1, "to": 500})
+row("System", "INPUT", "interactions.scrolling.mouseScrollFactor", "step", "Mouse scroll speed", "How far a mouse wheel step scrolls in the desktop's panels", **{"from": 1, "to": 500})
+row("System", "INPUT", "interactions.scrolling.touchpadScrollFactor", "step", "Touchpad scroll speed", "How far a touchpad scroll moves in the desktop's panels", **{"from": 1, "to": 1000})
+row("System", "INPUT", "interactions.deadPixelWorkaround.enable", "sw", "Dead-pixel workaround", "Keeps a margin off the very edge of the screen for the corner gestures")
+row("System", "PERFORMANCE", "resources.historyLength", "step", "Graph history", "How many samples the resource graphs keep", **{"from": 10, "to": 600})
+
 # tabs in this order; rows keep their order inside a tab
 TABS = ["Bar & dock", "Look", "Clock", "Lock screen", "Tools", "System"]
 R.sort(key=lambda r: TABS.index(r["tab"]))

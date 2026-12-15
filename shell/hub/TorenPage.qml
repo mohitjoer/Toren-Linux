@@ -14,6 +14,7 @@ pragma ComponentBehavior: Bound
 import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
+import qs.Ui.Singletons
 import qs.modules.common as Common
 import qs.modules.common.widgets
 
@@ -99,6 +100,7 @@ Item {
         visible: !root.loaded
         text: "Loading settings…"
         color: Common.Appearance.colors.colSubtext
+        font.family: Tokens.ui
         font.pixelSize: Common.Appearance.font.pixelSize.normal
     }
 
@@ -112,6 +114,7 @@ Item {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: "Toren's settings could not be read"
+            font.family: Tokens.ui
             font.pixelSize: Common.Appearance.font.pixelSize.large
             font.weight: Font.Medium
         }
@@ -122,6 +125,7 @@ Item {
             wrapMode: Text.WordWrap
             text: root.loadError
             color: Common.Appearance.colors.colSubtext
+            font.family: Tokens.ui
             font.pixelSize: Common.Appearance.font.pixelSize.small
         }
     }
@@ -131,6 +135,7 @@ Item {
         visible: root.loaded && root.loadError === "" && root.pages.length === 0
         text: "Toren has no settings"
         color: Common.Appearance.colors.colSubtext
+        font.family: Tokens.ui
         font.pixelSize: Common.Appearance.font.pixelSize.normal
     }
 

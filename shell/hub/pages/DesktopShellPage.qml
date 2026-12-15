@@ -40,6 +40,7 @@ Item {
             : "@import url(\"file:///usr/share/toren/apps/gtk/sharp-gtk" + v + ".css\");\n";
     }
     function setGtkRounded(rounded) {
+        Quickshell.execDetached(["mkdir", "-p", pg.configHome + "/gtk-3.0", pg.configHome + "/gtk-4.0"]);
         pg.gtkRounded = rounded;
         gtk3Corners.setText(pg.cornersCss(3, rounded));
         gtk4Corners.setText(pg.cornersCss(4, rounded));
@@ -124,14 +125,32 @@ Item {
             setCharge.running = true;
             return;
         }
+        Quickshell.execDetached(["mkdir", "-p", pg.configHome + "/toren/desktop"]);
         var d = JSON.parse(JSON.stringify(pg.doc));
         pg.setPath(d, key, pg.stored(r, v));
         pg.doc = d;
         var view = Object.assign({}, pg.draft);
         view[key] = v;
         pg.draft = view;
-        cfg.setText(JSON.stringify(d, null, 2) + "\n");
+        pg.pendingWriteText = JSON.stringify(d, null, 2) + "\n";
+        cfgWriteTimer.restart();
     }
+
+    property string pendingWriteText: ""
+    function flushPendingWrite() {
+        if (pg.pendingWriteText !== "") {
+            var out = pg.pendingWriteText;
+            pg.pendingWriteText = "";
+            cfg.setText(out);
+        }
+    }
+    Timer {
+        id: cfgWriteTimer
+        interval: 80
+        repeat: false
+        onTriggered: pg.flushPendingWrite()
+    }
+    Component.onDestruction: pg.flushPendingWrite()
 
     FileView {
         id: cfg
@@ -141,7 +160,10 @@ Item {
         printErrors: false
         atomicWrites: true
         onFileChanged: reload()
-        onLoaded: pg.adopt(text())
+        onLoaded: {
+            if (!cfgWriteTimer.running && pg.pendingWriteText === "")
+                pg.adopt(text());
+        }
         onLoadFailed: pg.adopt("{}")
     }
 
@@ -170,6 +192,7 @@ Item {
         return pg.shown(r, v === undefined ? r.def : v);
     }
     function setWidget(r, v) {
+        Quickshell.execDetached(["mkdir", "-p", pg.configHome + "/toren"]);
         var d = JSON.parse(JSON.stringify(pg.widgetsDoc));
         d[pg.widgetField(r)] = pg.stored(r, v);
         pg.widgetsDoc = d;

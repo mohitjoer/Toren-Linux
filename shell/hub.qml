@@ -35,8 +35,7 @@ ShellRoot {
         readonly property int fitH: (win.screen && win.screen.height > 0) ? (win.screen.height - barH) : 760
         implicitWidth: fitW
         implicitHeight: fitH
-        minimumSize: Qt.size(Math.min(760, win.fitW), Math.min(500, win.fitH))
-        maximumSize: Qt.size(win.fitW, win.fitH)
+        minimumSize: Qt.size(Math.min(560, win.fitW), Math.min(400, win.fitH))
         color: Tokens.paper
 
         // Honour this monitor's Interface scale (Displays page): scale the whole
@@ -47,6 +46,12 @@ ShellRoot {
         Binding { target: Tokens; property: "cards"; value: true }
         Binding { target: Tokens; property: "ui"; value: Tokens.mono }
         Binding { target: Tokens; property: "display"; value: Tokens.mono }
+        // Sharp edges throughout the settings window: cards, fields, buttons
+        // and chrome all square. Only true circles (switch knobs, status
+        // dots) stay round. Scoped to this process via the radius overrides;
+        // the shell's own surfaces keep the scaled defaults.
+        Binding { target: Tokens; property: "radiusOverride"; value: 0 }
+        Binding { target: Tokens; property: "radiusCardOverride"; value: 0 }
 
         Binding {
             target: Tokens

@@ -16,6 +16,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import qs.Ui.Singletons
 import qs.modules.common as Common
 import qs.modules.common.widgets
 
@@ -60,6 +61,7 @@ ColumnLayout {
             Layout.fillWidth: true
             text: view.page ? view.page.title : ""
             color: Common.Appearance.colors.colOnLayer0
+            font.family: Tokens.ui
             font.pixelSize: Common.Appearance.font.pixelSize.huge
             font.weight: Font.Medium
         }
@@ -70,6 +72,7 @@ ColumnLayout {
             wrapMode: Text.WordWrap
             text: view.page ? view.page.summary : ""
             color: Common.Appearance.colors.colSubtext
+            font.family: Tokens.ui
             font.pixelSize: Common.Appearance.font.pixelSize.small
         }
     }
@@ -82,7 +85,10 @@ ColumnLayout {
     StyledRectangle {
         Layout.fillWidth: true
         contentLayer: StyledRectangle.ContentLayer.Group
-        radius: Common.Appearance.rounding.large
+        // Sharp, like every other surface in the settings window (the Hub
+        // binds the radius overrides to 0); the vendored kit's rounding is
+        // for the desktop's own surfaces, not this window.
+        radius: Tokens.radius
         implicitHeight: rows.implicitHeight + rows.anchors.margins * 2
 
         ColumnLayout {
@@ -152,6 +158,7 @@ ColumnLayout {
                                     ? row.modelData.summary
                                     : row.modelData.name
                                 color: Common.Appearance.colors.colOnLayer2
+                                font.family: Tokens.ui
                                 font.pixelSize: Common.Appearance.font.pixelSize.small
                             }
 
@@ -161,7 +168,7 @@ ColumnLayout {
                                 elide: Text.ElideRight
                                 text: row.modelData.name
                                 color: Common.Appearance.colors.colSubtext
-                                font.family: Common.Appearance.font.family.monospace
+                                font.family: Tokens.mono
                                 font.pixelSize: Common.Appearance.font.pixelSize.smaller
                             }
                         }

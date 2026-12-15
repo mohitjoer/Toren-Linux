@@ -103,6 +103,8 @@ CFG_LOCK_ROOT=""
 CFG_TIMEZONE=""
 CFG_LOCALE=""
 CFG_KEYMAP=""
+CFG_TIME_FORMAT=""
+CFG_DATE_FORMAT=""
 
 get_answer_val() {
 	k="$1"
@@ -132,6 +134,8 @@ if [ -n "$CONFIG_ARG" ]; then
 	CFG_LOCK_ROOT=$(get_answer_val "lock_root" "$CONFIG_ARG")
 	CFG_TIMEZONE=$(get_answer_val "timezone" "$CONFIG_ARG")
 	CFG_LOCALE=$(get_answer_val "locale" "$CONFIG_ARG")
+	CFG_TIME_FORMAT=$(get_answer_val "time_format" "$CONFIG_ARG")
+	CFG_DATE_FORMAT=$(get_answer_val "date_format" "$CONFIG_ARG")
 	SHRINK_PART=$(get_answer_val "shrink_partition" "$CONFIG_ARG")
 	SHRINK_TO_MB=$(get_answer_val "shrink_to_mb" "$CONFIG_ARG")
 	CFG_KEYMAP=$(get_answer_val "keyboard" "$CONFIG_ARG")
@@ -1152,13 +1156,20 @@ fi
 
 mkdir -p "$TARGET_DIR"
 
-if [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
+ROOTFS_BTRFS_IMAGE="/usr/share/toren/rootfs.btrfs.zst"
+ROOTFS_BTRFS_FAST=0
+
+mount_btrfs_subvolumes() {
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@" "$PART_ROOT_FS" "$TARGET_DIR"
+	mkdir -p "$TARGET_DIR/home" "$TARGET_DIR/.snapshots"
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@home" "$PART_ROOT_FS" "$TARGET_DIR/home"
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@snapshots" "$PART_ROOT_FS" "$TARGET_DIR/.snapshots"
+}
+
+format_btrfs_target() {
 	printf "  Formatting root with Btrfs and creating subvolumes (@, @home, @snapshots)...\n"
 	mkfs.btrfs -f -L "TOREN_ROOT" "$PART_ROOT_FS"
-	FS_TYPE="btrfs"
-	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
-	
-	# Temporary mount to create subvolumes
+
 	TMP_BTRFS="/mnt/toren-subvols.$$"
 	mkdir -p "$TMP_BTRFS"
 	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS"
@@ -1168,36 +1179,101 @@ if [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
 	umount "$TMP_BTRFS"
 	rmdir "$TMP_BTRFS"
 
-	# Mount subvolumes into target tree
-	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@" "$PART_ROOT_FS" "$TARGET_DIR"
-	mkdir -p "$TARGET_DIR/home" "$TARGET_DIR/.snapshots"
-	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@home" "$PART_ROOT_FS" "$TARGET_DIR/home"
-	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@snapshots" "$PART_ROOT_FS" "$TARGET_DIR/.snapshots"
+	mount_btrfs_subvolumes
+}
+
+mount_boot_and_efi() {
+	if [ "$ENCRYPT_DISK" -eq 1 ]; then
+		mkdir -p "$TARGET_DIR/boot"
+		mount "$PART_BOOT" "$TARGET_DIR/boot"
+	fi
+	if [ "$IS_UEFI" -eq 1 ]; then
+		mkdir -p "$TARGET_DIR/boot/efi"
+		mount "$PART_EFI" "$TARGET_DIR/boot/efi"
+	fi
+}
+
+if [ "$FS_CHOICE" != "2" ] && [ -f "$ROOTFS_BTRFS_IMAGE" ] && \
+   command -v zstd >/dev/null 2>&1 && command -v btrfstune >/dev/null 2>&1 && command -v btrfs >/dev/null 2>&1; then
+	FS_TYPE="btrfs"
+	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
+	img_bytes=$(zstd -lv "$ROOTFS_BTRFS_IMAGE" 2>/dev/null | sed -n 's/.*Decompressed Size:.*(\([0-9][0-9]*\) B).*/\1/p' | head -n1 || true)
+	part_bytes=$(blockdev --getsize64 "$PART_ROOT_FS" 2>/dev/null || true)
+	if [ -n "$img_bytes" ] && [ -n "$part_bytes" ] && [ "$part_bytes" -lt "$img_bytes" ]; then
+		printf "  Target partition smaller than prebuilt Btrfs image; using fresh Btrfs format.\n"
+		format_btrfs_target
+		mount_boot_and_efi
+	else
+		printf "  Using prebuilt Btrfs image fast path.\n"
+		ROOTFS_BTRFS_FAST=1
+	fi
+elif [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
+	FS_TYPE="btrfs"
+	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
+	format_btrfs_target
+	mount_boot_and_efi
 else
 	printf "  Formatting root with ext4...\n"
 	mkfs.ext4 -F -L "TOREN_ROOT" "$PART_ROOT_FS"
 	FS_TYPE="ext4"
 	mount -t ext4 -o defaults,noatime "$PART_ROOT_FS" "$TARGET_DIR"
+	mount_boot_and_efi
 fi
-
-if [ "$ENCRYPT_DISK" -eq 1 ]; then
-	mkdir -p "$TARGET_DIR/boot"
-	mount "$PART_BOOT" "$TARGET_DIR/boot"
-fi
-
-if [ "$IS_UEFI" -eq 1 ]; then
-	mkdir -p "$TARGET_DIR/boot/efi"
-	mount "$PART_EFI" "$TARGET_DIR/boot/efi"
-fi
-printf "${GREEN}✓ Filesystems ready and mounted.${RESET}\n"
+printf "${GREEN}✓ Filesystems ready.${RESET}\n"
 
 step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
-deploy_rootfs_fast() {
-	COPY_JOBS=$(nproc 2>/dev/null || echo 4)
-	[ "$COPY_JOBS" -gt 4 ] && COPY_JOBS=4
-	[ "$COPY_JOBS" -lt 2 ] && COPY_JOBS=2
+deploy_rootfs_btrfs_image() {
+	[ "$ROOTFS_BTRFS_FAST" -eq 1 ] || return 1
+	printf "  Streaming prebuilt compressed Btrfs image to %s...\n" "$PART_ROOT_FS"
+	wipefs -a "$PART_ROOT_FS" >/dev/null 2>&1 || true
+	zstd_rc_file="/tmp/toren-zstd.$$.rc"
+	rm -f "$zstd_rc_file"
+	(zstd -dc "$ROOTFS_BTRFS_IMAGE"; printf '%s' "$?" >"$zstd_rc_file") | \
+		dd of="$PART_ROOT_FS" bs=4M iflag=fullblock conv=sparse status=none || {
+			rm -f "$zstd_rc_file"
+			return 1
+		}
+	zstd_rc=$(cat "$zstd_rc_file" 2>/dev/null || echo 1)
+	rm -f "$zstd_rc_file"
+	[ "$zstd_rc" = "0" ] || return 1
 
+	(btrfstune -f -u "$PART_ROOT_FS" >/dev/null 2>&1 || printf 'y\n' | btrfstune -u "$PART_ROOT_FS" >/dev/null 2>&1) || return 1
+
+	TMP_BTRFS="/mnt/toren-image.$$"
+	mkdir -p "$TMP_BTRFS"
+	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS" || { rmdir "$TMP_BTRFS" 2>/dev/null || true; return 1; }
+	if [ ! -d "$TMP_BTRFS/@" ] || [ ! -d "$TMP_BTRFS/@home" ] || [ ! -d "$TMP_BTRFS/@snapshots" ]; then
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
+		return 1
+	fi
+	btrfs filesystem resize max "$TMP_BTRFS" >/dev/null 2>&1 || {
+		umount "$TMP_BTRFS" 2>/dev/null || true
+		rmdir "$TMP_BTRFS" 2>/dev/null || true
+		return 1
+	}
+	umount "$TMP_BTRFS"
+	rmdir "$TMP_BTRFS" 2>/dev/null || true
+
+	mount_btrfs_subvolumes
+	mkdir -p "$TARGET_DIR/dev" "$TARGET_DIR/proc" "$TARGET_DIR/sys" \
+		"$TARGET_DIR/tmp" "$TARGET_DIR/run" "$TARGET_DIR/mnt" "$TARGET_DIR/media"
+	chmod 1777 "$TARGET_DIR/tmp"
+
+	if [ "$ENCRYPT_DISK" -eq 1 ] && [ -d "$TARGET_DIR/boot" ]; then
+		BOOT_TMP="/mnt/toren-boot.$$"
+		mkdir -p "$BOOT_TMP"
+		mount "$PART_BOOT" "$BOOT_TMP" || { rmdir "$BOOT_TMP" 2>/dev/null || true; return 1; }
+		cp -a "$TARGET_DIR/boot/." "$BOOT_TMP/" || { umount "$BOOT_TMP" 2>/dev/null || true; rmdir "$BOOT_TMP" 2>/dev/null || true; return 1; }
+		umount "$BOOT_TMP"
+		rmdir "$BOOT_TMP" 2>/dev/null || true
+		rm -rf "$TARGET_DIR/boot"/*
+	fi
+	mount_boot_and_efi
+}
+
+deploy_rootfs_fast() {
 	mkdir -p \
 		"$TARGET_DIR/dev" "$TARGET_DIR/proc" "$TARGET_DIR/sys" \
 		"$TARGET_DIR/tmp" "$TARGET_DIR/run" "$TARGET_DIR/mnt" \
@@ -1205,97 +1281,66 @@ deploy_rootfs_fast() {
 		"$TARGET_DIR/boot" "$TARGET_DIR/usr"
 	chmod 1777 "$TARGET_DIR/tmp"
 
-	[ -d /usr/lib ] && [ ! -L /usr/lib ] && mkdir -p "$TARGET_DIR/usr/lib"
-	[ -d /usr/share ] && [ ! -L /usr/share ] && mkdir -p "$TARGET_DIR/usr/share"
-	[ -d /usr/share/icons ] && [ ! -L /usr/share/icons ] && mkdir -p "$TARGET_DIR/usr/share/icons"
-	[ -d /usr/share/locale ] && [ ! -L /usr/share/locale ] && mkdir -p "$TARGET_DIR/usr/share/locale"
-
-	printf "  Deploying rootfs using %s parallel workers...\n" "$COPY_JOBS"
-
-	# Two passes. The heavy folders (the firmware above all, then the kernel
-	# modules, fonts, icons and translations) are split into their children and
-	# handed out one piece at a time (-n 1), so they are shared across every
-	# worker instead of landing on one while the others sit idle. Everything
-	# else then goes in batches of 64, which keeps the cost of starting a
-	# process per item down. Measured from a zstd squashfs with a cold cache,
-	# this is about 11% quicker than one pass in batches of 24.
-	SPLIT=" /usr/lib/firmware /usr/lib/modules /usr/share/fonts /usr/share/icons /usr/share/locale "
-	for kdir in /usr/lib/modules/*/kernel /usr/lib/modules/*/kernel/drivers; do
-		[ -d "$kdir" ] && [ ! -L "$kdir" ] && SPLIT="$SPLIT$kdir "
-	done
-	is_split() { case "$SPLIT" in *" $1 "*) return 0 ;; esac; return 1; }
-	# The pieces of a split folder: split folders inside it are opened in turn.
-	emit() {
-		for child in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-			[ -e "$child" ] || [ -L "$child" ] || continue
-			if [ -d "$child" ] && [ ! -L "$child" ] && is_split "$child"; then
-				mkdir -p "$TARGET_DIR$child"
-				emit "$child"
-			else
-				printf '%s\0' "$child"
-			fi
-		done
-	}
-	copy_items() {
-		xargs -0 -P "$COPY_JOBS" -n "$1" sh -c '
-			set -eu
-			dest="$1"
-			shift
-			for src in "$@"; do
-				parent="${src%/*}"
-				mkdir -p "$dest$parent"
-				cp -a "$src" "$dest$parent/"
-			done
-		' _ "$TARGET_DIR"
-	}
-
-	# Pass 1: the heavy folders, batched in 16s to avoid per-file sh fork overhead.
-	for heavy in /usr/lib/firmware /usr/lib/modules /usr/share/fonts /usr/share/icons /usr/share/locale; do
-		[ -d "$heavy" ] && [ ! -L "$heavy" ] && { mkdir -p "$TARGET_DIR$heavy"; emit "$heavy"; }
-	done | copy_items 16
-
-	# Pass 2: everything else.
-	{
-		find / -mindepth 1 -maxdepth 1 \
-			! -name dev ! -name proc ! -name sys ! -name tmp \
-			! -name run ! -name mnt ! -name media ! -name lost+found \
-			! -name boot ! -name usr ! -name var -print0
-		[ -d /boot ] && find /boot -mindepth 1 -maxdepth 1 ! -name efi -print0
-		[ -d /var ] && find /var -mindepth 1 -maxdepth 1 ! -name cache -print0
-		if [ -d /usr ] && [ ! -L /usr ]; then
-			for top in /usr/* /usr/lib/* /usr/share/*; do
-				[ -e "$top" ] || [ -L "$top" ] || continue
-				case "$top" in /usr/lib | /usr/share) continue ;; esac
-				is_split "$top" && continue
-				printf '%s\0' "$top"
-			done
+	if command -v tar >/dev/null 2>&1; then
+		printf "  Deploying rootfs via sequential stream...\n"
+		tar_xattrs=""
+		if tar --help 2>/dev/null | grep -q -- '--xattrs'; then
+			tar_xattrs="--xattrs --xattrs-include=security.capability"
 		fi
-	} | copy_items 64
+		# Stream linearly from the squashfs so USB flash sticks do not contend
+		# across competing readers, and skip any pre-built Btrfs image so it is
+		# never copied onto the target drive.
+		# shellcheck disable=SC2086
+		if tar -C / --one-file-system $tar_xattrs \
+			--exclude='./dev/*' \
+			--exclude='./proc/*' \
+			--exclude='./sys/*' \
+			--exclude='./tmp/*' \
+			--exclude='./run/*' \
+			--exclude='./mnt/*' \
+			--exclude='./media/*' \
+			--exclude='./lost+found' \
+			--exclude='./var/cache/*' \
+			--exclude='./usr/share/toren/rootfs.btrfs.zst' \
+			--exclude='./usr/share/toren/SHA256SUM' \
+			-cpf - . | tar -C "$TARGET_DIR" --numeric-owner $tar_xattrs -xpf -; then
+			chmod 1777 "$TARGET_DIR/tmp"
+			return 0
+		fi
+	fi
 
-	# The split folders were made with mkdir; give them their owners, modes and
-	# times from the source, as cp -a does for everything else.
-	for d in /usr /usr/lib /usr/share $SPLIT /usr/lib/modules/*; do
-		[ -d "$d" ] && [ -d "$TARGET_DIR$d" ] || continue
-		chown --reference="$d" "$TARGET_DIR$d" 2>/dev/null || true
-		chmod --reference="$d" "$TARGET_DIR$d" 2>/dev/null || true
-		touch -r "$d" "$TARGET_DIR$d" 2>/dev/null || true
-	done
+	return 1
 }
 
-if ! deploy_rootfs_fast; then
-	printf "  Parallel copy fallback to rsync...\n"
-	rsync -aW \
-		--exclude='/dev/*' \
-		--exclude='/proc/*' \
-		--exclude='/sys/*' \
-		--exclude='/tmp/*' \
-		--exclude='/run/*' \
-		--exclude='/mnt/*' \
-		--exclude='/media/*' \
-		--exclude='/lost+found' \
-		--exclude='/var/cache/*' \
-		/ "$TARGET_DIR/"
+if ! deploy_rootfs_btrfs_image; then
+	if [ "$ROOTFS_BTRFS_FAST" -eq 1 ]; then
+		printf "  Prebuilt Btrfs image fast path unavailable; formatting and using stream fallback.\n"
+		umount "$TARGET_DIR/boot/efi" 2>/dev/null || true
+		umount "$TARGET_DIR/boot" 2>/dev/null || true
+		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
+		umount "$TARGET_DIR/home" 2>/dev/null || true
+		umount "$TARGET_DIR" 2>/dev/null || true
+		format_btrfs_target
+		mount_boot_and_efi
+	fi
+	if ! deploy_rootfs_fast; then
+		printf "  Sequential copy fallback to rsync...\n"
+		rsync -aW \
+			--exclude='/dev/*' \
+			--exclude='/proc/*' \
+			--exclude='/sys/*' \
+			--exclude='/tmp/*' \
+			--exclude='/run/*' \
+			--exclude='/mnt/*' \
+			--exclude='/media/*' \
+			--exclude='/lost+found' \
+			--exclude='/var/cache/*' \
+			--exclude='/usr/share/toren/rootfs.btrfs.zst' \
+			--exclude='/usr/share/toren/SHA256SUM' \
+			/ "$TARGET_DIR/"
+	fi
 fi
+rm -f "$TARGET_DIR/usr/share/toren/rootfs.btrfs.zst" "$TARGET_DIR/usr/share/toren/SHA256SUM"
 printf "${GREEN}✓ System image copied.${RESET}\n"
 
 step_done
@@ -1497,6 +1542,66 @@ if [ -n "${CFG_LOCALE:-}" ]; then
 		fi
 	fi
 fi
+if [ -n "${CFG_TIME_FORMAT:-}" ] || [ -n "${CFG_DATE_FORMAT:-}" ]; then
+	user_home="$TARGET_DIR/home/$USERNAME_INPUT"
+	if [ -d "$user_home" ]; then
+		case "${CFG_TIME_FORMAT:-24h}" in
+			12h) qt_time_fmt="h:mm ap"; clock_24h="false" ;;
+			*)   qt_time_fmt="hh:mm";   clock_24h="true" ;;
+		esac
+		case "${CFG_DATE_FORMAT:-dmy}" in
+			mdy) qt_short_date="MM/dd"; qt_date="ddd, MM/dd";       qt_year_date="MM/dd/yyyy" ;;
+			ymd) qt_short_date="MM-dd"; qt_date="ddd, yyyy-MM-dd";  qt_year_date="yyyy-MM-dd" ;;
+			*)   qt_short_date="dd/MM"; qt_date="ddd, dd/MM";       qt_year_date="dd/MM/yyyy" ;;
+		esac
+		mkdir -p "$user_home/.config/toren/desktop"
+		cfg_json="$user_home/.config/toren/desktop/config.json"
+		if [ ! -s "$cfg_json" ]; then
+			printf '{\n  "time": {\n    "format": "%s",\n    "shortDateFormat": "%s",\n    "dateFormat": "%s",\n    "dateWithYearFormat": "%s"\n  }\n}\n' \
+				"$qt_time_fmt" "$qt_short_date" "$qt_date" "$qt_year_date" >"$cfg_json"
+		elif command -v python3 >/dev/null 2>&1; then
+			python3 - "$cfg_json" "$qt_time_fmt" "$qt_short_date" "$qt_date" "$qt_year_date" <<'PYEOF' 2>/dev/null || true
+import json, sys
+path, tf, sf, df, yf = sys.argv[1:6]
+with open(path, "r", encoding="utf-8") as f:
+    doc = json.load(f)
+if not isinstance(doc, dict):
+    doc = {}
+t = doc.get("time")
+if not isinstance(t, dict):
+    t = {}
+t["format"] = tf
+t["shortDateFormat"] = sf
+t["dateFormat"] = df
+t["dateWithYearFormat"] = yf
+doc["time"] = t
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(doc, f, indent=2)
+    f.write("\n")
+PYEOF
+		fi
+		if [ -n "${CFG_TIME_FORMAT:-}" ]; then
+			widgets_json="$user_home/.config/toren/widgets.json"
+			if [ ! -s "$widgets_json" ]; then
+				printf '{\n  "clock24h": %s\n}\n' "$clock_24h" >"$widgets_json"
+			elif command -v python3 >/dev/null 2>&1; then
+				python3 - "$widgets_json" "$clock_24h" <<'PYEOF' 2>/dev/null || true
+import json, sys
+path, c24 = sys.argv[1], sys.argv[2] == "true"
+with open(path, "r", encoding="utf-8") as f:
+    doc = json.load(f)
+if not isinstance(doc, dict):
+    doc = {}
+doc["clock24h"] = c24
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(doc, f, indent=2)
+    f.write("\n")
+PYEOF
+			fi
+		fi
+		chroot "$TARGET_DIR" chown -R "$USERNAME_INPUT:$USERNAME_INPUT" "/home/$USERNAME_INPUT/.config" 2>/dev/null || true
+	fi
+fi
 
 # Configure root password or lock root account
 if [ -n "$ROOT_PASS" ]; then
@@ -1508,65 +1613,42 @@ fi
 # Clean up any shadow/passwd backup files that might contain the live hash
 rm -f "$TARGET_DIR/etc/shadow-" "$TARGET_DIR/etc/passwd-" "$TARGET_DIR/etc/group-" "$TARGET_DIR/etc/gshadow-"
 
-# Purge live-only configurations, live sudoers, polkit rules, and autologin from installed system
+# Purge live-only configurations, live sudoers, polkit rules, and live tty1 autologin from installed system
 rm -f "$TARGET_DIR/etc/sudoers.d/99-toren-live" "$TARGET_DIR/etc/sudoers.d/99-void-live" "$TARGET_DIR/etc/sudoers.d/"*live*
 rm -f "$TARGET_DIR/etc/polkit-1/rules.d/toren-live.rules"
 rm -f "$TARGET_DIR/etc/default/live.conf"
-rm -f "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
-rm -f "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
+rm -f "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
+if [ -f "$TARGET_DIR/etc/zsh/zprofile" ]; then
+	sed -i '/toren-autologin\.sh/d' "$TARGET_DIR/etc/zsh/zprofile"
+fi
+touch "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
+touch "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
 
-# Start the installed user's Wayland session on tty1 login (and autologin on
-# tty1 only when encrypted boot already authenticated the user at LUKS unlock).
-mkdir -p "$TARGET_DIR/etc/profile.d" "$TARGET_DIR/etc/sv/agetty-tty1"
-cat >"$TARGET_DIR/etc/profile.d/toren-autologin.sh" <<'PROFILE'
-if [ "$(tty 2>/dev/null)" = "/dev/tty1" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
-	if ! /usr/share/toren/session/toren-session; then
-		if command -v plymouth >/dev/null 2>&1; then
-			sudo -n plymouth deactivate 2>/dev/null || true
-			sudo -n plymouth --quit --wait 2>/dev/null || sudo -n plymouth --quit 2>/dev/null || plymouth --quit 2>/dev/null || sudo -n pkill -9 -x plymouthd 2>/dev/null || true
-		fi
-		echo "Toren desktop session exited. See ~/.local/state/toren/session.log"
-		echo "Run 'toren-session' to retry."
-	fi
-fi
-PROFILE
-chmod 0755 "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
-if [ -f "$TARGET_DIR/etc/zsh/zprofile" ] && ! grep -q 'toren-autologin.sh' "$TARGET_DIR/etc/zsh/zprofile"; then
-	printf '%s\n' "[ -r /etc/profile.d/toren-autologin.sh ] && emulate sh -c '. /etc/profile.d/toren-autologin.sh'" >> "$TARGET_DIR/etc/zsh/zprofile"
-fi
-if [ "$ENCRYPT_DISK" -eq 1 ]; then
-	cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<AGETTY
-if [ "\${tty:-}" = "tty1" ]; then
-	GETTY_ARGS="--autologin $USERNAME_INPUT --noclear"
-else
-	GETTY_ARGS="--noclear"
-fi
-BAUD_RATE=38400
-TERM_NAME=linux
-AGETTY
-else
-	cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<'AGETTY'
+# Leave tty1 as a clean fallback console without autologin: SDDM owns both
+# encrypted (one-shot Autologin) and unencrypted Wayland sessions on vt7, so
+# login and logout never drop onto or flash a tty1 terminal shell.
+mkdir -p "$TARGET_DIR/etc/sv/agetty-tty1"
+cat >"$TARGET_DIR/etc/sv/agetty-tty1/conf" <<'AGETTY'
 GETTY_ARGS="--noclear"
 BAUD_RATE=38400
 TERM_NAME=linux
 AGETTY
-	# Without LUKS autologin, quit Plymouth in rc.local and restore tty1 cursor/screen
-	# so it never leaves a black screen over SDDM or the fallback login prompt.
-	if [ ! -f "$TARGET_DIR/etc/rc.local" ] || ! grep -q 'plymouth' "$TARGET_DIR/etc/rc.local"; then
-		[ -f "$TARGET_DIR/etc/rc.local" ] || printf '#!/bin/sh\n' >"$TARGET_DIR/etc/rc.local"
-		cat >>"$TARGET_DIR/etc/rc.local" <<'RCLOCAL'
-if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
-	plymouth deactivate 2>/dev/null || true
-	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
-fi
-if [ -w /dev/tty1 ]; then
-	setterm -cursor on >/dev/tty1 2>/dev/null || true
-	printf '\033[H\033[2J' >/dev/tty1 2>/dev/null || true
-fi
-RCLOCAL
-		chmod 0755 "$TARGET_DIR/etc/rc.local"
+
+# Start Plymouth's shutdown splash before runit stage 3 tears down services so
+# reboot and poweroff never expose scrolling terminal output.
+if [ ! -f "$TARGET_DIR/etc/rc.shutdown" ] || ! grep -q 'plymouth' "$TARGET_DIR/etc/rc.shutdown"; then
+	[ -f "$TARGET_DIR/etc/rc.shutdown" ] || printf '#!/bin/sh\n' >"$TARGET_DIR/etc/rc.shutdown"
+	cat >>"$TARGET_DIR/etc/rc.shutdown" <<'RCSHUTDOWN'
+if command -v plymouthd >/dev/null 2>&1 && command -v plymouth >/dev/null 2>&1; then
+	chvt 1 2>/dev/null || true
+	if ! plymouth --ping 2>/dev/null; then
+		plymouthd --mode=shutdown 2>/dev/null || true
 	fi
+	plymouth --show-splash 2>/dev/null || true
+fi
+RCSHUTDOWN
+	chmod 0755 "$TARGET_DIR/etc/rc.shutdown"
 fi
 
 # Replace live MOTD, issue, and issue.net with installed system banners
@@ -1636,7 +1718,7 @@ cat >"$TARGET_DIR/etc/sudoers.d/zz-toren-session" <<'SUDOERS'
 # granted because sudo resolves a bare name through secure_path, where
 # /usr/sbin precedes /usr/bin. The file name sorts after "wheel" because
 # sudo applies the last matching sudoers entry.
-Cmnd_Alias TOREN_SESSION_PLYMOUTH = /usr/bin/plymouth deactivate, /usr/sbin/plymouth deactivate, /usr/bin/plymouth --quit, /usr/sbin/plymouth --quit, /usr/bin/plymouth --quit --wait, /usr/sbin/plymouth --quit --wait, /usr/bin/killall -9 plymouthd, /usr/sbin/killall -9 plymouthd, /usr/bin/pkill -9 -x plymouthd, /usr/sbin/pkill -9 -x plymouthd
+Cmnd_Alias TOREN_SESSION_PLYMOUTH = /usr/bin/plymouth deactivate, /usr/sbin/plymouth deactivate, /usr/bin/plymouth --quit, /usr/sbin/plymouth --quit, /usr/bin/plymouth --quit --wait, /usr/sbin/plymouth --quit --wait, /usr/bin/plymouth --quit --retain-splash, /usr/sbin/plymouth --quit --retain-splash, /usr/bin/plymouth --quit --retain-splash --wait, /usr/sbin/plymouth --quit --retain-splash --wait, /usr/bin/killall -9 plymouthd, /usr/sbin/killall -9 plymouthd, /usr/bin/pkill -9 -x plymouthd, /usr/sbin/pkill -9 -x plymouthd
 %wheel ALL=(root) NOPASSWD: TOREN_SESSION_PLYMOUTH
 SUDOERS
 chmod 0440 "$TARGET_DIR/etc/sudoers.d/zz-toren-session"
@@ -1655,25 +1737,38 @@ fi
 # Ensure wpa_supplicant does not run as a standalone service (managed by NetworkManager)
 rm -f "$TARGET_DIR/etc/runit/runsvdir/default/wpa_supplicant" "$TARGET_DIR/var/service/wpa_supplicant"
 
-# Configure SDDM in Wayland mode with Toren's greeter; enable it by default
-# for unencrypted installs (encrypted installs auto-login after LUKS unlock).
+# Configure SDDM in Wayland mode with Toren's greeter for both encrypted and
+# unencrypted installs. On encrypted installs, LUKS unlock already authenticated
+# the user, so SDDM autologins once per boot (Relogin=false) directly into
+# Hyprland without touching tty1, and any subsequent logout lands cleanly on the
+# Toren greeter.
 if [ -f "$TARGET_DIR/usr/share/toren/session/sddm/toren.conf" ] && \
    [ -x "$TARGET_DIR/usr/bin/sddm-greeter-qt6" ] && \
    [ -x "$TARGET_DIR/usr/bin/weston" ] && \
    [ -d "$TARGET_DIR/etc/sv/sddm" ]; then
 	mkdir -p "$TARGET_DIR/etc/sddm.conf.d"
 	install -m 0644 "$TARGET_DIR/usr/share/toren/session/sddm/toren.conf" "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf"
+	if [ "$ENCRYPT_DISK" -eq 1 ]; then
+		cat >"$TARGET_DIR/etc/sddm.conf.d/20-toren-autologin.conf" <<SDDMAUTOLOGIN
+[Autologin]
+User=$USERNAME_INPUT
+Session=toren.desktop
+Relogin=false
+SDDMAUTOLOGIN
+		chmod 0644 "$TARGET_DIR/etc/sddm.conf.d/20-toren-autologin.conf"
+	else
+		rm -f "$TARGET_DIR/etc/sddm.conf.d/20-toren-autologin.conf"
+	fi
 	if ! grep -q 'plymouth --quit' "$TARGET_DIR/etc/sv/sddm/conf" 2>/dev/null; then
 		cat >>"$TARGET_DIR/etc/sv/sddm/conf" <<'SDDMCONF'
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
 	plymouth deactivate 2>/dev/null || true
-	plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
+	plymouth --quit --retain-splash --wait 2>/dev/null || plymouth --quit --wait 2>/dev/null || plymouth --quit 2>/dev/null || pkill -9 -x plymouthd 2>/dev/null || true
 fi
 SDDMCONF
 	fi
-	if [ "$ENCRYPT_DISK" -eq 0 ]; then
-		ln -sf /etc/sv/sddm "$TARGET_DIR/etc/runit/runsvdir/default/sddm"
-	fi
+	rm -f "$TARGET_DIR/etc/sv/sddm/down"
+	ln -sf /etc/sv/sddm "$TARGET_DIR/etc/runit/runsvdir/default/sddm"
 fi
 
 # Package mirror probing is handled on the installed system by toren-maintenance
@@ -1923,7 +2018,7 @@ fi
 
 V_SERVICES="FAIL"
 if [ -L "$TARGET_DIR/etc/runit/runsvdir/default/dbus" ] && [ -L "$TARGET_DIR/etc/runit/runsvdir/default/seatd" ]; then
-	if [ "$ENCRYPT_DISK" -ne 0 ] || [ ! -f "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf" ] || [ -L "$TARGET_DIR/etc/runit/runsvdir/default/sddm" ]; then
+	if [ ! -f "$TARGET_DIR/etc/sddm.conf.d/10-toren.conf" ] || [ -L "$TARGET_DIR/etc/runit/runsvdir/default/sddm" ]; then
 		V_SERVICES="PASS"
 	fi
 fi

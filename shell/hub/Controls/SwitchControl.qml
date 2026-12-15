@@ -19,6 +19,7 @@ import QtQuick
 // can, so the module is imported by name.
 import qs
 import qs.hub
+import qs.Ui.Singletons
 
 Editor {
     id: control
@@ -34,10 +35,10 @@ Editor {
         anchors.right: parent.right
         width: 44
         height: 26
-        radius: Theme.radiusPill
-        color: control.on ? Theme.inkPrimary : Theme.surfaceSunken
-        border.width: Theme.hairlineWidth
-        border.color: control.on ? Theme.inkPrimary : Theme.inkTertiary
+        radius: Tokens.radius
+        color: control.on ? Tokens.ink : Tokens.tint10
+        border.width: Tokens.border
+        border.color: control.on ? Tokens.ink : Tokens.inkFaint
 
         // The knob.
         //
@@ -50,13 +51,13 @@ Editor {
             width: 18
             height: 18
             radius: width / 2
-            color: control.on ? Theme.inkInverse : Theme.inkSecondary
+            color: control.on ? Tokens.paper : Tokens.inkDim
             x: control.on ? track.width - width - 4 : 4
             y: (track.height - height) / 2
 
             Behavior on x {
                 NumberAnimation {
-                    duration: Theme.reducedMotion ? 0 : Theme.motionSmall
+                    duration: Tokens.move
                     easing.type: Easing.OutCubic
                 }
             }
@@ -71,14 +72,14 @@ Editor {
             anchors.fill: parent
             radius: parent.radius
             color: control.on
-                ? Qt.rgba(Theme.inkInverse.r, Theme.inkInverse.g,
-                    Theme.inkInverse.b, Theme.stateHoverAlpha)
-                : Theme.stateLayer
+                ? Qt.rgba(Tokens.paper.r, Tokens.paper.g,
+                    Tokens.paper.b, 0.10)
+                : Tokens.tint10
             opacity: hover.hovered ? 1 : 0
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.reducedMotion ? 0 : Theme.motionMicro
+                    duration: Tokens.snap
                 }
             }
         }
@@ -93,7 +94,7 @@ Editor {
             radius: parent.radius + 3
             color: "transparent"
             border.width: 2
-            border.color: Theme.focusRing
+            border.color: Tokens.sun
             visible: track.activeFocus
         }
 
