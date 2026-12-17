@@ -55,14 +55,8 @@ var Pages = []Page{
 			"org.toren.desktop.idle-dim-seconds",
 			"org.toren.desktop.idle-blank-seconds",
 			"org.toren.desktop.idle-lock-seconds",
-		},
-	},
-	{
-		Slug:    "desktop",
-		Title:   "Desktop",
-		Summary: "Which desktop shell runs",
-		Keys: []string{
-			"org.toren.shell.desktop-shell",
+			"org.toren.desktop.idle-screensaver-seconds",
+			"org.toren.desktop.idle-suspend-seconds",
 		},
 	},
 }

@@ -312,7 +312,7 @@ if [ -d "$REPO_ROOT/public/wallpapers" ]; then
 fi
 
 mkdir -p "$INCLUDE_DIR/usr/share/toren/session"
-for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover toren-shot toren-vm toren-wallpaper-ui toren-welcome toren-greeter; do
+for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover toren-shot toren-wallpaper-ui toren-welcome toren-greeter; do
 	if [ -f "$REPO_ROOT/session/$s" ]; then
 		install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/bin/$s"
 		install -m 0755 "$REPO_ROOT/session/$s" "$INCLUDE_DIR/usr/share/toren/session/$s"
@@ -325,6 +325,21 @@ fi
 if [ -d "$REPO_ROOT/session/grub" ]; then
 	mkdir -p "$INCLUDE_DIR/usr/share/toren/session/grub"
 	cp "$REPO_ROOT/session/grub"/* "$INCLUDE_DIR/usr/share/toren/session/grub/"
+fi
+
+# The portable lock surface: a still wallpaper, a password field, PAM. Safe Mode
+# runs it from Super+L; the desktop's own lock vendors the same Wallpaper.qml.
+if [ -d "$REPO_ROOT/session/toren-lock" ]; then
+	mkdir -p "$INCLUDE_DIR/usr/share/toren/session/toren-lock"
+	for f in "$REPO_ROOT/session/toren-lock"/*.qml; do
+		# The test needs QtTest, which is a development package; it is never
+		# loaded on a running machine.
+		[ "${f##*/}" = lock_test.qml ] && continue
+		cp "$f" "$INCLUDE_DIR/usr/share/toren/session/toren-lock/"
+	done
+	install -m 0755 "$REPO_ROOT/session/toren-lock/run" \
+		"$INCLUDE_DIR/usr/share/toren/session/toren-lock/run"
+	install -m 0755 "$REPO_ROOT/session/toren-lock/run" "$INCLUDE_DIR/usr/bin/toren-lock"
 fi
 
 # Copy all shell scripts (toren-app, toren-cmd-*, toren-summon, etc.) to /usr/bin/
@@ -394,7 +409,7 @@ if [ -f "$REPO_ROOT/shell/assets/toren-installer.svg" ]; then
 fi
 
 # Core desktop application icons
-for icon_name in asura-settings asura-vm preferences-system preferences-system-network computer utilities-terminal utilities-system-monitor opencode; do
+for icon_name in asura-settings preferences-system preferences-system-network computer utilities-terminal utilities-system-monitor opencode; do
 	if [ -f "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" ]; then
 		cp "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" "$INCLUDE_DIR/usr/share/icons/hicolor/scalable/apps/"
 		cp "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" "$INCLUDE_DIR/usr/share/pixmaps/"
@@ -479,10 +494,16 @@ mkdir -p "$INCLUDE_DIR/usr/share/toren/skills"
 if [ -d "$REPO_ROOT/shell/agent/skills" ]; then
 	cp -r "$REPO_ROOT/shell/agent/skills"/* "$INCLUDE_DIR/usr/share/toren/skills/" 2>/dev/null || true
 fi
-mkdir -p "$INCLUDE_DIR/etc/skel/.agents/skills"
-cp -r "$INCLUDE_DIR/usr/share/toren/skills"/* "$INCLUDE_DIR/etc/skel/.agents/skills/" 2>/dev/null || true
-mkdir -p "$INCLUDE_DIR/etc/skel/.config/opencode/skills"
-cp -r "$INCLUDE_DIR/usr/share/toren/skills"/* "$INCLUDE_DIR/etc/skel/.config/opencode/skills/" 2>/dev/null || true
+# New homes get links, not copies: a copy goes stale with the first update,
+# and toren-agent (run at every login) keeps links pointing at the shipped ones.
+for skel_skills in "$INCLUDE_DIR/etc/skel/.agents/skills" "$INCLUDE_DIR/etc/skel/.config/opencode/skills"; do
+	mkdir -p "$skel_skills"
+	for skill in "$INCLUDE_DIR/usr/share/toren/skills"/*/; do
+		[ -f "$skill/SKILL.md" ] || continue
+		name=$(basename "$skill")
+		ln -sfn "/usr/share/toren/skills/$name" "$skel_skills/$name"
+	done
+done
 
 # Hardware models and components for quirks engine
 mkdir -p "$INCLUDE_DIR/usr/share/toren/hardware/models" "$INCLUDE_DIR/usr/share/toren/hardware/components"
@@ -506,11 +527,18 @@ EOF
 cp -r "$REPO_ROOT/session/hyprland"/* "$INCLUDE_DIR/usr/share/toren/hyprland/"
 mkdir -p "$INCLUDE_DIR/usr/share/toren/safe-mode"
 cp -r "$REPO_ROOT/session/safe-mode"/* "$INCLUDE_DIR/usr/share/toren/safe-mode/"
-if [ -d "$REPO_ROOT/session/sddm" ]; then
-	cp -r "$REPO_ROOT/session/sddm" "$INCLUDE_DIR/usr/share/toren/session/" 2>/dev/null || true
+# The login screen: Quickshell's surface at /usr/share/toren/greeter, and the
+# greetd configuration plus its sudoers drop-in under session/greetd.
+if [ -d "$REPO_ROOT/session/greeter" ]; then
+	mkdir -p "$INCLUDE_DIR/usr/share/toren/greeter"
+	cp -r "$REPO_ROOT/session/greeter"/. "$INCLUDE_DIR/usr/share/toren/greeter/"
+fi
+if [ -d "$REPO_ROOT/session/greetd" ]; then
+	mkdir -p "$INCLUDE_DIR/usr/share/toren/session/greetd"
+	cp -r "$REPO_ROOT/session/greetd"/. "$INCLUDE_DIR/usr/share/toren/session/greetd/"
 fi
 cp -r "$REPO_ROOT/shell"/* "$INCLUDE_DIR/usr/share/toren/shell/"
-# The desktop, the default shell (org.toren.shell desktop-shell = desktop).
+# The desktop shell.
 mkdir -p "$INCLUDE_DIR/usr/share/toren/shell-desktop"
 cp -r "$REPO_ROOT/shell-desktop"/* "$INCLUDE_DIR/usr/share/toren/shell-desktop/"
 ln -sfn toren "$INCLUDE_DIR/usr/share/toren/shell-desktop/asura"
@@ -652,10 +680,6 @@ echo "build-iso-void: building Toren Go binaries..."
 		echo "build-iso-void: building toren-store from desktop tree..."
 		CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-store" ./cmd/toren-store
 	fi
-
-	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-vm-mon" ./cmd/toren-vm/mon
-	CGO_ENABLED=0 go build -o "$INCLUDE_DIR/usr/bin/toren-vm-ssh" ./cmd/toren-vm/remote
-	cp -f "$REPO_ROOT/desktop/cmd/toren-vm/toren-vmd" "$INCLUDE_DIR/usr/bin/toren-vmd"
 
 	# Build Prowl from its standalone org repository (https://github.com/Toren-Linux/Toren-prowl).
 	# The same helper builds the binary apply-repo.sh puts on an installed
@@ -863,6 +887,12 @@ cat >"$INCLUDE_DIR/etc/skel/.config/fastfetch/config.jsonc" <<'EOF'
     {
       "key": "UPTIME",
       "type": "uptime"
+    },
+    {
+      "key": "OS AGE",
+      "type": "disk",
+      "folders": "/",
+      "format": "{?years}{years}y {?}{?days-of-year}{days-of-year}d {?}{?hours}{hours}h {?}{minutes}m"
     },
     {
       "key": "PACKAGES",
@@ -1189,6 +1219,9 @@ chroot "$ROOTFS" getent group docker >/dev/null 2>&1 || chroot "$ROOTFS" groupad
 for user in anon toren; do
 	if chroot "$ROOTFS" id "$user" >/dev/null 2>&1; then
 		chroot "$ROOTFS" usermod -aG _seatd,video,audio,input,wheel,storage,network,toren-hw,docker "$user" || true
+		if chroot "$ROOTFS" getent group bluetooth >/dev/null 2>&1; then
+			chroot "$ROOTFS" usermod -aG bluetooth "$user" || true
+		fi
 	fi
 done
 
@@ -1197,6 +1230,9 @@ if ! chroot "$ROOTFS" id toren >/dev/null 2>&1; then
 	chroot "$ROOTFS" useradd -m -s /bin/zsh -U -G _seatd,video,audio,input,wheel,storage,network,toren-hw,docker toren || true
 else
 	chroot "$ROOTFS" usermod -aG toren-hw,docker -s /bin/zsh toren || true
+fi
+if chroot "$ROOTFS" getent group bluetooth >/dev/null 2>&1; then
+	chroot "$ROOTFS" usermod -aG bluetooth toren || true
 fi
 echo "toren:toren" | chroot "$ROOTFS" chpasswd 2>/dev/null || true
 

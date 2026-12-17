@@ -25,7 +25,7 @@ Singleton {
 
     // https://specifications.freedesktop.org/menu/latest/category-registry.html
     property list<string> mainRegisteredCategories: ["AudioVideo", "Development", "Education", "Game", "Graphics", "Network", "Office", "Science", "Settings", "System", "Utility"]
-    property list<string> appCategories: DesktopEntries.applications.values.reduce((acc, entry) => {
+    property list<string> appCategories: Array.from(AppSearch.list).reduce((acc, entry) => {
         for (const category of entry.categories) {
             if (!acc.includes(category) && mainRegisteredCategories.includes(category)) {
                 acc.push(category);
@@ -152,10 +152,15 @@ Singleton {
 
     Process {
         id: mathProc
-        property list<string> baseCommand: ["qalc", "-t"]
+        property list<string> baseCommand: ["toren-cmd-calc"]
         function calculateExpression(expression) {
             mathProc.running = false;
-            mathProc.command = baseCommand.concat(expression);
+            const trimmed = (expression || "").trim();
+            if (trimmed.length === 0) {
+                root.mathResult = "";
+                return;
+            }
+            mathProc.command = baseCommand.concat(trimmed);
             mathProc.running = true;
         }
         stdout: SplitParser {

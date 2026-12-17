@@ -171,7 +171,7 @@ reason() {
 
 # every call carries an agent: without one BlueZ auto-rejects its own
 # authorisation request and the step fails for no reason the user can see.
-btc() { local t=$1; shift; bluetoothctl --agent NoInputNoOutput --timeout "$t" "$@" 2>&1; }
+btc() { local t=$1; shift; bluetoothctl --agent KeyboardDisplay --timeout "$t" "$@" 2>&1; }
 
 sout=$(bluetoothctl show 2>&1)
 if grep -qiE 'No default controller available' <<<"$sout"; then
@@ -181,21 +181,89 @@ fi
 if grep -qiE '^[[:space:]]*Powered:[[:space:]]*no' <<<"$sout"; then
     bluetoothctl power on >/dev/null 2>&1
 fi
+bluetoothctl pairable on >/dev/null 2>&1 || true
 
 paired=0
 grep -qiE '^[[:space:]]*Paired:[[:space:]]*yes' <<<"$(bluetoothctl info "$mac" 2>&1)" && paired=1
 
-# hold a scan for the attempt: BlueZ will not bond with a device it cannot
-# currently see, and the picker's own scan times out on its own.
+ensure_visible() {
+    if bluetoothctl info "$mac" 2>&1 | grep -qiE '^[[:space:]]*(Name|Alias):'; then
+        bluetoothctl scan off >/dev/null 2>&1 || true
+        return 0
+    fi
+    timeout 5 bluetoothctl --timeout 5 scan on >/dev/null 2>&1 || true
+    bluetoothctl scan off >/dev/null 2>&1 || true
+}
+
+# One interactive bluetoothctl owns the agent for the whole bond.
+# It registers a KeyboardDisplay agent on startup, and "agent off" returns
+# as soon as UnregisterAgent is sent. The commands written behind it,
+# including pair, then run while that unregister is still in flight, so the
+# agent is already gone when the bond starts. BlueZ answers
+# "Failed to request default agent: org.bluez.Error.DoesNotExist" and the
+# device returns AuthenticationFailed. Leave the agent registered. Wait
+# until it is registered and is the default, then trust and pair.
+# stdbuf line-buffers stdout: bluetoothctl fully buffers a pipe, and the
+# next command must wait for the reply. BLE HID rejects NoInputNoOutput,
+# and Intel AX201 drops SMP while a scan is running, so discovery is stopped
+# first and any (yes/no) prompt is confirmed.
 do_pair() {
-    bluetoothctl --timeout 25 scan on >/dev/null 2>&1 &
-    local sc=$!
-    sleep 2
-    local out
-    out=$(btc 25 pair "$mac")
-    kill "$sc" 2>/dev/null
-    wait "$sc" 2>/dev/null
+    ensure_visible
+    local d bp line clean out="" rc=1 phase=waitagent tries=0
+    d=$(mktemp -d)
+    mkfifo "$d/in" "$d/out"
+    timeout 30 stdbuf -oL -eL bluetoothctl --agent KeyboardDisplay <"$d/in" >"$d/out" 2>&1 &
+    bp=$!
+    exec 3>"$d/in"
+    printf 'power on\\npairable on\\n' >&3
+    while IFS= read -r line; do
+        clean=$(printf '%s' "$line" | sed -E 's/\\x1B\\[[0-9;]*[A-Za-z]//g' | tr -d '\\r')
+        out="$out$clean"'
+'
+        case "$clean" in
+            *"(yes/no)"*)
+                printf 'yes\\n' >&3
+                ;;
+            *"Agent registered"*|*"Agent is already registered"*)
+                if [ "$phase" = waitagent ]; then
+                    phase=waitdefault
+                    printf 'default-agent\\n' >&3
+                fi
+                ;;
+            *"Default agent request successful"*)
+                if [ "$phase" != pairing ]; then
+                    phase=pairing
+                    printf 'trust %s\\npair %s\\n' "$mac" "$mac" >&3
+                fi
+                ;;
+            *"No agent is registered"*|*"Failed to register agent"*|*"Failed to request default agent"*)
+                if [ "$phase" != pairing ] && [ "$tries" -lt 1 ]; then
+                    tries=$((tries + 1))
+                    phase=waitagent
+                    printf 'agent KeyboardDisplay\\n' >&3
+                elif [ "$phase" != pairing ]; then
+                    rc=1
+                    printf 'quit\\n' >&3
+                    break
+                fi
+                ;;
+            *"Pairing successful"*|*"AlreadyExists"*|*"already paired"*|*"Paired: yes"*)
+                rc=0
+                printf 'quit\\n' >&3
+                break
+                ;;
+            *"Failed to pair"*|*"not available"*|*"AuthenticationFailed"*|*"AuthenticationRejected"*|*"AuthenticationCanceled"*|*"ConnectionAttemptFailed"*)
+                rc=1
+                printf 'quit\\n' >&3
+                break
+                ;;
+        esac
+    done <"$d/out"
+    exec 3>&-
+    wait "$bp" 2>/dev/null || true
+    rm -rf "$d"
     printf '%s\\n' "$out"
+    return "$rc"
 }
 paired_ok() { grep -qiE 'Pairing successful|already[ -]?paired|Paired: yes|AlreadyExists' <<<"$1"; }
 
@@ -220,14 +288,18 @@ fi
 btc 10 trust "$mac" >/dev/null 2>&1
 cout=$(connect_try) && exit 0
 
-# The bond does not carry a connection. Clear it and bond again from scratch,
-# once: this is the state no amount of retrying recovers from.
-bluetoothctl remove "$mac" >/dev/null 2>&1
-sleep 1
-pout=$(do_pair)
-paired_ok "$pout" || { reason "$pout"; exit 1; }
-btc 10 trust "$mac" >/dev/null 2>&1
-cout=$(connect_try) && exit 0
+# The bond does not carry a connection. Clear and bond again from scratch
+# only when BlueZ says the key is stale; a headset that is off or out of range
+# reports "not available" or a timeout, and removing its bond then would drop
+# it from the device list for no reason.
+if grep -qiE 'AuthenticationFailed|AuthenticationRejected|AuthenticationCanceled|key-missing|br-connection-key|Not paired' <<<"$cout"; then
+    bluetoothctl remove "$mac" >/dev/null 2>&1
+    sleep 1
+    pout=$(do_pair)
+    paired_ok "$pout" || { reason "$pout"; exit 1; }
+    btc 10 trust "$mac" >/dev/null 2>&1
+    cout=$(connect_try) && exit 0
+fi
 reason "$cout"
 exit 2
 `;

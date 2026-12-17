@@ -154,7 +154,7 @@ Measured in a VirtualBox guest (VMSVGA, 128 MB video memory, 1280×800) from the
 
 On the 4 GB, 2 vCPU install with 3D acceleration on:
 
-- **SDDM Wayland greeter**, before login: about 470 MB of RAM used, no swap, and about 90–92% of the CPU idle.
+- **Before login** (measured on the earlier SDDM greeter; the greetd screen has not been measured yet): about 470 MB of RAM used, no swap, and about 90–92% of the CPU idle.
 - **Logged-in Hyprland and Quickshell**, after the desktop had settled: about 878 MB of RAM used, no swap, and **93–95% of the CPU idle**. With 3D acceleration off, Hyprland's own CPU rose from 0.8% to 6.7%, and the machine stayed about 94–98% idle.
 
 ---
@@ -172,7 +172,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Seat Management  | seatd (`LIBSEAT_BACKEND=seatd`) / elogind                                                                                                                                                 |
 | Compositor       | Hyprland (Wayland)                                                                                                                                                                        |
 | Desktop shell    | Quickshell (QML). The default desktop is `shell-desktop/` (bar, dock, launcher, overview, control centre). `shell/` is the optional Toren shell, plus Hub, Store, the installer window and other Quickshell surfaces. Toren builds the Quickshell engine and ships that binary unmodified (LGPL-3.0-only) |
-| Control tools    | Go, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-store`, `toren-vm`, `toren-wallpaper`, and `tpm` (`tpm` forwards to `toren pkg`) |
+| Control tools    | Go, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-store`, `toren-wallpaper`, and `tpm` (`tpm` forwards to `toren pkg`) |
 | Settings store   | GSettings schemas + dconf, one writer per setting                                                                                                                                         |
 | GPU & Power      | `toren gpu` (PCI inspection, hybrid/integrated/discrete switch, `toren gpu run` offload) and `prime-run` (`system/helpers/prime-run`); `toren power` (profiles, charge limit, sleep mode, NVIDIA runtime D3cold) |
 | Terminal         | Ghostty (shipped default, configured by Toren), with full support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
@@ -184,6 +184,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Portals          | `xdg-desktop-portal-hyprland` + `-gtk`, and `-lxqt` for Secret interface                                                                                                                  |
 | Package manager  | XBPS, with first-party repository `toren-xbps-repo`, plus `tpm` package manager frontend                                                                                                  |
 | Software Store   | [Toren Store](https://github.com/Toren-Linux/toren-store) — Graphical showroom window & Go data plane (`toren-store`), multi-provider XBPS/plugin/theme catalogue                         |
+| Login & lock     | [Toren Lock](https://github.com/Toren-Linux/toren-lock) — the default lock screen: a static-wallpaper Quickshell surface, vendored at `session/toren-lock/`, also used by the login screen             |
 | Resource Monitor | `btop` — Real-time telemetry, process manager & task manager with Toren adaptive color theming                                                                                            |
 | Agent layer      | OpenCode with the Toren skills wired in (`toren-agent`)                                                                                                                                   |
 
@@ -241,13 +242,13 @@ into a union of working setups that grows without anyone owning a hardware lab.
 ```
 apps/                shipped app configuration (btop, ghostty, gtk, mimeapps, starship, wireplumber, zsh)
 desktop/             Go control tools under cmd/: toren, toren-sysd, toren-userd, toren-shell,
-                     toren-hubd, toren-agent, toren-store, toren-vm, toren-wallpaper, tpm
+                     toren-hubd, toren-agent, toren-store, toren-wallpaper, tpm
 system/hardware/     detection, matching, redaction, reports, profiles and tiers
 system/kernel/       pinned kernel fleet (fleet.yaml)
 installation/        text installer (toren-installer.sh) and ISO builder (build-iso-void.sh)
 packaging/           XBPS templates and the binary repo generator (packaging/xbps/)
 plugins/             Quickshell widgets shipped with the desktop (sysmon-glance, media-hud)
-session/             session startup, Hyprland configs, binds, SDDM theme, GRUB snapshot script
+session/             session startup, Hyprland configs, binds, greetd config and login surface, GRUB snapshot script
 shell-desktop/       default Quickshell desktop (bar, dock, overview, launcher)
 shell/               optional Toren shell, plus Hub, Store, installer, welcome and other windows
 system/              runit services, packages-void.yaml, hardware detection, kernel fleet

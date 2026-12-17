@@ -13,22 +13,23 @@ If the graphical desktop or login greeter fails to start, crash loops, or hangs:
 3. Log in with your username and password.
 4. From here, you have full terminal access and can run all Toren recovery tools.
 
-To switch back to the graphical session when working, press **`Ctrl + Alt + F1`**
-on installs that start the session from TTY1, or switch back to the virtual
-console you came from on SDDM installs.
+To switch back to the graphical session when working, press **`Ctrl + Alt + F7`**
+(greetd owns vt7), or switch back to the virtual console you came from.
 
-### If the login screen (SDDM) is broken
+### If the login screen (greetd) is broken
 
-From a TTY, remove Toren's SDDM drop-in so SDDM falls back to its own theme,
-then restart the greeter:
+From a TTY, put the package's text greeter back over Toren's configuration,
+then restart the service:
 
 ```sh
-sudo rm /etc/sddm.conf.d/10-toren.conf
-sudo sv restart sddm
+sudo install -D -m 0644 /usr/share/toren/session/greetd/agreety.toml /etc/greetd/config.toml
+sudo sv restart greetd
 ```
 
-If SDDM still does not come up, stop it (`sudo sv stop sddm`) and log in from
-the TTY instead; the getty on `Ctrl + Alt + F3` does not depend on SDDM.
+greetd will not start without `/etc/greetd/config.toml`, so removing the file
+is not a recovery. If greetd itself does not come up, stop it (`sudo sv stop
+greetd`) and log in from the TTY instead; the getty on `Ctrl + Alt + F3` does
+not depend on greetd.
 
 ### Checking a service with runit
 
@@ -37,13 +38,63 @@ enabled by a symlink in `/etc/runit/runsvdir/default/`, while desktop services
 run as user services under `~/.config/service/`. From a TTY:
 
 ```sh
-sudo sv status sddm elogind seatd   # system services by name
+sudo sv status greetd elogind seatd   # system services by name
 sv status ~/.config/service/quickshell
 sv restart ~/.config/service/quickshell
 ```
 
 Use `sudo vsv <service>` to edit a system service's run script under
 `/etc/sv/<service>/`, then `sudo sv restart <service>` to apply the change.
+
+If the desktop service exits immediately and its log is empty or missing, the
+state directory may belong to root — an earlier `sudo toren update` created it
+before your own services ever wrote there. The desktop now starts anyway and
+logs to `${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/toren/quickshell.log`, but hand
+the directory back so the normal log works again:
+
+```sh
+sudo chown -R "$USER:$USER" ~/.config/toren ~/.local/state/toren
+```
+
+### Login returns to a black screen (or the TTY) after `sudo toren update`
+
+The same root-owned directories can stop the session before the compositor
+starts: `toren-session` writes `~/.config/toren/hyprland/` at login, and an
+earlier root update could leave that tree owned by root. Sessions from before
+this fix died there and left no `session.log` at all.
+
+1. Hand both trees back (this is the fix, and it is safe to run any time):
+
+   ```sh
+   sudo chown -R "$USER:$USER" ~/.config/toren ~/.local/state/toren
+   ```
+
+2. Check what the session recorded. If the state directory was unusable it
+   logs to the runtime directory instead:
+
+   ```sh
+   cat ~/.local/state/toren/session.log
+   cat "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/toren/session.log"
+   ```
+
+3. Look at the login manager and the new checks:
+
+   ```sh
+   sudo sv status greetd
+   toren doctor          # "Login screen" and "Ownership" sections
+   ```
+
+   Doctor fails outright when no display manager is enabled (the machine then
+   boots only to a text console) or when greetd is enabled but a piece of the
+   greeter is missing, and prints the `sudo chown -R …` command when the
+   overlay belongs to root.
+
+4. If greetd is not the enabled login screen, switch back from the TTY:
+
+   ```sh
+   sudo toren greeter enable   # prints the commands; run them
+   sudo sv restart greetd
+   ```
 
 ---
 
@@ -124,11 +175,11 @@ toren reinstall
 
 If you need a graphical desktop to troubleshoot but your custom Hyprland configuration or shell is crashing:
 
-1. At the login screen (SDDM), select the session menu.
+1. At the login screen, open the Settings gear and pick the desktop under Desktop.
 2. Select **`Toren Linux (safe mode)`**.
 3. Log in.
 
-On installs that autologin from TTY1 instead of showing SDDM, start the same
+On installs that autologin instead of showing the greeter, start the same
 session from a TTY with `toren recovery` option 5, which runs
 `/usr/share/toren/session/toren-session-safe`.
 

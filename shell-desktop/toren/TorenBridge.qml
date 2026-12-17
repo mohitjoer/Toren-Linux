@@ -30,6 +30,9 @@ Item {
     WindowSwitcher {
         id: windowSwitcher
     }
+    WorkspaceSwitcher {
+        id: workspaceSwitcher
+    }
 
     // ── First login on this desktop ─────────────────────────────────────────
     // Once the desktop config has loaded: seed matugen and a palette from the
@@ -113,14 +116,10 @@ Item {
             }
         }
 
-        // Super+Tab: every workspace with its open windows; click one to go to it.
+        // Super+Tab: every workspace as its live screen; each press moves to
+        // the next one and letting go of Super goes there (Escape stays put).
         function toggleOverview(): void {
-            if (GlobalStates.overviewOpen && GlobalStates.overviewWindowsMode) {
-                GlobalStates.overviewOpen = false;
-                return;
-            }
-            GlobalStates.overviewWindowsMode = true;
-            GlobalStates.overviewOpen = true;
+            workspaceSwitcher.toggle();
         }
 
         // ASURA's desktops are blocks of workspaces: a
@@ -129,7 +128,7 @@ Item {
             HyprDispatch.run(delta >= 0 ? "workspace r+1" : "workspace r-1");
         }
 
-        // Alt+Tab. Ubuntu-style horizontal icon switcher.
+        // Alt+Tab: the window grid; each step focuses, letting go of Alt hides it.
         function advanceSwitcher(): void {
             windowSwitcher.advance();
         }

@@ -5,6 +5,7 @@ import qs.modules.common.widgets
 import qs.modules.common.functions
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Bluetooth
@@ -106,11 +107,32 @@ Item {
             Rectangle {
                 id: layoutCard
                 Layout.fillWidth: true
-                radius: 0
+                // The same raised card as the quick settings above it: 12px
+                // corners, a hairline edge and two-stop elevation.
+                radius: 12
                 color: Appearance.colors.colLayer1
                 border.width: 1
                 border.color: Appearance.colors.colOutlineVariant
-                implicitHeight: layoutCol.implicitHeight + 16
+                implicitHeight: layoutCol.implicitHeight + 10
+
+                RectangularShadow { // ambient
+                    z: -1
+                    anchors.fill: parent
+                    radius: layoutCard.radius
+                    blur: 24
+                    offset: Qt.vector2d(0, 8)
+                    color: Qt.rgba(0, 0, 0, 0.18)
+                    cached: true
+                }
+                RectangularShadow { // contact
+                    z: -1
+                    anchors.fill: parent
+                    radius: layoutCard.radius
+                    blur: 4
+                    offset: Qt.vector2d(0, 1)
+                    color: Qt.rgba(0, 0, 0, 0.22)
+                    cached: true
+                }
 
                 readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
                 property var layouts: ({})
@@ -131,123 +153,75 @@ Item {
                     onLoadFailed: layoutCard.layouts = {}
                 }
 
-                ColumnLayout {
+                // One slim line: the label, then one icon per layout. The
+                // chosen one is solid ink; clicking sets it for every
+                // workspace.
+                RowLayout {
                     id: layoutCol
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 6
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 6
+                    anchors.topMargin: 5
+                    anchors.bottomMargin: 5
+                    spacing: 4
 
-                    RowLayout {
+                    StyledText {
                         Layout.fillWidth: true
-                        spacing: 6
-
-                        MaterialSymbol {
-                            text: {
-                                switch (layoutCard.current) {
-                                    case "tile": return "dashboard";
-                                    case "scroll": return "view_week";
-                                    case "master": return "view_quilt";
-                                    case "monocle": return "crop_square";
-                                    case "float": return "filter_none";
-                                    default: return "dashboard";
-                                }
-                            }
-                            iconSize: 18
-                            color: Appearance.colors.colPrimary
-                        }
-
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: Translation.tr("Window layout")
-                            font.pixelSize: Appearance.font.pixelSize.small
-                            font.weight: Font.DemiBold
-                            color: Appearance.colors.colOnLayer1
-                        }
-
-                        StyledText {
-                            text: Translation.tr("Workspace %1 ·").arg(layoutCard.workspaceId)
-                            font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colSubtext
-                        }
-
-                        StyledText {
-                            text: {
-                                switch (layoutCard.current) {
-                                    case "tile": return Translation.tr("Tiling");
-                                    case "scroll": return Translation.tr("Scrolling");
-                                    case "master": return Translation.tr("Master");
-                                    case "monocle": return Translation.tr("Monocle");
-                                    case "float": return Translation.tr("Floating");
-                                    default: return Translation.tr("Default");
-                                }
-                            }
-                            font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colSubtext
-                        }
+                        Layout.alignment: Qt.AlignVCenter
+                        text: Translation.tr("Layout")
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        font.weight: Font.DemiBold
+                        color: Appearance.colors.colOnLayer1
+                        elide: Text.ElideRight
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: -1 // joined segments: neighbouring borders overlap
+                    Repeater {
+                        model: [
+                            { id: "tile", icon: "dashboard", label: Translation.tr("Tile") },
+                            { id: "scroll", icon: "view_week", label: Translation.tr("Scroll") },
+                            { id: "master", icon: "view_quilt", label: Translation.tr("Master") },
+                            { id: "monocle", icon: "crop_square", label: Translation.tr("Monocle") },
+                            { id: "float", icon: "filter_none", label: Translation.tr("Float") }
+                        ]
+                        // the chosen layout is solid ink, the others flat until hovered
+                        delegate: Rectangle {
+                            id: btn
+                            required property var modelData
+                            required property int index
+                            implicitWidth: 34
+                            implicitHeight: 24
+                            radius: 7
+                            readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
+                            readonly property color colInk: Appearance.colors.colOnLayer2
+                            readonly property color colPaper: Appearance.m3colors.m3surface
 
-                        Repeater {
-                            model: [
-                                { id: "tile", icon: "dashboard", label: Translation.tr("Tile") },
-                                { id: "scroll", icon: "view_week", label: Translation.tr("Scroll") },
-                                { id: "master", icon: "view_quilt", label: Translation.tr("Master") },
-                                { id: "monocle", icon: "crop_square", label: Translation.tr("Monocle") },
-                                { id: "float", icon: "filter_none", label: Translation.tr("Float") }
-                            ]
-                            delegate: Rectangle {
-                                id: btn
-                                required property var modelData
-                                required property int index
-                                Layout.fillWidth: true
-                                implicitHeight: 30
-                                radius: 0
-                                z: isSelected ? 1 : 0 // the accent border sits above its neighbours
-                                readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
+                            color: isSelected
+                                ? (btnMouse.containsMouse ? ColorUtils.mix(colInk, colPaper, 0.9) : colInk)
+                                : (btnMouse.containsMouse ? Appearance.colors.colLayer2Hover : "transparent")
 
-                                color: isSelected
-                                    ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.82)
-                                    : (btnMouse.containsMouse ? Appearance.colors.colLayer2 : "transparent")
-                                border.width: 1
-                                border.color: isSelected ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
+                            Behavior on color {
+                                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                            }
 
-                                Behavior on color {
-                                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                                }
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: btn.modelData.icon
+                                iconSize: 16
+                                fill: btn.isSelected ? 1 : 0
+                                color: btn.isSelected ? btn.colPaper : btn.colInk
+                            }
 
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 3
-                                    MaterialSymbol {
-                                        text: modelData.icon
-                                        iconSize: 15
-                                        color: btn.isSelected ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
-                                    }
-                                    StyledText {
-                                        text: modelData.label
-                                        font.pixelSize: Appearance.font.pixelSize.smaller
-                                        font.weight: btn.isSelected ? Font.Bold : Font.Normal
-                                        color: btn.isSelected ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
-                                    }
-                                }
+                            MouseArea {
+                                id: btnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Quickshell.execDetached(["toren", "layout", "set", btn.modelData.id, "--workspace", "all"])
+                            }
 
-                                MouseArea {
-                                    id: btnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        Quickshell.execDetached(["toren", "layout", "set", modelData.id]);
-                                    }
-                                }
-
-                                StyledToolTip {
-                                    extraVisibleCondition: btnMouse.containsMouse
-                                    text: modelData.label
-                                }
+                            StyledToolTip {
+                                extraVisibleCondition: btnMouse.containsMouse
+                                text: btn.modelData.label
                             }
                         }
                     }
@@ -280,11 +254,14 @@ Item {
         shownPropertyString: "showBluetoothDialog"
         dialog: BluetoothDialog {}
         onShownChanged: {
+            if (!Bluetooth.defaultAdapter) return;
             if (!shown) {
                 Bluetooth.defaultAdapter.discovering = false;
             } else {
-                Bluetooth.defaultAdapter.enabled = true;
-                Bluetooth.defaultAdapter.discovering = true;
+                BluetoothStatus.enableAdapter();
+                if (Bluetooth.defaultAdapter.enabled) {
+                    Bluetooth.defaultAdapter.discovering = true;
+                }
             }
         }
     }

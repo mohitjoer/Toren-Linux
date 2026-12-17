@@ -7,6 +7,7 @@ import Quickshell.Io
 import qs.Ui
 import qs.Ui.Singletons
 import "../Singletons"
+import qs.Services as Svc
 
 // Performance (DESIGN.md section 11, ADVANCED). The tweaks that trade a little
 // eye-candy, idle animation or resident memory for lower CPU, GPU and RAM use.
@@ -52,12 +53,7 @@ Item {
         "autoPowerSaverOnBattery": true,
         "reduceMotion": false,
         "disableBlur": false,
-        "disableShadows": false,
-        "liveWallpaper60": false,
-        "pauseLiveWallpaperWhenFullscreen": true,
-        "unloadWidgetsWhenCovered": true,
-        "unloadLauncherWhenIdle": true,
-        "unloadOverviewWhenIdle": true
+        "disableShadows": false
     })
 
     // the keys the compositor itself reads; a Save touching one reloads it.
@@ -103,12 +99,7 @@ Item {
             "autoPowerSaverOnBattery": cfgA.autoPowerSaverOnBattery,
             "reduceMotion": cfgA.reduceMotion,
             "disableBlur": cfgA.disableBlur,
-            "disableShadows": cfgA.disableShadows,
-            "liveWallpaper60": cfgA.liveWallpaper60,
-            "pauseLiveWallpaperWhenFullscreen": cfgA.pauseLiveWallpaperWhenFullscreen,
-            "unloadWidgetsWhenCovered": cfgA.unloadWidgetsWhenCovered,
-            "unloadLauncherWhenIdle": cfgA.unloadLauncherWhenIdle,
-            "unloadOverviewWhenIdle": cfgA.unloadOverviewWhenIdle
+            "disableShadows": cfgA.disableShadows
         };
     }
 
@@ -194,11 +185,6 @@ Item {
             property bool reduceMotion: false
             property bool disableBlur: false
             property bool disableShadows: false
-            property bool liveWallpaper60: false
-            property bool pauseLiveWallpaperWhenFullscreen: true
-                property bool unloadWidgetsWhenCovered: true
-            property bool unloadLauncherWhenIdle: true
-            property bool unloadOverviewWhenIdle: true
         }
 
         Component.onCompleted: if (!cfg.text()) cfg.writeAdapter()
@@ -221,23 +207,6 @@ Item {
         { "tab": "", "group": I18n.tr("EFFECTS"), "key": "lowPowerMode", "ctl": "sw", "src": "performance", "caps": "liveConfigEval",
           "label": I18n.tr("Low power mode"),
           "desc": I18n.tr("Turns blur and shadows off until you turn this off again; the Window Manager page keeps your settings.") },
-
-        { "tab": "", "group": I18n.tr("MOTION"), "key": "liveWallpaper60", "ctl": "sw", "src": "performance", "shell": "toren",
-          "label": I18n.tr("60fps live wallpaper"),
-          "desc": I18n.tr("Smoother video wallpaper, at a decode cost.") },
-        { "tab": "", "group": I18n.tr("MOTION"), "key": "pauseLiveWallpaperWhenFullscreen", "ctl": "sw", "src": "performance", "shell": "toren",
-          "label": I18n.tr("Pause video wallpaper"),
-          "desc": I18n.tr("Stops the video behind a fullscreen window.") },
-
-        { "tab": "", "group": I18n.tr("MEMORY"), "key": "unloadWidgetsWhenCovered", "ctl": "sw", "src": "performance", "shell": "toren",
-          "label": I18n.tr("Hide covered widgets"),
-          "desc": I18n.tr("Parks widgets while every monitor is covered.") },
-        { "tab": "", "group": I18n.tr("MEMORY"), "key": "unloadLauncherWhenIdle", "ctl": "sw", "src": "performance", "shell": "toren",
-          "label": I18n.tr("Unload the launcher"),
-          "desc": I18n.tr("Frees ~250 MB a minute after closing.") },
-        { "tab": "", "group": I18n.tr("MEMORY"), "key": "unloadOverviewWhenIdle", "ctl": "sw", "src": "performance", "shell": "toren",
-          "label": I18n.tr("Unload the overview"),
-          "desc": I18n.tr("Frees ~250 MB a minute after Super+Tab closes.") }
     ]
 
     // Some effect switches are read by the compositor at config parse time, so
@@ -245,11 +214,13 @@ Item {
     // gate drops them on a compositor without it, the way SchemaPage filters a
     // row, instead of drawing a switch nothing on this desktop reads.
     // Blur, shadows and motion are set on the Window Manager page; this page
-    // only turns them down (low power, the power profile). Rows only Toren's
-    // own shell reads (live wallpaper, unloading its surfaces) show only
-    // while that shell runs.
+    // only turns them down (low power, the power profile).
+    // The two POWER switches act on power-profiles-daemon's profile (the shell
+    // daemon watches it); with no such daemon running there is nothing for them
+    // to follow, so they stay out of the page.
+    readonly property var ppdRows: ["powerProfileEffects", "autoPowerSaverOnBattery"]
     readonly property var visibleSchema: pg.schema.filter(function (r) {
-        if (r.shell !== undefined && (!pg.hub || pg.hub.desktopShell !== r.shell)) return false;
+        if (pg.ppdRows.indexOf(r.key) >= 0 && !Svc.PowerProfiles.available) return false;
         return Settings.supports(r.caps);
     })
 

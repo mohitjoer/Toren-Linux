@@ -146,20 +146,68 @@ StyledPopup {
             }
 
             RippleButton {
-                implicitWidth: 28
+                id: btopButton
+                // Monochrome, like the rest of the desktop: a quiet outlined
+                // button whose text and edge strengthen on hover, no accent.
+                readonly property bool lit: btopHover.hovered || btopButton.hovered
+                implicitWidth: btopRow.implicitWidth + 20
                 implicitHeight: 28
-                buttonRadius: 0
-                colBackground: Appearance.colors.colLayer1
+                padding: 0
+                buttonRadius: 8
+                pointingHandCursor: true
+                colBackground: btopButton.lit ? Appearance.colors.colLayer1Hover : "transparent"
                 colBackgroundHover: Appearance.colors.colLayer1Hover
                 onClicked: {
                     Quickshell.execDetached(["toren-app", "terminal", "--", "btop"]);
                     if (root.hoverTarget) root.hoverTarget.pinnedOpen = false;
+                    root.dismissHover();
                 }
-                contentItem: MaterialSymbol {
+
+                HoverHandler {
+                    id: btopHover
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    radius: 8
+                    border.width: 1
+                    border.color: btopButton.lit
+                        ? ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.6)
+                        : Appearance.colors.colOutlineVariant
+                    Behavior on border.color {
+                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                    }
+                }
+
+                contentItem: RowLayout {
+                    id: btopRow
                     anchors.centerIn: parent
-                    text: "settings"
-                    iconSize: 15
-                    color: Appearance.colors.colSubtext
+                    spacing: 6
+
+                    MaterialSymbol {
+                        text: "terminal"
+                        iconSize: 15
+                        color: btopButton.lit ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+                    }
+                    StyledText {
+                        text: "btop"
+                        font.family: Appearance.font.family.monospace
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: btopButton.lit ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+                    }
+                    MaterialSymbol {
+                        text: "arrow_outward"
+                        iconSize: 13
+                        color: btopButton.lit ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+                        opacity: btopButton.lit ? 1 : 0.6
+                    }
+                }
+
+                StyledToolTip {
+                    alternativeVisibleCondition: btopHover.hovered || btopButton.hovered
+                    text: Translation.tr("Open btop")
                 }
             }
         }

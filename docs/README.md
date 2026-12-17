@@ -25,7 +25,6 @@ relative to this directory.
 - [`session.md`](session.md): The Wayland session chain, Hyprland startup, environment hand-off, user-level runit supervision, and shutdown flows.
 - [`system-services.md`](system-services.md): System-level runit services, seat management (`seatd`), elogind, audio (`pipewire`/`wireplumber`), and daemon architecture.
 - [`shell-daemon.md`](shell-daemon.md): `toren-shell daemon` (runit user service `torend`): tray, NetworkManager, power profiles, clipboard, night light, PolicyKit, and the keyring prompter.
-- [`vm.md`](vm.md): The `toren-vm` window and its quickemu engine (`desktop/cmd/toren-vm`): local machines, cloud images, ISOs, and SSH remotes.
 
 ---
 
@@ -39,8 +38,8 @@ relative to this directory.
 
 ## Shell, Desktop & Customization
 
-- [`greeter.md`](greeter.md): SDDM login greeter theme (`session/sddm/themes/toren`). It is shipped off until `toren greeter` turns it on.
-- [`lock.md`](lock.md): Lock screen using `hyprlock` and `hypridle`, driven by `toren-idle`.
+- [`greeter.md`](greeter.md): The login screen — greetd plus a Quickshell surface (`session/greeter`), how it authenticates, and how to turn it on or recover it.
+- [`lock.md`](lock.md): The static-wallpaper lock screen and login wallpaper; the desktop shell locks, `hypridle` decides when, and `hyprlock` is the fallback.
 - [`launcher.md`](launcher.md): **Super+Space** opens overview search on the default desktop (`shell-desktop/`). There is no separate launcher window there.
 - [`menu.md`](menu.md): `toren menu` and **Super+Alt+Space**. On the default desktop that call opens the overview. The categorized menu from `shell/` is not shipped there.
 - [`welcome.md`](welcome.md): The welcome tour (`toren-welcome`), pinned screenshots (`toren-pin`), and the reload cover.

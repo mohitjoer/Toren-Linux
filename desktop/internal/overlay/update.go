@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -77,6 +78,11 @@ func Update(paths Paths, snapshot func(Paths) error, fetch func() error) error {
 	if err := Materialize(paths); err != nil {
 		return fmt.Errorf("update: %w", err)
 	}
+	// The materialization just wrote the user's config tree as root. Hand it
+	// back before anything reads it as the user.
+	if err := HandToOwner(paths); err != nil {
+		return fmt.Errorf("update: %w", err)
+	}
 
 	_ = previous
 	return nil
@@ -117,7 +123,7 @@ func recordRevision(paths Paths) (Revision, error) {
 	// Run as root (sudo toren update) the state directory is still the
 	// user's: hand what was just written to its owner, or the user's own
 	// update can never remove it.
-	if err := giveToStateOwner(paths.State, preserved, filepath.Join(paths.State, revisionsDir)); err != nil {
+	if err := giveToStateOwner(paths, preserved, filepath.Join(paths.State, revisionsDir)); err != nil {
 		return Revision{}, err
 	}
 	// Each revision is a full copy of the base (tens of MB); without a limit
@@ -176,6 +182,9 @@ func Rollback(paths Paths) (Revision, error) {
 	}
 
 	if err := Materialize(paths); err != nil {
+		return Revision{}, fmt.Errorf("rollback: %w", err)
+	}
+	if err := HandToOwner(paths); err != nil {
 		return Revision{}, fmt.Errorf("rollback: %w", err)
 	}
 
@@ -416,36 +425,102 @@ func pruneRevisions(paths Paths, keep int) error {
 	return nil
 }
 
-// giveToStateOwner chowns the given paths (recursively) to the owner of the
-// state directory when running as root and that owner is not root. Anything
-// else is a no-op.
-func giveToStateOwner(state string, paths ...string) error {
-	if os.Geteuid() != 0 {
+// HandToOwner gives the user's overlay — the materialized config tree and the
+// state directory — to the user it belongs to, when running as root.
+//
+// A root `toren update` materializes ~/.config/toren and writes
+// ~/.local/state/toren as root. Both are the user's: the session writes its
+// compositor files into the first, and the services write their logs into the
+// second. Leaving them root-owned is not cosmetic. It used to make the desktop
+// fail at login until someone chowned them by hand, and the failure had no
+// message of its own. Anything other than root is a no-op.
+func HandToOwner(paths Paths) error {
+	return handToOwner(paths, os.Geteuid() == 0, os.Lchown)
+}
+
+// chownFunc is os.Lchown. It is a variable in the walkers below so a test can
+// check which files are handed over without being root.
+type chownFunc func(path string, uid, gid int) error
+
+func handToOwner(paths Paths, asRoot bool, chown chownFunc) error {
+	if !asRoot {
 		return nil
 	}
-	info, err := os.Stat(state)
-	if err != nil {
+	uid, gid, ok := homeOwner(paths)
+	if !ok {
 		return nil
 	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || st.Uid == 0 {
-		return nil
-	}
-	uid, gid := int(st.Uid), int(st.Gid)
-	for _, root := range paths {
-		err := filepath.Walk(root, func(path string, _ os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
-			return os.Lchown(path, uid, gid)
-		})
-		if err != nil && !os.IsNotExist(err) {
+	for _, root := range []string{paths.Config, paths.State} {
+		if err := chownTree(root, uid, gid, chown); err != nil {
 			return fmt.Errorf("update: giving %s to its owner: %w", root, err)
 		}
 	}
-	// The current-revision pointer sits at the state root.
-	for _, entry := range []string{revisionFile} {
-		_ = os.Lchown(filepath.Join(state, entry), uid, gid)
+	return nil
+}
+
+// giveToStateOwner is HandToOwner for the state directory alone, plus the
+// preserved revision now being written. It runs before Materialize, so a
+// state directory created by an earlier root update is usable again even if
+// the update stops before re-materializing.
+func giveToStateOwner(paths Paths, extra ...string) error {
+	return giveToStateOwnerWith(paths, os.Geteuid() == 0, os.Lchown, extra...)
+}
+
+func giveToStateOwnerWith(paths Paths, asRoot bool, chown chownFunc, extra ...string) error {
+	if !asRoot {
+		return nil
+	}
+	uid, gid, ok := homeOwner(paths)
+	if !ok {
+		return nil
+	}
+	// Walk the state directory itself, so the directory is handed over too,
+	// not just the files under it.
+	roots := append([]string{paths.State}, extra...)
+	for _, root := range roots {
+		if err := chownTree(root, uid, gid, chown); err != nil {
+			return fmt.Errorf("update: giving %s to its owner: %w", root, err)
+		}
 	}
 	return nil
+}
+
+func chownTree(root string, uid, gid int, chown chownFunc) error {
+	err := filepath.Walk(root, func(path string, _ os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		return chown(path, uid, gid)
+	})
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// homeOwner is the uid and gid the user's overlay belongs to: the owner of the
+// home directory. When that is root's own home (a root update with no
+// SUDO_USER, or a staging tree), or the home does not exist yet, the account
+// that invoked sudo owns it.
+func homeOwner(paths Paths) (int, int, bool) {
+	if paths.Home != "" {
+		if info, err := os.Stat(paths.Home); err == nil {
+			if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Uid != 0 {
+				return int(st.Uid), int(st.Gid), true
+			}
+		}
+	}
+	if paths.State != "" {
+		if info, err := os.Stat(paths.State); err == nil {
+			if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Uid != 0 {
+				return int(st.Uid), int(st.Gid), true
+			}
+		}
+	}
+	uid, uidErr := strconv.Atoi(os.Getenv("SUDO_UID"))
+	gid, gidErr := strconv.Atoi(os.Getenv("SUDO_GID"))
+	if uidErr == nil && gidErr == nil && uid != 0 && gid != 0 {
+		return uid, gid, true
+	}
+	return 0, 0, false
 }

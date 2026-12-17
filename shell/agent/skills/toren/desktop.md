@@ -1,7 +1,6 @@
 # The default desktop (shell-desktop)
 
-When `gsettings get org.toren.shell desktop-shell` is `'desktop'` (the default),
-the desktop is Toren's Quickshell desktop, shipped at
+The desktop is Toren's Quickshell desktop, shipped at
 `/usr/share/toren/shell-desktop/` and started by the runit user service
 `~/.config/service/quickshell` (`quickshell -p /usr/share/toren/shell-desktop`).
 
@@ -30,7 +29,9 @@ Window Manager → Layout). Change it with `toren layout set NAME` (or
 after the bar's workspaces. The choice is kept in
 `~/.config/toren/layouts.json` and written to
 `~/.config/toren/hyprland/layouts.lua`; float floats the workspace's windows
-and switching away tiles back the ones it floated.
+and switching away tiles back the ones it floated. The quick settings'
+layout row passes `--workspace all`, so its pick sets the layout for every
+workspace.
 
 ## The settings window
 

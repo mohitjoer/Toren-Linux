@@ -23,7 +23,7 @@ type UIConfig struct {
 }
 
 func defaultConfig() Config {
-	return Config{UI: UIConfig{Section: "displays", UpdateInterval: "daily"}}
+	return Config{UI: UIConfig{Section: "", UpdateInterval: "daily"}}
 }
 
 func configPath() string {
@@ -35,8 +35,13 @@ func configPath() string {
 }
 
 func normalizeSection(section string) string {
-	if section == "bar" || section == "frame" {
-		return "bar-studio"
+	// The older shell's pages are gone; a section saved while one was open
+	// reopens on the Desktop page instead.
+	switch section {
+	case "bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording":
+		return "desktop-shell"
+	case "toren": // held only the idle timeouts, which Lockscreen edits
+		return "lockscreen"
 	}
 	return section
 }

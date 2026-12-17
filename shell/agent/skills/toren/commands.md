@@ -9,7 +9,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | Command | What it does |
 | --- | --- |
 | `toren layout [status]` | The current workspace's layout. |
-| `toren layout set tile\|scroll\|master\|monocle\|float\|default [--workspace ID]` | Set one workspace's layout (`default` follows Settings → Window Manager → Layout). Also in the power menu and on the bar's layout mark. |
+| `toren layout set tile\|scroll\|master\|monocle\|float\|default [--workspace ID]` | Set one workspace's layout (`default` follows Settings → Window Manager → Layout). With `--workspace all` it sets every workspace. Also in the power menu and on the bar's layout mark. |
 | `toren layout next\|prev` | Cycle the current workspace's layout. |
 | `toren theme set [NAME]` | Switch to a named look (wallpaper, light or dark, colours); no NAME lists them. |
 | `toren theme current` | The palette in use. |
@@ -24,7 +24,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren-agent keys [--json]` | Which AI API key variables are set, and the file and line that set them (never the value). |
 | `toren-prowl search\|read\|files\|wire\|status` | Masked project search for coding agents, over the CLI and MCP: [`prowl.md`](prowl.md). The session wires it at login. |
 | `toren-agent diagnose` | First-boot / crash triage: doctor report plus recent logs, to the default agent. |
-| `toren-agent vault` | Generate the resident agent knowledge vault (OKF v0.1) and the ACP engine config. |
+| `toren-agent vault` | Write the missing documents of the resident agent knowledge vault and its engine config; existing ones are kept. |
 | `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open keybinds`. |
 
 ## Power and hardware
@@ -47,12 +47,11 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | Command | What it does |
 | --- | --- |
 | `toren pkg [-flatpak\|-mise] install\|remove\|search\|update NAME...` / `toren pkg catalog` | Package routing across XBPS, Flatpak, mise, and the Toren catalogue; an application id (`org.mozilla.firefox`) or curated alias routes automatically. |
-| `toren-store` | The app store (apps, themes, bar styles, plugins): [`store.md`](store.md). |
+| `toren-store` | The app store (apps, themes, plugins): [`store.md`](store.md). |
 | `toren bundle list\|show NAME\|install NAME...` | Install a curated set (gaming, dev, editors, apps, creative, office); a snapshot is taken first. |
 | `toren enable NAME` / `toren disable NAME` / `toren enable --list` | Optional services: bluetooth, docker, fingerprint, libvirt, printing, ssh, tailscale. Enabling installs, starts and adds the user to the group. |
 | `toren hold PKG...` / `toren unhold PKG...` | Keep packages back from updates (no arguments lists held ones). |
 | `toren role list\|gamer\|dev\|...` | Larger role setups (gaming stack, development toolchain). |
-| `toren vm list\|windows\|launch NAME\|stop NAME` | Virtual machines. |
 | `toren share send FILE DEVICE\|receive\|devices` | Send files over Tailscale (needs `toren enable tailscale`). |
 | `toren clean` | Remove orphaned packages and the package cache. |
 | `toren mirror fastest\|list\|set NAME\|reset` | Which Void mirror downloads come from. |

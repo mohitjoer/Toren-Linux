@@ -80,9 +80,15 @@ Item {
         pg.setUnavail(verb, null);
         return o;
     }
+    // The CPU power cards need toren-power, which Toren has not built yet
+    // (toren-hubd/CONTRACT.md), so their absence says nothing about this machine
+    // and is not listed: the cards are left out and nothing else is said.
+    readonly property var unlistedUnavail: ["cpu", "cpuprofile"]
     readonly property var unavailReasons: {
         var seen = {}, out = [];
         for (var k in pg.unavail) {
+            if (pg.unlistedUnavail.indexOf(k) >= 0)
+                continue;
             var r = pg.unavail[k];
             if (r && !seen[r]) { seen[r] = true; out.push(r); }
         }
@@ -169,6 +175,37 @@ Item {
         presetProc.running = true;
         cpuActiveProc.running = true;
         muxProc.running = true;
+        powerModeGet.running = true;
+    }
+
+    // Power mode: Performance / Balanced / Eco, through `toren power profile`,
+    // which hands the switch to toren-sysd (root, no password) and sets the
+    // CPU governor, energy preference and the firmware's platform profile.
+    property string powerMode: ""        // performance | balanced | battery
+    property string powerModeError: ""
+    readonly property var powerModeLabels: ({ "performance": "Performance", "balanced": "Balanced", "battery": "Eco" })
+    Process {
+        id: powerModeGet
+        command: ["toren", "power", "profile"]
+        stdout: StdioCollector {
+            onStreamFinished: pg.powerMode = this.text.trim()
+        }
+    }
+    Process {
+        id: powerModeSet
+        stderr: StdioCollector {
+            onStreamFinished: pg.powerModeError = this.text.trim().split("\n")[0]
+        }
+        onExited: (code) => {
+            if (code === 0) pg.powerModeError = "";
+            powerModeGet.running = true;
+        }
+    }
+    function setPowerMode(label) {
+        var key = label === "Eco" ? "battery" : label.toLowerCase();
+        pg.powerMode = key;
+        powerModeSet.command = ["toren", "power", "profile", key];
+        powerModeSet.running = true;
     }
     function reloadTune() {
         tuneProc.running = true;
@@ -680,6 +717,35 @@ done
                     }
                 }
 
+                // ── POWER MODE ──
+                SettingCard {
+                    width: gfxCol.colWidth
+                    title: I18n.tr("POWER MODE")
+
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        block: true
+                        label: I18n.tr("Power mode")
+                        desc: I18n.tr("Performance runs the CPU flat out, Balanced is the everyday choice, Eco saves battery and runs cooler. Applies at once.")
+                        Seg {
+                            anchors.left: parent.left; anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            options: ["Performance", "Balanced", "Eco"]
+                            current: pg.powerModeLabels[pg.powerMode] || ""
+                            onChose: (label) => pg.setPowerMode(label)
+                        }
+                    }
+                    Text {
+                        visible: pg.powerModeError !== ""
+                        width: parent.width
+                        leftPadding: Tokens.s4; rightPadding: Tokens.s4
+                        topPadding: Tokens.s2; bottomPadding: Tokens.s3
+                        wrapMode: Text.WordWrap
+                        text: pg.powerModeError
+                        color: Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro
+                    }
+                }
+
                 // ── ASURA RENDERS ON ──
                 SettingCard {
                     width: gfxCol.colWidth
@@ -1080,7 +1146,7 @@ done
                         leftPadding: Tokens.s4; rightPadding: Tokens.s4
                         topPadding: Tokens.s3; bottomPadding: Tokens.s1
                         wrapMode: Text.WordWrap
-                        text: I18n.tr("Free %1 from the desktop and bind it to vfio so a virtual machine can own it for near-native performance. This sets up the host only; you run the VM yourself (libvirt + Looking Glass). Everyday VMs in toren-vm need none of this.").arg(pg.dgpuName)
+                        text: I18n.tr("Free %1 from the desktop and bind it to vfio so a virtual machine can own it for near-native performance. This sets up the host only; you run the VM yourself (libvirt + Looking Glass).").arg(pg.dgpuName)
                         color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                     }
 

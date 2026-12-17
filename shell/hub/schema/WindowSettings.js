@@ -382,39 +382,6 @@ var rows = [{
     },{
         "tab": "Look",
         "group": "SHADOWS",
-        "key": "desktop.appearance.shadowSpread",
-        "label": "Spread",
-        "desc": "Grows the shadow outward before its soft edge begins",
-        "ctl": "step",
-        "src": "desktop.json",
-        "lo": 0.0,
-        "hi": 64.0,
-        "unit": "px"
-    },{
-        "tab": "Look",
-        "group": "SHADOWS",
-        "key": "desktop.appearance.shadowOffsetX",
-        "label": "Horizontal offset",
-        "desc": "Shifts the shadow sideways, as if lit from one side",
-        "ctl": "step",
-        "src": "desktop.json",
-        "lo": -64.0,
-        "hi": 64.0,
-        "unit": "px"
-    },{
-        "tab": "Look",
-        "group": "SHADOWS",
-        "key": "desktop.appearance.shadowOffsetY",
-        "label": "Vertical offset",
-        "desc": "Shifts the shadow up or down; positive is below",
-        "ctl": "step",
-        "src": "desktop.json",
-        "lo": -64.0,
-        "hi": 64.0,
-        "unit": "px"
-    },{
-        "tab": "Look",
-        "group": "SHADOWS",
         "key": "desktop.appearance.shadowPower",
         "label": "Shadow sharpness",
         "desc": "Higher pulls the shadow in tight, lower leaves a wide haze",
@@ -496,24 +463,6 @@ var rows = [{
         "ctl": "color",
         "src": "desktop.json",
         "when": {"desktop.appearance.borderFollowsPalette": [false]}
-    },{
-        "tab": "Borders",
-        "group": "ANIMATED",
-        "key": "desktop.appearance.animatedBorder",
-        "label": "Rotating gradient border",
-        "desc": "Sweeps accent colours around the frame; needs a border",
-        "ctl": "sw",
-        "src": "desktop.json"
-    },{
-        "tab": "Borders",
-        "group": "ANIMATED",
-        "key": "desktop.appearance.borderAngleSpeed",
-        "label": "Rotation speed",
-        "desc": "How fast the gradient circles the window",
-        "ctl": "step",
-        "src": "desktop.json",
-        "lo": 1.0,
-        "hi": 10.0
     },{
         "tab": "Motion",
         "group": "MOTION",

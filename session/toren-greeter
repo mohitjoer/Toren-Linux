@@ -1,8 +1,10 @@
 #!/bin/sh
 # The login screen's compositor.
 #
-# SDDM runs this as CompositorCommand when the greeter is in Wayland mode. It
-# brings up a kiosk Weston and hosts Toren's own login surface on it.
+# greetd runs this as its default_session command, as the unprivileged _greeter
+# user. It brings up a kiosk Weston and hosts Toren's own login surface
+# (Quickshell, in $SHELL_DIR) on it. greetd puts its socket in GREETD_SOCK and
+# Weston passes the environment through, so the surface finds the daemon.
 #
 # A shell script, for the same reason the session entry point is one: this runs
 # before anything else exists, on a machine that may be in a bad way, and it has
@@ -14,23 +16,179 @@
 # screen is a machine nobody can get into.
 set -eu
 
+# greetd opens a PAM session and elogind creates XDG_RUNTIME_DIR, but that path
+# cannot be trusted at boot: elogind can mount or replace /run/user after the
+# greeter starts, so /run/user/$UID may exist when checked and vanish before
+# Weston opens its socket. Always give the greeter a private directory under
+# TMPDIR first; only fall back to an inherited or /run/user directory if that
+# cannot be made. Weston needs the directory and its socket to stay on one
+# writable filesystem.
+_uid=$(id -u)
+_runtime=""
+# The base is TMPDIR, but never one under /run/user: that is the tree elogind
+# remounts, and a "private" directory there loses the same race.
+_tmpbase=${TMPDIR:-/tmp}
+case "$_tmpbase" in /run/user | /run/user/*) _tmpbase=/tmp ;; esac
+_private="$_tmpbase/toren-greeter.$_uid"
+_use_runtime() {
+    [ -n "$1" ] || return 1
+    [ ! -L "$1" ] || return 1
+    [ -d "$1" ] || return 1
+    _owner=$(stat -c %u "$1" 2>/dev/null || true)
+    [ "$_owner" = "$_uid" ] || return 1
+    chmod 0700 "$1" 2>/dev/null || return 1
+    _probe="$1/.toren-greeter-probe.$$"
+    (umask 077; : > "$_probe") 2>/dev/null || return 1
+    rm -f "$_probe" 2>/dev/null || true
+    return 0
+}
+if [ ! -L "$_private" ] && mkdir -p "$_private" 2>/dev/null; then
+    _use_runtime "$_private" && _runtime=$_private
+fi
+# The fixed path can be unusable: left from an earlier boot with another owner
+# or mode, or something else put there (a symlink). Falling back to /run/user
+# then would bring the race straight back, so make a fresh private directory
+# instead (mktemp -d: new, ours, 0700). /run/user is the last resort only.
+if [ -z "$_runtime" ]; then
+    _fresh=$(mktemp -d "$_tmpbase/toren-greeter.$_uid.XXXXXX" 2>/dev/null || true)
+    if [ -n "$_fresh" ] && _use_runtime "$_fresh"; then
+        _runtime=$_fresh
+    fi
+fi
+if [ -z "$_runtime" ]; then
+    for _dir in "${XDG_RUNTIME_DIR:-}" "/run/user/$_uid"; do
+        if [ "$_dir" != "$_private" ] && _use_runtime "$_dir"; then
+            _runtime=$_dir
+            break
+        fi
+    done
+fi
+if [ -n "$_runtime" ]; then
+    export XDG_RUNTIME_DIR="$_runtime"
+fi
+
+# Keep a readable log of the current greeter attempt so diagnostics do not
+# require root access to /var/log/socklog/.
+GREETER_LOG="${ASURA_GREETER_LOG:-}"
+if [ -z "$GREETER_LOG" ]; then
+    if [ -d /var/lib/_greeter ] && [ -w /var/lib/_greeter ]; then
+        GREETER_LOG=/var/lib/_greeter/greeter.log
+    else
+        GREETER_LOG="${XDG_RUNTIME_DIR:-/tmp}/toren-greeter.log"
+    fi
+fi
+# The previous attempts are kept, not overwritten: a crash is usually noticed
+# after a reboot, and that reboot starts the greeter again. greeter.log is this
+# attempt, greeter.log.1 the one before, up to greeter.log.5 (the greeter also
+# starts after every logout, so a crash log survives a reboot and a few logins).
+if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ] && [ ! -L "$GREETER_LOG" ]; then
+    _n=4
+    while [ "$_n" -ge 1 ]; do
+        [ -f "$GREETER_LOG.$_n" ] && mv -f "$GREETER_LOG.$_n" "$GREETER_LOG.$((_n + 1))" 2>/dev/null
+        _n=$((_n - 1))
+    done
+    mv -f "$GREETER_LOG" "$GREETER_LOG.1" 2>/dev/null || true
+fi
+(umask 022; : > "$GREETER_LOG") 2>/dev/null || GREETER_LOG=""
+glog() {
+    printf '%s\n' "$*" >&2
+    if [ -n "$GREETER_LOG" ]; then
+        printf '[%s] %s\n' "$(date -Is 2>/dev/null || date)" "$*" >> "$GREETER_LOG" 2>/dev/null || true
+    fi
+}
+
 # The layout is fixed and is the one in docs/session.md, not wherever this script
 # happens to be installed from. The session script and this one sit in the same
 # directory and both name /usr/share/toren/session explicitly for that reason.
 PREFIX=/usr/share/toren
 SHELL_DIR="$PREFIX/greeter"
+SHELL_ENTRY=${ASURA_GREETER_ENTRY:-$SHELL_DIR/shell.qml}
 WESTON_BIN=${ASURA_WESTON:-weston}
 MODETEST=${ASURA_MODETEST:-modetest}
 
-# SDDM runs CompositorCommand as the unprivileged sddm user inside an elogind
-# session (not in _seatd), and /etc/environment sets LIBSEAT_BACKEND=seatd
-# globally. Override seatd to logind when the seatd socket is absent or not
-# writable so Weston can open DRM via elogind.
+# greetd opens a PAM session for _greeter before exec'ing this script, and the
+# image's /etc/environment sets LIBSEAT_BACKEND=seatd globally. The installer
+# adds _greeter to _seatd, but a machine that predates that, or a package
+# install that did not, leaves the seatd socket unwritable; fall back to
+# logind, where greetd's PAM session is registered, so Weston can still open
+# DRM.
 SEATD_SOCK=${ASURA_SEATD_SOCK:-/run/seatd.sock}
 ELOGIND_DIR=${ASURA_ELOGIND_DIR:-/run/elogind}
+# runit starts greetd and seatd together, so the socket can be a moment late.
+# Waiting is cheaper than a login screen that cannot open DRM.
+if [ ! -S "$SEATD_SOCK" ] && [ -d /etc/sv/seatd ]; then
+    _max_wait=5
+    [ "$SEATD_SOCK" = "/run/seatd.sock" ] && _max_wait=15
+    _sw=0
+    while [ "$_sw" -lt "$_max_wait" ]; do
+        [ -S "$SEATD_SOCK" ] && break
+        sleep 0.2
+        _sw=$((_sw + 1))
+    done
+fi
 if [ ! -w "$SEATD_SOCK" ] && { [ -z "${LIBSEAT_BACKEND:-}" ] || [ "$LIBSEAT_BACKEND" = "seatd" ]; }; then
     if [ -d "$ELOGIND_DIR" ] || [ -d /run/systemd/seats ] || pgrep -x elogind >/dev/null 2>&1; then
         export LIBSEAT_BACKEND=logind
+    fi
+fi
+
+# Wait briefly for DRM devices to finish probing and prefer the integrated GPU
+# on hybrid-GPU systems so Weston does not pick simpledrm or an unconfigured
+# discrete NVIDIA node.
+DRM_SYSFS=${ASURA_DRM_SYSFS:-}
+if [ -z "$DRM_SYSFS" ]; then
+    case "$WESTON_BIN" in
+        weston|/usr/bin/weston) [ -d /sys/class/drm ] && DRM_SYSFS=/sys/class/drm ;;
+    esac
+fi
+DRM_OPT=""
+if [ -n "$DRM_SYSFS" ] && [ -d "$DRM_SYSFS" ]; then
+    _dw=0
+    while [ "$_dw" -lt 15 ]; do
+        _have_real=0
+        _have_any=0
+        for _c in "$DRM_SYSFS"/card[0-9]*; do
+            case "${_c##*/}" in *-*) continue ;; esac
+            [ -e "$_c" ] || continue
+            _have_any=1
+            _drv=$(readlink -f "$_c/device/driver" 2>/dev/null || true)
+            case "$_drv" in
+                *simpledrm*) ;;
+                *) _have_real=1 ;;
+            esac
+        done
+        [ "$_have_real" -eq 1 ] && break
+        [ "$_have_any" -eq 1 ] && [ "$_dw" -ge 5 ] && break
+        sleep 0.2
+        _dw=$((_dw + 1))
+    done
+
+    _igpu_card=""
+    _real_card=""
+    _card_count=0
+    for _c in "$DRM_SYSFS"/card[0-9]*; do
+        case "${_c##*/}" in *-*) continue ;; esac
+        [ -e "$_c" ] || continue
+        _cname="${_c##*/}"
+        _card_count=$((_card_count + 1))
+        _drv=$(readlink -f "$_c/device/driver" 2>/dev/null || true)
+        case "$_drv" in
+            *i915*|*xe*|*amdgpu*)
+                [ -z "$_igpu_card" ] && _igpu_card="$_cname"
+                [ -z "$_real_card" ] && _real_card="$_cname"
+                ;;
+            *simpledrm*) ;;
+            *)
+                [ -z "$_real_card" ] && _real_card="$_cname"
+                ;;
+        esac
+    done
+    if [ "$_card_count" -gt 1 ]; then
+        if [ -n "$_igpu_card" ]; then
+            DRM_OPT="--drm-device=$_igpu_card"
+        elif [ -n "$_real_card" ]; then
+            DRM_OPT="--drm-device=$_real_card"
+        fi
     fi
 fi
 
@@ -41,6 +199,30 @@ if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
        grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
        lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
         export LIBGL_ALWAYS_SOFTWARE=1
+    fi
+fi
+
+# Clear the boot splash before Weston claims DRM. The session does the same on
+# an encrypted boot, where greetd starts it directly. The sudoers file
+# installed with the greeter grants _greeter exactly these commands.
+#
+# `plymouth --ping` cannot be used here: plymouthd runs as root and ping
+# signals it, which an unprivileged user may not do, so ping reports "not
+# running" and the splash is left on the framebuffer. /run/plymouth/pid is
+# world-readable while the daemon runs, so gate on that and pgrep instead.
+PLYMOUTH_PID=${ASURA_PLYMOUTH_PID:-/run/plymouth/pid}
+if command -v plymouth >/dev/null 2>&1 && { [ -s "$PLYMOUTH_PID" ] || pgrep -x plymouthd >/dev/null 2>&1; }; then
+    sudo -n plymouth deactivate 2>/dev/null || true
+    sudo -n plymouth --quit --wait 2>/dev/null || \
+        sudo -n plymouth --quit 2>/dev/null || true
+    _pw=0
+    while pgrep -x plymouthd >/dev/null 2>&1 && [ "$_pw" -lt 20 ]; do
+        sleep 0.1
+        _pw=$((_pw + 1))
+    done
+    if pgrep -x plymouthd >/dev/null 2>&1; then
+        sudo -n pkill -9 -x plymouthd 2>/dev/null || true
+        sleep 0.2
     fi
 fi
 
@@ -109,28 +291,147 @@ mode_pair() {
     # display order, and Weston is in a better position to know which connector
     # is the panel.
     echo "$report" | awk '
-        !found && !/disconnected/ && /connected/ {
+        /disconnected/ { in_conn = 0; in_modes = 0; cname = ""; next }
+        /connected/ {
+            in_conn = 1
+            in_modes = 0
+            cname = "preferred"
+            n = split($0, f, /[ \t]+/)
+            for (i = 1; i <= n; i++) {
+                if (f[i] ~ /^\([A-Za-z0-9_.-]+\)$/) {
+                    cname = substr(f[i], 2, length(f[i]) - 2)
+                } else if (f[i] == "connected" && i < n && f[i + 1] ~ /^[A-Za-z0-9_.-]+$/ && f[i + 1] !~ /^\(/) {
+                    cname = f[i + 1]
+                }
+            }
+            if (match($0, /modes:.*/)) {
+                rest = substr($0, RSTART + 6)
+                m = split(rest, mf, /[ \t]+/)
+                for (i = 1; i <= m; i++)
+                    if (mf[i] ~ /^[0-9]+x[0-9]+$/) { print cname " " mf[i]; exit }
+                in_modes = 1
+            }
+            next
+        }
+        in_conn && /^[ \t]*modes:/ { in_modes = 1; next }
+        in_conn && in_modes && /^[ \t]*(props:|encoders:|[0-9]+[ \t]+[0-9]+[ \t]+)/ { in_conn = 0; in_modes = 0; next }
+        in_conn && in_modes {
             n = split($0, f, /[ \t]+/)
             for (i = 1; i <= n; i++)
-                if (f[i] ~ /^[0-9]+x[0-9]+$/) { print f[i]; found = 1; exit }
+                if (f[i] ~ /^[0-9]+x[0-9]+$/) { print cname " " f[i]; exit }
         }' | head -1
 }
 
 if PAIR=$(mode_pair 2>/dev/null) && [ -n "${PAIR:-}" ]; then
-    printf '[output]\nname=preferred\nmode=%s\n' "$PAIR" >> "$INI"
-    echo "toren-greeter: using mode $PAIR"
+    set -- $PAIR
+    OUT_NAME=${1:-preferred}
+    OUT_MODE=${2:-}
+    if [ -n "$OUT_MODE" ]; then
+        printf '[output]\nname=%s\nmode=%s\n' "$OUT_NAME" "$OUT_MODE" >> "$INI"
+        glog "toren-greeter: using mode $OUT_MODE on $OUT_NAME"
+    else
+        glog "toren-greeter: letting weston choose a mode"
+    fi
 else
-    echo "toren-greeter: letting weston choose a mode"
+    glog "toren-greeter: letting weston choose a mode"
 fi
 
 # The login surface itself.
 #
-# The surface directory is named unconditionally and the shell binary is named
-# only if it exists, because the two failures are different. A missing directory
-# is Toren's, and a missing quickshell is the package's; Weston is started
-# either way, so the greeter comes up as a kiosk with nothing in it — visible,
-# and not a machine that will not boot.
+# The path is written unconditionally: a missing quickshell is the package's
+# problem, and Weston still starts, so the greeter comes up as a visible kiosk
+# with nothing in it rather than as a machine that will not boot.
 QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
-printf '[shell]\ncommand=%s -p %s\n' "$QUICKSHELL_BIN" "$SHELL_DIR" >> "$INI"
+# The surface asks this tool for the accounts, the sessions and the greetd
+# bridge. Name it absolutely: the greeter's PATH is PAM's, not a user's.
+TOREN_BIN=${TOREN_BIN:-/usr/bin/toren}
+export TOREN_BIN
 
-exec "$WESTON_BIN" --config="$INI"
+# The still picture behind the form. `toren greeter wallpaper` copies the
+# chosen image to a world-readable path and names it in /etc; the package's
+# picture is the default. A missing or unreadable choice is not fatal: a login
+# screen with the wrong wallpaper still logs in, one that refuses to start does
+# not.
+GREETER_WALLPAPER=$PREFIX/backgrounds/eva-berserk.jpg
+if [ -r /etc/toren/greeter-wallpaper ]; then
+    chosen=
+    IFS= read -r chosen < /etc/toren/greeter-wallpaper || chosen=
+    case "$chosen" in
+        /*) [ -r "$chosen" ] && GREETER_WALLPAPER=$chosen ;;
+    esac
+fi
+export TOREN_GREETER_WALLPAPER=$GREETER_WALLPAPER
+
+# kiosk-shell is a compositor with no shell program: it does not read a
+# command from weston.ini. Weston's own `-- program` runs the login surface as
+# a Wayland client with WAYLAND_DISPLAY set, and Weston exits with it, so
+# greetd notices when Quickshell quits (login or crash) and starts the greeter
+# again. The socket name is per process so a leftover socket from a killed
+# greeter is never mistaken for this one.
+SOCKET="wayland-toren-$$"
+glog "toren-greeter: launching weston (seat=${LIBSEAT_BACKEND:-auto} ${DRM_OPT:-auto-drm} sw=${LIBGL_ALWAYS_SOFTWARE:-0})"
+
+if [ ! -x "$QUICKSHELL_BIN" ] || [ ! -r "$SHELL_ENTRY" ]; then
+    exec "$WESTON_BIN" --config="$INI" ${DRM_OPT:+"$DRM_OPT"} --socket="$SOCKET"
+fi
+
+run_weston() {
+    GREETER_SIGNALED=0
+    if [ -n "$GREETER_LOG" ]; then
+        "$WESTON_BIN" "$@" >>"$GREETER_LOG" 2>&1 &
+    else
+        "$WESTON_BIN" "$@" &
+    fi
+    _wpid=$!
+    trap 'GREETER_SIGNALED=1; kill -TERM "$_wpid" 2>/dev/null || true' TERM
+    trap 'GREETER_SIGNALED=1; kill -INT "$_wpid" 2>/dev/null || true' INT
+    _rc=0
+    wait "$_wpid" || _rc=$?
+    if [ "$GREETER_SIGNALED" -eq 1 ]; then
+        # Wait for Weston to exit completely so it drops DRM master before
+        # greetd spawns the user's compositor on the same VT.
+        wait "$_wpid" 2>/dev/null || true
+    fi
+    trap - TERM INT
+    return "$_rc"
+}
+
+RC=0
+run_weston --config="$INI" ${DRM_OPT:+"$DRM_OPT"} --socket="$SOCKET" -- \
+    "$QUICKSHELL_BIN" -p "$SHELL_ENTRY" || RC=$?
+if [ "$RC" -eq 0 ] || [ "$GREETER_SIGNALED" -eq 1 ]; then
+    exit 0
+fi
+
+glog "toren-greeter: weston+quickshell exited ($RC); retrying with pixman software rendering"
+export LIBGL_ALWAYS_SOFTWARE=1
+export QT_QUICK_BACKEND=software
+SOCKET="wayland-toren-sw-$$"
+RC=0
+run_weston --config="$INI" ${DRM_OPT:+"$DRM_OPT"} --use-pixman --socket="$SOCKET" -- \
+    "$QUICKSHELL_BIN" -p "$SHELL_ENTRY" || RC=$?
+if [ "$RC" -eq 0 ] || [ "$GREETER_SIGNALED" -eq 1 ]; then
+    exit 0
+fi
+
+glog "toren-greeter: software-rendered quickshell also exited ($RC); falling back"
+if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ]; then
+    tail -n 30 "$GREETER_LOG" >&2 2>/dev/null || true
+fi
+
+AGREETY_BIN=${ASURA_AGREETY:-}
+if [ -z "$AGREETY_BIN" ]; then
+    case "$WESTON_BIN" in
+        weston|/usr/bin/weston)
+            command -v agreety >/dev/null 2>&1 && AGREETY_BIN=$(command -v agreety)
+            ;;
+    esac
+fi
+if [ -n "$AGREETY_BIN" ] && [ -x "$AGREETY_BIN" ]; then
+    CMD="/bin/sh"
+    [ -x /usr/share/toren/session/toren-session ] && CMD=/usr/share/toren/session/toren-session
+    exec "$AGREETY_BIN" --cmd "$CMD"
+fi
+
+SOCKET="wayland-toren-plain-$$"
+exec "$WESTON_BIN" --config="$INI" ${DRM_OPT:+"$DRM_OPT"} --use-pixman --socket="$SOCKET"

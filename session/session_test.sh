@@ -12,7 +12,7 @@ set -eu
 REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 SCRIPT="$REPO_ROOT/session/toren-session"
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+trap 'chmod -R u+w "$WORK" 2>/dev/null; rm -rf "$WORK"' EXIT
 
 fail=0
 check() {
@@ -43,16 +43,54 @@ chmod +x "$WORK/compositor"
 # exists to prevent, so bouncing to the login screen beats starting a desktop
 # whose file chooser is wrong. A stub is what lets that be asserted rather than
 # assumed.
+#
+# plymouthd runs as root, so `plymouth --ping` returns 1 for the user starting
+# the session even while the splash is up. The stub reproduces that, and the
+# marker stands in for the running plymouthd process that pgrep finds.
 mkdir -p "$WORK/bin"
-for tool in systemctl dbus-update-activation-environment plymouth; do
-    cat > "$WORK/bin/$tool" <<STUB
+for tool in systemctl dbus-update-activation-environment; do
+    cat > "$WORK/bin/$tool" <<'STUB'
 #!/bin/sh
 exit 0
 STUB
     chmod +x "$WORK/bin/$tool"
 done
+cat > "$WORK/bin/pgrep" <<'STUB'
+#!/bin/sh
+case "$*" in
+    *plymouthd*) [ -e "$PLYMOUTH_MARKER" ] && exit 0 || exit 1 ;;
+    *elogind*) exit 1 ;;
+esac
+exec /usr/bin/pgrep "$@"
+STUB
+cat > "$WORK/bin/plymouth" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$PLYMOUTH_LOG"
+case "${1:-}" in
+    --ping) exit 1 ;;
+esac
+case " $* " in
+    *" --quit"*) rm -f "$PLYMOUTH_MARKER" ;;
+esac
+exit 0
+STUB
+cat > "$WORK/bin/sudo" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$SUDO_LOG"
+while [ "${1:-}" = "-n" ]; do shift; done
+if [ "${1:-}" = "plymouth" ]; then
+    shift
+    exec plymouth "$@"
+fi
+exit 0
+STUB
+chmod +x "$WORK/bin/pgrep" "$WORK/bin/plymouth" "$WORK/bin/sudo"
 
 run_session() {
+    printf '123\n' > "$WORK/plymouth.pid"
+    : > "$WORK/plymouth-running"
+    : > "$WORK/plymouth.log"
+    : > "$WORK/sudo.log"
     env -i \
         HOME="$WORK" \
         PATH="$WORK/bin:$PATH" \
@@ -60,6 +98,10 @@ run_session() {
         XDG_CONFIG_HOME="$WORK/config" \
         XDG_SESSION_ID="test-session" \
         ASURA_COMPOSITOR="$WORK/compositor" \
+        ASURA_PLYMOUTH_PID="$WORK/plymouth.pid" \
+        PLYMOUTH_MARKER="$WORK/plymouth-running" \
+        PLYMOUTH_LOG="$WORK/plymouth.log" \
+        SUDO_LOG="$WORK/sudo.log" \
         sh "$SCRIPT"
 }
 
@@ -67,6 +109,17 @@ run_session() {
 run_session
 [ -f "$WORK/seen.env" ]
 check "the script reaches the compositor" $?
+
+# The splash is dismissed before the compositor starts, even though
+# plymouth --ping fails for an unprivileged user.
+grep -q -- '-n plymouth deactivate' "$WORK/sudo.log"
+check "the session deactivates plymouth through sudo" $?
+grep -q -- '-n plymouth --quit --retain-splash --wait' "$WORK/sudo.log"
+check "the session quits plymouth before starting the desktop" $?
+rc=0; grep -q -- '--ping' "$WORK/plymouth.log" && rc=1 || rc=0
+check "the session never relies on unprivileged plymouth --ping" $rc
+[ ! -e "$WORK/plymouth-running" ]
+check "plymouth is gone before the compositor is launched" $?
 
 # The compositor is given Toren's configuration, because a compositor started
 # without it runs on Hyprland's own defaults — a desktop with no keybindings
@@ -106,7 +159,7 @@ for mapping in \
     'org.freedesktop.impl.portal.Screenshot=hyprland;' \
     'org.freedesktop.impl.portal.FileChooser=gtk;' \
     'org.freedesktop.impl.portal.Access=gtk;' \
-    'org.freedesktop.impl.portal.Secret=lxqt;'; do
+    'org.freedesktop.impl.portal.Secret=gnome-keyring;'; do
     grep -qx "$mapping" "$REPO_ROOT/session/asura-portals.conf"
     check "portal mapping $mapping" $?
 done
@@ -170,6 +223,66 @@ fi
 # --------------------------------------------------------------- the log line
 grep -q 'toren-session' "$WORK/state/toren/session.log"
 check "the session logs what it did" $?
+
+# ------------------------------------------- the log must never be the failure
+# A root `toren update` can leave ~/.local/state/toren owned by root. The
+# session's first action is a redirection into that directory, so a session
+# that insists on it dies before the compositor and leaves no log at all. The
+# desktop must still start, and the log it does write must say why it moved.
+echo "--- checking that an unwritable state directory does not stop the session"
+rm -f "$WORK/config/toren/session/toren-session.env"
+# The directory, not just its contents: a log that does not exist yet cannot be
+# created in a directory owned by root, which is exactly the fault.
+rm -f "$WORK/state/toren/session.log"
+chmod 0555 "$WORK/state/toren"
+rm -rf "$WORK/rt"
+mkdir -p "$WORK/rt"
+rm -f "$WORK/seen.env"
+env -i \
+    HOME="$WORK" \
+    PATH="$WORK/bin:$PATH" \
+    XDG_STATE_HOME="$WORK/state" \
+    XDG_CONFIG_HOME="$WORK/config" \
+    XDG_RUNTIME_DIR="$WORK/rt" \
+    XDG_SESSION_ID="test-session" \
+    ASURA_COMPOSITOR="$WORK/compositor" \
+    ASURA_PLYMOUTH_PID="$WORK/plymouth.pid" \
+    PLYMOUTH_MARKER="$WORK/plymouth-running" \
+    PLYMOUTH_LOG="$WORK/plymouth.log" \
+    SUDO_LOG="$WORK/sudo.log" \
+    sh "$SCRIPT"
+[ -f "$WORK/seen.env" ]
+check "a root-owned state directory does not stop the compositor" $?
+grep -q 'is not writable' "$WORK/rt/toren/session.log"
+check "the fallback log says the state log could not be written" $?
+grep -q 'chown -R' "$WORK/rt/toren/session.log"
+check "the fallback log names the fix" $?
+chmod 0755 "$WORK/state/toren"
+
+# An unwritable ~/.config/toren is the same kind of fault: the compositor reads
+# the user's files with `noerror`, so missing ones fall back to defaults. None
+# of those writes may take the session down.
+echo "--- checking that an unwritable user config does not stop the session"
+rm -rf "$WORK/.config/toren/hyprland"
+mkdir -p "$WORK/.config/toren/hyprland"
+chmod 0555 "$WORK/.config/toren/hyprland"
+rm -f "$WORK/seen.env"
+run_session
+[ -f "$WORK/seen.env" ]
+check "an unwritable Hyprland config directory does not stop the compositor" $?
+grep -q 'cannot write' "$WORK/state/toren/session.log"
+check "the session says which config it could not write" $?
+chmod 0755 "$WORK/.config/toren/hyprland"
+
+# The login manager and the live ISO execute this file rather than passing it
+# to a shell, so its very first bytes have to be the shebang. A newline before
+# it makes execve fail with ENOEXEC, which is a session that never starts and a
+# message in a log nobody reads.
+echo "--- checking that the entry point is executable as a program"
+[ "$(head -c 2 "$SCRIPT")" = "#!" ]
+check "the script starts with a shebang" $?
+[ -x "$SCRIPT" ]
+check "the script is executable" $?
 
 # ------------------------------------------------------------------- units
 # A unit with a key in the wrong section is not a unit that fails loudly. systemd
@@ -362,6 +475,68 @@ for t in workspace_test.sh monitor_test.sh; do
     rc=0; bash "$REPO_ROOT/session/scripts/$t" >/dev/null 2>&1 || rc=$?
     check "session/scripts/$t passes" $rc
 done
+
+# The SDDM -> greetd switch, run against fake machines. It is the one step that
+# touches the login screen on an installed system, where a missing piece is a
+# machine nobody can log in to.
+rc=0; sh "$REPO_ROOT/session/greeter_migration_test.sh" >/dev/null 2>&1 || rc=$?
+check "the greeter migration leaves a working login screen" $rc
+
+# Wayland user services under turnstile start on tty1/SSH logins too; without a
+# Wayland compositor they must wait quietly instead of crash-looping.
+echo
+echo "checking Wayland user services without a compositor"
+SVC_WORK="$WORK/svc-test"
+mkdir -p "$SVC_WORK/bin" "$SVC_WORK/rt" "$SVC_WORK/state" "$SVC_WORK/shell"
+: > "$SVC_WORK/shell/shell.qml"
+cat > "$SVC_WORK/rt/bus.py" <<'PY'
+import os, socket, sys, time
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+sock.bind(sys.argv[1])
+sock.listen(1)
+while True:
+    time.sleep(1)
+PY
+python3 "$SVC_WORK/rt/bus.py" "$SVC_WORK/rt/bus" &
+BUS_PID=$!
+sleep 0.1
+for bin_name in quickshell xdg-desktop-portal-hyprland xdg-desktop-portal hypridle; do
+    cat > "$SVC_WORK/bin/$bin_name" <<STUB
+#!/bin/sh
+echo "$bin_name" >> "$SVC_WORK/invoked"
+exit 1
+STUB
+    chmod +x "$SVC_WORK/bin/$bin_name"
+done
+# Stubs for portal/run's gdbus & toren-idle
+ln -sf "$SVC_WORK/bin/xdg-desktop-portal" "$SVC_WORK/bin/xdg-desktop-portal-stub"
+mkdir -p "$SVC_WORK/libexec"
+cp "$SVC_WORK/bin/xdg-desktop-portal-hyprland" "$SVC_WORK/libexec/xdg-desktop-portal-hyprland"
+
+env -i PATH="$SVC_WORK/bin:/usr/bin:/bin" HOME="$SVC_WORK" \
+    XDG_RUNTIME_DIR="$SVC_WORK/rt" XDG_STATE_HOME="$SVC_WORK/state" \
+    TOREN_SHELL_DIR="$SVC_WORK/shell" \
+    sh "$REPO_ROOT/system/runit/user-services/quickshell/run" >"$SVC_WORK/qs.out" 2>&1 &
+QS_PID=$!
+env -i PATH="$SVC_WORK/bin:/usr/bin:/bin" HOME="$SVC_WORK" \
+    XDG_RUNTIME_DIR="$SVC_WORK/rt" XDG_STATE_HOME="$SVC_WORK/state" \
+    sh "$REPO_ROOT/system/runit/user-services/toren-idle/run" >"$SVC_WORK/idle.out" 2>&1 &
+IDLE_PID=$!
+
+sleep 5.6
+alive=0
+kill -0 "$QS_PID" 2>/dev/null && kill -0 "$IDLE_PID" 2>/dev/null && alive=1
+kill -TERM "$QS_PID" "$IDLE_PID" 2>/dev/null || true
+qs_rc=0; wait "$QS_PID" || qs_rc=$?
+idle_rc=0; wait "$IDLE_PID" || idle_rc=$?
+kill "$BUS_PID" 2>/dev/null || true
+wait "$BUS_PID" 2>/dev/null || true
+
+rc=0
+[ "$alive" -eq 1 ] && [ "$qs_rc" -eq 0 ] && [ "$idle_rc" -eq 0 ] &&
+    [ ! -e "$SVC_WORK/invoked" ] &&
+    [ ! -e "$SVC_WORK/state/toren/desktop-quick-exits" ] || rc=1
+check "quickshell and toren-idle wait quietly without crash-looping when no compositor exists" $rc
 
 echo
 if [ "$fail" -eq 0 ]; then

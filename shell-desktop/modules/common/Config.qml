@@ -150,14 +150,14 @@ Singleton {
             }
 
             property JsonObject apps: JsonObject {
-                property string bluetooth: "kcmshell6 kcm_bluetooth"
-                property string changePassword: "kitty -1 --hold=yes fish -i -c 'passwd'"
-                property string network: "kcmshell6 kcm_networkmanagement"
-                property string manageUser: "kcmshell6 kcm_users"
-                property string networkEthernet: "kcmshell6 kcm_networkmanagement"
-                property string taskManager: "plasma-systemmonitor --page-name Processes"
-                property string terminal: "kitty -1" // This is only for shell actions
-                property string update: "kitty -1 --hold=yes fish -i -c 'pkexec pacman -Syu'"
+                property string bluetooth: "toren-shell hub open connections"
+                property string changePassword: "toren-app terminal -- passwd"
+                property string network: "toren-shell hub open connections"
+                property string manageUser: "toren-shell hub open global"
+                property string networkEthernet: "toren-shell hub open connections"
+                property string taskManager: "toren-app terminal -- btop"
+                property string terminal: "toren-app terminal" // This is only for shell actions
+                property string update: "toren-app terminal -- sudo toren update"
                 property string volumeMixer: `~/.config/hypr/hyprland/scripts/launch_first_available.sh "pavucontrol-qt" "pavucontrol"`
             }
 
@@ -201,12 +201,6 @@ Singleton {
                             property bool enable: false
                             property string text: ""
                         }
-                    }
-                    property JsonObject weather: JsonObject {
-                        property bool enable: false
-                        property string placementStrategy: "free" // "free", "leastBusy", "mostBusy"
-                        property real x: 400
-                        property real y: 100
                     }
                 }
                 property string wallpaperPath: "/usr/share/toren/backgrounds/wallhaven-jeeq.png"
@@ -258,13 +252,6 @@ Singleton {
                 property JsonObject workspaces: JsonObject {
                     property bool monochromeIcons: true
                     property int shown: 10
-                }
-                property JsonObject weather: JsonObject {
-                    property bool enable: false
-                    property bool enableGPS: true // gps based location
-                    property string city: "" // When 'enableGPS' is false
-                    property bool useUSCS: false // Instead of metric (SI) units
-                    property int fetchInterval: 10 // minutes
                 }
                 property JsonObject indicators: JsonObject {
                     property JsonObject notifications: JsonObject {
@@ -363,6 +350,13 @@ Singleton {
             property JsonObject lock: JsonObject {
                 property bool useHyprlock: false
                 property bool launchOnStartup: false
+                // The lock surface draws a still picture. "desktop" follows
+                // the current wallpaper (a video uses its recorded still), so
+                // login and desktop can match; "custom" pins a different file.
+                property JsonObject wallpaper: JsonObject {
+                    property string mode: "desktop" // "desktop" | "custom"
+                    property string path: ""
+                }
                 property JsonObject blur: JsonObject {
                     property bool enable: true
                     property real radius: 100
@@ -523,7 +517,7 @@ Singleton {
                 }
 
                 property JsonObject quickSliders: JsonObject {
-                    property bool enable: false
+                    property bool enable: true
                     property bool showMic: false
                     property bool showVolume: true
                     property bool showBrightness: true

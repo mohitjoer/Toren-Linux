@@ -3,27 +3,33 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import QtQuick.Dialogs
 import qs.Ui
 import qs.Ui.Singletons
 
 // Lockscreen settings page.
-// Backed by hyprlock (PAM authenticator), hypridle (inactivity daemon),
-// and the org.toren.desktop idle timeouts store.
+// The default desktop draws its own lock surface (or hyprlock, if chosen) and
+// authenticates through PAM; hypridle is the inactivity clock. Idle timeouts
+// live in org.toren.desktop. The wallpaper choice is a desktop-shell key, so
+// this page points at the page that owns it instead of writing it twice.
 Item {
     id: pg
 
     property var hub
     readonly property bool fullBleed: true
 
-    // Missing components probe: "hyprlock", "hypridle", or "idle-off"
+    // Missing-components probe: names of absent binaries, or idle-off.
+    // The daemon owns which engine locks, so the button only needs the client.
     property var missing: []
-    readonly property bool canLock: pg.missing.indexOf("hyprlock") < 0
+    readonly property bool canLock: pg.missing.indexOf("toren-shell") < 0
     readonly property bool idleRunning: pg.missing.indexOf("idle-off") < 0 && pg.missing.indexOf("hypridle") < 0
 
     // Stored idle seconds
     property int lockSeconds: 300
     property int dimSeconds: 0
     property int blankSeconds: 0
+    property int saverSeconds: 300
+    property int suspendSeconds: 0
 
     readonly property var lockOptions: ["Never", "1m", "2m", "5m", "10m", "15m", "30m"]
     readonly property var lockValues: [0, 60, 120, 300, 600, 900, 1800]
@@ -33,6 +39,12 @@ Item {
 
     readonly property var blankOptions: ["Never", "2m", "5m", "10m", "15m"]
     readonly property var blankValues: [0, 120, 300, 600, 900]
+
+    readonly property var saverOptions: ["Never", "2m", "5m", "10m", "15m"]
+    readonly property var saverValues: [0, 120, 300, 600, 900]
+
+    readonly property var suspendOptions: ["Never", "15m", "30m", "1h", "2h"]
+    readonly property var suspendValues: [0, 900, 1800, 3600, 7200]
 
     function valueToOption(val, vals, opts) {
         var idx = vals.indexOf(val);
@@ -44,8 +56,11 @@ Item {
         return idx >= 0 ? vals[idx] : 0;
     }
 
+    // Saves the timeout, then has toren-idle restart hypridle with it. Nothing
+    // ran `toren-idle apply` before, so a change waited for the next login.
     function setIdleKey(key, seconds) {
-        setProc.command = ["sh", "-c", "gsettings set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || toren config set org.toren.desktop." + key + " " + seconds + " 2>/dev/null || true"];
+        setProc.command = ["sh", "-c", "gsettings set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || toren config set org.toren.desktop." + key + " " + seconds + " 2>/dev/null || true; "
+            + "[ -x /usr/share/toren/session/toren-idle ] && /usr/share/toren/session/toren-idle apply 2>/dev/null || true"];
         setProc.running = true;
     }
 
@@ -53,7 +68,8 @@ Item {
         id: probeProc
         running: true
         command: ["sh", "-c",
-            "for t in hyprlock hypridle; do command -v $t >/dev/null || echo $t; done; "
+            "command -v toren-shell >/dev/null || echo toren-shell; "
+            + "command -v hypridle >/dev/null || echo hypridle; "
             + "pgrep -x hypridle >/dev/null 2>&1 || echo idle-off"]
         stdout: StdioCollector {
             onStreamFinished: pg.missing = text.trim().split("\n").filter(s => s !== "")
@@ -67,7 +83,9 @@ Item {
             "printf '%s\\n' "
             + "\"$(gsettings get org.toren.desktop idle-lock-seconds 2>/dev/null || echo 300)\" "
             + "\"$(gsettings get org.toren.desktop idle-dim-seconds 2>/dev/null || echo 0)\" "
-            + "\"$(gsettings get org.toren.desktop idle-blank-seconds 2>/dev/null || echo 0)\""]
+            + "\"$(gsettings get org.toren.desktop idle-blank-seconds 2>/dev/null || echo 0)\" "
+            + "\"$(gsettings get org.toren.desktop idle-screensaver-seconds 2>/dev/null || echo 300)\" "
+            + "\"$(gsettings get org.toren.desktop idle-suspend-seconds 2>/dev/null || echo 0)\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 var lines = text.trim().split("\n");
@@ -76,12 +94,121 @@ Item {
                     pg.dimSeconds = parseInt(lines[1]) || 0;
                     pg.blankSeconds = parseInt(lines[2]) || 0;
                 }
+                // gsettings prints "int32 300"; parseInt reads past the type
+                if (lines.length >= 5) {
+                    pg.saverSeconds = parseInt(lines[3].replace(/^\D+/, "")) || 0;
+                    pg.suspendSeconds = parseInt(lines[4].replace(/^\D+/, "")) || 0;
+                }
             }
         }
     }
 
     Process {
         id: setProc
+    }
+
+    // The login screen runs before any account is authenticated, so its
+    // picture is a system-wide copy rather than a per-user setting. These
+    // commands write /etc and /var/lib and therefore go through pkexec; the
+    // report underneath is the same command reading what is installed.
+    property string greeterStatus: I18n.tr("Reading the login wallpaper…")
+
+    Process {
+        id: greeterStatusProc
+        running: true
+        command: ["toren", "greeter", "wallpaper", "show"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var lines = text.trim().split("\n").filter(s => s !== "");
+                pg.greeterStatus = lines.length > 0 ? lines.join("  ") : I18n.tr("The shipped picture is used.");
+            }
+        }
+    }
+
+    Process {
+        id: greeterActionProc
+        property bool failed: false
+        stderr: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() !== "") {
+                    greeterActionProc.failed = true;
+                    pg.greeterStatus = text.trim().split("\n")[0];
+                }
+            }
+        }
+        onExited: {
+            if (!failed)
+                greeterStatusProc.running = true;
+            failed = false;
+        }
+    }
+
+    function greeterAction(what) {
+        if (what === "sync") {
+            greeterActionProc.command = ["pkexec", "toren", "greeter", "wallpaper", "sync"];
+        } else if (what === "default") {
+            greeterActionProc.command = ["pkexec", "toren", "greeter", "wallpaper", "default"];
+        } else {
+            picker.target = "login";
+            picker.open();
+            return;
+        }
+        greeterActionProc.running = true;
+    }
+
+    // The lock screen's own picture: lock.wallpaper in the desktop's config
+    // (the file the Desktop page writes, read by the lock at every lock).
+    readonly property string desktopCfgPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/desktop/config.json"
+    property string lockMode: "desktop"
+    property string lockPath: ""
+    function readLockWallpaper() {
+        try {
+            var d = JSON.parse(desktopCfg.text() || "{}") || {};
+            var w = (d.lock && d.lock.wallpaper) ? d.lock.wallpaper : {};
+            pg.lockMode = w.mode === "custom" ? "custom" : "desktop";
+            pg.lockPath = typeof w.path === "string" ? w.path : "";
+        } catch (e) {}
+    }
+    function setLockWallpaper(mode, path) {
+        var d = {};
+        try { d = JSON.parse(desktopCfg.text() || "{}") || {}; } catch (e) { d = {}; }
+        if (typeof d !== "object" || Array.isArray(d)) d = {};
+        if (!d.lock || typeof d.lock !== "object") d.lock = {};
+        if (!d.lock.wallpaper || typeof d.lock.wallpaper !== "object") d.lock.wallpaper = {};
+        d.lock.wallpaper.mode = mode;
+        if (path !== undefined) d.lock.wallpaper.path = path;
+        Quickshell.execDetached(["mkdir", "-p", pg.desktopCfgPath.replace(/\/[^/]*$/, "")]);
+        desktopCfg.setText(JSON.stringify(d, null, 2) + "\n");
+        pg.lockMode = mode;
+        if (path !== undefined) pg.lockPath = path;
+    }
+    FileView {
+        id: desktopCfg
+        path: pg.desktopCfgPath
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: pg.readLockWallpaper()
+    }
+
+    // One picture picker for both Choose buttons; `target` says which one asked.
+    FileDialog {
+        id: picker
+        property string target: "lock"
+        title: picker.target === "lock" ? I18n.tr("Lock screen wallpaper") : I18n.tr("Login wallpaper")
+        nameFilters: [I18n.tr("Pictures") + " (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"]
+        currentFolder: "file://" + (Quickshell.env("HOME") || "/") + "/Pictures"
+        onAccepted: {
+            var p = decodeURIComponent(String(picker.selectedFile).replace(/^file:\/\//, ""));
+            if (p === "") return;
+            if (picker.target === "lock") {
+                pg.setLockWallpaper("custom", p);
+            } else {
+                greeterActionProc.command = ["pkexec", "toren", "greeter", "wallpaper", "set", p];
+                greeterActionProc.running = true;
+            }
+        }
     }
 
     Flickable {
@@ -107,10 +234,101 @@ Item {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: I18n.tr("hyprlock renders the lock surface and checks authentication with PAM. hypridle manages inactivity timeouts and power saving.")
+                text: I18n.tr("Toren Lock draws the lock screen and checks your password with PAM. hypridle watches for inactivity and runs the steps below, and a change applies at once. The lock picture follows the desktop wallpaper unless you pin one.")
                 color: Tokens.inkMuted
                 font.family: Tokens.ui
                 font.pixelSize: Tokens.fBody
+            }
+
+            SettingCard {
+                width: parent.width
+                title: I18n.tr("WALLPAPER")
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    label: I18n.tr("Lock screen wallpaper")
+                    desc: pg.lockMode === "custom" && pg.lockPath !== ""
+                        ? I18n.tr("Pinned: %1").arg(pg.lockPath.split("/").pop())
+                        : I18n.tr("Follows the desktop wallpaper. Videos use their still frame, never the moving picture.")
+                    controlWidth: 240
+
+                    Row {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Tokens.s2
+                        Btn {
+                            text: I18n.tr("MATCH DESKTOP")
+                            armed: pg.lockMode === "custom"
+                            onAct: pg.setLockWallpaper("desktop")
+                        }
+                        Btn {
+                            text: I18n.tr("CHOOSE")
+                            onAct: { picker.target = "lock"; picker.open(); }
+                        }
+                    }
+                }
+            }
+
+            SettingCard {
+                width: parent.width
+                title: I18n.tr("LOGIN SCREEN")
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    block: true
+                    label: I18n.tr("Login wallpaper")
+                    desc: pg.greeterStatus
+                }
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    divider: true
+                    label: I18n.tr("Match the desktop")
+                    desc: I18n.tr("Copies your current wallpaper, with a still frame in place of a video, to the login screen. Applies to every account.")
+                    controlWidth: 150
+
+                    Btn {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("MATCH DESKTOP")
+                        onAct: pg.greeterAction("sync")
+                    }
+                }
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    divider: true
+                    label: I18n.tr("A different picture")
+                    desc: I18n.tr("Pin a still of your own. Large pictures are copied once, so the login screen never reads your home directory.")
+                    controlWidth: 110
+
+                    Btn {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("CHOOSE")
+                        onAct: pg.greeterAction("choose")
+                    }
+                }
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    divider: true
+                    label: I18n.tr("The shipped picture")
+                    desc: I18n.tr("Goes back to the wallpaper Toren ships with.")
+                    controlWidth: 110
+
+                    Btn {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("RESET")
+                        onAct: pg.greeterAction("default")
+                    }
+                }
             }
 
             SettingCard {
@@ -123,7 +341,7 @@ Item {
                     label: I18n.tr("Lock screen now")
                     desc: pg.canLock
                         ? I18n.tr("Locks the current session immediately.")
-                        : I18n.tr("hyprlock is not installed.")
+                        : I18n.tr("toren-shell is not installed.")
                     controlWidth: 110
 
                     Btn {
@@ -190,6 +408,29 @@ Item {
                     anchors.right: parent.right
                     block: true
                     divider: true
+                    label: I18n.tr("Screensaver after")
+                    desc: I18n.tr("Shows the screensaver after this long; any key or move ends it.")
+                    source: "org.toren.desktop.idle-screensaver-seconds"
+
+                    Seg {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        options: pg.saverOptions
+                        current: pg.valueToOption(pg.saverSeconds, pg.saverValues, pg.saverOptions)
+                        onChose: opt => {
+                            var sec = pg.optionToValue(opt, pg.saverOptions, pg.saverValues);
+                            pg.saverSeconds = sec;
+                            pg.setIdleKey("idle-screensaver-seconds", sec);
+                        }
+                    }
+                }
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    block: true
+                    divider: true
                     label: I18n.tr("Turn display off after")
                     desc: I18n.tr("Powers down displays via DPMS standby after prolonged inactivity.")
                     source: "org.toren.desktop.idle-blank-seconds"
@@ -204,6 +445,29 @@ Item {
                             var sec = pg.optionToValue(opt, pg.blankOptions, pg.blankValues);
                             pg.blankSeconds = sec;
                             pg.setIdleKey("idle-blank-seconds", sec);
+                        }
+                    }
+                }
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    block: true
+                    divider: true
+                    label: I18n.tr("Suspend after")
+                    desc: I18n.tr("Puts the computer to sleep after this long; it locks first. Never by default.")
+                    source: "org.toren.desktop.idle-suspend-seconds"
+
+                    Seg {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        options: pg.suspendOptions
+                        current: pg.valueToOption(pg.suspendSeconds, pg.suspendValues, pg.suspendOptions)
+                        onChose: opt => {
+                            var sec = pg.optionToValue(opt, pg.suspendOptions, pg.suspendValues);
+                            pg.suspendSeconds = sec;
+                            pg.setIdleKey("idle-suspend-seconds", sec);
                         }
                     }
                 }
