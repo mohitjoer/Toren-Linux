@@ -74,7 +74,7 @@
       "id": "clipboard",
       "category": "desktop",
       "label": "Open the clipboard history",
-      "chord": "SUPER + V",
+      "chord": "SUPER + CTRL + V",
       "kind": "shell",
       "action": "toggleSurface",
       "argument": "clipboard"
@@ -203,6 +203,42 @@
       "releaseAction": "closeSwitcher"
     },
     {
+      "id": "copy",
+      "category": "desktop",
+      "label": "Copy (universal, works in terminal too)",
+      "chord": "SUPER + C",
+      "kind": "app",
+      "action": "toren-clipkey",
+      "argument": "copy"
+    },
+    {
+      "id": "paste",
+      "category": "desktop",
+      "label": "Paste (universal, works in terminal too)",
+      "chord": "SUPER + V",
+      "kind": "app",
+      "action": "toren-clipkey",
+      "argument": "paste"
+    },
+    {
+      "id": "cut",
+      "category": "desktop",
+      "label": "Cut (universal)",
+      "chord": "SUPER + X",
+      "kind": "app",
+      "action": "toren-clipkey",
+      "argument": "cut"
+    },
+    {
+      "id": "select-all",
+      "category": "desktop",
+      "label": "Select all (universal; terminal uses its own action)",
+      "chord": "SUPER + A",
+      "kind": "app",
+      "action": "toren-clipkey",
+      "argument": "selectall"
+    },
+    {
       "id": "terminal",
       "category": "apps",
       "label": "Open a terminal",
@@ -296,7 +332,7 @@
       "id": "centre",
       "category": "windows",
       "label": "Centre the window",
-      "chord": "SUPER + C",
+      "chord": "SUPER + ALT + C",
       "kind": "wm",
       "action": "centerwindow"
     },
@@ -320,7 +356,7 @@
       "id": "floating",
       "category": "windows",
       "label": "Float all windows in the workspace, or tile them back",
-      "chord": "SUPER + A",
+      "chord": "SUPER + ALT + A",
       "kind": "app",
       "action": "toren",
       "argument": "layout toggle-float"

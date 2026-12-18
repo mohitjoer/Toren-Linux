@@ -54,7 +54,7 @@ an animated image behind the password field.
 | --- | --- |
 | `lock.wallpaper.mode` = `desktop` (default) | `background.wallpaperPath`; if that is a video (`.mp4`, `.webm`, `.mkv`, `.avi`, `.mov`, `.m4v`), its recorded `background.thumbnailPath` |
 | `lock.wallpaper.mode` = `custom` | the file at `lock.wallpaper.path` |
-| missing, unset or unreadable | `/usr/share/toren/backgrounds/eva-berserk.jpg`, the still Toren ships |
+| missing, unset or unreadable | `/usr/share/toren/backgrounds/forest.png`, the still Toren ships |
 
 So the lock can match the desktop, or differ from it, per user: the keys live in
 user config (`~/.config/toren/desktop/config.json`, via the Hub). The `ii` surface
@@ -65,14 +65,16 @@ colour.
 
 The login screen is separate and system-wide. It runs as `_greeter` before anyone
 authenticates, so its picture is copied to a world-readable path; see
-[`greeter.md`](greeter.md) and `toren greeter wallpaper sync|set|default`. Choosing
-"match the desktop" there copies the same still logic (video → recorded thumbnail)
-into place for every account.
+[`greeter.md`](greeter.md) and `toren greeter wallpaper sync|set|default`. By
+default it follows the desktop wallpaper of the last account used; `sync` keeps
+following that desktop, while `set` or `default` pins the login screen to a
+still.
 
 The portable lock (`session/toren-lock/`) resolves its picture in shell: the file
-named by `TOREN_LOCK_WALLPAPER`, then the desktop config's current wallpaper (its
-`thumbnailPath` for a clip, otherwise the target of
-`~/.config/toren/current/background`), then the shipped still.
+named by `TOREN_LOCK_WALLPAPER`, a custom `lock.wallpaper` choice, then
+`background.wallpaperPath` from the desktop config (the recorded `thumbnailPath`
+for a clip), then the target of `~/.config/toren/current/background`, then the
+shipped still.
 
 ## Timeouts
 
@@ -93,9 +95,9 @@ own delay anyway.
 
 ## Choices and limits
 
-- The lock wallpaper is per-user; the login wallpaper is system-wide. They can be
-  made to match (`toren greeter wallpaper sync`), but they are different settings
-  in different places.
+- The lock wallpaper is per-user; the login wallpaper is system-wide. Both follow
+  the desktop wallpaper by default (a video uses its still frame); `toren greeter
+  wallpaper set` or `default` pins the login screen to a different picture.
 - A video desktop contributes its recorded still frame, never the video. If no
   still was recorded, the shipped picture is used.
 - Fingerprint enrolment (`toren enable fingerprint`) still adds
@@ -103,6 +105,14 @@ own delay anyway.
   shell lock's own fingerprint reader is a separate `PamContext` configured in
   `shell-desktop/modules/common/panels/lock/pam/`; do not enable both readers for
   the same prompt.
+- Security keys (`toren passkey add`, or Settings > Lockscreen > Security key)
+  record a FIDO2 key in `~/.config/Yubico/u2f_keys` and add
+  `auth sufficient pam_u2f.so cue nouserok` above the password line in
+  `/etc/pam.d/sudo` and `/etc/pam.d/polkit-1` (and `/etc/pam.d/greetd` with
+  `--login`), backed up and restored byte for byte by `toren passkey disable`.
+  Both lock screens use their own `pam/u2f.conf` and wait for a touch while
+  passkey sign-in is on; the password field keeps working alongside it. A key
+  that asks for a PIN is not supported on the lock screen.
 - The hyprlock fallback draws the `~/.config/toren/current/background` link,
   which `switchwall.sh` keeps pointing at the current wallpaper, including a
   video. hyprlock cannot draw a video, so in that case it falls back to the solid
