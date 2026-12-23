@@ -17,7 +17,8 @@ output_path = "~/.config/toren/apps/ghostty/colors"
 [templates.ghostty_user]
 input_path = "~/.config/toren/shell/matugen/templates/ghostty.conf"
 output_path = "~/.config/ghostty/colors"
-post_hook = "pkill -SIGUSR2 ghostty 2>/dev/null || true"
+# Only a Ghostty that catches SIGUSR2 (1.2 and later): the signal ends an older one.
+post_hook = "for p in $(pgrep -x ghostty); do c=$(awk '/^SigCgt/ { print $2 }' /proc/$p/status); [ $(((0x$c >> 11) & 1)) = 1 ] && kill -USR2 $p; done; true"
 
 # apps/btop sets `color_theme = "toren"`.
 [templates.btop]

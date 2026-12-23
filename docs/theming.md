@@ -110,7 +110,7 @@ Each block prints `wrote`, `unchanged`, `left alone: <why>` or `error: <why>`.
 | Block          | File                                                     | Reads it                                           |
 | -------------- | -------------------------------------------------------- | -------------------------------------------------- |
 | `ghostty`      | `~/.config/toren/apps/ghostty/colors`                    | `apps/ghostty/config`, with `config-file = colors` |
-| `ghostty_user` | `~/.config/ghostty/colors`                               | the user's ghostty config, with `config-file = colors`; its `post_hook` signals running ghostty (`SIGUSR2`) |
+| `ghostty_user` | `~/.config/ghostty/colors`                               | the user's ghostty config, with `config-file = colors`; its `post_hook` signals a running ghostty that handles `SIGUSR2` (1.2 and later) |
 | `btop`         | `~/.config/btop/themes/toren.theme`                      | btop, with `color_theme = "toren"`                 |
 | `qt6ct`        | `~/.config/qt6ct/colors/toren.conf`                      | qt6ct, with `color_scheme_path` set to this file   |
 | `gtk3`, `gtk4` | `~/.config/gtk-3.0/gtk.css`, `~/.config/gtk-4.0/gtk.css` | GTK apps, while "Theme apps" is on                 |

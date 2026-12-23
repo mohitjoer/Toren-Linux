@@ -122,10 +122,16 @@ EOF
     fi
   done
 
-  # Ask Ghostty to reload its configuration. SIGUSR2 is its reload signal;
-  # it does not handle SIGUSR1, so that one ended Ghostty, closing every
-  # terminal window and everything started from them.
-  pkill -USR2 -x ghostty 2>/dev/null || true
+  # Ask Ghostty to reload its configuration, for the windows opened from now on.
+  # SIGUSR2 is its reload signal from 1.2; an older one does not handle it, and the
+  # signal ends it with every terminal in it. So send it only where it is caught.
+  local pid caught
+  for pid in $(pgrep -x ghostty); do
+    caught=$(awk '/^SigCgt/ { print $2 }' "/proc/$pid/status" 2>/dev/null)
+    if [ -n "$caught" ] && [ $(((0x$caught >> 11) & 1)) = 1 ]; then
+      kill -USR2 "$pid" 2>/dev/null || true
+    fi
+  done
 }
 
 apply_kitty() {  
