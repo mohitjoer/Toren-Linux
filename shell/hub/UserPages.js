@@ -6,7 +6,7 @@
 var BUILTIN_SECTIONS = {
     "desktop-shell": true, "desktop": true,
     "global": true, "updates": true,
-    "displays": true, "connections": true, "input": true, "cursor": true, "gpu": true,
+    "displays": true, "connections": true, "phone": true, "input": true, "cursor": true, "gpu": true,
     "lockscreen": true, "toren": true,
     "windowmanager": true, "windows": true, "windowrules": true, "appoverrides": true, "keybinds": true,
     "performance": true, "session": true, "autostart": true, "default-apps": true, "startup": true, "storage": true, "environment": true, "fastfetch": true,

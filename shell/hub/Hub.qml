@@ -178,7 +178,7 @@ Rectangle {
             { key: "desktop-shell", name: "Desktop" } ] },
         { name: "OVERVIEW", items: [ { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
         { name: "DEVICES", items: [
-            { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" },
+            { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" }, { key: "phone", name: "Phone" },
             { key: "input", name: "Input" }, { key: "printers", name: "Printers" }, { key: "gpu", name: "Graphics & Power" } ] },
         { name: "LOOK", items: [
             { key: "lockscreen", name: "Lock screen" } ] },
@@ -204,6 +204,7 @@ Rectangle {
     readonly property var sectionKeywords: ({
         "global": "language locale region formats format date time number currency text size font scale location city weather timezone international i18n l10n",
         "displays": "monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
+        "phone": "phone mobile android iphone kde connect kdeconnect pair battery send files share bluetooth",
         "connections": "wifi wi-fi wireless bluetooth network hotspot tether internet ethernet pair pairing device",
         "input": "keyboard mouse touchpad pointer trackpad sensitivity scroll layout dvorak remap capslock repeat gesture",
         "printers": "printer print printing cups scanner paper test page driver queue job document usb network",
@@ -534,7 +535,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -1178,7 +1179,7 @@ Rectangle {
     }
     readonly property var sectionIcon: ({
         "desktop-shell": "desktop_windows", "global": "tune",
-        "updates": "system_update", "displays": "monitor", "connections": "wifi",
+        "updates": "system_update", "displays": "monitor", "connections": "wifi", "phone": "smartphone",
         "input": "mouse", "printers": "print", "users": "group", "firewall": "shield", "gpu": "memory", "lockscreen": "lock",
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
