@@ -478,10 +478,12 @@ mod tests {
             let mut reader = BufReader::new(conn.try_clone().unwrap());
             reader.read_line(&mut line).unwrap();
             assert_eq!(line.trim(), "subscribe weather");
-            conn.write_all(b"not-json\n").unwrap();
-            conn.write_all(b"{\"current\":{\"isDay\":false}}\n").unwrap();
-            conn.write_all(b"{\"current\":{\"isDay\":true}}\n").unwrap();
-            conn.flush().unwrap();
+            // In one write: is_day hangs up at the first answer, so a later
+            // write can find the pipe already closed.
+            conn.write_all(
+                b"not-json\n{\"current\":{\"isDay\":false}}\n{\"current\":{\"isDay\":true}}\n",
+            )
+            .unwrap();
             drop(conn);
         });
         assert!(!is_day(true));
