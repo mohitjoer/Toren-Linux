@@ -13,9 +13,9 @@ Item {
         id: listview
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: statusRow.top
-        anchors.bottomMargin: 8
+        anchors.top: header.bottom
+        anchors.topMargin: 8
+        anchors.bottom: parent.bottom
 
         clip: true
         layer.enabled: true
@@ -33,7 +33,7 @@ Item {
     // Placeholder when list is empty
     Item {
         anchors.fill: parent
-        anchors.bottomMargin: statusRow.height + 10
+        anchors.topMargin: header.height
         visible: Notifications.list.length === 0
         opacity: visible ? 1 : 0
         Behavior on opacity {
@@ -60,14 +60,27 @@ Item {
         }
     }
 
-    ButtonGroup {
-        id: statusRow
+    RowLayout { // Title and count, then the list's two actions
+        id: header
         anchors {
             left: parent.left
             right: parent.right
-            bottom: parent.bottom
+            top: parent.top
+            leftMargin: 2
         }
+        height: 32
+        spacing: 8
 
+        StyledText {
+            font.weight: Font.DemiBold
+            text: Translation.tr("Notifications")
+        }
+        StyledText {
+            Layout.fillWidth: true
+            color: Appearance.colors.colSubtext
+            font.pixelSize: Appearance.font.pixelSize.smallie
+            text: Notifications.list.length > 0 ? Notifications.list.length : ""
+        }
         NotificationStatusButton {
             Layout.fillWidth: false
             buttonIcon: "notifications_paused"
@@ -75,20 +88,13 @@ Item {
             onClicked: () => {
                 Notifications.silent = !Notifications.silent;
             }
-        }
-        StyledText { // the count is a label, not a button
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: Appearance.font.pixelSize.smaller
-            color: Appearance.colors.colSubtext
-            text: Notifications.list.length === 0 ? ""
-                : Notifications.list.length === 1 ? Translation.tr("1 notification")
-                : Translation.tr("%1 notifications").arg(Notifications.list.length)
+            StyledToolTip {
+                text: Translation.tr("Silent")
+            }
         }
         NotificationStatusButton {
             Layout.fillWidth: false
             visible: Notifications.list.length > 0
-            buttonIcon: "delete_sweep"
             buttonText: Translation.tr("Clear all")
             onClicked: () => {
                 Notifications.discardAllNotifications()

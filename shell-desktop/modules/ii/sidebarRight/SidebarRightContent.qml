@@ -23,7 +23,7 @@ import qs.modules.ii.sidebarRight.wifiNetworks
 Item {
     id: root
     property int sidebarWidth: Appearance.sizes.sidebarWidth
-    property int sidebarPadding: 10
+    property int sidebarPadding: 16
     property bool showAudioOutputDialog: false
     property bool showAudioInputDialog: false
     property bool showBluetoothDialog: false
@@ -56,28 +56,20 @@ Item {
         anchors.fill: parent
         implicitHeight: parent.height - Appearance.sizes.hyprlandGapsOut * 2
         implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
-        color: Appearance.colors.colLayer0
-        // Hyprland style: square corners and an accent border, like a focused window.
-        border.width: 2
-        border.color: Appearance.colors.colPrimary
-        radius: 0
+        // Solid: the window behind must not show through the controls.
+        color: Appearance.colors.colLayer0Base
+        border.width: 1
+        border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
+        radius: Appearance.rounding.large
 
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: sidebarPadding
-            spacing: sidebarPadding
+            spacing: 14
 
             SystemButtonRow {
                 Layout.fillHeight: false
                 Layout.fillWidth: true
-                Layout.topMargin: 2
-                Layout.bottomMargin: 0
-            }
-
-            Rectangle { // Divider under the header
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: Appearance.colors.colOutlineVariant
             }
 
             Loader {
@@ -108,32 +100,9 @@ Item {
             Rectangle {
                 id: layoutCard
                 Layout.fillWidth: true
-                // The same raised card as the quick settings above it: 12px
-                // corners, a hairline edge and two-stop elevation.
-                radius: 12
-                color: Appearance.colors.colLayer1
-                border.width: 1
-                border.color: Appearance.colors.colOutlineVariant
-                implicitHeight: layoutCol.implicitHeight + 10
-
-                RectangularShadow { // ambient
-                    z: -1
-                    anchors.fill: parent
-                    radius: layoutCard.radius
-                    blur: 24
-                    offset: Qt.vector2d(0, 8)
-                    color: Qt.rgba(0, 0, 0, 0.18)
-                    cached: true
-                }
-                RectangularShadow { // contact
-                    z: -1
-                    anchors.fill: parent
-                    radius: layoutCard.radius
-                    blur: 4
-                    offset: Qt.vector2d(0, 1)
-                    color: Qt.rgba(0, 0, 0, 0.22)
-                    cached: true
-                }
+                radius: Appearance.rounding.small
+                color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
+                implicitHeight: 44
 
                 readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
                 property var layouts: ({})
@@ -155,23 +124,21 @@ Item {
                 }
 
                 // One slim line: the label, then one icon per layout. The
-                // chosen one is solid ink; clicking sets it for every
+                // chosen one is in the accent colour; clicking sets it for every
                 // workspace.
                 RowLayout {
                     id: layoutCol
                     anchors.fill: parent
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 14
                     anchors.rightMargin: 6
-                    anchors.topMargin: 5
-                    anchors.bottomMargin: 5
                     spacing: 4
 
                     StyledText {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         text: Translation.tr("Layout")
-                        font.pixelSize: Appearance.font.pixelSize.small
-                        font.weight: Font.DemiBold
+                        font.pixelSize: Appearance.font.pixelSize.smallie
+                        font.weight: Font.Medium
                         color: Appearance.colors.colOnLayer1
                         elide: Text.ElideRight
                     }
@@ -184,21 +151,21 @@ Item {
                             { id: "monocle", icon: "crop_square", label: Translation.tr("Monocle") },
                             { id: "float", icon: "filter_none", label: Translation.tr("Float") }
                         ]
-                        // the chosen layout is solid ink, the others flat until hovered
+                        // the chosen layout is in the accent colour, the others flat until hovered
                         delegate: Rectangle {
                             id: btn
                             required property var modelData
                             required property int index
-                            implicitWidth: 34
-                            implicitHeight: 24
-                            radius: 7
+                            implicitWidth: 40
+                            implicitHeight: 32
+                            radius: Appearance.rounding.verysmall
                             readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
-                            readonly property color colInk: Appearance.colors.colOnLayer2
-                            readonly property color colPaper: Appearance.m3colors.m3surface
+                            readonly property color colInk: Appearance.colors.colPrimary
+                            readonly property color colPaper: Appearance.colors.colOnPrimary
 
                             color: isSelected
                                 ? (btnMouse.containsMouse ? ColorUtils.mix(colInk, colPaper, 0.9) : colInk)
-                                : (btnMouse.containsMouse ? Appearance.colors.colLayer2Hover : "transparent")
+                                : ColorUtils.transparentize(Appearance.colors.colOnLayer0, btnMouse.containsMouse ? 0.92 : 1)
 
                             Behavior on color {
                                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
@@ -207,9 +174,9 @@ Item {
                             MaterialSymbol {
                                 anchors.centerIn: parent
                                 text: btn.modelData.icon
-                                iconSize: 16
+                                iconSize: 18
                                 fill: btn.isSelected ? 1 : 0
-                                color: btn.isSelected ? btn.colPaper : btn.colInk
+                                color: btn.isSelected ? btn.colPaper : Appearance.colors.colOnLayer1
                             }
 
                             MouseArea {
@@ -297,6 +264,10 @@ Item {
             }
         }
         active: shown
+        onLoaded: {
+            item.radius = sidebarRightBackground.radius;
+            item.dialogRadius = Appearance.rounding.normal;
+        }
         onActiveChanged: {
             if (active) {
                 item.show = true;
@@ -342,8 +313,19 @@ Item {
         }
     }
 
+    component HeaderButton: QuickToggleButton {
+        baseWidth: 36
+        baseHeight: 36
+        clickedWidth: baseWidth + 6
+        buttonRadius: 18
+        buttonRadiusPressed: 12
+        colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+        colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
+        colBackgroundActive: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.8)
+    }
+
     component SystemButtonRow: Item {
-        implicitHeight: 36
+        implicitHeight: 48
 
         Column {
             anchors {
@@ -351,16 +333,16 @@ Item {
                 leftMargin: 2
                 verticalCenter: parent.verticalCenter
             }
-            spacing: 0
+            spacing: 2
             StyledText {
                 text: Translation.tr("Quick settings")
-                font.pixelSize: Appearance.font.pixelSize.normal
+                font.pixelSize: Appearance.font.pixelSize.huge
                 font.weight: Font.DemiBold
                 color: Appearance.colors.colOnLayer0
             }
             StyledText {
-                text: DateTime.longDate
-                font.pixelSize: Appearance.font.pixelSize.smaller
+                text: DateTime.collapsedCalendarFormat
+                font.pixelSize: Appearance.font.pixelSize.smallie
                 color: Appearance.colors.colSubtext
             }
         }
@@ -368,16 +350,14 @@ Item {
         ButtonGroup {
             id: systemButtonsRow
             anchors {
-                top: parent.top
-                bottom: parent.bottom
+                verticalCenter: parent.verticalCenter
                 right: parent.right
             }
             color: "transparent"
             padding: 0
-            spacing: 2
-            implicitHeight: 32
+            spacing: 8
 
-            QuickToggleButton {
+            HeaderButton {
                 toggled: false
                 buttonIcon: "restart_alt"
                 onClicked: {
@@ -388,7 +368,7 @@ Item {
                     text: Translation.tr("Reload Hyprland & Quickshell")
                 }
             }
-            QuickToggleButton {
+            HeaderButton {
                 toggled: false
                 buttonIcon: "settings"
                 onClicked: {
@@ -400,7 +380,7 @@ Item {
                     text: Translation.tr("Settings")
                 }
             }
-            QuickToggleButton {
+            HeaderButton {
                 toggled: false
                 buttonIcon: "power_settings_new"
                 onClicked: {

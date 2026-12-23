@@ -20,12 +20,12 @@ AbstractQuickPanel {
     }
     // the 4px grid
     property real spacing: 8
-    property real padding: 8
+    property real padding: 0
     readonly property real baseCellWidth: {
         const availableWidth = root.width - (root.padding * 2) - (root.spacing * (root.columns - 1))
         return Math.floor(availableWidth / root.columns)
     }
-    readonly property real baseCellHeight: 52
+    readonly property real baseCellHeight: 64
     // Cell width for a row whose toggles fill `used` of the columns: a short
     // last row widens its cells so it still spans the panel.
     function rowCellWidth(used) {
@@ -119,6 +119,9 @@ AbstractQuickPanel {
                     }
                     readonly property int usedColumns: (modelData ?? []).reduce((sum, t) => sum + (t?.size ?? 1), 0)
                     spacing: root.spacing
+                    // ButtonGroup counts the Repeater below as one more child
+                    // and adds a gap for it; take it off so rows end flush.
+                    width: contentWidth - spacing
 
                     Repeater {
                         model: ScriptModel {

@@ -9,14 +9,9 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
-    // the same card as the quick settings above it
-    radius: 12
-    color: Appearance.colors.colLayer1
-    border.width: 1
-    border.color: Appearance.colors.colOutlineVariant
+    color: "transparent"
 
     NotificationList {
         anchors.fill: parent
-        anchors.margins: 8
     }
 }

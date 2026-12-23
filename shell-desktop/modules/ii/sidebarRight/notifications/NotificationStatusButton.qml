@@ -8,12 +8,12 @@ GroupButton {
     property string buttonIcon: ""
     property string buttonText: ""
 
-    baseHeight: 32
-    baseWidth: content.implicitWidth + 36
+    baseHeight: 30
+    baseWidth: content.implicitWidth + 24
     clickedWidth: baseWidth + 4
 
-    buttonRadius: 0
-    buttonRadiusPressed: 0
+    buttonRadius: 15
+    buttonRadiusPressed: 10
     colBackground: Appearance.colors.colLayer2
     colBackgroundHover: Appearance.colors.colLayer2Hover
     colBackgroundActive: Appearance.colors.colLayer2Active
@@ -31,13 +31,13 @@ GroupButton {
             MaterialSymbol {
                 visible: buttonIcon !== ""
                 text: buttonIcon
-                iconSize: Appearance.font.pixelSize.larger
+                iconSize: 18
                 color: button.colText
             }
             StyledText {
                 visible: buttonText !== ""
                 text: buttonText
-                font.pixelSize: Appearance.font.pixelSize.small
+                font.pixelSize: Appearance.font.pixelSize.smaller
                 color: button.colText
             }
         }

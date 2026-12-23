@@ -33,6 +33,7 @@ Rectangle {
         dialogBackground.implicitHeight = show ? backgroundHeight : 0
     }
 
+    property real dialogRadius: 0
     property real dialogPadding: Appearance.rounding.large
 
     radius: 0
@@ -47,7 +48,7 @@ Rectangle {
     Rectangle {
         id: dialogBackground
         anchors.horizontalCenter: parent.horizontalCenter
-        radius: 0
+        radius: root.dialogRadius
         color: Appearance.colors.colLayer0Base
         border.width: 1
         border.color: Appearance.colors.colLayer0Border

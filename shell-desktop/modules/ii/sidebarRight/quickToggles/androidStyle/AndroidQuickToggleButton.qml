@@ -59,23 +59,33 @@ GroupButton {
     horizontalPadding: 12
     verticalPadding: 4
 
-    // Toren monochrome tiles (README, Design system): an active toggle is a
-    // tile of solid ink with paper-coloured text, an inactive one a quiet tile
-    // with a hairline edge. Colour never says "on"; contrast does. The ink and
-    // paper are the scheme's own on-surface and surface, so light and dark
-    // swap them and nothing here changes.
-    readonly property real tileRadius: 10 // the design scale's 10px step
-    readonly property color colInk: Appearance.colors.colOnLayer2
-    readonly property color colPaper: Appearance.m3colors.m3surface
-    colBackground: Appearance.colors.colLayer2
-    colBackgroundHover: Appearance.colors.colLayer2Hover
-    colBackgroundToggled: root.colInk
-    colBackgroundToggledHover: ColorUtils.mix(root.colInk, root.colPaper, 0.9)
-    colBackgroundToggledActive: ColorUtils.mix(root.colInk, root.colPaper, 0.8)
+    // The session menu's tile: an active toggle has an accent tint, edge and
+    // icon; an inactive one is a quiet tile.
+    readonly property real tileRadius: Appearance.rounding.small
+    readonly property bool lit: root.toggled && root.enabled
+    readonly property color accent: Appearance.colors.colPrimary
+    readonly property color ink: Appearance.colors.colOnLayer0
+    // Labels that fit a single cell. The power profile's name says nothing;
+    // which profile is on does.
+    readonly property string shortLabel: {
+        switch (root.buttonData?.type) {
+        case "powerProfile": return root.statusText;
+        case "mic": return Translation.tr("Microphone");
+        case "onScreenKeyboard": return Translation.tr("Keyboard");
+        case "cloudflareWarp": return "WARP";
+        default: return root.name;
+        }
+    }
+    colBackground: ColorUtils.transparentize(root.ink, 0.96)
+    colBackgroundHover: ColorUtils.transparentize(root.ink, 0.92)
+    colBackgroundActive: ColorUtils.transparentize(root.ink, 0.88)
+    colBackgroundToggled: ColorUtils.transparentize(root.accent, 0.86)
+    colBackgroundToggledHover: ColorUtils.transparentize(root.accent, 0.8)
+    colBackgroundToggledActive: ColorUtils.transparentize(root.accent, 0.74)
     buttonRadius: root.tileRadius
     buttonRadiusPressed: root.tileRadius
-    property color colText: (root.toggled && enabled) ? root.colPaper : ColorUtils.transparentize(root.colInk, enabled ? 0 : 0.6)
-    property color colIcon: colText
+    property color colText: ColorUtils.transparentize(root.lit ? root.ink : Appearance.colors.colOnLayer1, enabled ? 0 : 0.6)
+    property color colIcon: root.lit ? root.accent : root.colText
 
     onClicked: {
         if (root.expandedSize && root.altAction) root.altAction();
@@ -85,14 +95,28 @@ GroupButton {
     contentItem: Item {
         anchors.fill: parent
 
-        // Single cell (size 1): cleanly centered icon
-        MaterialSymbol {
+        // Single cell (size 1): icon over a small label
+        Column {
             visible: !root.expandedSize
             anchors.centerIn: parent
-            iconSize: 20
-            fill: root.toggled ? 1 : 0
-            color: root.colIcon
-            text: root.buttonIcon
+            width: parent.width - 10
+            spacing: 4
+
+            MaterialSymbol {
+                anchors.horizontalCenter: parent.horizontalCenter
+                iconSize: 22
+                fill: root.toggled ? 1 : 0
+                color: root.colIcon
+                text: root.buttonIcon
+            }
+            StyledText {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                font.pixelSize: 11
+                color: root.colText
+                text: root.shortLabel
+            }
         }
 
         // Expanded cell (size > 1): RowLayout with icon, text, and chevron
@@ -110,8 +134,8 @@ GroupButton {
                 hoverEnabled: true
                 acceptedButtons: !!root.altAction ? Qt.LeftButton : Qt.NoButton
                 Layout.alignment: Qt.AlignVCenter
-                implicitHeight: 32
-                implicitWidth: 32
+                implicitHeight: 38
+                implicitWidth: 38
                 cursorShape: !!root.altAction ? Qt.PointingHandCursor : Qt.ArrowCursor
 
                 onClicked: root.mainAction()
@@ -119,10 +143,10 @@ GroupButton {
                 Rectangle {
                     id: iconBackground
                     anchors.fill: parent
-                    radius: 8
-                    // a chip of the tile's own text colour, faint: paper on
-                    // an ink tile, ink on a quiet one
-                    color: ColorUtils.transparentize(root.colText, iconMouseArea.containsMouse ? 0.78 : 0.86)
+                    radius: height / 2
+                    color: root.lit
+                        ? ColorUtils.transparentize(root.accent, iconMouseArea.containsMouse ? 0.15 : 0)
+                        : ColorUtils.transparentize(root.ink, iconMouseArea.containsMouse ? 0.86 : 0.93)
 
                     Behavior on color {
                         animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
@@ -131,8 +155,8 @@ GroupButton {
                     MaterialSymbol {
                         anchors.centerIn: parent
                         fill: root.toggled ? 1 : 0
-                        iconSize: 18
-                        color: root.colIcon
+                        iconSize: 20
+                        color: root.lit ? Appearance.colors.colOnPrimary : root.colIcon
                         text: root.buttonIcon
                     }
                 }
@@ -163,7 +187,7 @@ GroupButton {
                         right: parent.right
                     }
                     font {
-                        pixelSize: Appearance.font.pixelSize.smallest
+                        pixelSize: 11
                         weight: 400
                     }
                     color: root.colText
@@ -186,12 +210,12 @@ GroupButton {
         }
     }
 
-    Rectangle { // Hairline edge on an inactive tile; an active one is solid ink
+    Rectangle { // Edge
         anchors.fill: parent
         color: "transparent"
         radius: root.tileRadius
         border.width: 1
-        border.color: root.toggled && root.enabled ? "transparent" : Appearance.colors.colOutlineVariant
+        border.color: root.lit ? ColorUtils.transparentize(root.accent, 0.55) : ColorUtils.transparentize(root.ink, 0.93)
         Behavior on border.color {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
         }
