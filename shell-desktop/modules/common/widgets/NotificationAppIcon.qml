@@ -14,20 +14,21 @@ MaterialShape { // App icon
     property bool isUrgent: urgency === NotificationUrgency.Critical
     property var image: ""
     property real materialIconScale: 0.57
-    property real appIconScale: 0.8
+    property real appIconScale: 0.62
     property real smallAppIconScale: 0.49
     property real materialIconSize: implicitSize * materialIconScale
     property real appIconSize: implicitSize * appIconScale
     property real smallAppIconSize: implicitSize * smallAppIconScale
 
     implicitSize: 38 * scale
-    property list<var> urgentShapes: [
-        MaterialShape.Shape.VerySunny,
-        MaterialShape.Shape.SoftBurst,
-    ]
-    shape: isUrgent ? urgentShapes[Math.floor(Math.random() * urgentShapes.length)] : MaterialShape.Shape.Circle
+    shape: MaterialShape.Shape.Circle
 
-    color: isUrgent ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSecondaryContainer
+    // An app's own icon sits on a neutral disc; a symbol takes the accent, or
+    // red when it is urgent.
+    readonly property color accent: isUrgent ? Appearance.colors.colError : Appearance.colors.colPrimary
+    color: isUrgent || root.appIcon == ""
+        ? ColorUtils.transparentize(root.accent, 0.84)
+        : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
     Loader {
         id: materialSymbolLoader
         active: root.appIcon == "" && root.image == ""
@@ -40,7 +41,8 @@ MaterialShape { // App icon
                     "priority_high" : guessedIcon
             }
             anchors.fill: parent
-            color: isUrgent ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colOnSecondaryContainer
+            color: root.accent
+            fill: 1
             iconSize: root.materialIconSize
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

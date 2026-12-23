@@ -15,8 +15,8 @@ Item { // Notification item area
     property bool expanded: false
     property bool onlyNotification: false
     property bool sharp: true // square corners
-    property real fontSize: Appearance.font.pixelSize.small
-    property real padding: onlyNotification ? 0 : 8
+    property real fontSize: Appearance.font.pixelSize.smallie
+    property real padding: onlyNotification ? 0 : 10
     property real summaryElideRatio: 0.85
 
     property real dragConfirmThreshold: 70 // Drag further to discard notification
@@ -146,9 +146,9 @@ Item { // Notification item area
 
         color: (expanded && !onlyNotification) ? 
             (notificationObject.urgency == NotificationUrgency.Critical) ? 
-                ColorUtils.mix(Appearance.colors.colSecondaryContainer, Appearance.colors.colLayer2, 0.35) :
-                (Appearance.colors.colLayer3) :
-            ColorUtils.transparentize(Appearance.colors.colLayer3)
+                ColorUtils.transparentize(Appearance.colors.colError, 0.9) :
+                ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.95) :
+            ColorUtils.transparentize(Appearance.colors.colOnLayer0, 1)
 
         implicitHeight: expanded ? (contentColumn.implicitHeight + padding * 2) : summaryRow.implicitHeight
         Behavior on implicitHeight {
@@ -175,7 +175,8 @@ Item { // Notification item area
                     Layout.fillWidth: summaryTextMetrics.width >= root.width * root.summaryElideRatio
                     visible: !root.onlyNotification
                     font.pixelSize: root.fontSize
-                    color: Appearance.colors.colOnLayer3
+                    font.weight: Font.Medium
+                    color: Appearance.colors.colOnLayer0
                     elide: Text.ElideRight
                     text: root.notificationObject.summary || ""
                 }
@@ -187,7 +188,7 @@ Item { // Notification item area
                         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
                     }
                     font.pixelSize: root.fontSize
-                    color: Appearance.colors.colSubtext
+                    color: Appearance.colors.colOnLayer1
                     elide: Text.ElideRight
                     wrapMode: Text.Wrap // Needed for proper eliding????
                     // two lines collapsed, so a message can be read without
@@ -213,7 +214,7 @@ Item { // Notification item area
                     }
                     Layout.fillWidth: true
                     font.pixelSize: root.fontSize
-                    color: Appearance.colors.colSubtext
+                    color: Appearance.colors.colOnLayer1
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
                     textFormat: Text.RichText
@@ -293,10 +294,9 @@ Item { // Notification item area
                                 }
 
                                 contentItem: MaterialSymbol {
-                                    iconSize: Appearance.font.pixelSize.larger
+                                    iconSize: 18
                                     horizontalAlignment: Text.AlignHCenter
-                                    color: (notificationObject.urgency == NotificationUrgency.Critical) ? 
-                                        Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
+                                    color: Appearance.colors.colOnLayer0
                                     text: "close"
                                 }
                             }
@@ -341,10 +341,9 @@ Item { // Notification item area
 
                                 contentItem: MaterialSymbol {
                                     id: copyIcon
-                                    iconSize: Appearance.font.pixelSize.larger
+                                    iconSize: 18
                                     horizontalAlignment: Text.AlignHCenter
-                                    color: (notificationObject.urgency == NotificationUrgency.Critical) ? 
-                                        Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
+                                    color: Appearance.colors.colOnLayer0
                                     text: "content_copy"
                                 }
                             }

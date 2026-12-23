@@ -23,7 +23,8 @@ MouseArea { // Notification group area
     })
     property bool expanded: false
     property bool popup: false
-    property real padding: 10
+    property real padding: 12
+    readonly property bool critical: notifications.some(n => n.urgency === NotificationUrgency.Critical.toString())
     implicitHeight: background.implicitHeight
 
     property real dragConfirmThreshold: 70 // Drag further to discard notification
@@ -126,13 +127,15 @@ MouseArea { // Notification group area
         id: background
         anchors.left: parent.left
         width: parent.width
-        color: popup ? Appearance.colors.colBackgroundSurfaceContainer : Appearance.colors.colLayer2
-        // Pop-ups keep their square, bordered toasts. In the sidebar each group
-        // is a quiet rounded card on the panel, matching the quick settings
-        // above it, without a border of its own inside the panel's border.
-        radius: root.popup ? 0 : 10
-        border.width: root.popup ? 1 : 0
-        border.color: Appearance.colors.colOutlineVariant
+        color: popup ? Appearance.colors.colLayer0Base : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
+        // A pop-up is a solid rounded card with a thin edge, like the quick
+        // settings panel; in that panel a group is one of its quiet tiles. A
+        // critical one has a red edge in both.
+        radius: root.popup ? Appearance.rounding.normal : Appearance.rounding.small
+        border.width: root.popup || root.critical ? 1 : 0
+        border.color: root.critical
+            ? ColorUtils.transparentize(Appearance.colors.colError, 0.5)
+            : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
         anchors.leftMargin: root.xOffset
 
         Behavior on anchors.leftMargin {
@@ -160,7 +163,7 @@ MouseArea { // Notification group area
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: root.padding
-            spacing: 10
+            spacing: 12
 
             NotificationAppIcon { // Icons
                 Layout.alignment: Qt.AlignTop
@@ -168,7 +171,7 @@ MouseArea { // Notification group area
                 image: root?.multipleNotifications ? "" : notificationGroup?.notifications[0]?.image ?? ""
                 appIcon: root.notificationGroup?.appIcon
                 summary: root.notificationGroup?.notifications[root.notificationCount - 1]?.summary
-                urgency: root.notifications.some(n => n.urgency === NotificationUrgency.Critical.toString()) ? 
+                urgency: root.critical ?
                     NotificationUrgency.Critical : NotificationUrgency.Normal
             }
 
@@ -201,22 +204,29 @@ MouseArea { // Notification group area
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                             text: (topRow.showAppName ?
-                                notificationGroup?.appName :
+                                `${notificationGroup?.appName ?? ""} · ${root.notificationCount}` :
                                 notificationGroup?.notifications[0]?.summary) || ""
                             font.pixelSize: topRow.showAppName ?
                                 topRow.fontSize :
                                 Appearance.font.pixelSize.small
+                            font.weight: topRow.showAppName ? Font.Medium : Font.DemiBold
                             color: topRow.showAppName ?
                                 Appearance.colors.colSubtext :
-                                Appearance.colors.colOnLayer2
+                                Appearance.colors.colOnLayer0
                         }
                         StyledText {
                             id: timeText
                             // Layout.fillWidth: true
-                            Layout.rightMargin: 10
+                            Layout.rightMargin: 8
+                            Layout.maximumWidth: 150
+                            elide: Text.ElideRight
                             horizontalAlignment: Text.AlignLeft
-                            text: NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time)
-                            font.pixelSize: topRow.fontSize
+                            text: {
+                                const time = NotificationUtils.getFriendlyNotifTimeString(root.notificationGroup?.time);
+                                const app = root.notificationGroup?.appName ?? "";
+                                return topRow.showAppName || app === "" ? time : `${app} · ${time}`;
+                            }
+                            font.pixelSize: 11
                             color: Appearance.colors.colSubtext
                         }
                     }
@@ -228,7 +238,6 @@ MouseArea { // Notification group area
                         expanded: root.expanded
                         closeMode: !root.isDiagnosticAlert
                         fontSize: topRow.fontSize
-                        buttonRadius: root.popup ? 0 : 8
                         onClicked: {
                             if (root.isDiagnosticAlert) root.toggleExpanded();
                             else root.destroyWithAnimation();
@@ -269,7 +278,7 @@ MouseArea { // Notification group area
                         notificationObject: modelData
                         expanded: root.expanded
                         onlyNotification: (root.notificationCount === 1)
-                        sharp: root.popup
+                        sharp: false
                         visible: root.expanded || (index < 1)
                         anchors.left: parent?.left
                         anchors.right: parent?.right

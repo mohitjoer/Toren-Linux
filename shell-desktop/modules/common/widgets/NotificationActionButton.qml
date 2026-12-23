@@ -1,4 +1,5 @@
 import qs.modules.common
+import qs.modules.common.functions
 import qs.services
 import QtQuick
 import Quickshell.Services.Notifications
@@ -8,17 +9,19 @@ RippleButton {
     property string buttonText
     property string urgency
 
-    implicitHeight: 34
+    implicitHeight: 32
     leftPadding: 15
     rightPadding: 15
     buttonRadius: Appearance.rounding.small
-    colBackground: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer4
-    colBackgroundHover: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer4Hover
-    colRipple: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainerActive : Appearance.colors.colLayer4Active
+    colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
+    colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.86)
+    colRipple: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.78)
 
     contentItem: StyledText {
         horizontalAlignment: Text.AlignHCenter
         text: buttonText
-        color: (urgency == NotificationUrgency.Critical) ? Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
+        font.pixelSize: Appearance.font.pixelSize.smallie
+        font.weight: Font.Medium
+        color: Appearance.colors.colOnLayer0
     }
 }

@@ -9,8 +9,7 @@ StyledListView { // Scrollable window
     id: root
     property bool popup: false
 
-    // the sidebar's cards sit on the 4px grid; pop-ups keep their tight stack
-    spacing: root.popup ? 3 : 8
+    spacing: 8
 
     model: ScriptModel {
         values: root.popup ? Notifications.popupAppNameList : Notifications.appNameList
