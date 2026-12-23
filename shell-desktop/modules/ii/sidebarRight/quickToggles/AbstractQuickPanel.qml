@@ -13,4 +13,5 @@ Rectangle {
     signal openBluetoothDialog()
     signal openNightLightDialog()
     signal openWifiDialog()
+    signal openDnsDialog()
 }

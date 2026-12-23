@@ -34,6 +34,8 @@ AbstractQuickPanel {
         GameMode {}
         IdleInhibitor {}
         EasyEffectsToggle {}
-        CloudflareWarp {}
+        DnsToggle {
+            onClicked: root.openDnsDialog()
+        }
     }
 }

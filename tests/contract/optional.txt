@@ -14,7 +14,6 @@ checkupdates           # Arch checkupdates fallback in Updates.qml
 kitty                  # terminal emulator fallback in qsbar
 kdialog                # fallback file dialog in shot/vm/wallpaper-ui
 deactivate             # Python venv deactivate in token-from-key-venv.sh
-warp-cli               # Cloudflare WARP quick toggle in CloudflareWarpToggle.qml
 ydotool                # virtual keyboard daemon in Ydotool.qml
 easyeffects            # audio effects quick toggle in EasyEffectsToggle.qml
 inxi                   # hardware info tool in qsbar Theme.qml

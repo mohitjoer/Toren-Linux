@@ -34,10 +34,10 @@ AbstractQuickPanel {
     }
 
     // Toggles
-    readonly property list<string> availableToggleTypes: ["network", "bluetooth", "idleInhibitor", "nightLight", "darkMode", "cloudflareWarp", "screenSnip", "onScreenKeyboard", "mic", "audio", "notifications", "powerProfile"]
+    readonly property list<string> availableToggleTypes: ["network", "bluetooth", "idleInhibitor", "nightLight", "darkMode", "dns", "screenSnip", "onScreenKeyboard", "mic", "audio", "notifications", "powerProfile"]
     // Toggles Toren no longer offers. They are dropped from a saved layout
     // too, so an older config does not keep showing them.
-    readonly property list<string> removedToggleTypes: ["gameMode", "colorPicker", "musicRecognition", "antiFlashbang", "easyEffects"]
+    readonly property list<string> removedToggleTypes: ["gameMode", "colorPicker", "musicRecognition", "antiFlashbang", "easyEffects", "cloudflareWarp"]
     // The panel has no edit mode: every toggle Toren offers is shown. A saved
     // layout keeps its order; any toggle missing from it is added at the end.
     function syncToggles() {
@@ -138,6 +138,7 @@ AbstractQuickPanel {
                             onOpenBluetoothDialog: root.openBluetoothDialog()
                             onOpenNightLightDialog: root.openNightLightDialog()
                             onOpenWifiDialog: root.openWifiDialog()
+                            onOpenDnsDialog: root.openDnsDialog()
                         }
                     }
                 }

@@ -28,6 +28,11 @@ Rectangle {
     }
     visible: dialogBackground.implicitHeight > 0
 
+    // For a dialog whose content grows or shrinks while it is open
+    function resize() {
+        dialogBackground.implicitHeight = backgroundHeight
+    }
+
     onShowChanged: {
         dialogBackgroundHeightAnimation.easing.bezierCurve = (show ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel)
         dialogBackground.implicitHeight = show ? backgroundHeight : 0

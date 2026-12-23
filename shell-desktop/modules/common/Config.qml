@@ -517,7 +517,7 @@ Singleton {
                             { "size": 1, "type": "darkMode" },
                             { "size": 1, "type": "screenSnip" },
                             { "size": 1, "type": "onScreenKeyboard" },
-                            { "size": 1, "type": "cloudflareWarp" }
+                            { "size": 1, "type": "dns" }
                         ]
                     }
                 }
@@ -602,7 +602,7 @@ Singleton {
                     property bool leftAlignApps: false
                 }
                 property JsonObject actionCenter: JsonObject {
-                    property list<string> toggles: [ "network", "bluetooth", "easyEffects", "powerProfile", "idleInhibitor", "nightLight", "darkMode", "antiFlashbang", "cloudflareWarp", "mic", "musicRecognition", "notifications", "onScreenKeyboard", "gameMode", "screenSnip", "colorPicker" ]
+                    property list<string> toggles: [ "network", "bluetooth", "easyEffects", "powerProfile", "idleInhibitor", "nightLight", "darkMode", "antiFlashbang", "mic", "musicRecognition", "notifications", "onScreenKeyboard", "gameMode", "screenSnip", "colorPicker" ]
                 }
                 property JsonObject calendar: JsonObject {
                     property bool force2CharDayOfWeek: true

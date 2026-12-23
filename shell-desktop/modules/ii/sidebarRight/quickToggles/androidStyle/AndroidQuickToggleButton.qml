@@ -72,7 +72,7 @@ GroupButton {
         case "powerProfile": return root.statusText;
         case "mic": return Translation.tr("Microphone");
         case "onScreenKeyboard": return Translation.tr("Keyboard");
-        case "cloudflareWarp": return "WARP";
+        case "dns": return ["cloudflare", "google"].includes(Dns.provider) ? root.statusText : root.name;
         default: return root.name;
         }
     }
