@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import qs.Ui
@@ -180,6 +181,32 @@ Item {
         }
         onError: if (pg.sending !== "") pg.sendDone(I18n.tr("the phone service stopped"))
     }
+    // a QR code works for as long as this stays connected
+    Line {
+        id: qr
+        property var rows: []
+        function start() {
+            pg.error = "";
+            queued = "{\"do\":\"invite\"}\n";
+            connected = true;
+        }
+        function stop() {
+            connected = false;
+            rows = [];
+        }
+        parser: SplitParser {
+            onRead: line => {
+                try {
+                    var v = JSON.parse(line);
+                    if (v.rows) { qr.rows = v.rows; return; }
+                    if (v.error) pg.error = I18n.tr("That code no longer works. Show a new one.");
+                } catch (e) { }
+                qr.stop();
+            }
+        }
+        onError: qr.rows = []
+    }
+    onVisibleChanged: if (!visible) qr.stop()
     Timer { id: forgetTimer; interval: 5000; onTriggered: pg.confirmForget = "" }
 
     Column {
@@ -403,6 +430,55 @@ Item {
                 title: I18n.tr("ADD A PHONE")
                 collapsible: false
 
+                SettingRow {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    label: I18n.tr("Scan a code")
+                    desc: qr.rows.length > 0
+                        ? I18n.tr("Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.")
+                        : I18n.tr("The phone opens a page to get the Toren Connect app, or to connect if it has it.")
+                    controlWidth: qrBtn.width
+                    Btn {
+                        id: qrBtn
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: qr.rows.length > 0 ? I18n.tr("Hide") : I18n.tr("Show code")
+                        primary: qr.rows.length === 0
+                        onAct: qr.rows.length > 0 ? qr.stop() : qr.start()
+                    }
+                }
+                Item {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    visible: qr.rows.length > 0
+                    height: visible ? paper.height + Tokens.s5 * 2 : 0
+                    // always dark on white: cameras need it
+                    Rectangle {
+                        id: paper
+                        readonly property int n: qr.rows.length + 8
+                        readonly property int dot: n > 8 ? Math.max(3, Math.floor(Math.min(parent.width - Tokens.s5 * 2, 300) / n)) : 0
+                        // each run of dark squares as one bar
+                        readonly property string outline: {
+                            var d = "";
+                            for (var y = 0; y < qr.rows.length; y++) {
+                                var bars = /1+/g, m;
+                                while ((m = bars.exec(qr.rows[y])) !== null) {
+                                    var w = m[0].length * dot;
+                                    d += "M" + (m.index + 4) * dot + " " + (y + 4) * dot + "h" + w + "v" + dot + "h-" + w + "z";
+                                }
+                            }
+                            return d || "M0 0";
+                        }
+                        anchors.centerIn: parent
+                        width: n * dot; height: width
+                        color: "white"
+                        Shape {
+                            anchors.fill: parent
+                            ShapePath {
+                                strokeWidth: -1
+                                fillColor: "black"
+                                PathSvg { path: paper.outline }
+                            }
+                        }
+                    }
+                }
                 Repeater {
                     model: pg.strangers
                     SettingRow {
@@ -410,7 +486,7 @@ Item {
                         required property var modelData
                         required property int index
                         anchors.left: parent.left; anchors.right: parent.right
-                        divider: index > 0
+                        divider: true
                         label: modelData.name
                         desc: modelData.pairing ? I18n.tr("Pairing…")
                             : modelData.note ? modelData.note
@@ -428,7 +504,7 @@ Item {
                 }
                 SettingRow {
                     anchors.left: parent.left; anchors.right: parent.right
-                    divider: pg.strangers.length > 0
+                    divider: true
                     label: pg.devices.length > 0 ? I18n.tr("Another phone") : I18n.tr("Looking for phones…")
                     desc: I18n.tr("Open the KDE Connect app on the phone, on the same Wi-Fi as this computer.")
                     controlWidth: lookBtn.width

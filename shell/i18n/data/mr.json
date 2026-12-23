@@ -5232,5 +5232,10 @@
   "Show the phone's notifications": "Show the phone's notifications",
   "Dismiss one here and it goes away on the phone too. The app needs notification access on the phone.": "Dismiss one here and it goes away on the phone too. The app needs notification access on the phone.",
   "Share the clipboard": "Share the clipboard",
-  "Text you copy here goes to the phone. From the phone, tap Send clipboard in the app.": "Text you copy here goes to the phone. From the phone, tap Send clipboard in the app."
+  "Text you copy here goes to the phone. From the phone, tap Send clipboard in the app.": "Text you copy here goes to the phone. From the phone, tap Send clipboard in the app.",
+  "That code no longer works. Show a new one.": "That code no longer works. Show a new one.",
+  "Scan a code": "Scan a code",
+  "Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.": "Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.",
+  "The phone opens a page to get the Toren Connect app, or to connect if it has it.": "The phone opens a page to get the Toren Connect app, or to connect if it has it.",
+  "Show code": "Show code"
 }
