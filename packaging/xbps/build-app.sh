@@ -1,9 +1,10 @@
 #!/bin/sh
-# Put one of Toren's own desktop apps into a directory: the published Linux
+# Put one of Toren's own programs into a directory: the published Linux
 # binary, or a build from source.
 #
 # Usage: packaging/xbps/build-app.sh APP OUT_DIR [SRC]
-#   APP      yazi (Toren Files) or viewer (Toren Viewer)
+#   APP      yazi (Toren Files), viewer (Toren Viewer) or connect (the phone
+#            service)
 #   OUT_DIR  directory the toren-APP binary is written to
 #   SRC      Toren-APP checkout to build instead of downloading (default:
 #            $TOREN_APP_SRC, or a checkout beside this repository)
@@ -25,10 +26,13 @@ set -eu
 APP=${1:?usage: build-app.sh APP OUT_DIR [SRC]}
 OUT_DIR=${2:?usage: build-app.sh APP OUT_DIR [SRC]}
 SRC=${3:-${TOREN_APP_SRC:-}}
-# CRATE is the cargo package, MANIFEST the file that tells its checkout
+# CRATE is the cargo package, MANIFEST the file that tells its checkout, and
+# WORKSPACE the folder of the checkout that cargo runs in
+WORKSPACE=.
 case $APP in
 yazi) CRATE=yazi-gui MANIFEST=yazi-gui/Cargo.toml ;;
 viewer) CRATE=toren-viewer MANIFEST=src/player.rs ;;
+connect) CRATE=toren-connect MANIFEST=pc/Cargo.toml WORKSPACE=pc ;;
 *) echo "build-app: unknown app: $APP" >&2; exit 2 ;;
 esac
 BIN=toren-$APP
@@ -110,7 +114,7 @@ fi
 SRC=$(CDPATH='' cd -- "$SRC" && pwd)
 
 echo "build-app: building $BIN from $SRC"
-cargo build --release --locked -p "$CRATE" --manifest-path "$SRC/Cargo.toml" --target-dir "$TMP/target"
+cargo build --release --locked -p "$CRATE" --manifest-path "$SRC/$WORKSPACE/Cargo.toml" --target-dir "$TMP/target"
 cp "$TMP/target/release/$BIN" "$OUT_DIR/$BIN"
 if [ -n "$commit" ]; then
 	record "$commit"

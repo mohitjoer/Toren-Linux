@@ -111,6 +111,12 @@ if [ ! -x "$TARGET_ROOT/usr/bin/toren-viewer" ] || [ ! -f "$TARGET_ROOT/usr/shar
 	failed=$((failed + 1))
 fi
 
+# The phone service behind Settings > Phone
+if [ ! -x "$TARGET_ROOT/usr/bin/toren-connect" ]; then
+	echo "::error::Toren Connect (toren-connect) is missing: phones cannot connect!"
+	failed=$((failed + 1))
+fi
+
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then
 	echo "::error::Plymouth label.so is missing from /usr/lib/plymouth!"

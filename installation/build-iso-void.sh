@@ -715,6 +715,9 @@ echo "build-iso-void: building Toren control binaries..."
 	# Toren Viewer (https://github.com/Toren-Linux/Toren-viewer) opens pictures,
 	# documents, video and sound: the default app for all of them.
 	sh "$REPO_ROOT/packaging/xbps/build-app.sh" viewer "$INCLUDE_DIR/usr/bin"
+	# Toren Connect (https://github.com/Toren-Linux/Toren-connect) links a
+	# phone. It stays off until it is turned on in Settings > Phone.
+	sh "$REPO_ROOT/packaging/xbps/build-app.sh" connect "$INCLUDE_DIR/usr/bin"
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks

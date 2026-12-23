@@ -22,7 +22,7 @@ run() {
 		sh "$t/repo/packaging/xbps/build-app.sh" "$app" "$t/out" >"$t/log" 2>&1
 }
 
-for app in yazi viewer; do
+for app in yazi viewer connect; do
 	rm -f "$t/stamp" "$t/rel"/*
 	commit=0123456789abcdef0123456789abcdef01234567
 	gz=$t/rel/toren-$app-$commit-x86_64.gz

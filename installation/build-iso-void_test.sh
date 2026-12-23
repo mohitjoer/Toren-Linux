@@ -89,6 +89,7 @@ if ! sh -n "$REPO_ROOT/packaging/xbps/build-prowl.sh"; then
 fi
 grep -Fq 'packaging/xbps/build-app.sh" yazi' "$SCRIPT"
 grep -Fq 'packaging/xbps/build-app.sh" viewer' "$SCRIPT"
+grep -Fq 'packaging/xbps/build-app.sh" connect' "$SCRIPT"
 sh "$REPO_ROOT/packaging/xbps/build-app_test.sh"
 grep -Fq 'packaging/xbps/build-brave.sh" "$BRAVE_REPO"' "$SCRIPT"
 grep -Eq '^[[:space:]]+- brave-browser( |$)' "$MANIFEST"

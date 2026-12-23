@@ -8,7 +8,8 @@
 #   ROOT           the system to apply to (default /); a directory for tests
 #   --no-packages  do not install packages new in system/packages-void.yaml
 #   --no-build     do not rebuild the control binaries (the Rust workspace
-#                  tools, toren-store, toren-prowl, toren-yazi, toren-viewer)
+#                  tools, toren-store, toren-prowl, toren-yazi, toren-viewer,
+#                  toren-connect)
 #
 # Runs as root. Mirrors the repository-to-system copies in
 # installation/build-iso-void.sh; installation/apply-repo_test.sh fails if the
@@ -316,11 +317,11 @@ if [ "$BUILD" -eq 1 ]; then
 		sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
 			warn "toren-prowl did not build; the installed one is unchanged"
 	fi
-	# Toren Files and Toren Viewer are published as ready-made binaries, so
+	# Toren Files, Toren Viewer and Toren Connect are published as ready-made binaries, so
 	# they need no cargo. A running system records the commit it installed, so
 	# an update downloads one only when it changed.
 	[ "$ROOT" != "" ] || mkdir -p /var/cache/toren
-	for app in yazi viewer; do
+	for app in yazi viewer connect; do
 		stamp=""
 		if [ "$ROOT" = "" ]; then
 			stamp=/var/cache/toren/toren-$app.commit
@@ -338,7 +339,7 @@ if [ "$BUILD" -eq 1 ]; then
 			install -m 0755 "$b" "$ROOT/usr/bin/.$(basename "$b").new"
 			mv -f "$ROOT/usr/bin/.$(basename "$b").new" "$ROOT/usr/bin/$(basename "$b")"
 		done
-		for app in yazi viewer; do
+		for app in yazi viewer connect; do
 			stamp=/var/cache/toren/toren-$app.commit
 			if [ "$ROOT" = "" ] && [ -f "$stamp.new" ]; then
 				mv -f "$stamp.new" "$stamp"

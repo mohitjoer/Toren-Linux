@@ -5,6 +5,12 @@
   screen, screenshots, search, battery and notifications, on the Desktop
   page) and the system (displays, connections, input, keybinds, graphics and
   power, window manager, updates, and **Agents**).
+- **Devices > Phone**: connect an Android phone or an iPhone. Turn on **Connect
+  to phones**, click **Show code**, and scan it with the phone's camera; the page
+  that opens has the Toren Connect app. Then the phone's notifications, calls,
+  music and battery show up here, and files, links and text go both ways, over
+  Wi-Fi or Bluetooth. Each part has its own switch on that page. In a terminal:
+  `toren-connect --help`.
 - **System > Default apps**: which app opens links, pictures, music, PDFs, text
   and so on. In a terminal: `toren default-apps`.
 - **System > Startup apps**: apps that start when you log in.
