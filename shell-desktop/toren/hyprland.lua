@@ -93,3 +93,4 @@ hl.layer_rule({ match = { namespace = "quickshell:reloadPopup" }, animation = "s
 hl.layer_rule({ match = { namespace = "quickshell:regionSelector" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "quickshell:sidebarLeft" }, animation = "slide left" })
 hl.layer_rule({ match = { namespace = "quickshell:sidebarRight" }, animation = "slide right" })
+hl.layer_rule({ match = { namespace = "toren:workspaces" }, blur = true, xray = 0, ignore_alpha = 0, animation = "fade" })

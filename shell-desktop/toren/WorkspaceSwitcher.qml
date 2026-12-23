@@ -216,9 +216,19 @@ PanelWindow {
         return { cols: best.cols, w: best.w, h: best.w / aspect };
     }
 
+    // Glass: Hyprland blurs what is behind (the toren:workspaces layer rule),
+    // this tints it and lays a sheen from the top edge.
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.45)
+        color: Qt.rgba(0, 0, 0, 0.6)
+    }
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.16) }
+            GradientStop { position: 0.35; color: Qt.rgba(1, 1, 1, 0.05) }
+            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.02) }
+        }
     }
 
     TapHandler {
@@ -313,7 +323,7 @@ PanelWindow {
                     height: switcher.grid.h
                     radius: 0
                     clip: true
-                    color: Appearance.colors.colLayer0
+                    color: tile.modelData.isNew ? Qt.rgba(1, 1, 1, tile.picked ? 0.14 : 0.07) : Appearance.colors.colLayer0
 
                     Image {
                         visible: !tile.modelData.isNew
@@ -369,7 +379,7 @@ PanelWindow {
                         visible: tile.modelData.isNew
                         anchors.centerIn: parent
                         text: "+"
-                        color: tile.picked ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+                        color: Qt.rgba(1, 1, 1, tile.picked ? 1 : 0.75) // the glass is dark in every theme
                         font.pixelSize: 44
                         font.weight: Font.Light
                     }
@@ -394,7 +404,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: text !== ""
                         text: tile.modelData.isNew ? qsTr("New workspace") : tile.current ? qsTr("Here") : ""
-                        color: tile.picked ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+                        color: Qt.rgba(1, 1, 1, tile.picked ? 1 : 0.75) // the glass is dark in every theme
                         font.pixelSize: 12
                         font.weight: tile.picked ? Font.DemiBold : Font.Normal
                     }
