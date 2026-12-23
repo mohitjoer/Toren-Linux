@@ -612,5 +612,10 @@
   "DNS: %1": "DNS: %1",
   "Your network's own DNS": "Your network's own DNS",
   "Type an address": "Type an address",
-  "DNS address": "DNS address"
+  "DNS address": "DNS address",
+  "Reply": "Reply",
+  "Send": "Send",
+  "Write a reply": "Write a reply",
+  "Make it ring": "Make it ring",
+  "Send a file": "Send a file"
 }

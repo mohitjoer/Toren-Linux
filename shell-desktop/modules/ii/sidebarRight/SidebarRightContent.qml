@@ -199,6 +199,10 @@ Item {
                 }
             }
 
+            PhoneRow {
+                Layout.fillWidth: true
+            }
+
             CenterWidgetGroup {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.fillHeight: true
