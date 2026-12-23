@@ -38,7 +38,7 @@ Rectangle {
         id: lab
         anchors.centerIn: parent
         text: Tokens.sentence(btn.text)
-        color: btn.primary && btn.armed ? (Tokens.cards ? Tokens.onSun : Tokens.inkOnBone) : Tokens.ink
+        color: btn.primary && btn.armed ? (Tokens.cards ? Tokens.inkOnSun : Tokens.inkOnBone) : Tokens.ink
         font.family: Tokens.ui
         font.pixelSize: btn.compact ? 10 : (Tokens.cards ? 12 : 11)
         font.weight: Font.Medium

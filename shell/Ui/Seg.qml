@@ -91,7 +91,7 @@ Item {
                     id: lab
                     anchors.centerIn: parent
                     text: seg.glyphFor(parent.modelData) + I18n.tr(parent.modelData)
-                    color: parent.on ? (Tokens.cards ? Tokens.onSun : Tokens.inkOnBone) : Tokens.inkDim
+                    color: parent.on ? (Tokens.cards ? Tokens.inkOnSun : Tokens.inkOnBone) : Tokens.inkDim
                     font.family: Tokens.ui
                     font.pixelSize: Tokens.cards ? 11 : 10
                     font.weight: Font.Medium

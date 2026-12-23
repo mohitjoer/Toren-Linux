@@ -42,7 +42,7 @@ Rectangle {
         antialiasing: Tokens.cards
         // off is a dim knob on a hairline track, not an empty outline: the state
         // has to be readable at a glance, which an outlined box is not.
-        color: Tokens.cards ? (sw.on ? Tokens.onSun : Tokens.inkDim) : (sw.on ? Tokens.ink : Tokens.inkDim)
+        color: Tokens.cards ? (sw.on ? Tokens.inkOnSun : Tokens.inkDim) : (sw.on ? Tokens.ink : Tokens.inkDim)
         border.width: 0
         Behavior on x { NumberAnimation { duration: Tokens.snap; easing.type: Tokens.easeSnap } }
     }

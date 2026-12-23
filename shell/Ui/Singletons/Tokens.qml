@@ -113,7 +113,8 @@ Singleton {
     readonly property color sun: role("primary", "#e2342a")
     readonly property color sunDeep: Qt.darker(sun, 1.3)
     // text and icons drawn on a filled accent (a selected segment, a switch knob)
-    readonly property color onSun: role("onPrimary", light ? "#ffffff" : "#1a1a1a")
+    // Never name it on<Capital>: QML reads that as a signal handler and drops the value.
+    readonly property color inkOnSun: role("onPrimary", light ? "#ffffff" : "#1a1a1a")
     readonly property color alert: "#e2342a"
     readonly property color err: alert
     // fixed traffic-light yellow for a non-destructive window control (minimise)
