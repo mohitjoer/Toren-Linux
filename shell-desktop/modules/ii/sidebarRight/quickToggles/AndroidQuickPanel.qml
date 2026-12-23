@@ -18,14 +18,13 @@ AbstractQuickPanel {
     Behavior on implicitHeight {
         animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
     }
-    // the 4px grid
-    property real spacing: 8
+    property real spacing: 6
     property real padding: 0
     readonly property real baseCellWidth: {
         const availableWidth = root.width - (root.padding * 2) - (root.spacing * (root.columns - 1))
         return Math.floor(availableWidth / root.columns)
     }
-    readonly property real baseCellHeight: 64
+    readonly property real baseCellHeight: 48
     // Cell width for a row whose toggles fill `used` of the columns: a short
     // last row widens its cells so it still spans the panel.
     function rowCellWidth(used) {

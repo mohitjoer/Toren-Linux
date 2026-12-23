@@ -23,7 +23,7 @@ import qs.modules.ii.sidebarRight.wifiNetworks
 Item {
     id: root
     property int sidebarWidth: Appearance.sizes.sidebarWidth
-    property int sidebarPadding: 16
+    property int sidebarPadding: 14
     property bool showAudioOutputDialog: false
     property bool showAudioInputDialog: false
     property bool showBluetoothDialog: false
@@ -65,7 +65,7 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: sidebarPadding
-            spacing: 14
+            spacing: 10
 
             SystemButtonRow {
                 Layout.fillHeight: false
@@ -102,7 +102,7 @@ Item {
                 Layout.fillWidth: true
                 radius: Appearance.rounding.small
                 color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
-                implicitHeight: 44
+                implicitHeight: 38
 
                 readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
                 property var layouts: ({})
@@ -129,8 +129,8 @@ Item {
                 RowLayout {
                     id: layoutCol
                     anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 6
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 5
                     spacing: 4
 
                     StyledText {
@@ -156,8 +156,8 @@ Item {
                             id: btn
                             required property var modelData
                             required property int index
-                            implicitWidth: 40
-                            implicitHeight: 32
+                            implicitWidth: 38
+                            implicitHeight: 28
                             radius: Appearance.rounding.verysmall
                             readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
                             readonly property color colInk: Appearance.colors.colPrimary
@@ -314,10 +314,10 @@ Item {
     }
 
     component HeaderButton: QuickToggleButton {
-        baseWidth: 36
-        baseHeight: 36
+        baseWidth: 32
+        baseHeight: 32
         clickedWidth: baseWidth + 6
-        buttonRadius: 18
+        buttonRadius: 16
         buttonRadiusPressed: 12
         colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
         colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
@@ -325,7 +325,7 @@ Item {
     }
 
     component SystemButtonRow: Item {
-        implicitHeight: 48
+        implicitHeight: 42
 
         Column {
             anchors {

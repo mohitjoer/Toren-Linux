@@ -9,7 +9,8 @@ import Quickshell.Hyprland
 
 Scope {
     id: root
-    property int sidebarWidth: Appearance.sizes.sidebarWidth
+    // Four whole-pixel tile columns fit this width exactly, so the edges line up.
+    property int sidebarWidth: 401
 
     PanelWindow {
         id: panelWindow
@@ -52,9 +53,10 @@ Scope {
                 fill: parent
                 margins: Appearance.sizes.hyprlandGapsOut
                 leftMargin: Appearance.sizes.elevationMargin
+                // Clear of the screen edge, so the panel reads as floating.
+                bottomMargin: 24
             }
             width: sidebarWidth - Appearance.sizes.hyprlandGapsOut - Appearance.sizes.elevationMargin
-            height: parent.height - Appearance.sizes.hyprlandGapsOut * 2
 
             focus: GlobalStates.sidebarRightOpen
             Keys.onPressed: event => {

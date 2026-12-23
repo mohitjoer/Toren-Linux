@@ -56,7 +56,7 @@ GroupButton {
 
     enabled: available || editMode
     padding: 4
-    horizontalPadding: 12
+    horizontalPadding: 10
     verticalPadding: 4
 
     // The session menu's tile: an active toggle has an accent tint, edge and
@@ -99,12 +99,12 @@ GroupButton {
         Column {
             visible: !root.expandedSize
             anchors.centerIn: parent
-            width: parent.width - 10
-            spacing: 4
+            width: parent.width - 8
+            spacing: 1
 
             MaterialSymbol {
                 anchors.horizontalCenter: parent.horizontalCenter
-                iconSize: 22
+                iconSize: 18
                 fill: root.toggled ? 1 : 0
                 color: root.colIcon
                 text: root.buttonIcon
@@ -134,8 +134,8 @@ GroupButton {
                 hoverEnabled: true
                 acceptedButtons: !!root.altAction ? Qt.LeftButton : Qt.NoButton
                 Layout.alignment: Qt.AlignVCenter
-                implicitHeight: 38
-                implicitWidth: 38
+                implicitHeight: 30
+                implicitWidth: 30
                 cursorShape: !!root.altAction ? Qt.PointingHandCursor : Qt.ArrowCursor
 
                 onClicked: root.mainAction()
@@ -155,7 +155,7 @@ GroupButton {
                     MaterialSymbol {
                         anchors.centerIn: parent
                         fill: root.toggled ? 1 : 0
-                        iconSize: 20
+                        iconSize: 17
                         color: root.lit ? Appearance.colors.colOnPrimary : root.colIcon
                         text: root.buttonIcon
                     }

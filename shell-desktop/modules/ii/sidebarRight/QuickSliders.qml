@@ -24,7 +24,7 @@ Rectangle {
 
     Column {
         id: contentItem
-        spacing: 4
+        spacing: 0
         anchors {
             fill: parent
             leftMargin: root.horizontalPadding
@@ -110,14 +110,14 @@ Rectangle {
         spacing: 12
 
         MaterialSymbol {
-            iconSize: 20
+            iconSize: 18
             color: Appearance.colors.colOnLayer1
             text: quickSlider.materialSymbol
         }
         StyledSlider {
             id: slider
             Layout.fillWidth: true
-            implicitHeight: 32
+            implicitHeight: 26
             configuration: StyledSlider.Configuration.S
             trackColor: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.9)
             stopIndicatorValues: []
