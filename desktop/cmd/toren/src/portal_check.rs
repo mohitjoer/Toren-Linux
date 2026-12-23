@@ -1,5 +1,4 @@
-//! Inline portal resolve, registration, unit, and interface checks.
-//! Copied from toren-portal so this crate does not add a lockfile dependency.
+//! Portal resolve, registration, unit, and interface checks.
 
 use std::collections::HashMap;
 use std::fs;
@@ -602,3 +601,6 @@ fn declares_interface(portal_file: &str, impl_name: &str) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod tests;

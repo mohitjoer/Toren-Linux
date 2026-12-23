@@ -1,8 +1,7 @@
 # Wallpaper
 
-`toren-wallpaper` owns the wallpaper. It is a Go daemon (`desktop/cmd/toren-wallpaper`, runit user
-service `system/runit/user-services/toren-wallpaper`; `desktop/internal/svcmgr/svcmgr.go` maps the
-legacy `toren-wallpaper.service` unit name onto it) ported from another project's wallpaper daemon; the picker is the ported
+`toren-wallpaper` owns the wallpaper. It is a Rust daemon (`desktop/cmd/toren-wallpaper`, runit user
+service `system/runit/user-services/toren-wallpaper`) ported from another project's wallpaper daemon; the picker is the ported
 wall-ui (itself the skwd-wall picker), and the shell draws what the daemon publishes.
 
 | Part                                                            | Where                                                                                           |
