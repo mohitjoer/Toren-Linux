@@ -24,7 +24,9 @@ hl.layer_rule({
     match = { namespace = "^wallpaper-selector-parallel$" },
     no_anim = true,
     blur = true,
-    ignore_alpha = 0.05,
+    -- Above the soft shadow under its bars: blurring there too draws a hard rim
+    -- around them.
+    ignore_alpha = 0.5,
 })
 hl.layer_rule({
     match = { namespace = "^(quickshell|bar.*|dock.*|toren-.*)$" },
