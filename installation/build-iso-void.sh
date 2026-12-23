@@ -695,6 +695,10 @@ echo "build-iso-void: building Toren control binaries..."
 	# machine; packaging/xbps/toren-prowl/template builds it as a package.
 	sh "$REPO_ROOT/packaging/xbps/build-prowl.sh" "$INCLUDE_DIR/usr/bin" ||
 		echo "build-iso-void: toren-prowl did not build; the image will not ship it" >&2
+
+	# Toren Files (https://github.com/Toren-Linux/Toren-yazi) is the only file
+	# manager in the image, so an image without it is not built.
+	sh "$REPO_ROOT/packaging/xbps/build-yazi.sh" "$INCLUDE_DIR/usr/bin"
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks

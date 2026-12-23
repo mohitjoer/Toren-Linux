@@ -64,9 +64,11 @@ mkdir -p \
 printf '#!/bin/sh\necho "toren-e2e $0"\n' > "$STAGE/usr/bin/toren"
 printf '#!/bin/sh\nexec hyprland\n' > "$STAGE/usr/bin/toren-session"
 printf '#!/bin/sh\necho "toren-prowl $0"\n' > "$STAGE/usr/bin/toren-prowl"
+printf '#!/bin/sh\necho "toren-yazi $0"\n' > "$STAGE/usr/bin/toren-yazi"
 printf '#!/bin/sh\necho activated\n' > "$STAGE/usr/share/toren/session/toren-activate"
 chmod +x "$STAGE/usr/bin/toren" "$STAGE/usr/bin/toren-session" \
 	"$STAGE/usr/bin/toren-prowl" \
+	"$STAGE/usr/bin/toren-yazi" \
 	"$STAGE/usr/share/toren/session/toren-activate"
 printf 'Window { }\n' > "$STAGE/usr/share/toren/shell-desktop/shell.qml"
 printf 'exec=hyprland\n' > "$STAGE/usr/share/toren/hyprland/hyprland.conf"

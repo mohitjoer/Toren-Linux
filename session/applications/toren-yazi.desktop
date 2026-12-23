@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Toren Files
+GenericName=File Manager
+Comment=Browse, open and organize your files
+Exec=toren-yazi %f
+TryExec=toren-yazi
+Terminal=false
+Icon=system-file-manager
+StartupWMClass=org.toren.yazi
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+Keywords=files;folder;manager;explorer;yazi;toren;

@@ -8,7 +8,7 @@
 #   ROOT           the system to apply to (default /); a directory for tests
 #   --no-packages  do not install packages new in system/packages-void.yaml
 #   --no-build     do not rebuild the control binaries (the Rust workspace
-#                  tools, toren-store, toren-prowl)
+#                  tools, toren-store, toren-prowl, toren-yazi)
 #
 # Runs as root. Mirrors the repository-to-system copies in
 # installation/build-iso-void.sh; installation/apply-repo_test.sh fails if the
@@ -33,6 +33,8 @@ REPO=$(CDPATH='' cd -- "$REPO" && pwd)
 ROOT=${ROOT%/}
 
 log() { printf 'apply-repo: %s\n' "$*"; }
+# toren update shows these; the rest goes to its log
+warn() { log "warning: $*"; }
 
 # copy SRC DEST-DIR: a file or a directory's contents, created as needed.
 put() {
@@ -274,7 +276,7 @@ if [ "$BUILD" -eq 1 ]; then
 					[ -f "$target/release/$b" ] && cp -f "$target/release/$b" "$out/$b"
 				done
 			else
-				log "the Rust control-tool build failed; those tools are unchanged"
+				warn "the Rust control-tool build failed; those tools are unchanged"
 			fi
 		else
 			log "Cargo.toml is missing; control tools are unchanged"
@@ -287,7 +289,7 @@ if [ "$BUILD" -eq 1 ]; then
 				[ -f "$target/release/toren-store" ]; then
 				cp -f "$target/release/toren-store" "$out/toren-store"
 			else
-				log "the toren-store build failed; the installed one is unchanged"
+				warn "the toren-store build failed; the installed one is unchanged"
 			fi
 		else
 			log "desktop/cmd/toren-store/Cargo.toml is missing; toren-store is unchanged"
@@ -301,7 +303,20 @@ if [ "$BUILD" -eq 1 ]; then
 	# with none of them, it leaves the binary as it is.
 	if command -v cargo >/dev/null 2>&1; then
 		sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
-			log "toren-prowl did not build; the installed one is unchanged"
+			warn "toren-prowl did not build; the installed one is unchanged"
+		# toren-yazi (Toren Files, the default file manager) is a separate
+		# repository too. A running system records the commit it installed, so
+		# an update rebuilds it only when it changed.
+		yazi_stamp=""
+		if [ "$ROOT" = "" ]; then
+			yazi_stamp=/var/cache/toren/toren-yazi.commit
+			rm -f "$yazi_stamp.new"
+			if [ ! -x /usr/bin/toren-yazi ] || [ "${TOREN_FORCE_BUILD:-0}" = 1 ]; then
+				rm -f "$yazi_stamp"
+			fi
+		fi
+		TOREN_YAZI_STAMP=$yazi_stamp sh "$REPO/packaging/xbps/build-yazi.sh" "$out" ||
+			warn "toren-yazi did not build; the installed one is unchanged"
 	fi
 	if [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
 		for b in "$out"/*; do
@@ -309,6 +324,9 @@ if [ "$BUILD" -eq 1 ]; then
 			install -m 0755 "$b" "$ROOT/usr/bin/.$(basename "$b").new"
 			mv -f "$ROOT/usr/bin/.$(basename "$b").new" "$ROOT/usr/bin/$(basename "$b")"
 		done
+		if [ -n "${yazi_stamp:-}" ] && [ -f "$yazi_stamp.new" ]; then
+			mv -f "$yazi_stamp.new" "$yazi_stamp"
+		fi
 	else
 		log "no control binaries were built; the installed tools are unchanged"
 	fi
@@ -342,7 +360,7 @@ if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null
 	if [ -n "$missing" ]; then
 		log "installing packages new in the manifest:$missing"
 		# shellcheck disable=SC2086
-		xbps-install -Sy $missing || log "some packages could not be installed:$missing"
+		xbps-install -Sy $missing || warn "some packages could not be installed:$missing"
 	fi
 fi
 

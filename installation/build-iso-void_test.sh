@@ -87,6 +87,11 @@ if ! sh -n "$REPO_ROOT/packaging/xbps/build-prowl.sh"; then
 	echo "build-iso-void_test: shell syntax check failed on packaging/xbps/build-prowl.sh" >&2
 	exit 1
 fi
+grep -Fq 'packaging/xbps/build-yazi.sh' "$SCRIPT"
+sh -n "$REPO_ROOT/packaging/xbps/build-yazi.sh"
+# The entry that folders open with must be one this repository installs.
+grep -q '^inode/directory=toren-yazi.desktop' "$REPO_ROOT/apps/mimeapps/toren-mimeapps.list"
+grep -q '^Exec=toren-yazi' "$REPO_ROOT/session/applications/toren-yazi.desktop"
 grep -Fq 'toren-store.desktop' "$SCRIPT"
 grep -Fq 'toren-store' "$REPO_ROOT/shell/Services/Dock.qml"
 test -s "$REPO_ROOT/session/applications/toren-store.desktop"

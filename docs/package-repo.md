@@ -43,9 +43,9 @@ adds the stack repository to machines installed before it existed.
 ## How it is built
 
 1. `installation/apply-repo.sh --no-packages . build/stage` fills a staging
-   tree. The control binaries, `toren-store`, and `toren-prowl` are built
+   tree. The control binaries, `toren-store`, `toren-prowl` and `toren-yazi` are built
    from their Rust sources (`rust/`, the mirrored store crate at
-   `desktop/cmd/toren-store/`, and the prowl root crate) and must be in the
+   `desktop/cmd/toren-store/`, and the last two' own repositories) and must be in the
    stage for the package build to proceed.
 2. `packaging/xbps/build-repo.sh OUT STAGE` (in a Void container) checks the
    stage holds the essentials, makes `toren-0.1.<commits>_1`, indexes `OUT`,

@@ -99,6 +99,12 @@ if [ ! -f "$TARGET_ROOT/etc/runit/shutdown.d/00-plymouth.sh" ]; then
 	failed=$((failed + 1))
 fi
 
+# The default file manager: the only one in the image
+if [ ! -x "$TARGET_ROOT/usr/bin/toren-yazi" ] || [ ! -f "$TARGET_ROOT/usr/share/applications/toren-yazi.desktop" ]; then
+	echo "::error::Toren Files (toren-yazi) is missing: the image has no file manager!"
+	failed=$((failed + 1))
+fi
+
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then
 	echo "::error::Plymouth label.so is missing from /usr/lib/plymouth!"
