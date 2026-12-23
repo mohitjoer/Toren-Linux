@@ -40,6 +40,8 @@ pub struct CatalogBind {
     pub action: String,
     pub argument: String,
     pub release_action: String,
+    /// Other chords for the same action. The page lists the entry once.
+    pub also: Vec<String>,
     pub family: bool,
     pub numpad: bool,
 }
@@ -82,6 +84,14 @@ struct CatBind {
     release_action: String,
     #[serde(default)]
     locked: bool,
+    #[serde(default)]
+    also: Vec<Alternate>,
+}
+
+#[derive(Deserialize)]
+struct Alternate {
+    #[serde(default)]
+    chord: String,
 }
 
 /// Parses binds.json. Unknown fields are tolerated on purpose.
@@ -109,6 +119,7 @@ pub fn decode_catalogue(raw: &[u8]) -> Result<Vec<CatalogBind>, String> {
             action: b.action,
             argument: b.argument,
             release_action: b.release_action,
+            also: b.also.into_iter().map(|a| a.chord).collect(),
             family: b.chord.contains("{n}"),
             numpad: b.chord.contains("KP_{n}"),
         });

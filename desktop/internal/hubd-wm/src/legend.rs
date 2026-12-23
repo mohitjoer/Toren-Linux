@@ -54,7 +54,9 @@ pub fn live_binds() -> Option<Vec<LiveBind>> {
     };
     let mut binds = Vec::with_capacity(raw.len());
     for r in raw {
-        if !r.submap.is_empty() || r.catch_all || r.key.is_empty() {
+        // A switch (the laptop lid) is a hardware event, not a key to list.
+        let switch = r.key.starts_with("switch:");
+        if !r.submap.is_empty() || r.catch_all || r.key.is_empty() || switch {
             continue;
         }
         let mut parts = Vec::new();
@@ -100,6 +102,9 @@ pub fn build_bind_rows(
     let mut rows = Vec::new();
     for c in cat {
         let (mut row, chords) = catalog_row(c, &rebinds);
+        for ch in &c.also {
+            claimed.insert(chord_key(ch), true);
+        }
         let mut bound = true;
         for ch in &chords {
             let k = chord_key(ch);
@@ -403,6 +408,27 @@ mod tests {
         let extra: Vec<_> = rows[1..].iter().map(|r| r.chord.clone()).collect();
         assert_eq!(extra, vec!["SUPER + F12".to_string()]);
         assert_eq!(rows[1].label, "Run a command");
+    }
+
+    #[test]
+    fn build_bind_rows_folds_alternate_chords_into_their_entry() {
+        let cat = vec![CatalogBind {
+            id: "terminal".into(),
+            chord: "SUPER + T".into(),
+            also: vec!["SUPER + Return".into()],
+            ..Default::default()
+        }];
+        let live: Vec<_> = ["SUPER + T", "SUPER + Return", "SUPER + F11"]
+            .iter()
+            .map(|c| LiveBind {
+                chord: chord_key(c),
+                display: c.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        let rows = build_bind_rows(&cat, &Overrides::default(), Some(&live));
+        let chords: Vec<_> = rows.iter().map(|r| r.chord.as_str()).collect();
+        assert_eq!(chords, ["SUPER + T", "SUPER + F11"]);
     }
 
     #[test]

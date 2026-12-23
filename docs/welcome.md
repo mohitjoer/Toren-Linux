@@ -34,8 +34,7 @@ writes the bar's edge into `~/.config/toren/desktop/config.json` and the clock t
 writes `~/.config/toren/widgets.json`, the file the Hub's Desktop page
 (`shell/hub/pages/DesktopShellPage.qml`) writes the clock into too.
 The key list in step 2 is hardcoded in `shell/welcome/StepBasics.qml`. It is not read
-from `session/hyprland/binds.lua`. Super+S is described there as a feature sidebar;
-the bind is `toggleSurface stash`, which the default desktop ignores. Super+Escape is
+from `session/hyprland/binds.lua`. Super+Escape is
 described as power and quick settings; the bind opens the right sidebar.
 
 **Pin.** `toren-shot` copies a PNG to `$XDG_RUNTIME_DIR/toren/pins/pin-*.png`, touches

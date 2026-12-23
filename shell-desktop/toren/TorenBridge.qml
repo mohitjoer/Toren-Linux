@@ -94,9 +94,9 @@ Item {
     IpcHandler {
         target: "toren"
 
-        // Super+Space (launcher), Super+Alt+Space (menu): the search is
-        // its overview. Super+Escape (quick) and Super+N (sidebar): the
-        // quick settings and notifications are its right sidebar.
+        // Super+Space (launcher) and `toren menu` (menu): the search is
+        // its overview. Super+Escape and Super+N (quick): the quick
+        // settings and notifications are its right sidebar.
         function togglePopover(name: string): void {
             switch (name) {
             case "calendar":

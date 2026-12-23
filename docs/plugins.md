@@ -275,7 +275,7 @@ surface: it floats in the middle of the display, all four corners rounded, with
 no hover edge. A centred popout opens only when it is asked for, by
 `toren-shell plugin <id>` or a click, which makes it the placement
 for a modal view. It shares the middle of the screen with quick settings
-(`Super+Escape`) and the stash (`Super+S`), but the shell only ever shows one
+(`Super+Escape`), but the shell only ever shows one
 surface at a time, so they take turns rather than overlap.
 
 - Toren handles the **hover trigger, the open/close animation, and the fuse into

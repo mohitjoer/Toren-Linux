@@ -44,31 +44,18 @@
       "argument": "launcher"
     },
     {
-      "id": "menu",
-      "category": "desktop",
-      "label": "Open the Toren menu",
-      "chord": "SUPER + ALT + Space",
-      "kind": "shell",
-      "action": "togglePopover",
-      "argument": "menu"
-    },
-    {
       "id": "quick-settings",
       "category": "desktop",
       "label": "Open the quick settings",
       "chord": "SUPER + Escape",
       "kind": "shell",
       "action": "togglePopover",
-      "argument": "quick"
-    },
-    {
-      "id": "stash",
-      "category": "desktop",
-      "label": "Open the sidebar: screen time and downloads",
-      "chord": "SUPER + S",
-      "kind": "shell",
-      "action": "toggleSurface",
-      "argument": "stash"
+      "argument": "quick",
+      "also": [
+        {
+          "chord": "SUPER + N"
+        }
+      ]
     },
     {
       "id": "clipboard",
@@ -114,15 +101,6 @@
       "argument": "hub open"
     },
     {
-      "id": "voice",
-      "category": "desktop",
-      "label": "Voice typing (press again to stop)",
-      "chord": "SUPER + grave",
-      "kind": "app",
-      "action": "toren-shell",
-      "argument": "voice"
-    },
-    {
       "id": "wallpaper",
       "category": "desktop",
       "label": "Choose a wallpaper",
@@ -141,48 +119,12 @@
       "argument": "wallpaper random"
     },
     {
-      "id": "visualizer",
-      "category": "desktop",
-      "label": "Toggle the desktop audio visualiser",
-      "chord": "SUPER + M",
-      "kind": "shell",
-      "action": "toggleSurface",
-      "argument": "visualizer"
-    },
-    {
-      "id": "visualizer-overlay",
-      "category": "desktop",
-      "label": "Raise the visualiser over windows",
-      "chord": "SUPER + SHIFT + M",
-      "kind": "shell",
-      "action": "toggleSurface",
-      "argument": "visualizer-overlay"
-    },
-    {
-      "id": "visualizer-place",
-      "category": "desktop",
-      "label": "Move the visualiser",
-      "chord": "SUPER + ALT + M",
-      "kind": "shell",
-      "action": "toggleSurface",
-      "argument": "visualizer-place"
-    },
-    {
       "id": "overview",
       "category": "desktop",
       "label": "Show every workspace and window",
       "chord": "SUPER + Tab",
       "kind": "shell",
       "action": "toggleOverview"
-    },
-    {
-      "id": "overview-desktop",
-      "category": "desktop",
-      "label": "Step to the next desktop in the overview",
-      "chord": "SUPER + ALT + Tab",
-      "kind": "shell",
-      "action": "overviewDesktop",
-      "argument": "1"
     },
     {
       "id": "switcher",
@@ -283,15 +225,6 @@
       "kind": "app",
       "action": "toren-app",
       "argument": "browser"
-    },
-    {
-      "id": "sidebar",
-      "category": "desktop",
-      "label": "Toggle sidebar",
-      "chord": "SUPER + N",
-      "kind": "shell",
-      "action": "togglePopover",
-      "argument": "sidebar"
     },
     {
       "id": "notes",

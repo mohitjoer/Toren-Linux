@@ -21,7 +21,7 @@ set_pads() {
 	[ -n "$pads" ] || return 1
 	set -f
 	for pad in $pads; do
-		[ "$(hyprctl -r keyword "device[$pad]:enabled" "$1" 2>&1)" = ok ] || return 3
+		[ "$(hyprctl eval "hl.device({ name = \"$pad\", enabled = $1 })" 2>&1)" = ok ] || return 3
 	done
 }
 
@@ -33,7 +33,7 @@ flip() {
 	0) toast "$2" ;;
 	1) toast "No touchpad found"; return 1 ;;
 	2) echo "toren-touchpad: cannot reach Hyprland (hyprctl devices failed)" >&2; exit 1 ;;
-	*) echo "toren-touchpad: Hyprland refused device[...]:enabled $1" >&2; exit 1 ;;
+	*) echo "toren-touchpad: Hyprland refused to set the touchpad enabled = $1" >&2; exit 1 ;;
 	esac
 }
 

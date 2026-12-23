@@ -255,7 +255,7 @@ caller. Comments that point at Go files do need an edit.
 | ---- | ----- | --------- | ------- |
 | `session/binds.json` | 96, 113, 122 | `"action": "toren-shell"` | Keep. |
 | `session/binds.json` | 131, 140 | `"action": "toren-wallpaper"` | Keep. |
-| `session/hyprland/binds.conf` | 31, 37, 38 | `toren-shell lock/hub/voice` | Keep. |
+| `session/hyprland/binds.conf` | 31, 37 | `toren-shell lock/hub` | Keep. |
 | `session/hyprland/binds.conf` | 39–40 | `toren-wallpaper wallpaper ui/random` | Keep. |
 | `session/hyprland/binds.lua` | 27, 33–36 | Same binds in Lua. | Keep. |
 | `session/hyprland/hypridle.conf` | 13–14, 45, 53 | `toren-shell lock/suspend` | Keep. |

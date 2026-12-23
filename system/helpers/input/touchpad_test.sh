@@ -41,40 +41,40 @@ echo "$*" >>"$CALLS"
 [ -z "${FAKE_DOWN:-}" ] || exit 1
 case "$*" in
 "devices -j") cat "$DEVICES" ;;
-*keyword*) echo "${FAKE_ANSWER:-ok}" ;;
+eval\ hl.device*) echo "${FAKE_ANSWER:-ok}" ;;
 esac
 EOF
 chmod +x "$tmp/bin/hyprctl"
 export DEVICES="$tmp/devices.json"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
-keywords() { grep -c keyword "$CALLS" || true; }
-pad='-r keyword device[asup1205:00-093a:2003-touchpad]:enabled'
+changes() { grep -c "^eval hl.device" "$CALLS" || true; }
+pad='eval hl.device({ name = "asup1205:00-093a:2003-touchpad", enabled'
 
 [ "$("$here/toren-touchpad" status)" = on ] || fail "a fresh session is not on"
 
 "$here/toren-touchpad" off
-grep -qxF -- "$pad false" "$CALLS" || fail "off did not disable the touchpad: $(cat "$CALLS")"
-[ "$(keywords)" = 1 ] || fail "off touched something besides the touchpad"
+grep -qxF -- "$pad = false })" "$CALLS" || fail "off did not disable the touchpad: $(cat "$CALLS")"
+[ "$(changes)" = 1 ] || fail "off touched something besides the touchpad"
 [ "$("$here/toren-touchpad" status)" = off ] || fail "status did not remember off"
 
 : >"$CALLS"; "$here/toren-touchpad" restore
-grep -qxF -- "$pad false" "$CALLS" || fail "restore did not push the stored off back"
+grep -qxF -- "$pad = false })" "$CALLS" || fail "restore did not push the stored off back"
 
 "$here/toren-touchpad" toggle
-grep -qxF -- "$pad true" "$CALLS" || fail "toggle from off did not enable"
+grep -qxF -- "$pad = true })" "$CALLS" || fail "toggle from off did not enable"
 [ "$("$here/toren-touchpad" status)" = on ] || fail "toggle did not clear the flag"
 
 : >"$CALLS"; "$here/toren-touchpad" restore
-[ "$(keywords)" = 0 ] || fail "restore with the pad on still called hyprctl keyword"
+[ "$(changes)" = 0 ] || fail "restore with the pad on still changed the device"
 
 "$here/toren-touchpad" toggle
 [ "$("$here/toren-touchpad" status)" = off ] || fail "toggle from on did not disable"
 
-# Hyprland refusing the keyword must not look like success.
+# Hyprland refusing the change must not look like success.
 rm -f "$XDG_RUNTIME_DIR/toren/touchpad-off"
-if FAKE_ANSWER='no such keyword' "$here/toren-touchpad" off 2>/dev/null; then fail "a refused keyword exited 0"; fi
-[ "$("$here/toren-touchpad" status)" = on ] || fail "a refused keyword was remembered as off"
+if FAKE_ANSWER='error: no such device' "$here/toren-touchpad" off 2>/dev/null; then fail "a refused change exited 0"; fi
+[ "$("$here/toren-touchpad" status)" = on ] || fail "a refused change was remembered as off"
 
 # No compositor to ask.
 if FAKE_DOWN=1 "$here/toren-touchpad" off 2>/dev/null; then fail "an unreachable Hyprland exited 0"; fi
@@ -82,7 +82,7 @@ if FAKE_DOWN=1 "$here/toren-touchpad" off 2>/dev/null; then fail "an unreachable
 # A machine without a touchpad.
 sed -i 's/touchpad/pointer/' "$tmp/devices.json"
 : >"$CALLS"; "$here/toren-touchpad" off
-[ "$(keywords)" = 0 ] || fail "flipped a device on a machine with no touchpad"
+[ "$(changes)" = 0 ] || fail "flipped a device on a machine with no touchpad"
 [ "$("$here/toren-touchpad" status)" = on ] || fail "claimed off with no touchpad"
 
 echo "toren-touchpad: ok"

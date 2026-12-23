@@ -3,7 +3,7 @@
 > **Status:** not available under the default desktop. The categorized menu was part of
 > Toren's own shell (`shell/`), which was removed in `acca0f6`.
 
-`toren menu` and **Super+Alt+Space** still call `toren ipc call toren togglePopover menu`.
+`toren menu` still calls `toren ipc call toren togglePopover menu`.
 That call reaches
 `togglePopover` in `shell-desktop/toren/TorenBridge.qml`, which has no `menu` case and
 opens the overview instead, the same as **Super+Space** (see [`launcher.md`](launcher.md)).

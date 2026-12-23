@@ -73,14 +73,14 @@ Singleton {
         // Copy then paste into the focused window.
         const id = root.entryId(entry);
         if (id.match(/^\d+$/)) {
-            Quickshell.execDetached(["bash", "-c", `toren-shell call clipboard.copy '{"entry":${id}}' >/dev/null 2>&1 || printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy; sleep 0.05; hyprctl dispatch sendshortcut SHIFT,Insert,activewindow >/dev/null 2>&1`]);
+            Quickshell.execDetached(["bash", "-c", `toren-shell call clipboard.copy '{"entry":${id}}' >/dev/null 2>&1 || printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy; sleep 0.05; hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "SHIFT", key = "Insert", window = "activewindow" })' >/dev/null 2>&1`]);
             return;
         }
         if (root.cliphistBinary.includes("cliphist"))
-            Quickshell.execDetached(["bash", "-c", `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy && sleep 0.05 && hyprctl dispatch sendshortcut SHIFT,Insert,activewindow >/dev/null 2>&1`]);
+            Quickshell.execDetached(["bash", "-c", `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy && sleep 0.05 && hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "SHIFT", key = "Insert", window = "activewindow" })' >/dev/null 2>&1`]);
         else {
             const entryNumber = entry.split("\t")[0];
-            Quickshell.execDetached(["bash", "-c", `${root.cliphistBinary} decode ${entryNumber} | wl-copy; sleep 0.05; hyprctl dispatch sendshortcut SHIFT,Insert,activewindow >/dev/null 2>&1`]);
+            Quickshell.execDetached(["bash", "-c", `${root.cliphistBinary} decode ${entryNumber} | wl-copy; sleep 0.05; hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "SHIFT", key = "Insert", window = "activewindow" })' >/dev/null 2>&1`]);
         }
     }
 

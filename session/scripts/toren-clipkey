@@ -23,16 +23,22 @@ PY
 fi
 
 send() {
-  # $1 mods, $2 key. Send to the active window.
-  hyprctl dispatch sendshortcut "$1,$2,activewindow" >/dev/null 2>&1 || true
+  # $1 mods, $2 key. Send to the active window. The config is Lua, so hyprctl
+  # takes a Lua dispatcher and refuses the old "sendshortcut" string.
+  hyprctl dispatch "hl.dsp.send_shortcut({ mods = \"$1\", key = \"$2\", window = \"activewindow\" })" >/dev/null 2>&1 || true
 }
 
-active_class() {
-  hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,sys
-try:
- d=json.load(sys.stdin); print((d.get("class") or "")+"|"+(d.get("title") or ""))
-except Exception:
- print("|")' 2>/dev/null || echo "|"
+# True when the focused window belongs to a terminal. The process behind the
+# window is asked, because a program run in its own terminal window (toren-yazi)
+# has a window class of its own.
+focused_is_terminal() {
+  local pid
+  pid=$(hyprctl activewindow -j 2>/dev/null | sed -n 's/^ *"pid": *\([0-9][0-9]*\).*/\1/p') || return 1
+  [ -n "$pid" ] || return 1
+  case "$(cat "/proc/$pid/comm" 2>/dev/null)" in
+    ghostty|alacritty|kitty|foot|footclient|wezterm*) return 0 ;;
+  esac
+  return 1
 }
 
 if [ "$enabled" != "true" ]; then
@@ -45,42 +51,19 @@ if [ "$enabled" != "true" ]; then
   exit 0
 fi
 
-class_title=$(active_class)
-class=${class_title%%|*}
 is_terminal=false
-case "$class" in
-  com.mitchellh.ghostty|ghostty|Alacritty|kitty|foot|org.wezfurlong.wezterm|WezTerm)
-    is_terminal=true ;;
-esac
+if focused_is_terminal; then is_terminal=true; fi
 
 case "$action" in
-  copy)
-    # Per-app overrides for apps that ignore Insert-key copy.
-    case "$class" in
-      *) send CTRL Insert ;;
-    esac
-    ;;
-  paste)
-    case "$class" in
-      *) send SHIFT Insert ;;
-    esac
-    ;;
+  copy)  send CTRL Insert ;;
+  paste) send SHIFT Insert ;;
   cut)
-    case "$class" in
-      # In terminals, cut is unusual; prefer copy to avoid destructive surprises.
-      com.mitchellh.ghostty|ghostty|Alacritty|kitty|foot|org.wezfurlong.wezterm|WezTerm)
-        send CTRL Insert ;;
-      *)
-        send SHIFT Delete ;;
-    esac
+    # In terminals, cut is unusual; prefer copy to avoid destructive surprises.
+    if [ "$is_terminal" = "true" ]; then send CTRL Insert; else send SHIFT Delete; fi
     ;;
   selectall)
-    if [ "$is_terminal" = "true" ]; then
-      # Ghostty has select_all bound below; send Ctrl+Shift+A which we bind in ghostty config.
-      send "CTRL SHIFT" A
-    else
-      send CTRL A
-    fi
+    # Ghostty's own config binds Ctrl+Shift+A to select_all.
+    if [ "$is_terminal" = "true" ]; then send "CTRL SHIFT" A; else send CTRL A; fi
     ;;
   *)
     echo "usage: toren-clipkey copy|paste|cut|selectall" >&2

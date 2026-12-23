@@ -974,7 +974,7 @@ means never focused and is pushed to the end rather than the front.
 **The keys.** Alt+Tab is the switcher: a press moves to the next window and focuses it,
 Alt+Shift+Tab walks the list the other way, and the release closes it through `bindr`, with
 the card kept up for 450 ms after the last press. Super+Tab is not the switcher; it opens the
-workspace overview, and Super+Alt+Tab steps the overview's desktops
+workspace overview
 (`session/hyprland/binds.conf`). The switcher used to sit on Super+Tab and close on `bindl`,
 and `l` is Hyprland's _locked_ flag and not "release", so the card opened and closed on the
 same press ([the journal](journal/2026-10-23.md)).

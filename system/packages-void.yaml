@@ -94,6 +94,7 @@ desktop:
     - gammastep
     - grim
     - slurp
+    - hyprpicker # the colour picker (Super+Shift+C)
     - wf-recorder # the record button (shell-desktop/scripts/videos/record.sh)
     # The region selector's text recognition: the engine and its English
     # training data. Void renames the binary to tesseract-ocr because the

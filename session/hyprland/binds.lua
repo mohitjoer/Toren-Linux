@@ -19,9 +19,7 @@ hl.config({
 
 -- --- Desktop ---------------------------------------------------------------
 hl.bind("SUPER + Space", hl.dsp.exec_cmd("toren ipc call toren togglePopover launcher"))
-hl.bind("SUPER + ALT + Space", hl.dsp.exec_cmd("toren ipc call toren togglePopover menu"))
 hl.bind("SUPER + Escape", hl.dsp.exec_cmd("toren ipc call toren togglePopover quick"))
-hl.bind("SUPER + S", hl.dsp.exec_cmd("toren ipc call toren toggleSurface stash"))
 hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("toren ipc call toren toggleSurface clipboard"))
 hl.bind("SUPER + K", hl.dsp.exec_cmd("toren ipc call toren toggleCheatsheet"))
 hl.bind("SUPER + L", hl.dsp.exec_cmd("toren-shell lock"))
@@ -31,17 +29,11 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("toren-shell lock"))
 -- every desktop shares for ending the session.
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("toren ipc call toren session"))
 hl.bind("SUPER + comma", hl.dsp.exec_cmd("toren-shell hub open"))
-hl.bind("SUPER + grave", hl.dsp.exec_cmd("toren-shell voice"))
 hl.bind("SUPER + W", hl.dsp.exec_cmd("toren-wallpaper wallpaper ui"))
 hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("toren-wallpaper wallpaper random"))
-hl.bind("SUPER + M", hl.dsp.exec_cmd("toren ipc call toren toggleSurface visualizer"))
-hl.bind("SUPER + SHIFT + M", hl.dsp.exec_cmd("toren ipc call toren toggleSurface visualizer-overlay"))
-hl.bind("SUPER + ALT + M", hl.dsp.exec_cmd("toren ipc call toren toggleSurface visualizer-place"))
 
--- Super+Tab is the workspace overview (an expo of live window previews); with
--- Alt it steps to the next desktop, inside the overview or opening it there.
+-- Super+Tab is the workspace overview (an expo of live window previews).
 hl.bind("SUPER + Tab", hl.dsp.exec_cmd("toren ipc call toren toggleOverview"))
-hl.bind("SUPER + ALT + Tab", hl.dsp.exec_cmd("toren ipc call toren overviewDesktop 1"))
 
 -- Alt+Tab is the most-recently-used window switcher: a press moves to the next
 -- window and focuses it, Shift walks the list the other way, and the card stays
@@ -69,7 +61,7 @@ hl.bind("SUPER + T", hl.dsp.exec_cmd("toren-app terminal"))
 hl.bind("SUPER + Return", hl.dsp.exec_cmd("toren-app terminal"))
 hl.bind("SUPER + E", hl.dsp.exec_cmd("toren-app files"))
 hl.bind("SUPER + B", hl.dsp.exec_cmd("toren-app browser"))
-hl.bind("SUPER + N", hl.dsp.exec_cmd("toren ipc call toren togglePopover sidebar"))
+hl.bind("SUPER + N", hl.dsp.exec_cmd("toren ipc call toren togglePopover quick"))
 hl.bind("SUPER + O", hl.dsp.exec_cmd("toren-app notes"))
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("toren-app terminal -- btop"))
 hl.bind("SUPER + SHIFT + Escape", hl.dsp.exec_cmd("toren-app terminal -- btop"))

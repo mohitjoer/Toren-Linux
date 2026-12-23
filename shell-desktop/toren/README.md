@@ -18,14 +18,14 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 
 | Shortcut                     | Toren call                             | In the desktop                    |
 | ---------------------------- | -------------------------------------- | --------------------------------- |
-| Super+Space, Super+Alt+Space | `togglePopover launcher` / `menu`      | overview with search              |
-| Super+Escape, Super+N        | `togglePopover quick` / `sidebar`      | right sidebar                     |
-| Super+Tab, Super+Alt+Tab     | `toggleOverview`, `overviewDesktop 1`  | workspace grid, workspace step    |
+| Super+Space                  | `togglePopover launcher`               | overview with search              |
+| Super+Escape, Super+N        | `togglePopover quick`                  | right sidebar                     |
+| Super+Tab                    | `toggleOverview`                       | workspace grid                    |
 | Alt+Tab, Alt+Shift+Tab       | `advanceSwitcher` / `reverseSwitcher`  | cycle windows                     |
 | Ctrl+Alt+Delete              | `session`                              | session menu                      |
 | Super+Shift+T                | `ocr`                                  | region selector, text recognition |
 | Super+K                      | `toggleCheatsheet`                     | cheatsheet                        |
-| Super+V                      | `toggleSurface clipboard`              | overview, clipboard search        |
+| Super+Ctrl+V                 | `toggleSurface clipboard`              | overview, clipboard search        |
 
 ## Toren's own pieces here
 

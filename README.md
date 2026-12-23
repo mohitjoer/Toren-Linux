@@ -271,7 +271,7 @@ Design documents, and what each one decides:
 | [`docs/hardware.md`](docs/hardware.md)                     | Laptop compatibility matrix: Works, Works with Notes, Partial, and Not Supported. Tiers 1–3 live in `system/hardware/tiers.yaml`                          |
 | [`docs/hardware-detection.md`](docs/hardware-detection.md) | The subsystem that decides whether Toren works on someone else's laptop — probes, matching, PII stripping, tier assignment                               |
 | [`docs/session.md`](docs/session.md)                       | The boot and login chain — GRUB through runit to Hyprland, the session entry point, what starts in what order, and who owns logout, suspend and shutdown |
-| [`docs/menu.md`](docs/menu.md)                             | `toren menu` and Super+Alt+Space. On the default desktop that call opens the overview; the old categorized menu is not shipped there                      |
+| [`docs/menu.md`](docs/menu.md)                             | `toren menu`. On the default desktop that call opens the overview; the old categorized menu is not shipped there                      |
 | [`docs/adopting-toren.md`](docs/adopting-toren.md)         | In-place adoption. The command in the tree is `toren adopt` (`desktop/cmd/toren/adopt.go`) for an existing Void Linux glibc install. A new machine uses the live ISO and `toren install` |
 
 [`docs/roadmap.md`](docs/roadmap.md) orders the work.
