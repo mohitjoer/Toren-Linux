@@ -3,6 +3,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -82,12 +83,12 @@ Scope {
             Rectangle {
                 id: popupCard
                 anchors.centerIn: parent
-                implicitWidth: 420
+                implicitWidth: 380
                 implicitHeight: cardContentLayout.implicitHeight + 32
-                radius: Appearance.rounding.windowRounding
-                color: Appearance.colors.colLayer0
+                radius: Appearance.rounding.large
+                color: Appearance.colors.colLayer0Base
                 border.width: 1
-                border.color: Appearance.colors.colLayer0Border
+                border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
                 clip: true
 
                 // Consume clicks within card
@@ -122,12 +123,11 @@ Scope {
                             StyledText {
                                 text: DateTime.time
                                 font.pixelSize: Appearance.font.pixelSize.huge
-                                font.weight: Font.Bold
-                                color: Appearance.colors.colPrimary
+                                font.weight: Font.DemiBold
                             }
                             StyledText {
-                                text: Qt.locale().toString(DateTime.clock.date, "dddd, MMMM dd, yyyy")
-                                font.pixelSize: Appearance.font.pixelSize.small
+                                text: Qt.locale().toString(DateTime.clock.date, "dddd, MMMM d, yyyy")
+                                font.pixelSize: Appearance.font.pixelSize.smallie
                                 color: Appearance.colors.colSubtext
                             }
                         }
@@ -138,15 +138,16 @@ Scope {
                         }
 
                         RippleButton {
-                            implicitWidth: 30
-                            implicitHeight: 30
+                            implicitWidth: 32
+                            implicitHeight: 32
                             buttonRadius: Appearance.rounding.full
-                            colBackground: Appearance.colors.colLayer1
-                            colBackgroundHover: Appearance.colors.colLayer1Hover
+                            colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+                            colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.8)
                             onClicked: GlobalStates.calendarOpen = false
 
                             contentItem: MaterialSymbol {
-                                anchors.centerIn: parent
+                                horizontalAlignment: Text.AlignHCenter
                                 text: "close"
                                 iconSize: 16
                                 color: Appearance.colors.colOnLayer1
@@ -158,11 +159,9 @@ Scope {
                     Rectangle {
                         id: tabsRowLayout
                         Layout.fillWidth: true
-                        implicitHeight: 38
-                        radius: Appearance.rounding.normal
-                        color: Appearance.colors.colLayer1
-                        border.width: 1
-                        border.color: Appearance.colors.colOutlineVariant
+                        implicitHeight: 40
+                        radius: Appearance.rounding.small
+                        color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
 
                         property int selectedTab: 0
                         property var tabs: [
@@ -199,27 +198,27 @@ Scope {
                                     readonly property bool active: tabsRowLayout.selectedTab === index
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    buttonRadius: Appearance.rounding.small
-                                    colBackground: active ? Appearance.colors.colSecondaryContainer : "transparent"
-                                    colBackgroundHover: active ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
+                                    buttonRadius: Appearance.rounding.verysmall
+                                    colBackground: active ? Appearance.colors.colPrimary : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 1)
+                                    colBackgroundHover: active ? Appearance.colors.colPrimaryHover : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
                                     onClicked: tabsRowLayout.selectedTab = index
 
-                                    contentItem: RowLayout {
+                                    contentItem: Item { RowLayout {
                                         anchors.centerIn: parent
                                         spacing: 6
                                         MaterialSymbol {
                                             text: modelData.icon
                                             iconSize: 16
                                             fill: active ? 1 : 0
-                                            color: active ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+                                            color: active ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
                                         }
                                         StyledText {
                                             text: modelData.name
                                             font.pixelSize: Appearance.font.pixelSize.smaller
                                             font.weight: active ? Font.DemiBold : Font.Medium
-                                            color: active ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+                                            color: active ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
                                         }
-                                    }
+                                    } }
                                 }
                             }
                         }
@@ -229,10 +228,8 @@ Scope {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 332
-                        radius: Appearance.rounding.normal
-                        color: Appearance.colors.colLayer1
-                        border.width: 1
-                        border.color: Appearance.colors.colOutlineVariant
+                        radius: Appearance.rounding.small
+                        color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
                         clip: true
 
                         Loader {

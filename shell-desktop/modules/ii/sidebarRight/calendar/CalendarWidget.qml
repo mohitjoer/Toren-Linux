@@ -39,23 +39,27 @@ Item {
     ColumnLayout {
         id: calendarColumn
         anchors.centerIn: parent
-        spacing: 5
+        spacing: 3
 
         // Calendar header
         RowLayout {
             Layout.fillWidth: true
             spacing: 5
+            StyledText {
+                Layout.leftMargin: 10
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: viewingDate.toLocaleDateString(Qt.locale(), "MMMM yyyy")
+                font.pixelSize: Appearance.font.pixelSize.large
+                font.weight: Font.DemiBold
+            }
             CalendarHeaderButton {
-                clip: true
-                buttonText: `${monthShift != 0 ? "• " : ""}${viewingDate.toLocaleDateString(Qt.locale(), "MMMM yyyy")}`
-                tooltipText: (monthShift === 0) ? "" : Translation.tr("Jump to current month")
+                visible: monthShift !== 0
+                buttonText: Translation.tr("Today")
+                tooltipText: Translation.tr("Jump to current month")
                 downAction: () => {
                     monthShift = 0;
                 }
-            }
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: false
             }
             CalendarHeaderButton {
                 forceCircle: true
@@ -88,13 +92,17 @@ Item {
             id: weekDaysRow
             Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: false
-            spacing: 5
+            spacing: 9
             Repeater {
                 model: CalendarLayout.weekDays
                 delegate: CalendarDayButton {
+                    required property var modelData
+                    required property int index
                     day: Translation.tr(modelData.day)
                     isToday: modelData.today
                     bold: true
+                    // The week starts on Monday here, on Sunday in JavaScript.
+                    isTodayColumn: monthShift === 0 && index === (DateTime.clock.date.getDay() + 6) % 7
                     enabled: false
                 }
             }
@@ -108,7 +116,7 @@ Item {
             delegate: RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.fillHeight: false
-                spacing: 5
+                spacing: 9
                 Repeater {
                     model: Array(7).fill(modelData)
                     delegate: CalendarDayButton {

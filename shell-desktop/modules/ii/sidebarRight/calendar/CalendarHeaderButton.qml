@@ -1,5 +1,6 @@
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import QtQuick
 
 RippleButton {
@@ -18,14 +19,15 @@ RippleButton {
 
     background.anchors.fill: button
     buttonRadius: Appearance.rounding.full
-    colBackground: Appearance.colors.colLayer2
-    colBackgroundHover: Appearance.colors.colLayer2Hover
-    colRipple: Appearance.colors.colLayer2Active
+    colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+    colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
+    colRipple: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.8)
 
     contentItem: StyledText {
         text: buttonText
         horizontalAlignment: Text.AlignHCenter
-        font.pixelSize: Appearance.font.pixelSize.larger
+        font.pixelSize: Appearance.font.pixelSize.smaller
+        font.weight: Font.Medium
         color: Appearance.colors.colOnLayer1
     }
 

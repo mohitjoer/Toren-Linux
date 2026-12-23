@@ -1,6 +1,7 @@
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import QtQuick
 import QtQuick.Layouts
 
@@ -73,8 +74,8 @@ Item {
                     implicitWidth: 44
                     implicitHeight: 26
                     buttonRadius: Appearance.rounding.small
-                    colBackground: selected ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer2
-                    colBackgroundHover: selected ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer2Hover
+                    colBackground: selected ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.8) : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+                    colBackgroundHover: selected ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.72) : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
                     onClicked: {
                         if (isPreset) {
                             TimerService.setCountdownDuration(modelData.secs);
@@ -85,9 +86,10 @@ Item {
 
                     contentItem: StyledText {
                         anchors.centerIn: parent
+                        horizontalAlignment: Text.AlignHCenter
                         text: modelData.label
                         font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: selected ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer2
+                        color: selected ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer0
                     }
                 }
             }
@@ -121,15 +123,15 @@ Item {
                 implicitWidth: 90
                 onClicked: TimerService.resetCountdown()
                 enabled: TimerService.countdownRunning || TimerService.countdownSecondsLeft !== TimerService.countdownDuration
-                colBackground: Appearance.colors.colErrorContainer
-                colBackgroundHover: Appearance.colors.colErrorContainerHover
-                colRipple: Appearance.colors.colErrorContainerActive
+                colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+                colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
+                colRipple: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.8)
 
                 contentItem: StyledText {
                     anchors.centerIn: parent
                     horizontalAlignment: Text.AlignHCenter
                     text: Translation.tr("Reset")
-                    color: Appearance.colors.colOnErrorContainer
+                    color: Appearance.colors.colOnLayer0
                 }
             }
         }
