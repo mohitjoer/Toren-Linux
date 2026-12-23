@@ -16,7 +16,6 @@ import "schema/FastfetchPage.js" as FastfetchSchema
 import "schema/LockscreenPage.js" as LockscreenSchema
 import "schema/WindowRulesPage.js" as WindowRulesSchema
 import "schema/AppOverridesPage.js" as AppOverridesSchema
-import "schema/SessionPage.js" as SessionSchema
 import "schema/PerformancePage.js" as PerformanceSchema
 import "schema/GlobalPage.js" as GlobalSchema
 import "schema/UpdatesPage.js" as UpdatesSchema
@@ -58,12 +57,11 @@ Rectangle {
         // Store's "open in settings", a keybind, a script) still lands right.
         if (s === "windows") return "windowmanager";
         if (s === "cursor") return "input";
-        if (s === "autostart" || s === "environment") return "session";
         if (s === "agent" || s === "agents") return "ai";
         // the Toren page held only the idle timeouts, which Lock screen edits
         if (s === "toren") return "lockscreen";
         // the older shell's pages are gone: their deep links open the Desktop page
-        if (["bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording"].indexOf(s) >= 0)
+        if (["bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "autostart", "environment"].indexOf(s) >= 0)
             return "desktop-shell";
         return s;
     }
@@ -188,7 +186,7 @@ Rectangle {
             { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
             { key: "keybinds", name: "Keybinds" } ] },
         { name: "SYSTEM", items: [
-            { key: "performance", name: "Performance" }, { key: "session", name: "Session" },
+            { key: "performance", name: "Performance" },
             { key: "fastfetch", name: "Fastfetch" } ] },
         { name: "AGENTS", items: [
             { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
@@ -213,7 +211,6 @@ Rectangle {
         "lockscreen": "lock wallpaper picture background screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
         "windowrules": "window rule float pin size place opacity class title override",
         "appoverrides": "app override per-app opacity blur corner class inherit opaque transparent",
-        "session": "session login startup autostart launch run command boot environment variable env var export",
         "performance": "performance battery power saving save lowpower potato lag cpu gpu ram memory idle freeze reduce motion fps",
         "updates": "update upgrade version channel commit behind check origin",
         "about": "about toren os linux version hardware specs distribution system license thanks contributor",
@@ -234,7 +231,6 @@ Rectangle {
         "fastfetch": FastfetchSchema.rows,
         "lockscreen": LockscreenSchema.rows,
         "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows,
-        "session": SessionSchema.rows,
         "performance": PerformanceSchema.rows,
         // Global's rows are the set its page shows (GlobalPage desktopOnlyRows),
         // so search never jumps to a row the page hides.
@@ -324,7 +320,7 @@ Rectangle {
         "brightness": "backlight", "backlight": "brightness", "nightlight": "night comfort backlight", "warmth": "night comfort", "bluelight": "night comfort",
         "font": "typeface appearance", "typeface": "font appearance",
         "screenshot": "recording capture", "screencast": "recording capture", "screensaver": "lockscreen lock", "lock": "lockscreen", "passkey": "lockscreen security key", "yubikey": "lockscreen security key", "fido": "lockscreen security key",
-        "startup": "session", "boot": "session", "battery": "performance power", "powersaving": "performance power", "potato": "performance", "lag": "performance",
+        "battery": "performance power", "powersaving": "performance power", "potato": "performance", "lag": "performance",
         "gap": "gaps spacing", "spacing": "gaps", "glass": "blur liquid", "liquid": "glass blur",
         "titlebar": "title bar", "titlebars": "title bar",
         "monitor": "displays screen", "monitors": "displays screen", "resolution": "displays screen", "hidpi": "displays scale", "refresh": "displays",
@@ -451,7 +447,7 @@ Rectangle {
     readonly property var framedSet: ({
         "input": true, "global": true, "windowmanager": true,
         "windowrules": true, "appoverrides": true,
-        "session": true, "ai": true, "agent-desktop": true
+        "ai": true, "agent-desktop": true
     })
     // A section drives the compositor when any of its rows targets the neutral
     // window-manager store (src desktop.json), derived from the schema so it
@@ -529,7 +525,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "session": "SessionPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -1177,7 +1173,7 @@ Rectangle {
         "input": "mouse", "gpu": "memory", "lockscreen": "lock",
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
-        "performance": "speed", "session": "power_settings_new",
+        "performance": "speed",
         "fastfetch": "terminal", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
     })
     readonly property var groupIcon: ({
