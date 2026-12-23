@@ -1,78 +1,63 @@
 #!/usr/bin/env bash
+# Record the screen with wf-recorder. Running it again stops the recording.
+#   record.sh [--region "X,Y WxH" | --fullscreen] [--sound]
+# With neither --region nor --fullscreen, slurp asks for a region.
 
-CONFIG_FILE="$HOME/.config/toren/desktop/config.json"
-JSON_PATH=".screenRecord.savePath"
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/toren/desktop/config.json"
 
-CUSTOM_PATH=$(jq -r "$JSON_PATH" "$CONFIG_FILE" 2>/dev/null)
+say() { notify-send "$1" "$2" -a 'Recorder'; }
 
-RECORDING_DIR=""
-
-if [[ -n "$CUSTOM_PATH" ]]; then
-    RECORDING_DIR="$CUSTOM_PATH"
-else
-    RECORDING_DIR="$HOME/Videos" # Use default path
+if pkill -INT -x wf-recorder; then
+    exit 0 # the script that started it says where the file is
 fi
 
-getdate() {
-    date '+%Y-%m-%d_%H.%M.%S'
-}
-getaudiooutput() {
-    pactl list sources | grep 'Name' | grep 'monitor' | cut -d ' ' -f2
-}
-getactivemonitor() {
-    hyprctl monitors -j | jq -r '.[] | select(.focused == true) | .name'
-}
+if ! command -v wf-recorder >/dev/null; then
+    say "Cannot record the screen" "wf-recorder is not installed. Install it with: sudo xbps-install -S wf-recorder"
+    exit 1
+fi
 
-mkdir -p "$RECORDING_DIR"
-cd "$RECORDING_DIR" || exit
-
-# parse --region <value> without modifying $@ so other flags like --fullscreen still work
-ARGS=("$@")
-MANUAL_REGION=""
-SOUND_FLAG=0
-FULLSCREEN_FLAG=0
-for ((i=0;i<${#ARGS[@]};i++)); do
-    if [[ "${ARGS[i]}" == "--region" ]]; then
-        if (( i+1 < ${#ARGS[@]} )); then
-            MANUAL_REGION="${ARGS[i+1]}"
-        else
-            notify-send "Recording cancelled" "No region specified for --region" -a 'Recorder' & disown
-            exit 1
-        fi
-    elif [[ "${ARGS[i]}" == "--sound" ]]; then
-        SOUND_FLAG=1
-    elif [[ "${ARGS[i]}" == "--fullscreen" ]]; then
-        FULLSCREEN_FLAG=1
-    fi
-done
-
-if pgrep wf-recorder > /dev/null; then
-    notify-send "Recording Stopped" "Stopped" -a 'Recorder' &
-    pkill wf-recorder &
-else
-    if [[ $FULLSCREEN_FLAG -eq 1 ]]; then
-        notify-send "Starting recording" 'recording_'"$(getdate)"'.mp4' -a 'Recorder' & disown
-        if [[ $SOUND_FLAG -eq 1 ]]; then
-            wf-recorder -o "$(getactivemonitor)" --pixel-format yuv420p -f './recording_'"$(getdate)"'.mp4' -t --audio="$(getaudiooutput)"
-        else
-            wf-recorder -o "$(getactivemonitor)" --pixel-format yuv420p -f './recording_'"$(getdate)"'.mp4' -t
-        fi
-    else
-        # If a manual region was provided via --region, use it; otherwise run slurp as before.
-        if [[ -n "$MANUAL_REGION" ]]; then
-            region="$MANUAL_REGION"
-        else
-            if ! region="$(slurp 2>&1)"; then
-                notify-send "Recording cancelled" "Selection was cancelled" -a 'Recorder' & disown
+region="" sound=0 fullscreen=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --region)
+            region="$2"
+            if [ -z "$region" ]; then
+                say "Recording cancelled" "No region specified for --region"
                 exit 1
             fi
-        fi
+            shift ;;
+        --sound) sound=1 ;;
+        --fullscreen) fullscreen=1 ;;
+    esac
+    shift
+done
 
-        notify-send "Starting recording" 'recording_'"$(getdate)"'.mp4' -a 'Recorder' & disown
-        if [[ $SOUND_FLAG -eq 1 ]]; then
-            wf-recorder --pixel-format yuv420p -f './recording_'"$(getdate)"'.mp4' -t --geometry "$region" --audio="$(getaudiooutput)"
-        else
-            wf-recorder --pixel-format yuv420p -f './recording_'"$(getdate)"'.mp4' -t --geometry "$region"
-        fi
+dir="$(jq -r '.screenRecord.savePath // empty' "$CONFIG_FILE" 2>/dev/null)"
+dir="${dir:-$(xdg-user-dir VIDEOS 2>/dev/null || echo "$HOME/Videos")}"
+file="$dir/recording_$(date '+%Y-%m-%d_%H.%M.%S').mp4"
+if ! mkdir -p "$dir" || [ ! -w "$dir" ]; then
+    say "Cannot record the screen" "Cannot save to $dir"
+    exit 1
+fi
+
+args=(--pixel-format yuv420p -f "$file")
+if [ "$fullscreen" = 1 ]; then
+    args+=(-o "$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .name')")
+else
+    if [ -z "$region" ] && ! region="$(slurp 2>/dev/null)"; then
+        say "Recording cancelled" "Selection was cancelled"
+        exit 1
     fi
+    args+=(--geometry "$region")
+fi
+# what is playing: the monitor of the output in use, not of every output
+[ "$sound" = 1 ] && args+=(--audio="$(pactl get-default-sink).monitor")
+
+say "Recording the screen" "Press the record button again to stop"
+log="$(wf-recorder "${args[@]}" 2>&1)"
+if [ -s "$file" ]; then
+    say "Recording saved" "$file"
+else
+    say "Recording failed" "$(tail -n 1 <<<"$log")"
+    exit 1
 fi
