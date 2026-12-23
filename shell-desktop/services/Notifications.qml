@@ -20,7 +20,9 @@ Singleton {
         id: wrapper
         required property int notificationId // Could just be `id` but it conflicts with the default prop in QtObject
         property Notification notification
-        property list<var> actions: notification ? notification.actions.map((action) => ({
+        // it can be answered with text; that is not a button of its own
+        property bool canReply: notification?.hasInlineReply ?? false
+        property list<var> actions: notification ? notification.actions.filter((action) => action.identifier !== "inline-reply").map((action) => ({
             "identifier": action.identifier,
             "text": action.text,
         })) : []
@@ -151,6 +153,7 @@ Singleton {
         id: notifServer
         // actionIconsSupported: true
         actionsSupported: true
+        inlineReplySupported: true
         bodyHyperlinksSupported: true
         bodyImagesSupported: true
         bodyMarkupSupported: true
@@ -191,6 +194,7 @@ Singleton {
 
     function discardNotification(id) {
         console.log("[Notifications] Discarding notification with ID: " + id);
+        if (root.replying === id) root.replying = -1;
         const index = root.list.findIndex((notif) => notif.notificationId === id);
         const notifServerIndex = notifServer.trackedNotifications.values.findIndex((notif) => notif.id + root.idOffset === id);
         if (index !== -1) {
@@ -234,6 +238,23 @@ Singleton {
         root.popupList.forEach((notif) => {
             notif.popup = false;
         });
+    }
+
+    // the notification that an answer is being written to
+    property int replying: -1
+
+    function startReply(id) {
+        root.replying = id;
+        const notif = root.list.find((n) => n.notificationId === id);
+        notif?.timer?.stop();
+    }
+
+    function sendReply(id, text) {
+        root.replying = -1;
+        if (text.trim() === "") return;
+        const notif = notifServer.trackedNotifications.values.find((n) => n.id + root.idOffset === id);
+        notif?.sendInlineReply(text);
+        root.discardNotification(id);
     }
 
     function attemptInvokeAction(id, notifIdentifier) {

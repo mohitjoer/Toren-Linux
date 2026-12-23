@@ -231,7 +231,39 @@ Item { // Notification item area
                     PointingHandLinkHover {}
                 }
 
+                Loader { // The answer, while it is being written
+                    Layout.fillWidth: true
+                    active: Notifications.replying === root.notificationObject.notificationId
+                    visible: active
+                    sourceComponent: RowLayout {
+                        spacing: 6
+                        ToolbarTextField {
+                            id: answer
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            padding: 8
+                            background: Rectangle {
+                                color: Appearance.colors.colLayer2
+                                radius: root.sharp ? 0 : Appearance.rounding.small
+                            }
+                            font.pixelSize: root.fontSize
+                            placeholderText: Translation.tr("Write a reply")
+                            Component.onCompleted: forceActiveFocus()
+                            onAccepted: Notifications.sendReply(root.notificationObject.notificationId, text)
+                            Keys.onEscapePressed: Notifications.replying = -1
+                        }
+                        NotificationActionButton {
+                            buttonRadius: root.sharp ? 0 : Appearance.rounding.small
+                            urgency: root.notificationObject.urgency
+                            enabled: answer.text.trim() !== ""
+                            buttonText: Translation.tr("Send")
+                            onClicked: Notifications.sendReply(root.notificationObject.notificationId, answer.text)
+                        }
+                    }
+                }
+
                 Item {
+                    visible: Notifications.replying !== root.notificationObject.notificationId
                     Layout.fillWidth: true
                     implicitWidth: actionsFlickable.implicitWidth
                     implicitHeight: actionsFlickable.implicitHeight
@@ -299,6 +331,15 @@ Item { // Notification item area
                                     color: Appearance.colors.colOnLayer0
                                     text: "close"
                                 }
+                            }
+
+                            NotificationActionButton {
+                                buttonRadius: root.sharp ? 0 : Appearance.rounding.small
+                                visible: root.notificationObject.canReply ?? false
+                                Layout.fillWidth: true
+                                buttonText: Translation.tr("Reply")
+                                urgency: notificationObject.urgency
+                                onClicked: Notifications.startReply(root.notificationObject.notificationId)
                             }
 
                             Repeater {

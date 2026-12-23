@@ -19,6 +19,8 @@ Scope {
         WlrLayershell.namespace: "quickshell:notificationPopup"
         WlrLayershell.layer: WlrLayer.Overlay
         exclusiveZone: 0
+        // the keyboard, only while an answer is being written here
+        WlrLayershell.keyboardFocus: Notifications.popupList.some(n => n.notificationId === Notifications.replying) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         anchors {
             top: true
