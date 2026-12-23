@@ -1,4 +1,6 @@
 hl.on("hyprland.start", function()
+    -- The password prompt: polkit accepts it only from inside this session.
+    hl.exec_cmd("command -v quickshell >/dev/null 2>&1 && exec quickshell -p /usr/share/toren/shell-desktop/polkit.qml")
     hl.exec_cmd("command -v toren-monitor >/dev/null 2>&1 && toren-monitor autoscale --at-login")
     hl.exec_cmd("command -v toren-cmd-folders >/dev/null 2>&1 && toren-cmd-folders")
     hl.exec_cmd("command -v toren-cmd-nightlight >/dev/null 2>&1 && toren-cmd-nightlight restore")
