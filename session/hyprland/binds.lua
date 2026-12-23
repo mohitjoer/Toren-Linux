@@ -108,6 +108,9 @@ hl.bind("SUPER + CTRL + Down", hl.dsp.window.resize({ x = 0, y = 40, relative = 
 hl.bind("SUPER + bracketleft", hl.dsp.window.move({ direction = "left" }))
 hl.bind("SUPER + bracketright", hl.dsp.window.move({ direction = "right" }))
 
+-- Named, so the Super+Tab switcher can switch it off while it is open and take
+-- the drag itself (shell-desktop/toren/WorkspaceSwitcher.qml).
+toren_window_drag =
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
