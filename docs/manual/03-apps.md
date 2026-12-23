@@ -9,9 +9,10 @@ plugins. From a terminal: `toren-store search NAME`,
 ## Already installed
 
 The defaults are Ghostty for the terminal, Brave for the browser and
-Toren Files (`toren-yazi`) for files. Neovim is the default editor (`EDITOR`/`VISUAL` are `nvim`, and
-text files open as `ghostty -e nvim`). Pictures, PDFs, documents, spreadsheets,
-video and sound open in Toren Viewer (`toren-viewer`).
+Toren Files (`toren-yazi`) for files. Pictures, PDFs, documents, spreadsheets,
+text, video and sound open in Toren Viewer (`toren-viewer`). It only shows files; to edit
+text, use Neovim (`EDITOR`/`VISUAL` are `nvim`), or make it the app for text files in
+**Settings > System > Default apps**.
 
 Brave comes with the ISO. No package repository Toren uses carries it, so Toren
 packages the official build itself, and `sudo toren update` keeps it current. A
@@ -46,3 +47,4 @@ flatpak install --user flathub ID  # an app from Flathub
 ```
 
 `toren clean` removes packages nothing needs any more and the download cache.
+**Settings > System > Storage** shows what takes the space.
