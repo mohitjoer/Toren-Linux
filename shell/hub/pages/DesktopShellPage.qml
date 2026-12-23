@@ -248,13 +248,17 @@ Item {
     // Named looks catalogue (shipped themes.json merged with ~/.config/toren/themes/*/theme.json).
     property var looksList: []
     property string currentLook: ""
+    property string applyingLook: ""
     property string lookError: ""
     function refreshLooks() {
         looksProc.running = false;
         looksProc.running = true;
     }
     function applyLook(name) {
+        // one at a time: starting another would kill the one being applied
+        if (pg.applyingLook !== "") return;
         pg.lookError = "";
+        pg.applyingLook = name;
         lookSetProc.command = ["toren-hubd", "look", "set", name];
         lookSetProc.running = false;
         lookSetProc.running = true;
@@ -286,6 +290,7 @@ Item {
             id: lookSetErr
         }
         onExited: function(code) {
+            pg.applyingLook = "";
             if (code !== 0)
                 pg.lookError = lookSetErr.text.trim() || I18n.tr("Could not apply look.");
             pg.refreshLooks();
@@ -332,33 +337,23 @@ Item {
             summary: pg.looksList.length + " " + I18n.tr("LOOKS")
             visible: sp.tab === "Look" && pg.looksList.length > 0 && ((pg.hub ? pg.hub.query : "") === "")
 
-            Repeater {
-                model: pg.looksList
-                SettingRow {
-                    required property var modelData
-                    required property int index
-                    width: parent.width
-                    divider: index > 0
-                    label: (modelData.title || modelData.name) + (modelData.yours ? " (" + I18n.tr("yours") + ")" : "")
-                    desc: (modelData.mode || "") + (modelData.scheme ? " \u00b7 " + modelData.scheme : "") + (modelData.accent ? " \u00b7 " + modelData.accent : "")
-                    controlWidth: modelData.yours ? Tokens.px(190) : Tokens.px(100)
+            Grid {
+                id: looksGrid
+                width: parent.width
+                columns: Math.max(2, Math.min(3, Math.floor(width / Tokens.px(240))))
+                spacing: Tokens.s3
+                readonly property real cellW: Math.floor((width - (columns - 1) * spacing) / columns)
 
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Tokens.s2
-                        Btn {
-                            text: pg.currentLook === modelData.name ? I18n.tr("Active") : I18n.tr("Apply")
-                            primary: pg.currentLook !== modelData.name
-                            armed: pg.currentLook !== modelData.name
-                            compact: true
-                            onAct: pg.applyLook(modelData.name)
-                        }
-                        Btn {
-                            visible: modelData.yours === true
-                            text: I18n.tr("Remove")
-                            compact: true
-                            onAct: pg.removeLook(modelData.name)
-                        }
+                Repeater {
+                    model: pg.looksList
+                    LookCard {
+                        required property var modelData
+                        width: looksGrid.cellW
+                        look: modelData
+                        current: pg.currentLook === modelData.name
+                        busy: pg.applyingLook === modelData.name
+                        onApply: pg.applyLook(modelData.name)
+                        onRemove: pg.removeLook(modelData.name)
                     }
                 }
             }
