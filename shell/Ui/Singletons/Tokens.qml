@@ -117,8 +117,6 @@ Singleton {
     readonly property color inkOnSun: role("onPrimary", light ? "#ffffff" : "#1a1a1a")
     readonly property color alert: "#e2342a"
     readonly property color err: alert
-    // fixed traffic-light yellow for a non-destructive window control (minimise)
-    readonly property color caution: "#febc2e"
 
     // ── type ─────────────────────────────────────────────────────────────
     property string display: "Space Grotesk"
