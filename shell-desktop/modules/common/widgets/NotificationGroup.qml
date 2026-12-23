@@ -16,6 +16,11 @@ MouseArea { // Notification group area
     property var notifications: notificationGroup?.notifications ?? []
     property int notificationCount: notifications.length
     property bool multipleNotifications: notificationCount > 1
+    property bool isDiagnosticAlert: notifications.some(n => {
+        const body = (n?.body ?? "").toLowerCase();
+        const summary = (n?.summary ?? "").toLowerCase();
+        return body.includes("diagnose with ai") || summary.includes("crashed (signal");
+    })
     property bool expanded: false
     property bool popup: false
     property real padding: 10
@@ -221,13 +226,22 @@ MouseArea { // Notification group area
                         anchors.verticalCenter: parent.verticalCenter
                         count: root.notificationCount
                         expanded: root.expanded
+                        closeMode: !root.isDiagnosticAlert
                         fontSize: topRow.fontSize
                         buttonRadius: root.popup ? 0 : 8
-                        onClicked: { root.toggleExpanded() }
-                        altAction: () => { root.toggleExpanded() }
+                        onClicked: {
+                            if (root.isDiagnosticAlert) root.toggleExpanded();
+                            else root.destroyWithAnimation();
+                        }
+                        altAction: () => {
+                            if (root.isDiagnosticAlert) root.toggleExpanded();
+                            else root.destroyWithAnimation();
+                        }
 
                         StyledToolTip {
-                            text: Translation.tr("Tip: right-clicking a group\nalso expands it")
+                            text: root.isDiagnosticAlert
+                                ? Translation.tr("Tip: right-clicking a group\nalso expands it")
+                                : Translation.tr("Dismiss")
                         }
                     }
                 }

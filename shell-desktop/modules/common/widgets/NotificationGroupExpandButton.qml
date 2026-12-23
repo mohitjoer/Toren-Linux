@@ -8,6 +8,7 @@ RippleButton { // Expand button
     id: root
     required property int count
     required property bool expanded
+    property bool closeMode: false
     property real fontSize: Appearance?.font.pixelSize.small ?? 12
     property real iconSize: Appearance?.font.pixelSize.normal ?? 16
     implicitHeight: fontSize + 4 * 2
@@ -29,15 +30,15 @@ RippleButton { // Expand button
             spacing: 3
             StyledText {
                 Layout.leftMargin: 4
-                visible: root.count > 1
+                visible: !root.closeMode && root.count > 1
                 text: root.count
                 font.pixelSize: root.fontSize
             }
             MaterialSymbol {
-                text: "keyboard_arrow_down"
+                text: root.closeMode ? "close" : "keyboard_arrow_down"
                 iconSize: root.iconSize
                 color: Appearance.colors.colOnLayer2
-                rotation: expanded ? 180 : 0
+                rotation: (!root.closeMode && expanded) ? 180 : 0
                 Behavior on rotation {
                     animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
                 }
