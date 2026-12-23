@@ -14,6 +14,12 @@ LazyLoader {
     property bool forceOpen: false
     default property Item contentItem
     property real popupBackgroundMargin: 0
+    // The box's look, for a pop-up that wants its own.
+    property color backgroundColor: Appearance.colors.colLayer0
+    property color borderColor: Appearance.colors.colPrimary
+    property real borderWidth: 2
+    property real backgroundRadius: 0
+    property real backgroundPadding: 12
     // The pointer is on the pop-up: its box, or the strip between the bar and
     // the box (hoverBridge), so crossing from the bar never leaves the pop-up.
     property bool backgroundHovered: false
@@ -168,7 +174,7 @@ LazyLoader {
 
         Rectangle {
             id: popupBackground
-            readonly property real margin: 12
+            readonly property real margin: root.backgroundPadding
             anchors {
                 fill: parent
                 leftMargin: Appearance.sizes.elevationMargin + root.popupBackgroundMargin * (!popupWindow.anchors.left)
@@ -179,12 +185,12 @@ LazyLoader {
             implicitWidth: root.contentItem.implicitWidth + margin * 2
             implicitHeight: root.contentItem.implicitHeight + margin * 2
             clip: true
-            color: Appearance.colors.colLayer0
-            radius: 0
+            color: root.backgroundColor
+            radius: root.backgroundRadius
             children: [root.contentItem]
 
-            border.width: 2
-            border.color: Appearance.colors.colPrimary
+            border.width: root.borderWidth
+            border.color: root.borderColor
 
             HoverHandler {
                 onHoveredChanged: root.backgroundHovered = hovered

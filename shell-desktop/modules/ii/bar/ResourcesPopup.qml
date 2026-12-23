@@ -4,104 +4,233 @@ import qs.modules.common.functions
 import qs.services
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
+import Quickshell.Io
 
+// The hardware pop-up, in the style of the quick settings: a solid rounded
+// panel, one ring per resource, then the details the rings do not already show
+// and the busiest processes.
 StyledPopup {
     id: root
 
+    backgroundColor: Appearance.colors.colLayer0Base
+    borderColor: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
+    borderWidth: 1
+    backgroundRadius: Appearance.rounding.large
+    backgroundPadding: 14
+
+    readonly property bool gpuHasLoad: ResourceUsage.gpuLoad >= 0
+
+    // The busiest processes, read only while the pop-up is open. top's first
+    // pass has no interval to measure, so the second one is used. Its CPU
+    // figure is per core; it is divided down to match the CPU ring.
+    property var processes: []
+    property Process topProc: Process {
+        environment: ({ LC_ALL: "C" })
+        command: ["sh", "-c", "top -bn2 -d 1 -w 200 -o %CPU | awk '/^ *PID/{n++;next} n==2 && $12!=\"top\"{c=$12; for(i=13;i<=NF;i++) c=c\" \"$i; print $9\"|\"$6\"|\"c; if(++k==4) exit}'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const list = text.trim().split("\n").filter(l => l.includes("|")).map(l => {
+                    const parts = l.split("|");
+                    return {
+                        cpu: (parseFloat(parts[0]) || 0) / Math.max(1, ResourceUsage.cpuThreads),
+                        memory: root.fmtTopMemory(parts[1]),
+                        name: parts.slice(2).join("|")
+                    };
+                });
+                if (list.length > 0)
+                    root.processes = list;
+            }
+        }
+    }
+    property Timer topTimer: Timer {
+        interval: 2500
+        repeat: true
+        triggeredOnStart: true
+        running: root.active
+        onTriggered: root.topProc.running = true
+    }
+
+    // top prints KiB, or a figure with its own unit once it is large: "1.2g"
+    function fmtTopMemory(text) {
+        const scale = { m: 1, g: 1024, t: 1024 * 1024 }[text.slice(-1)] ?? 1 / 1024;
+        const mib = (parseFloat(text) || 0) * scale;
+        return mib >= 1024 ? (mib / 1024).toFixed(1) + " GiB" : Math.round(mib) + " MiB";
+    }
     function kbToGiB(kb) {
-        return (kb / (1024 * 1024));
+        return kb / (1024 * 1024);
+    }
+    function fmtGiB(kb) {
+        return kbToGiB(kb).toFixed(1) + " GiB";
+    }
+    function fmtUsedOf(used, total) {
+        return kbToGiB(used).toFixed(1) + "/" + kbToGiB(total).toFixed(1) + " G";
+    }
+    // "12th Gen Intel(R) Core(TM) i5-12500H" -> "12th Gen Intel Core i5-12500H"
+    function cleanCpuName(name) {
+        return name.replace(/\((R|TM)\)/gi, "").replace(/ CPU @.*$/, "").replace(/\s+/g, " ").trim();
+    }
+    // "NVIDIA Corporation GA107M [GeForce RTX 3050 Mobile]" -> the bracketed name
+    function cleanGpuName(name) {
+        const names = name.match(/\[([^\]]+)\]/g);
+        return names ? names[names.length - 1].slice(1, -1) : (name || "GPU");
     }
 
-    function fmtGiB(kb, decimals) {
-        return kbToGiB(kb).toFixed(decimals ?? 1) + " GiB";
+    component Card: Rectangle {
+        default property alias content: cardColumn.data
+        Layout.fillWidth: true
+        implicitHeight: cardColumn.implicitHeight + 20
+        radius: Appearance.rounding.small
+        color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
+
+        ColumnLayout {
+            id: cardColumn
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: 12
+                rightMargin: 12
+            }
+            spacing: 8
+        }
     }
 
-    component StatPair: RowLayout {
-        property string label: ""
-        property string value: ""
+    component CardTitle: RowLayout {
+        id: cardTitle
+        property string icon
+        property string title
+        property string note
         Layout.fillWidth: true
         spacing: 6
+        MaterialSymbol {
+            text: cardTitle.icon
+            iconSize: 16
+            color: Appearance.colors.colPrimary
+        }
         StyledText {
-            text: parent.label
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            text: cardTitle.title
+            font.pixelSize: Appearance.font.pixelSize.smallie
+            font.weight: Font.Medium
+        }
+        StyledText {
+            visible: text !== ""
+            text: cardTitle.note
             font.pixelSize: 11
             color: Appearance.colors.colSubtext
         }
-        Item { Layout.fillWidth: true }
-        StyledText {
-            text: parent.value
-            font.family: Appearance.font.family.monospace
-            font.pixelSize: 11
-            color: Appearance.colors.colOnLayer0
-        }
     }
 
-    component ArcGauge: Item {
-        id: gauge
-        property string title: ""
-        property real fraction: 0
-        property string subtitle: ""
-        property color accentColor: Appearance.colors.colPrimary
-        implicitWidth: 108
-        implicitHeight: 96
+    // Four equal columns of a small label over its value
+    component Stats: GridLayout {
+        id: stats
+        property var entries: []
+        Layout.fillWidth: true
+        columns: 4
+        columnSpacing: 6
+        rowSpacing: 6
+        uniformCellWidths: true
 
-        onFractionChanged: arcCanvas.requestPaint()
-        onAccentColorChanged: arcCanvas.requestPaint()
-
-        Canvas {
-            id: arcCanvas
-            anchors.fill: parent
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const cx = width / 2;
-                const cy = height / 2 + 4;
-                const r = 40;
-                const startA = Math.PI * 0.75;
-                const endA = Math.PI * 2.25;
-                const clamped = Math.max(0, Math.min(1, gauge.fraction || 0));
-
-                ctx.lineWidth = 6;
-                ctx.lineCap = "round";
-                ctx.strokeStyle = Qt.rgba(Appearance.colors.colOnLayer0.r, Appearance.colors.colOnLayer0.g, Appearance.colors.colOnLayer0.b, 0.14);
-                ctx.beginPath();
-                ctx.arc(cx, cy, r, startA, endA);
-                ctx.stroke();
-
-                if (clamped > 0.005) {
-                    ctx.strokeStyle = gauge.accentColor;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, r, startA, startA + (endA - startA) * clamped);
-                    ctx.stroke();
+        Repeater {
+            model: stats.entries
+            ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 0
+                StyledText {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: modelData.label
+                    font.pixelSize: 11
+                    color: Appearance.colors.colSubtext
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: modelData.value
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.weight: Font.Medium
                 }
             }
         }
+    }
 
-        Column {
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: 4
-            spacing: 2
-            StyledText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: gauge.title
-                font.pixelSize: 10
-                font.weight: Font.Medium
-                color: Appearance.colors.colSubtext
+    component Gauge: Rectangle {
+        id: gauge
+        property string title
+        property string subtitle
+        property real fraction: 0
+        property real warningThreshold: 100
+        readonly property real level: Math.max(0, Math.min(1, fraction || 0))
+        readonly property color accent: level * 100 >= warningThreshold ? Appearance.colors.colError : Appearance.colors.colPrimary
+
+        Layout.fillWidth: true
+        implicitHeight: 60
+        radius: Appearance.rounding.small
+        color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 9
+            anchors.rightMargin: 6
+            spacing: 8
+
+            Item {
+                implicitWidth: 42
+                implicitHeight: 42
+
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: 4
+                        strokeColor: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.9)
+                        fillColor: "transparent"
+                        PathAngleArc {
+                            centerX: 21; centerY: 21
+                            radiusX: 19; radiusY: 19
+                            startAngle: -90
+                            sweepAngle: 360
+                        }
+                    }
+                    ShapePath {
+                        strokeWidth: 4
+                        strokeColor: gauge.accent
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: 21; centerY: 21
+                            radiusX: 19; radiusY: 19
+                            startAngle: -90
+                            sweepAngle: 360 * gauge.level
+                        }
+                    }
+                }
+                StyledText {
+                    anchors.centerIn: parent
+                    text: Math.round(gauge.level * 100) + "%"
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
             }
-            StyledText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: gauge.fraction >= 0 ? (Math.round(gauge.fraction * 100) + "%") : "--"
-                font.family: Appearance.font.family.monospace
-                font.pixelSize: 14
-                font.weight: Font.Bold
-                color: gauge.accentColor
-            }
-            StyledText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: gauge.subtitle
-                font.family: Appearance.font.family.monospace
-                font.pixelSize: 10
-                color: Appearance.colors.colSubtext
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                StyledText {
+                    text: gauge.title
+                    font.pixelSize: Appearance.font.pixelSize.smallie
+                    font.weight: Font.Medium
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: gauge.subtitle
+                    font.pixelSize: 11
+                    color: Appearance.colors.colSubtext
+                }
             }
         }
     }
@@ -114,178 +243,119 @@ StyledPopup {
         ColumnLayout {
             id: mainCol
             anchors.fill: parent
-            spacing: 10
+            spacing: 8
 
-        // Header
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-
-            MaterialSymbol {
-                text: "developer_board"
-                iconSize: 22
-                color: Appearance.colors.colPrimary
-            }
-
-            ColumnLayout {
+            RowLayout { // Header
                 Layout.fillWidth: true
-                spacing: 1
-                StyledText {
-                    text: Translation.tr("Hardware")
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: Appearance.colors.colOnLayer0
-                }
-                StyledText {
+                Layout.leftMargin: 2
+                Layout.bottomMargin: 2
+                spacing: 12
+
+                ColumnLayout {
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: ResourceUsage.cpuModel
-                    font.pixelSize: 11
-                    color: Appearance.colors.colSubtext
-                }
-            }
-
-            RippleButton {
-                id: btopButton
-                // Monochrome, like the rest of the desktop: a quiet outlined
-                // button whose text and edge strengthen on hover, no accent.
-                readonly property bool lit: btopHover.hovered || btopButton.hovered
-                implicitWidth: btopRow.implicitWidth + 20
-                implicitHeight: 28
-                padding: 0
-                buttonRadius: 8
-                pointingHandCursor: true
-                colBackground: btopButton.lit ? Appearance.colors.colLayer1Hover : "transparent"
-                colBackgroundHover: Appearance.colors.colLayer1Hover
-                onClicked: {
-                    Quickshell.execDetached(["toren-app", "terminal", "--", "btop"]);
-                    if (root.hoverTarget) root.hoverTarget.pinnedOpen = false;
-                    root.dismissHover();
-                }
-
-                HoverHandler {
-                    id: btopHover
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    color: "transparent"
-                    radius: 8
-                    border.width: 1
-                    border.color: btopButton.lit
-                        ? ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.6)
-                        : Appearance.colors.colOutlineVariant
-                    Behavior on border.color {
-                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                    }
-                }
-
-                contentItem: RowLayout {
-                    id: btopRow
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MaterialSymbol {
-                        text: "terminal"
-                        iconSize: 15
-                        color: btopButton.lit ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
+                    spacing: 0
+                    StyledText {
+                        text: Translation.tr("Hardware")
+                        font.pixelSize: Appearance.font.pixelSize.large
+                        font.weight: Font.DemiBold
                     }
                     StyledText {
-                        text: "btop"
-                        font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: btopButton.lit ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
-                    }
-                    MaterialSymbol {
-                        text: "arrow_outward"
-                        iconSize: 13
-                        color: btopButton.lit ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
-                        opacity: btopButton.lit ? 1 : 0.6
-                    }
-                }
-
-                StyledToolTip {
-                    alternativeVisibleCondition: btopHover.hovered || btopButton.hovered
-                    text: Translation.tr("Open btop")
-                }
-            }
-        }
-
-        // 3 Circular Arc Gauges (CPU, RAM, GPU)
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 16
-
-            ArcGauge {
-                Layout.alignment: Qt.AlignHCenter
-                title: "CPU"
-                fraction: ResourceUsage.cpuUsage
-                subtitle: ResourceUsage.cpuTempC > 0 ? (Math.round(ResourceUsage.cpuTempC) + "°C") : "--"
-                accentColor: Appearance.colors.colPrimary
-            }
-
-            ArcGauge {
-                Layout.alignment: Qt.AlignHCenter
-                title: "RAM"
-                fraction: ResourceUsage.memoryUsedPercentage
-                subtitle: Math.round(root.kbToGiB(ResourceUsage.memoryUsed)) + "/" + Math.round(root.kbToGiB(ResourceUsage.memoryTotal)) + "G"
-                accentColor: Appearance.colors.colPrimary
-            }
-
-            ArcGauge {
-                Layout.alignment: Qt.AlignHCenter
-                title: "GPU"
-                fraction: ResourceUsage.gpuLoad >= 0 ? (ResourceUsage.gpuLoad / 100) : -1
-                subtitle: ResourceUsage.gpuTempC > 0 ? (Math.round(ResourceUsage.gpuTempC) + "°C") : "--"
-                accentColor: Appearance.colors.colPrimary
-            }
-        }
-
-        // CPU Load History (60s)
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 74
-            radius: 0
-            color: Appearance.colors.colLayer1
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 6
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    StyledText {
-                        text: Translation.tr("CPU Load History (60s)")
-                        font.pixelSize: 11
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: root.cleanCpuName(ResourceUsage.cpuModel)
+                        font.pixelSize: Appearance.font.pixelSize.smaller
                         color: Appearance.colors.colSubtext
                     }
-                    Item { Layout.fillWidth: true }
-                    StyledText {
-                        text: Math.round(ResourceUsage.cpuUsage * 100) + "% current"
-                        font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
-                        color: Appearance.colors.colOnLayer0
-                    }
                 }
 
+                RippleButton {
+                    id: btopButton
+                    implicitWidth: btopRow.implicitWidth + 24
+                    implicitHeight: 30
+                    padding: 0
+                    buttonRadius: 15
+                    colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+                    colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
+                    colRipple: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.8)
+                    onClicked: {
+                        Quickshell.execDetached(["toren-app", "terminal", "--", "btop"]);
+                        if (root.hoverTarget) root.hoverTarget.pinnedOpen = false;
+                        root.dismissHover();
+                    }
+
+                    contentItem: Item {
+                        RowLayout {
+                            id: btopRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            MaterialSymbol {
+                                text: "terminal"
+                                iconSize: 18
+                            }
+                            StyledText {
+                                text: "btop"
+                                font.pixelSize: Appearance.font.pixelSize.smallie
+                                font.weight: Font.Medium
+                            }
+                        }
+                    }
+
+                    StyledToolTip {
+                        text: Translation.tr("Open btop")
+                    }
+                }
+            }
+
+            RowLayout { // One ring per resource
+                Layout.fillWidth: true
+                spacing: 8
+                uniformCellSizes: true
+
+                Gauge {
+                    title: "CPU"
+                    fraction: ResourceUsage.cpuUsage
+                    warningThreshold: Config.options.bar.resources.cpuWarningThreshold
+                    subtitle: ResourceUsage.cpuTempC > 0 ? Math.round(ResourceUsage.cpuTempC) + "°C" : "--"
+                }
+                Gauge {
+                    title: "RAM"
+                    fraction: ResourceUsage.memoryUsedPercentage
+                    warningThreshold: Config.options.bar.resources.memoryWarningThreshold
+                    subtitle: root.fmtUsedOf(ResourceUsage.memoryUsed, ResourceUsage.memoryTotal)
+                }
+                Gauge { // The GPU when its driver reports a load, swap otherwise
+                    title: root.gpuHasLoad ? "GPU" : Translation.tr("Swap")
+                    fraction: root.gpuHasLoad ? ResourceUsage.gpuLoad / 100 : ResourceUsage.swapUsedPercentage
+                    warningThreshold: root.gpuHasLoad ? 101 : Config.options.bar.resources.swapWarningThreshold
+                    subtitle: !root.gpuHasLoad ? root.fmtUsedOf(ResourceUsage.swapUsed, ResourceUsage.swapTotal)
+                        : ResourceUsage.gpuTempC > 0 ? Math.round(ResourceUsage.gpuTempC) + "°C" : "--"
+                }
+            }
+
+            Card { // Processor: its load over time, then its figures
+                CardTitle {
+                    readonly property real minutes: ResourceUsage.historyLength * (Config.options?.resources?.updateInterval ?? 3000) / 60000
+                    icon: "memory"
+                    title: Translation.tr("Processor")
+                    note: minutes >= 1 ? Translation.tr("Last %1 min").arg(Math.round(minutes)) : Translation.tr("Last %1 s").arg(Math.round(minutes * 60))
+                }
                 Canvas {
                     id: historyCanvas
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    implicitHeight: 40
                     property var hist: ResourceUsage.cpuUsageHistory
+                    readonly property color accent: Appearance.colors.colPrimary
+                    readonly property color grid: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
                     onHistChanged: requestPaint()
+                    onAccentChanged: requestPaint()
+                    onGridChanged: requestPaint()
                     onPaint: {
                         const ctx = getContext("2d");
                         ctx.reset();
-                        ctx.strokeStyle = Qt.rgba(Appearance.colors.colOnLayer0.r, Appearance.colors.colOnLayer0.g, Appearance.colors.colOnLayer0.b, 0.08);
+                        ctx.strokeStyle = grid;
                         ctx.lineWidth = 1;
                         for (let g = 0; g <= 2; g++) {
-                            const gy = Math.round((height - 2) * (g / 2)) + 1;
+                            const gy = Math.round((height - 1) * g / 2) + (g === 2 ? -0.5 : 0.5);
                             ctx.beginPath();
                             ctx.moveTo(0, gy);
                             ctx.lineTo(width, gy);
@@ -293,227 +363,129 @@ StyledPopup {
                         }
                         const pts = hist || [];
                         if (pts.length < 2) return;
-                        ctx.strokeStyle = Appearance.colors.colPrimary;
-                        ctx.lineWidth = 1.8;
+                        // Newest at the right edge; a short history fills only its part.
+                        const step = width / Math.max(1, ResourceUsage.historyLength - 1);
+                        const px = i => width - (pts.length - 1 - i) * step;
+                        const py = i => height - 2 - Math.max(0, Math.min(1, pts[i])) * (height - 4);
+                        const trace = () => {
+                            ctx.moveTo(px(0), py(0));
+                            for (let i = 1; i < pts.length; i++)
+                                ctx.lineTo(px(i), py(i));
+                        };
                         ctx.beginPath();
-                        for (let i = 0; i < pts.length; i++) {
-                            const px = (i / Math.max(1, pts.length - 1)) * width;
-                            const py = height - 2 - Math.max(0, Math.min(1, pts[i])) * (height - 4);
-                            if (i === 0) ctx.moveTo(px, py);
-                            else ctx.lineTo(px, py);
-                        }
+                        trace();
+                        ctx.lineTo(width, height);
+                        ctx.lineTo(px(0), height);
+                        ctx.closePath();
+                        ctx.fillStyle = Qt.rgba(accent.r, accent.g, accent.b, 0.16);
+                        ctx.fill();
+                        ctx.beginPath();
+                        trace();
+                        ctx.strokeStyle = accent;
+                        ctx.lineWidth = 2;
+                        ctx.lineJoin = "round";
                         ctx.stroke();
                     }
                 }
-            }
-        }
-
-        // Processor Card
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: procCol.implicitHeight + 20
-            radius: 0
-            color: Appearance.colors.colLayer1
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
-
-            ColumnLayout {
-                id: procCol
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 8
-
-                RowLayout {
-                    spacing: 6
-                    MaterialSymbol { text: "memory"; iconSize: 15; color: Appearance.colors.colPrimary }
-                    StyledText { text: Translation.tr("Processor"); font.pixelSize: 12; font.weight: Font.Medium; color: Appearance.colors.colOnLayer0 }
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 16
-                    rowSpacing: 4
-
-                    StatPair { label: Translation.tr("Cores"); value: ResourceUsage.cpuCores + "C / " + ResourceUsage.cpuThreads + "T" }
-                    StatPair { label: Translation.tr("Temperature"); value: ResourceUsage.cpuTempC > 0 ? (Math.round(ResourceUsage.cpuTempC) + "°C") : "--" }
-                    StatPair { label: Translation.tr("Avg Clock"); value: ResourceUsage.cpuAvgGhz > 0 ? (ResourceUsage.cpuAvgGhz.toFixed(1) + " GHz") : "--" }
-                    StatPair { label: Translation.tr("Cur Load"); value: Math.round(ResourceUsage.cpuUsage * 100) + "%" }
-                }
-
-                StyledText {
-                    text: Translation.tr("Load Average (1m · 5m · 15m)")
-                    font.pixelSize: 10
-                    color: Appearance.colors.colSubtext
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Repeater {
-                        model: [
-                            { label: "1 min", val: ResourceUsage.load1 },
-                            { label: "5 min", val: ResourceUsage.load5 },
-                            { label: "15 min", val: ResourceUsage.load15 }
-                        ]
-                        delegate: ColumnLayout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: 3
-                            RowLayout {
-                                Layout.fillWidth: true
-                                StyledText { text: modelData.label; font.pixelSize: 10; color: Appearance.colors.colSubtext }
-                                Item { Layout.fillWidth: true }
-                                StyledText { text: modelData.val.toFixed(2); font.family: Appearance.font.family.monospace; font.pixelSize: 10; color: Appearance.colors.colOnLayer0 }
-                            }
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 3
-                                color: Qt.rgba(Appearance.colors.colOnLayer0.r, Appearance.colors.colOnLayer0.g, Appearance.colors.colOnLayer0.b, 0.14)
-                                Rectangle {
-                                    height: parent.height
-                                    width: parent.width * Math.min(1, modelData.val / Math.max(1, ResourceUsage.cpuThreads))
-                                    color: Appearance.colors.colPrimary
-                                }
-                            }
-                        }
-                    }
+                Stats {
+                    entries: [
+                        { label: Translation.tr("Cores/threads"), value: ResourceUsage.cpuCores + "/" + ResourceUsage.cpuThreads },
+                        { label: Translation.tr("Avg clock"), value: ResourceUsage.cpuAvgGhz > 0 ? ResourceUsage.cpuAvgGhz.toFixed(1) + " GHz" : "--" },
+                        { label: Translation.tr("Load 1/5/15m"), value: [ResourceUsage.load1, ResourceUsage.load5, ResourceUsage.load15].map(v => v.toFixed(1)).join("  ") },
+                        { label: Translation.tr("Uptime"), value: DateTime.uptime }
+                    ]
                 }
             }
-        }
 
-        // Memory & Storage Cache Card
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: memCol.implicitHeight + 20
-            radius: 0
-            color: Appearance.colors.colLayer1
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
-
-            ColumnLayout {
-                id: memCol
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 8
-
-                RowLayout {
-                    spacing: 6
-                    MaterialSymbol { text: "storage"; iconSize: 15; color: Appearance.colors.colPrimary }
-                    StyledText { text: Translation.tr("Memory & Storage Cache"); font.pixelSize: 12; font.weight: Font.Medium; color: Appearance.colors.colOnLayer0 }
+            Card {
+                CardTitle {
+                    icon: "storage"
+                    title: Translation.tr("Memory")
                 }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    StyledText { text: Translation.tr("RAM Usage"); font.pixelSize: 11; color: Appearance.colors.colSubtext }
-                    Item { Layout.fillWidth: true }
-                    StyledText {
-                        text: Math.round(root.kbToGiB(ResourceUsage.memoryUsed)) + " / " + Math.round(root.kbToGiB(ResourceUsage.memoryTotal)) + " GiB (" + Math.round(ResourceUsage.memoryUsedPercentage * 100) + "%)"
-                        font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
-                        color: Appearance.colors.colOnLayer0
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 5
-                    color: Qt.rgba(Appearance.colors.colOnLayer0.r, Appearance.colors.colOnLayer0.g, Appearance.colors.colOnLayer0.b, 0.14)
-                    Rectangle {
-                        height: parent.height
-                        width: parent.width * Math.max(0, Math.min(1, ResourceUsage.memoryUsedPercentage))
-                        color: Appearance.colors.colPrimary
-                    }
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 16
-                    rowSpacing: 4
-
-                    StatPair { label: Translation.tr("Available"); value: root.fmtGiB(ResourceUsage.memoryFree, 1) }
-                    StatPair { label: Translation.tr("Swap Used"); value: root.fmtGiB(ResourceUsage.swapUsed, 1) }
-                    StatPair { label: Translation.tr("Page Cache"); value: root.fmtGiB(ResourceUsage.memoryCached, 1) }
-                    StatPair { label: Translation.tr("Swap Total"); value: Math.round(root.kbToGiB(ResourceUsage.swapTotal)) + " GiB" }
+                Stats {
+                    entries: [
+                        { label: Translation.tr("Available"), value: root.fmtGiB(ResourceUsage.memoryFree) },
+                        { label: Translation.tr("Page cache"), value: root.fmtGiB(ResourceUsage.memoryCached) },
+                        { label: Translation.tr("Total"), value: root.fmtGiB(ResourceUsage.memoryTotal) },
+                        // The swap ring shows what is used; without it, both
+                        root.gpuHasLoad
+                            ? { label: Translation.tr("Swap"), value: root.fmtUsedOf(ResourceUsage.swapUsed, ResourceUsage.swapTotal) }
+                            : { label: Translation.tr("Swap free"), value: root.fmtGiB(ResourceUsage.swapFree) }
+                    ]
                 }
             }
-        }
 
-        // GPU Card
-        Rectangle {
-            visible: ResourceUsage.gpuName !== "" || ResourceUsage.gpuDriver !== ""
-            Layout.fillWidth: true
-            implicitHeight: gpuCol.implicitHeight + 20
-            radius: 0
-            color: Appearance.colors.colLayer1
-            border.width: 1
-            border.color: Appearance.colors.colLayer0Border
-
-            ColumnLayout {
-                id: gpuCol
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 8
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    MaterialSymbol { text: "videocam"; iconSize: 15; color: Appearance.colors.colPrimary }
-                    StyledText {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: ResourceUsage.gpuName || "GPU"
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        color: Appearance.colors.colOnLayer0
-                    }
+            Card {
+                id: gpuCard
+                visible: ResourceUsage.gpuName !== "" || ResourceUsage.gpuDriver !== ""
+                // Only what the driver reports: no rows of dashes
+                readonly property var readings: {
+                    const list = [];
+                    if (ResourceUsage.gpuVramTotalGiB > 0)
+                        list.push({ label: "VRAM", value: ResourceUsage.gpuVramUsedGiB.toFixed(1) + "/" + ResourceUsage.gpuVramTotalGiB.toFixed(1) + " G" });
+                    if (!root.gpuHasLoad && ResourceUsage.gpuTempC > 0)
+                        list.push({ label: Translation.tr("Temperature"), value: Math.round(ResourceUsage.gpuTempC) + "°C" });
+                    if (ResourceUsage.gpuClockGhz > 0)
+                        list.push({ label: Translation.tr("Clock"), value: ResourceUsage.gpuClockGhz.toFixed(1) + " GHz" });
+                    if (ResourceUsage.gpuPowerW >= 0)
+                        list.push({ label: Translation.tr("Power"), value: Math.round(ResourceUsage.gpuPowerW) + " W" });
+                    if (ResourceUsage.gpuFan && ResourceUsage.gpuFan !== "-")
+                        list.push({ label: Translation.tr("Fan"), value: ResourceUsage.gpuFan });
+                    return list;
                 }
+                CardTitle {
+                    icon: "developer_board"
+                    title: root.cleanGpuName(ResourceUsage.gpuName)
+                    note: gpuCard.readings.length > 0 || root.gpuHasLoad ? ResourceUsage.gpuDriver
+                        : Translation.tr("%1, no live readings").arg(ResourceUsage.gpuDriver)
+                }
+                Stats {
+                    visible: gpuCard.readings.length > 0
+                    entries: gpuCard.readings
+                }
+            }
 
+            Card {
+                visible: root.processes.length > 0
+                CardTitle {
+                    icon: "list_alt"
+                    title: Translation.tr("Top processes")
+                    note: Translation.tr("CPU · Memory")
+                }
                 ColumnLayout {
-                    visible: ResourceUsage.gpuVramTotalGiB > 0
                     Layout.fillWidth: true
                     spacing: 4
-                    readonly property real vramFrac: ResourceUsage.gpuVramTotalGiB > 0 ? (ResourceUsage.gpuVramUsedGiB / ResourceUsage.gpuVramTotalGiB) : 0
-                    RowLayout {
-                        Layout.fillWidth: true
-                        StyledText { text: "VRAM"; font.pixelSize: 11; color: Appearance.colors.colSubtext }
-                        Item { Layout.fillWidth: true }
-                        StyledText {
-                            text: ResourceUsage.gpuVramUsedGiB.toFixed(1) + " / " + ResourceUsage.gpuVramTotalGiB.toFixed(1) + " GiB (" + Math.round(parent.parent.vramFrac * 100) + "%)"
-                            font.family: Appearance.font.family.monospace
-                            font.pixelSize: 11
-                            color: parent.parent.vramFrac >= 0.8 ? Appearance.colors.colError : Appearance.colors.colOnLayer0
+                    Repeater {
+                        model: root.processes
+                        RowLayout {
+                            id: processRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 8
+                            StyledText {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: processRow.modelData.name
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                            }
+                            StyledText {
+                                Layout.preferredWidth: 50
+                                horizontalAlignment: Text.AlignRight
+                                text: processRow.modelData.cpu.toFixed(1) + "%"
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                font.weight: Font.Medium
+                            }
+                            StyledText {
+                                Layout.preferredWidth: 62
+                                horizontalAlignment: Text.AlignRight
+                                text: processRow.modelData.memory
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                color: Appearance.colors.colSubtext
+                            }
                         }
                     }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 5
-                        color: Qt.rgba(Appearance.colors.colOnLayer0.r, Appearance.colors.colOnLayer0.g, Appearance.colors.colOnLayer0.b, 0.14)
-                        Rectangle {
-                            height: parent.height
-                            width: parent.width * Math.max(0, Math.min(1, parent.parent.vramFrac))
-                            color: parent.parent.vramFrac >= 0.8 ? Appearance.colors.colError : Appearance.colors.colPrimary
-                        }
-                    }
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 16
-                    rowSpacing: 4
-
-                    StatPair { label: Translation.tr("Load"); value: ResourceUsage.gpuLoad >= 0 ? (ResourceUsage.gpuLoad + "%") : "--" }
-                    StatPair { label: Translation.tr("Clock"); value: ResourceUsage.gpuClockGhz > 0 ? (ResourceUsage.gpuClockGhz.toFixed(1) + " GHz") : "--" }
-                    StatPair { label: Translation.tr("Temperature"); value: ResourceUsage.gpuTempC > 0 ? (Math.round(ResourceUsage.gpuTempC) + "°C") : "--" }
-                    StatPair { label: Translation.tr("Fan"); value: ResourceUsage.gpuFan || "-" }
-                    StatPair { label: Translation.tr("Power"); value: ResourceUsage.gpuPowerW >= 0 ? (Math.round(ResourceUsage.gpuPowerW) + " W") : "--" }
-                    StatPair { label: Translation.tr("Driver"); value: ResourceUsage.gpuDriver || "--" }
                 }
             }
-        }
         }
     }
 }
