@@ -105,7 +105,7 @@ own delay anyway.
   shell lock's own fingerprint reader is a separate `PamContext` configured in
   `shell-desktop/modules/common/panels/lock/pam/`; do not enable both readers for
   the same prompt.
-- Security keys (`toren passkey add`, or Settings > Lockscreen > Security key)
+- Security keys (`toren passkey add`, or Settings > Lock screen > Security key)
   record a FIDO2 key in `~/.config/Yubico/u2f_keys` and add
   `auth sufficient pam_u2f.so cue nouserok` above the password line in
   `/etc/pam.d/sudo` and `/etc/pam.d/polkit-1` (and `/etc/pam.d/greetd` with

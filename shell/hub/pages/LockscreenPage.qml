@@ -6,12 +6,13 @@ import Quickshell.Io
 import QtQuick.Dialogs
 import qs.Ui
 import qs.Ui.Singletons
+import ".."
 
 // Lockscreen settings page.
 // The default desktop draws its own lock surface (or hyprlock, if chosen) and
 // authenticates through PAM; hypridle is the inactivity clock. Idle timeouts
-// live in org.toren.desktop. The wallpaper choice is a desktop-shell key, so
-// this page points at the page that owns it instead of writing it twice.
+// live in org.toren.desktop; the picture and Lock at login in the desktop's
+// config.json. This is the only page for the lock screen.
 Item {
     id: pg
 
@@ -228,7 +229,7 @@ Item {
     }
 
     // The lock screen's own picture: lock.wallpaper in the desktop's config
-    // (the file the Desktop page writes, read by the lock at every lock).
+    // (read by the lock at every lock).
     readonly property string desktopCfgPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/desktop/config.json"
     property string lockMode: "desktop"
     property string lockPath: ""
@@ -238,20 +239,32 @@ Item {
             var w = (d.lock && d.lock.wallpaper) ? d.lock.wallpaper : {};
             pg.lockMode = w.mode === "custom" ? "custom" : "desktop";
             pg.lockPath = typeof w.path === "string" ? w.path : "";
+            pg.lockAtLogin = !!(d.lock && d.lock.launchOnStartup === true);
         } catch (e) {}
     }
-    function setLockWallpaper(mode, path) {
+    property bool lockAtLogin: false
+    // change the lock section of the file, and leave the rest as it is
+    function editLock(change) {
         var d = {};
         try { d = JSON.parse(desktopCfg.text() || "{}") || {}; } catch (e) { d = {}; }
         if (typeof d !== "object" || Array.isArray(d)) d = {};
         if (!d.lock || typeof d.lock !== "object") d.lock = {};
-        if (!d.lock.wallpaper || typeof d.lock.wallpaper !== "object") d.lock.wallpaper = {};
-        d.lock.wallpaper.mode = mode;
-        if (path !== undefined) d.lock.wallpaper.path = path;
+        change(d.lock);
         Quickshell.execDetached(["mkdir", "-p", pg.desktopCfgPath.replace(/\/[^/]*$/, "")]);
         desktopCfg.setText(JSON.stringify(d, null, 2) + "\n");
+    }
+    function setLockWallpaper(mode, path) {
+        pg.editLock(function (lock) {
+            if (!lock.wallpaper || typeof lock.wallpaper !== "object") lock.wallpaper = {};
+            lock.wallpaper.mode = mode;
+            if (path !== undefined) lock.wallpaper.path = path;
+        });
         pg.lockMode = mode;
         if (path !== undefined) pg.lockPath = path;
+    }
+    function setLockAtLogin(on) {
+        pg.editLock(function (lock) { lock.launchOnStartup = on; });
+        pg.lockAtLogin = on;
     }
     FileView {
         id: desktopCfg
@@ -296,7 +309,7 @@ Item {
             spacing: Tokens.s4
 
             Text {
-                text: I18n.tr("Lockscreen")
+                text: I18n.tr("Lock screen")
                 color: Tokens.ink
                 font.family: Tokens.display
                 font.pixelSize: Tokens.fTitle
@@ -319,24 +332,34 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     label: I18n.tr("Lock screen wallpaper")
-                    desc: pg.lockMode === "custom" && pg.lockPath !== ""
-                        ? I18n.tr("Pinned: %1").arg(pg.lockPath.split("/").pop())
-                        : I18n.tr("Follows the desktop wallpaper. Videos use their still frame, never the moving picture.")
-                    controlWidth: 240
+                    desc: I18n.tr("Follow the desktop wallpaper, or use a picture of its own. A video shows its still frame.")
+                    controlWidth: 190
 
-                    Row {
+                    Seg {
+                        anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Tokens.s2
-                        Btn {
-                            text: I18n.tr("MATCH DESKTOP")
-                            armed: pg.lockMode === "custom"
-                            onAct: pg.setLockWallpaper("desktop")
-                        }
-                        Btn {
-                            text: I18n.tr("CHOOSE")
-                            onAct: { picker.target = "lock"; picker.open(); }
-                        }
+                        options: ["Desktop", "Custom"]
+                        current: pg.lockMode === "custom" ? "Custom" : "Desktop"
+                        onChose: opt => pg.setLockWallpaper(opt === "Custom" ? "custom" : "desktop")
+                    }
+                }
+
+                SettingRow {
+                    visible: pg.lockMode === "custom"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    block: true
+                    divider: true
+                    label: I18n.tr("Custom lock wallpaper")
+                    desc: I18n.tr("The picture shown while the screen is locked")
+
+                    WallpaperPick {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        current: pg.lockPath
+                        onChose: path => pg.setLockWallpaper("custom", path)
+                        onBrowse: { picker.target = "lock"; picker.open(); }
                     }
                 }
             }
@@ -421,6 +444,22 @@ Item {
                         text: I18n.tr("LOCK NOW")
                         armed: pg.canLock
                         onAct: Quickshell.execDetached(["toren-shell", "lock"])
+                    }
+                }
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    divider: true
+                    label: I18n.tr("Lock at login")
+                    desc: I18n.tr("Starts the session locked")
+                    controlWidth: 54
+
+                    Sw {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        on: pg.lockAtLogin
+                        onToggled: v => pg.setLockAtLogin(v)
                     }
                 }
             }

@@ -71,7 +71,7 @@ settings. When that wallpaper is a video, the recorded `thumbnailPath` is the
 still that is copied: the login screen never plays a clip. `sync` keeps
 following the last account's desktop at every greeter start; a `set` picture
 and an explicit `default` are pinned and never overwritten by `follow`. The
-commands write `/etc` and `/var/lib`, so they need sudo; the Hub's Lockscreen
+commands write `/etc` and `/var/lib`, so they need sudo; the Hub's Lock screen
 page runs the same commands through `pkexec`. `follow` is granted to `_greeter`
 in `session/greetd/sudoers` without a password.
 

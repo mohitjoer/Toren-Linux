@@ -4,6 +4,24 @@
 // Configures session locking and inactivity timeouts backed by org.toren.desktop.
 var rows = [
     {
+        "id": "lockscreen.wallpaper",
+        "label": "Lock screen wallpaper",
+        "key": "lock.wallpaper.mode",
+        "section": "lockscreen",
+        "desc": "Follow the desktop wallpaper, or use a picture of its own",
+        "kind": "choice",
+        "keywords": "lock screen wallpaper picture background image custom"
+    },
+    {
+        "id": "lockscreen.login",
+        "label": "Lock at login",
+        "key": "lock.launchOnStartup",
+        "section": "lockscreen",
+        "desc": "Starts the session locked",
+        "kind": "choice",
+        "keywords": "lock login startup start"
+    },
+    {
         "id": "lockscreen.now",
         "label": "Lock screen now",
         "key": "lockscreen.now",

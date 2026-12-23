@@ -7,7 +7,7 @@ import ".."
 import "../schema/DesktopShellPage.js" as DesktopShellSchema
 
 // Desktop: the default desktop's own settings (bar, dock, colours, clock,
-// notifications, lock screen, battery, night light), read from and written to
+// notifications, battery, night light), read from and written to
 // the file that desktop reads, ~/.config/toren/desktop/config.json. The
 // desktop watches that file and applies a change at once, so an edit here is
 // written straight away rather than held for the action bar.
@@ -22,7 +22,7 @@ Item {
 
     readonly property string pTitle: I18n.tr("Desktop")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
-    readonly property string pBlurb: I18n.tr("The bar, the dock, colours, the clock, notifications, the lock screen, battery warnings and night light. Changes apply at once.")
+    readonly property string pBlurb: I18n.tr("The bar, the dock, colours, the clock, notifications, battery warnings and night light. Changes apply at once.")
     function focusKey(k) { sp.focusKey(k) }
 
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")

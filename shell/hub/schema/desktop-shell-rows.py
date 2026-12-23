@@ -123,16 +123,7 @@ row("Tools", "SEARCH PREFIXES", "search.prefix.math", "text", "Calculator", "Typ
 row("Tools", "SEARCH PREFIXES", "search.prefix.shellCommand", "text", "Command", "Type this first to run a shell command", eg="$")
 row("Tools", "SEARCH PREFIXES", "search.prefix.webSearch", "text", "Web", "Type this first to search the web", eg="?")
 
-row("Lock screen", "LOCK SCREEN", "lock.launchOnStartup", "sw", "Lock at login", "Starts the session locked")
-# The lock screen's picture, read by both lock surfaces (LockWallpaper.qml) and
-# checked by session/toren-lock_test.sh. Kept here, not edited into the
-# generated page, so regenerating cannot drop it.
-row("Lock screen", "WALLPAPER", "lock.wallpaper.mode", "seg", "Lock screen wallpaper",
-    "Match the desktop wallpaper, or pin a picture used only while locked. A video desktop uses its still frame, never the video",
-    opts=["Desktop", "Custom"], map={"Desktop": "desktop", "Custom": "custom"})
-row("Lock screen", "WALLPAPER", "lock.wallpaper.path", "text", "Custom lock wallpaper",
-    "Absolute path to a PNG, JPEG, WebP, GIF or BMP; used when the lock screen wallpaper is Custom",
-    eg="/usr/share/toren/backgrounds/forest.png")
+# The lock screen has a page of its own: pages/LockscreenPage.qml.
 
 row("System", "NOTIFICATIONS", "notifications.forceMonitor.enable", "sw", "One screen only", "Shows notifications on the screen named below")
 row("System", "NOTIFICATIONS", "notifications.forceMonitor.name", "text", "Screen", "The screen's name, as Displays lists it", eg="eDP-1")
@@ -239,7 +230,6 @@ WHEN = {
     "light.night.from": {"light.night.automatic": [True]},
     "light.night.to": {"light.night.automatic": [True]},
     "time.shortDateFormat": {"bar.vertical": [True]},
-    "lock.wallpaper.path": {"lock.wallpaper.mode": ["Custom"]},
     "notifications.forceMonitor.name": {"notifications.forceMonitor.enable": [True]},
     "battery.suspend": {"battery.automaticSuspend": [True]},
     "audio.protection.maxAllowedIncrease": {"audio.protection.enable": [True]},
@@ -263,7 +253,7 @@ for r in R:
         r["when"] = WHEN[r["key"]]
 
 # tabs in this order; rows keep their order inside a tab
-TABS = ["Bar & dock", "Look", "Clock", "Lock screen", "Tools", "System"]
+TABS = ["Bar & dock", "Look", "Clock", "Tools", "System"]
 R.sort(key=lambda r: TABS.index(r["tab"]))
 
 out = ".pragma library\n\n"

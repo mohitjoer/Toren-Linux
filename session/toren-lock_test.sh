@@ -109,8 +109,8 @@ grep -q 'LockWallpaper' "$DESKTOP/modules/ii/lock/LockSurface.qml" &&
 check "both lock surfaces draw the chosen still" $rc
 
 rc=0
-grep -q 'lock.wallpaper.mode' "$REPO_ROOT/shell/hub/schema/DesktopShellPage.js" &&
-    grep -q 'lock.wallpaper.path' "$REPO_ROOT/shell/hub/schema/DesktopShellPage.js" || rc=1
+grep -q 'lock.wallpaper.mode' "$REPO_ROOT/shell/hub/schema/LockscreenPage.js" &&
+    grep -q 'lock.wallpaper.path = path' "$REPO_ROOT/shell/hub/pages/LockscreenPage.qml" || rc=1
 check "the Hub's desktop settings page offers the choice" $rc
 
 rc=0

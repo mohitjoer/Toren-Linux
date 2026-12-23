@@ -8,7 +8,7 @@ the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `k
 and reaches the window as `ASURA_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
 
-The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lockscreen page; the old
+The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lock screen page; the old
 `toren` section, which showed only those, now opens it. The settings window is sharp-edged
 throughout: `hub.qml` binds `Tokens.radiusOverride`/`radiusCardOverride` to 0 for its own
 process (true circles — switch knobs, status dots — stay round).

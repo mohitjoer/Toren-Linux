@@ -60,7 +60,7 @@ Rectangle {
         if (s === "cursor") return "input";
         if (s === "autostart" || s === "environment") return "session";
         if (s === "agent" || s === "agents") return "ai";
-        // the Toren page held only the idle timeouts, which Lockscreen edits
+        // the Toren page held only the idle timeouts, which Lock screen edits
         if (s === "toren") return "lockscreen";
         // the older shell's pages are gone: their deep links open the Desktop page
         if (["bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording"].indexOf(s) >= 0)
@@ -182,7 +182,7 @@ Rectangle {
             { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" },
             { key: "input", name: "Input" }, { key: "gpu", name: "Graphics & Power" } ] },
         { name: "LOOK", items: [
-            { key: "lockscreen", name: "Lockscreen" } ] },
+            { key: "lockscreen", name: "Lock screen" } ] },
         { name: "COMPOSITOR", items: [
             { key: "windowmanager", name: "Window Manager", needs: { provider: true } },
             { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
@@ -208,9 +208,9 @@ Rectangle {
         "keybinds": "shortcuts hotkeys binds keys browser terminal editor files launch super",
         "gpu": "graphics nvidia amd vram passthrough vfio rendering hybrid performance cpu governor epp frequency thermal battery charge ceiling aspm profile",
         "windowmanager": "compositor window manager wm wayland switch change swap session provider window windows rounding corners softness gaps border borders thickness colour tiling layout opacity transparency transparent dim blur shadow float snap resize animation spread offset",
-        "desktop-shell": "desktop bar dock panel taskbar weather colours colors scheme palette transparency clock time 12-hour 24-hour seconds notifications popup osd lock screen battery warning suspend night light warmth blue sound volume overview workspaces rounded corners",
+        "desktop-shell": "desktop bar dock panel taskbar weather colours colors scheme palette transparency clock time 12-hour 24-hour seconds notifications popup osd battery warning suspend night light warmth blue sound volume overview workspaces rounded corners",
         "fastfetch": "fetch neofetch terminal system info logo ascii emblem readout",
-        "lockscreen": "lock screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
+        "lockscreen": "lock wallpaper picture background screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
         "windowrules": "window rule float pin size place opacity class title override",
         "appoverrides": "app override per-app opacity blur corner class inherit opaque transparent",
         "session": "session login startup autostart launch run command boot environment variable env var export",
@@ -1187,7 +1187,7 @@ Rectangle {
     })
     readonly property var tabIcon: ({
         "Bar & dock": "dock_to_bottom", "Look": "palette", "Clock": "schedule",
-        "Lock screen": "lock", "Tools": "construction", "System": "settings"
+        "Tools": "construction", "System": "settings"
     })
     function titleCase(s) {
         s = String(s || "");
