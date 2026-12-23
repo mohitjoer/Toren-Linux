@@ -170,6 +170,13 @@ Singleton {
         }
     }
 
+    // `toren-app terminal` takes the program after "--"; real terminals take -e.
+    function runInTerminal(command) {
+        const terminal = Config.options.apps.terminal;
+        const separator = terminal.startsWith("toren-app") ? "--" : "-e";
+        Quickshell.execDetached(["bash", "-c", `${terminal} ${separator} bash -c '${StringUtils.shellSingleQuoteEscape(command)}'`]);
+    }
+
     function makeAppResult(entry) {
         return resultComp.createObject(null, {
             type: Translation.tr("App"),
@@ -183,7 +190,7 @@ Singleton {
                     entry.execute();
                 else {
                     // Probably needs more proper escaping, but this will do for now
-                    Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(entry.command.join(' '))}'`]);
+                    root.runInTerminal(entry.command.join(' '));
                 }
             },
             comment: entry.comment,
@@ -199,7 +206,7 @@ Singleton {
                         if (!action.runInTerminal)
                             action.execute();
                         else {
-                            Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(action.command.join(' '))}'`]);
+                            root.runInTerminal(action.command.join(' '));
                         }
                     }
                 });
@@ -314,7 +321,10 @@ Singleton {
                 if (cleanedCommand.startsWith(Config.options.search.prefix.shellCommand)) {
                     cleanedCommand = cleanedCommand.slice(Config.options.search.prefix.shellCommand.length);
                 }
-                Quickshell.execDetached(["bash", "-c", root.query.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${cleanedCommand}'` : cleanedCommand]);
+                if (cleanedCommand.startsWith("sudo"))
+                    root.runInTerminal(`${cleanedCommand}; exec bash`); // stays open, to show the result
+                else
+                    Quickshell.execDetached(["bash", "-c", cleanedCommand]);
             }
         });
         const webSearchResultObject = resultComp.createObject(null, {

@@ -313,7 +313,7 @@ Variants {
                 // ASURA Desktop HUD Clock: Default Wallpaper Widget
                 FadeLoader {
                     id: torenClockLoader
-                    shown: torenWidgetsAdapter.clockEnabled && (!GlobalStates.screenLocked || Config.options.lock.centerClock === false)
+                    shown: torenWidgetsAdapter.clockEnabled && DisplayPrefs.showsWidgets(bgRoot.screen.name) && (!GlobalStates.screenLocked || Config.options.lock.centerClock === false)
                     sourceComponent: Item {
                         id: clockWidget
                         width: clockCol.implicitWidth

@@ -7,21 +7,22 @@ import Quickshell.Io
 import Quickshell.Hyprland
 
 /**
- * Simple hyprsunset service with automatic mode.
- * In theory we don't need this because hyprsunset has a config file, but it somehow doesn't work.
- * It should also be possible to control it via hyprctl, but it doesn't work consistently either so we're just killing and launching.
+ * Night light with a from/to schedule. The screen is warmed by Toren's own
+ * command (toren-cmd-nightlight, gammastep underneath), so this, the Displays
+ * page and the keybind all see one state. The name is upstream's.
  */
 Singleton {
     id: root
     signal gammaChangeAttempt()
 
     readonly property real gammaLowerLimit: 25
+    // Dimming below the lowest backlight needs hyprsunset, which Toren does not ship.
+    readonly property bool gammaSupported: false
 
     property string from: Config.options?.light?.night?.from ?? "19:00" 
     property string to: Config.options?.light?.night?.to ?? "06:30"
     property bool automatic: Config.options?.light?.night?.automatic && (Config?.ready ?? true)
     property int colorTemperature: Config.options?.light?.night?.colorTemperature ?? 5000
-    property int defaultColorTemperature: 6000
     property int gamma: 100
     property bool shouldBeOn
     property bool firstEvaluation: true
@@ -83,45 +84,26 @@ Singleton {
         }
     }
 
-    function startHyprsunset() {
-        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset || hyprsunset`]);
-    }
-
     function load() {
-        root.startHyprsunset();
         root.ensureState();
-    }
-
-    Timer {
-        id: updateHyprsunset
-        interval: 100
-        repeat: false
-        onTriggered: {
-            root.ensureState();
-            root.setGamma(root.gamma);
-        }
     }
 
     function enableTemperature() {
         root.temperatureActive = true;
-
-        // console.log("[Hyprsunset] Enabling");
-        root.startHyprsunset();
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.colorTemperature}`]);
+        applyState.restart();
     }
 
     function disableTemperature() {
         root.temperatureActive = false;
-        // console.log("[Hyprsunset] Disabling");
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.defaultColorTemperature}`]);
+        applyState.restart();
     }
 
     function setGamma(gamma) {
+        if (!root.gammaSupported) return;
         root.gamma = Math.max(root.gammaLowerLimit, Math.min(100, gamma));
 
         root.gammaChangeAttempt();
 
-        root.startHyprsunset();
         Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset gamma ${root.gamma}`]);
     }
 
@@ -132,16 +114,11 @@ Singleton {
     Process {
         id: fetchProc
         running: true
-        command: ["bash", "-c", "hyprctl hyprsunset temperature"]
+        command: ["toren-cmd-nightlight", "status"]
         stdout: StdioCollector {
             id: stateCollector
             onStreamFinished: {
-                const output = stateCollector.text.trim();
-                if (output.length == 0 || output.startsWith("Couldn't"))
-                    root.temperatureActive = false;
-                else
-                    root.temperatureActive = (output != root.defaultColorTemperature); // 6000 is the default when off
-                // console.log("[Hyprsunset] Fetched state:", output, "->", root.temperatureActive);
+                root.temperatureActive = stateCollector.text.trim().startsWith("on");
             }
         }
     }
@@ -166,7 +143,17 @@ Singleton {
         target: Config.options.light.night
         function onColorTemperatureChanged() {
             if (!root.temperatureActive) return;
-            Quickshell.execDetached(["hyprctl", "hyprsunset", "temperature", `${Config.options.light.night.colorTemperature}`]);
+            applyState.restart();
         }
+    }
+
+    // One command for a burst of changes: login asks twice, the slider many times,
+    // and two overlapping starts would leave two warming processes behind.
+    Timer {
+        id: applyState
+        interval: 300
+        onTriggered: Quickshell.execDetached(root.temperatureActive
+            ? ["toren-cmd-nightlight", "on", `${root.colorTemperature}`]
+            : ["toren-cmd-nightlight", "off"])
     }
 }

@@ -467,7 +467,7 @@ ShellRoot {
         return d.getUTCFullYear() + "_" + p(d.getUTCMonth() + 1) + "_" + p(d.getUTCDate())
             + "_" + p(d.getUTCHours()) + "_" + p(d.getUTCMinutes()) + "_" + p(d.getUTCSeconds()) + "_screenshot.png";
     }
-    readonly property string saveRoot: Config.saveDir.length > 0 ? Config.saveDir : shotsDir
+    readonly property string saveRoot: Config.saveDir || Config.desktopSaveDir || shotsDir
     readonly property string defaultPath: saveRoot + "/" + timestampName()
 
     function anchorOverlay() {

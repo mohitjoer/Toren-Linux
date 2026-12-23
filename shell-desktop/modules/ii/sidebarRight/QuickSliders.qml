@@ -42,14 +42,14 @@ Rectangle {
             active: Config.options.sidebar.quickSliders.showBrightness
             sourceComponent: QuickSlider {
                 materialSymbol: "light_mode"
-                // Below the 0.3 mark the slider dims with gamma instead.
-                stopIndicatorValues: Hyprsunset.gamma !== 100 && root.brightnessMonitor?.brightness !== 0 ? [0.3 + root.brightnessMonitor?.brightness * 0.7] : []
-                level: Hyprsunset.gamma === 100? 0.3 + root.brightnessMonitor?.brightness * 0.7 : (Hyprsunset.gamma - Hyprsunset.gammaLowerLimit) / (100 - Hyprsunset.gammaLowerLimit) * 0.3
+                // Below the 0.3 mark the slider dims with gamma instead, where that works.
+                readonly property real gammaPart: Hyprsunset.gammaSupported ? 0.3 : 0
+                stopIndicatorValues: Hyprsunset.gamma !== 100 && root.brightnessMonitor?.brightness !== 0 ? [gammaPart + root.brightnessMonitor?.brightness * (1 - gammaPart)] : []
+                level: Hyprsunset.gamma === 100? gammaPart + root.brightnessMonitor?.brightness * (1 - gammaPart) : (Hyprsunset.gamma - Hyprsunset.gammaLowerLimit) / (100 - Hyprsunset.gammaLowerLimit) * 0.3
                 valueText: Hyprsunset.gamma === 100 ? `${Math.round((root.brightnessMonitor?.brightness ?? 0) * 100)}%` : `${Translation.tr("Gamma")} ${Math.round(Hyprsunset.gamma)}%`
                 onMoved: value => {
-                    if (value >= 0.3) {
-                        // 0.3 - 1.0 brightness
-                        root.brightnessMonitor.setBrightness((value - 0.3) / 0.7);
+                    if (value >= gammaPart) {
+                        root.brightnessMonitor.setBrightness((value - gammaPart) / (1 - gammaPart));
                         if (Hyprsunset.gamma !== 100) {
                             Hyprsunset.setGamma(100);
                         }

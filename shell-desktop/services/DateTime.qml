@@ -18,7 +18,12 @@ Singleton {
             return SystemClock.Minutes;
         }
     }
-    property string time: Qt.locale().toString(clock.date, Config.options?.time.format ?? "hh:mm")
+    // "Seconds" in Settings adds them to whichever time format is chosen.
+    readonly property string timeFormat: {
+        const format = Config.options?.time.format ?? "hh:mm";
+        return Config.options?.time.secondPrecision && !format.includes("s") ? format.replace("mm", "mm:ss") : format;
+    }
+    property string time: Qt.locale().toString(clock.date, timeFormat)
     property string shortDate: Qt.locale().toString(clock.date, Config.options?.time.shortDateFormat ?? "dd/MM")
     property string date: Qt.locale().toString(clock.date, Config.options?.time.dateWithYearFormat ?? "dd/MM/yyyy")
     property string longDate: Qt.locale().toString(clock.date, Config.options?.time.dateFormat ?? "dddd, dd/MM")

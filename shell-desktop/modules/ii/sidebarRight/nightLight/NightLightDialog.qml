@@ -160,10 +160,12 @@ WindowDialog {
     }
 
     WindowDialogSectionHeader {
+        visible: Hyprsunset.gammaSupported
         text: Translation.tr("Gamma")
     }
 
     WindowDialogSeparator {
+        visible: Hyprsunset.gammaSupported
         Layout.topMargin: -22
         Layout.leftMargin: 0
         Layout.rightMargin: 0
@@ -176,6 +178,7 @@ WindowDialog {
         Layout.fillHeight: true
 
         WindowDialogSlider {
+            visible: Hyprsunset.gammaSupported
             anchors {
                 left: parent.left
                 right: parent.right

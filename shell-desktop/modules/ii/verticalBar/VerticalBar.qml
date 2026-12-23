@@ -18,7 +18,7 @@ Scope {
     Variants {
         // For each monitor
         model: {
-            const screens = Quickshell.screens;
+            const screens = Quickshell.screens.filter(screen => DisplayPrefs.showsBar(screen.name));
             const list = Config.options.bar.screenList;
             if (!list || list.length === 0)
                 return screens;

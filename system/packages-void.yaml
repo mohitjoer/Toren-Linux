@@ -234,6 +234,7 @@ graphics-and-media:
     - libspa-bluetooth
     - pavucontrol
     - alsa-utils
+    - sound-theme-freedesktop # the battery and other sounds the desktop plays
     - alsa-plugins
     - mpv
     - imv

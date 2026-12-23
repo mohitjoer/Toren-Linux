@@ -11,6 +11,8 @@ Singleton {
     property real zoomFactor: 2.0
     property bool copyOnSave: false
     property string saveDir: ""
+    // Settings > Desktop > Tools > Screenshot folder, used when none is chosen here
+    property string desktopSaveDir: ""
 
     /**
      * Per-tool drawing style, keyed by tool id: { color, width, filled }. The
@@ -55,6 +57,19 @@ Singleton {
             saveDir: config.saveDir,
             toolStyle: config.toolStyle
         }, null, 2));
+    }
+
+    FileView {
+        path: config.dir + "/desktop/config.json"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                var snip = JSON.parse(text()).screenSnip || {};
+                config.desktopSaveDir = String(snip.savePath || "").replace(/^~(?=\/|$)/, Quickshell.env("HOME"));
+            } catch (e) {}
+        }
     }
 
     FileView {
