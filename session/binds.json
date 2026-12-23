@@ -61,10 +61,15 @@
       "id": "clipboard",
       "category": "desktop",
       "label": "Open the clipboard history",
-      "chord": "SUPER + CTRL + V",
+      "chord": "SUPER + SHIFT + C",
       "kind": "shell",
       "action": "toggleSurface",
-      "argument": "clipboard"
+      "argument": "clipboard",
+      "also": [
+        {
+          "chord": "SUPER + CTRL + V"
+        }
+      ]
     },
     {
       "id": "cheatsheet",
@@ -609,14 +614,6 @@
       "kind": "app",
       "action": "env",
       "argument": "TOREN_SHOT_MODE=monitor toren-shot"
-    },
-    {
-      "id": "color-picker",
-      "category": "tools",
-      "label": "Pick a colour from the screen",
-      "chord": "SUPER + SHIFT + C",
-      "kind": "app",
-      "action": "toren-cmd-color-picker"
     },
     {
       "id": "ocr",

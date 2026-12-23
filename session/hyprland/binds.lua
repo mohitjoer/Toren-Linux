@@ -20,6 +20,7 @@ hl.config({
 -- --- Desktop ---------------------------------------------------------------
 hl.bind("SUPER + Space", hl.dsp.exec_cmd("toren ipc call toren togglePopover launcher"))
 hl.bind("SUPER + Escape", hl.dsp.exec_cmd("toren ipc call toren togglePopover quick"))
+hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("toren ipc call toren toggleSurface clipboard"))
 hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("toren ipc call toren toggleSurface clipboard"))
 hl.bind("SUPER + K", hl.dsp.exec_cmd("toren ipc call toren toggleCheatsheet"))
 hl.bind("SUPER + L", hl.dsp.exec_cmd("toren-shell lock"))
@@ -238,10 +239,9 @@ hl.bind("SUPER + SHIFT + KP_Insert", hl.dsp.exec_cmd("toren-workspace movesilent
 hl.bind("Print", hl.dsp.exec_cmd("toren-shot"))
 hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("toren-shot"))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd("env TOREN_SHOT_MODE=monitor toren-shot"))
-hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("toren-cmd-color-picker"))
 -- Super+Shift+T draws a rectangle or a circle and copies the text inside it
 -- to the clipboard: the shell's region selector reads the region with
--- tesseract-ocr. The colour picker keeps its chord next door.
+-- tesseract-ocr.
 hl.bind("SUPER + SHIFT + T", hl.dsp.exec_cmd("toren ipc call toren ocr"))
 
 -- --- Media and volume (locked: they work over the lock screen) ---------------

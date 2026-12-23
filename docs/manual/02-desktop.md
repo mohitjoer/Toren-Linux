@@ -22,13 +22,14 @@
 | Alt + Tab | switch windows |
 | Super + N | control centre |
 | Super + K | all shortcuts |
-| Super + V | clipboard history |
+| Super + Shift + C, Super + Ctrl + V | clipboard history |
+| Super + C / V / X / A | copy, paste, cut, select all |
 | Super + Enter, Super + T | terminal |
 | Super + E | files |
 | Super + B | browser |
 | Super + Q | close the window |
 | Super + F / Super + D | fullscreen / maximise |
-| Super + A | float all windows in the workspace, or tile them back |
+| Super + Alt + A | float all windows in the workspace, or tile them back |
 | Super + arrows | move focus |
 | Super + Shift + arrows | swap windows |
 | Super + Ctrl + arrows | resize |
@@ -45,7 +46,6 @@
 | Print, Super + Shift + S | screenshot editor (a region, or the window under the pointer) |
 | Shift + Print | screenshot of the monitor |
 | Super + Shift + T | copy text from the screen (OCR) |
-| Super + Shift + C | colour picker |
 | Super + W / Super + Shift + W | choose / random wallpaper |
 | Super + L | lock |
 | Ctrl + Alt + Delete | lock, sleep, log out, shut down, restart, or reboot into firmware |
