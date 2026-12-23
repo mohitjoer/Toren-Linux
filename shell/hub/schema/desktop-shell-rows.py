@@ -153,8 +153,6 @@ row("Look", "DESKTOP CLOCK", "widgets.clockScale", "slid", "Size", "Scales the d
 row("Look", "DESKTOP CLOCK", "widgets.clockAnchor", "chips", "Position", "Where the desktop clock sits", store="widgets",
     opts=['Top left', 'Top', 'Top right', 'Left', 'Centre', 'Right', 'Bottom left', 'Bottom', 'Bottom right'], map={'Top left': 'top-left', 'Top': 'top', 'Top right': 'top-right', 'Left': 'left', 'Centre': 'center', 'Right': 'right', 'Bottom left': 'bottom-left', 'Bottom': 'bottom', 'Bottom right': 'bottom-right'}, **{"def": "top-left"})
 row("Look", "TRANSPARENCY", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
-row("Look", "LANGUAGE", "language.ui", "seg", "Desktop language", "The language of the bar, panels and menus. Auto follows the system",
-    opts=['Auto', 'Deutsch', 'English (US)', 'Español (MX)', 'Français', 'עברית', 'Bahasa Indonesia', 'Italiano', '日本語', 'Português (BR)', 'Русский', 'Türkçe', 'Українська', 'Tiếng Việt', '简体中文'], map={'Auto': 'auto', 'Deutsch': 'de_DE', 'English (US)': 'en_US', 'Español (MX)': 'es_MX', 'Français': 'fr_FR', 'עברית': 'he_HE', 'Bahasa Indonesia': 'id_ID', 'Italiano': 'it_IT', '日本語': 'ja_JP', 'Português (BR)': 'pt_BR', 'Русский': 'ru_RU', 'Türkçe': 'tr_TR', 'Українська': 'uk_UA', 'Tiếng Việt': 'vi_VN', '简体中文': 'zh_CN'})
 
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Look first")
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.clickless", "sw", "Open on hover", "Opens the sidebar when the pointer reaches the corner, without a click")
