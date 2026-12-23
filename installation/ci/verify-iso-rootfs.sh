@@ -89,6 +89,16 @@ if ! grep -q '/usr/bin/pkill -9 -x plymouthd' "$TARGET_ROOT/usr/share/toren/sess
 	failed=$((failed + 1))
 fi
 
+# Without the DRM renderer the splash cannot take the screen from a compositor
+if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/renderers/drm.so" ]; then
+	echo "::error::Plymouth renderers/drm.so is missing: shutdown would show console text!"
+	failed=$((failed + 1))
+fi
+if [ ! -f "$TARGET_ROOT/etc/runit/shutdown.d/00-plymouth.sh" ]; then
+	echo "::error::The shutdown splash hook is not installed!"
+	failed=$((failed + 1))
+fi
+
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then
 	echo "::error::Plymouth label.so is missing from /usr/lib/plymouth!"

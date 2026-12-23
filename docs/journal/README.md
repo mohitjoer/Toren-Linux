@@ -16,6 +16,9 @@ twice.
 
 ## Entries
 
+- [`2026-12-23.md`](2026-12-23.md) — console text at shutdown because the splash could not
+  take the screen from the compositor, and a `base-files` update that renamed the system to
+  Void.
 - [`2026-10-23.md`](2026-10-23.md) — six faults found while bringing the desktop up to the
   shell baseline: an empty bar from a package that omitted imported directories, a missing
   shell daemon, a window switcher that closed itself in the same instant it opened, secondary

@@ -7,8 +7,13 @@ Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
 screen_w = Window.GetWidth();
 screen_h = Window.GetHeight();
 
-# Logo centered on screen
+# Logo centered on screen, at the size of the shell's reload cover: a fifth of
+# the screen's height, at most the 200 px the image is drawn at.
 logo_img = Image("logo.png");
+logo_size = Math.Int(screen_h * 0.2);
+if (logo_size < logo_img.GetHeight()) {
+    logo_img = logo_img.Scale(logo_size, logo_size);
+}
 logo_sprite = Sprite(logo_img);
 logo_w = logo_img.GetWidth();
 logo_h = logo_img.GetHeight();

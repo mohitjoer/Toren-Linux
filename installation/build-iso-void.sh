@@ -951,6 +951,8 @@ EOF
 
 # Stage system runit services (toren-sysd, scx-lavd, ananicy-cpp)
 mkdir -p "$INCLUDE_DIR/etc/sv/toren-sysd"
+mkdir -p "$INCLUDE_DIR/etc/runit/shutdown.d"
+cp "$REPO_ROOT/system/runit/shutdown.d"/*.sh "$INCLUDE_DIR/etc/runit/shutdown.d/"
 for svc_dir in "$REPO_ROOT/system/runit/services"/*; do
 	if [ -d "$svc_dir" ]; then
 		svc_name=$(basename "$svc_dir")
@@ -1326,8 +1328,9 @@ ln -sf /usr/share/plymouth/themes/toren/toren.plymouth "$ROOTFS/usr/share/plymou
 if [ -f "$ROOTFS/etc/plymouth/plymouthd.conf" ]; then
 	sed -i 's/^Theme=.*/Theme=toren/' "$ROOTFS/etc/plymouth/plymouthd.conf"
 fi
-# Use frame-buffer.so instead of drm.so so Plymouth does not grab/blank DRM master before Hyprland
-rm -f "$ROOTFS/usr/lib/plymouth/renderers/drm.so"
+# Keep renderers/drm.so: frame-buffer.so cannot draw while a compositor still
+# holds the display, so without it a shutdown starts with console text.
+# toren-greeter and toren-session quit Plymouth before their compositor starts.
 
 # Boot status goes to Plymouth while it runs; the stock functions file stays
 # intact — its msg/msg_warn/msg_error are OVERRIDDEN below, and everything

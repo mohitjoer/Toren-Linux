@@ -231,7 +231,7 @@ run_greeter >/dev/null
 
 rc=0
 grep -q -- '-n plymouth deactivate' "$WORK/sudo" &&
-    grep -q -- '-n plymouth --quit --wait' "$WORK/sudo" || rc=1
+    grep -q -- '-n plymouth --quit --retain-splash --wait' "$WORK/sudo" || rc=1
 check "the greeter dismisses plymouth even though plymouth --ping fails for _greeter" $rc
 
 rc=0; grep -q -- '--ping' "$WORK/plymouth" && rc=1 || rc=0

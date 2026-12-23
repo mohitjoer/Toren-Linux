@@ -129,6 +129,14 @@ Weston, so the login screen always comes up.
 
 ## Power and the boot splash
 
+Plymouth shows only the Toren logo on black, at the size the shell's reload cover
+draws it. It needs `/usr/lib/plymouth/renderers/drm.so`: the other renderer
+cannot draw while a compositor still holds the display, so a shutdown would start
+with console text. The greeter quits Plymouth with `--retain-splash`, and
+sends its own messages to its log rather than to the VT. On the way down,
+`/etc/runit/shutdown.d/00-plymouth.sh` puts the logo back before services stop
+and keeps it up until the machine is off.
+
 The greeter runs as `_greeter`, which has no session of its own to ask logind to
 end, and `plymouthd` runs as root. `plymouth --ping` fails for an unprivileged
 user even while the splash owns the display, so the wrapper gates on the

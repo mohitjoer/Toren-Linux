@@ -214,6 +214,7 @@ put system/modprobe.d /etc/modprobe.d
 put system/modules-load.d /etc/modules-load.d
 put system/tlp.d /etc/tlp.d
 put system/sysctl.d /etc/sysctl.d
+put system/runit/shutdown.d /etc/runit/shutdown.d
 put_as system/xbps.d/toren.conf /etc/xbps.d/toren.conf
 # thermald starts only where it can work (system/runit/sv-conf/thermald/conf)
 put_as system/runit/sv-conf/thermald/conf /etc/sv/thermald/conf

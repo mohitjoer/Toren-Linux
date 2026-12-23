@@ -193,6 +193,10 @@ grep -Fq 'plymouth --quit --retain-splash' "$INSTALLER" || {
 	echo "toren-installer_test: missing --retain-splash Plymouth handoff" >&2
 	exit 1
 }
+if grep -Eq 'rm .*renderers/drm\.so' "$INSTALLER" "$(dirname "$INSTALLER")/build-iso-void.sh"; then
+	echo "toren-installer_test: deleting Plymouth's drm.so leaves console text on screen at shutdown" >&2
+	exit 1
+fi
 grep -Fq 'etc/rc.shutdown' "$INSTALLER" || {
 	echo "toren-installer_test: missing Plymouth shutdown splash in rc.shutdown" >&2
 	exit 1

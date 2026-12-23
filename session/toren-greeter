@@ -90,8 +90,16 @@ if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ] && [ ! -L "$GREETER_LOG" ]; th
     mv -f "$GREETER_LOG" "$GREETER_LOG.1" 2>/dev/null || true
 fi
 (umask 022; : > "$GREETER_LOG") 2>/dev/null || GREETER_LOG=""
+# greetd gives the greeter the login VT, where anything printed shows as console
+# text between the boot splash and Weston. Send it to the log and blank the VT.
+LOG_ONLY=0
+if [ -n "$GREETER_LOG" ] && [ -t 2 ]; then
+    LOG_ONLY=1
+    printf '\033[2J\033[H\033[?25l' >&2
+    exec 2>>"$GREETER_LOG"
+fi
 glog() {
-    printf '%s\n' "$*" >&2
+    [ "$LOG_ONLY" -eq 1 ] || printf '%s\n' "$*" >&2
     if [ -n "$GREETER_LOG" ]; then
         printf '[%s] %s\n' "$(date -Is 2>/dev/null || date)" "$*" >> "$GREETER_LOG" 2>/dev/null || true
     fi
@@ -217,7 +225,9 @@ fi
 PLYMOUTH_PID=${ASURA_PLYMOUTH_PID:-/run/plymouth/pid}
 if command -v plymouth >/dev/null 2>&1 && { [ -s "$PLYMOUTH_PID" ] || pgrep -x plymouthd >/dev/null 2>&1; }; then
     sudo -n plymouth deactivate 2>/dev/null || true
-    sudo -n plymouth --quit --wait 2>/dev/null || \
+    # Leave the logo up until Weston draws, rather than dropping to the console.
+    sudo -n plymouth --quit --retain-splash --wait 2>/dev/null || \
+        sudo -n plymouth --quit --wait 2>/dev/null || \
         sudo -n plymouth --quit 2>/dev/null || true
     _pw=0
     while pgrep -x plymouthd >/dev/null 2>&1 && [ "$_pw" -lt 20 ]; do
@@ -247,6 +257,10 @@ require-input=false
 locker=false
 [session]
 locker=false
+[keyboard]
+# A password typed on the number pad should be digits from the first key. This
+# section stays last: the layout below is appended to it.
+numlock-on=true
 EOF
 
 # Weston reads no X11 keyboard config, so without this the password field is on
@@ -257,10 +271,6 @@ KEYBOARD=${ASURA_KEYBOARD:-/etc/default/keyboard}
 xkb() { sed -n "s/^XKB$1=\"\(.*\)\"/\1/p" "$KEYBOARD" 2>/dev/null | head -n 1; }
 layout=$(xkb LAYOUT)
 if [ -n "$layout" ]; then
-[keyboard]
-# A password typed on the number pad should be digits from the first key. This
-# section stays last: the layout below is appended to it.
-numlock-on=true
     variant=$(xkb VARIANT)
     options=$(xkb OPTIONS)
     {
@@ -428,7 +438,13 @@ fi
 
 glog "toren-greeter: software-rendered quickshell also exited ($RC); falling back"
 if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ]; then
-    tail -n 30 "$GREETER_LOG" >&2 2>/dev/null || true
+    if [ "$LOG_ONLY" -eq 1 ]; then
+        # stderr is the log itself; stdout is still the VT the user is looking at.
+        printf '\033[?25h'
+        tail -n 30 "$GREETER_LOG" 2>/dev/null || true
+    else
+        tail -n 30 "$GREETER_LOG" >&2 2>/dev/null || true
+    fi
 fi
 
 AGREETY_BIN=${ASURA_AGREETY:-}

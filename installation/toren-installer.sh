@@ -1833,7 +1833,6 @@ fi
 
 # Ensure Plymouth theme and dracut configuration exist on installed target
 mkdir -p "$TARGET_DIR/etc/plymouth" "$TARGET_DIR/etc/dracut.conf.d"
-rm -f "$TARGET_DIR/usr/lib/plymouth/renderers/drm.so"
 printf 'compress="zstd -3 -T0"\n' >"$TARGET_DIR/etc/dracut.conf.d/10-toren-zstd.conf"
 cat >"$TARGET_DIR/etc/plymouth/plymouthd.conf" <<'EOF'
 [Daemon]
@@ -1938,6 +1937,11 @@ if [ -d "$TARGET_DIR/usr/share/toren/session/grub" ]; then
 	mkdir -p "$TARGET_DIR/etc/grub.d"
 	cp "$TARGET_DIR/usr/share/toren/session/grub"/* "$TARGET_DIR/etc/grub.d/" 2>/dev/null || true
 	chmod +x "$TARGET_DIR/etc/grub.d"/40_toren_snapshots 2>/dev/null || true
+fi
+
+# GRUB's "Loading Linux ..." lines stay on screen until the splash starts.
+if [ -f "$TARGET_DIR/etc/grub.d/10_linux" ]; then
+	sed -i "/^[[:space:]]*echo[[:space:]]*'\$(echo \"\$message\" | grub_quote)'\$/d" "$TARGET_DIR/etc/grub.d/10_linux"
 fi
 
 if [ "$IS_UEFI" -eq 1 ]; then
