@@ -5195,7 +5195,6 @@
   "Connected over %1": "Connected over %1",
   "%1 was not sent: %2": "%1 was not sent: %2",
   "the phone service stopped": "the phone service stopped",
-  "See your phone's battery and send files both ways, over Wi-Fi or Bluetooth.": "See your phone's battery and send files both ways, over Wi-Fi or Bluetooth.",
   "%1 wants to pair": "%1 wants to pair",
   "Now accept on %1": "Now accept on %1",
   "Go on only if the phone shows this same code.": "Go on only if the phone shows this same code.",
@@ -5225,5 +5224,13 @@
   "The firewall keeps phones out": "The firewall keeps phones out",
   "Let in phones on your own network. Without this only Bluetooth works.": "Let in phones on your own network. Without this only Bluetooth works.",
   "Allow": "Allow",
-  "Choose a file to send": "Choose a file to send"
+  "Choose a file to send": "Choose a file to send",
+  "See your phone's battery and notifications, and share files, links and text, over Wi-Fi or Bluetooth.": "See your phone's battery and notifications, and share files, links and text, over Wi-Fi or Bluetooth.",
+  "Find my phone": "Find my phone",
+  "It rings loudly, even on silent.": "It rings loudly, even on silent.",
+  "Ring": "Ring",
+  "Show the phone's notifications": "Show the phone's notifications",
+  "Dismiss one here and it goes away on the phone too. The app needs notification access on the phone.": "Dismiss one here and it goes away on the phone too. The app needs notification access on the phone.",
+  "Share the clipboard": "Share the clipboard",
+  "Text you copy here goes to the phone. From the phone, tap Send clipboard in the app.": "Text you copy here goes to the phone. From the phone, tap Send clipboard in the app."
 }

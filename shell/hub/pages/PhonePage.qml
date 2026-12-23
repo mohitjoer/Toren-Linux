@@ -42,7 +42,8 @@ Item {
         if (cmd.connected) cmd.flushQueued(); else cmd.connected = true;
     }
     function stateOf(d) {
-        return I18n.tr("Connected over %1").arg(d.connected.map(r => r === "wifi" ? I18n.tr("Wi-Fi") : I18n.tr("Bluetooth")).join(" + "));
+        return I18n.tr("Connected over %1").arg(d.connected.map(r => r === "wifi" ? I18n.tr("Wi-Fi") : I18n.tr("Bluetooth")).join(" + "))
+            + (d.signal || []).map(c => " · " + [c.name, c.kind].filter(t => t).join(" ") + " " + c.bars + "/4").join("");
     }
     function sendNext() {
         if (pg.sending !== "" || pg.queue.length === 0) return;
@@ -195,7 +196,7 @@ Item {
         }
         Text {
             width: Math.min(parent.width, 720)
-            text: I18n.tr("See your phone's battery and send files both ways, over Wi-Fi or Bluetooth.")
+            text: I18n.tr("See your phone's battery and notifications, and share files, links and text, over Wi-Fi or Bluetooth.")
             color: Tokens.inkMuted; font.family: Tokens.ui
             font.pixelSize: Tokens.fBody; wrapMode: Text.WordWrap
         }
@@ -330,6 +331,44 @@ Item {
                             text: I18n.tr("Choose")
                             armed: phone.here
                             onAct: { pg.pickFor = phone.modelData.id; pick.open(); }
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        label: I18n.tr("Find my phone")
+                        desc: I18n.tr("It rings loudly, even on silent.")
+                        controlWidth: ringBtn.width
+                        Btn {
+                            id: ringBtn
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.tr("Ring")
+                            armed: phone.here
+                            onAct: pg.ask({ "do": "ring", "id": phone.modelData.id })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        label: I18n.tr("Show the phone's notifications")
+                        desc: I18n.tr("Dismiss one here and it goes away on the phone too. The app needs notification access on the phone.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.notifications === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "notifications", "on": v })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        label: I18n.tr("Share the clipboard")
+                        desc: I18n.tr("Text you copy here goes to the phone. From the phone, tap Send clipboard in the app.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.clipboard === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "clipboard", "on": v })
                         }
                     }
                     SettingRow {
