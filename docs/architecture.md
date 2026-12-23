@@ -419,8 +419,8 @@ same way. The separator is the compositor's constraint and not a style choice.
 > shell owns a Quickshell `WlSessionLock` surface and authenticates through
 > `Quickshell.Services.Pam`; the background is always one still picture, the current
 > wallpaper (its recorded still when the wallpaper is a video) or a custom file. The
-> standalone surface in `session/toren-lock/` (the `Toren-Linux/toren-lock` repository)
-> draws the same still where no desktop shell is running, notably in Safe Mode.
+> standalone surface in `session/toren-lock/` draws the same still where no desktop shell is
+> running, notably in Safe Mode.
 >
 > So the division is: **when** locking happens is `hypridle`'s, run by the user-level
 > `toren-idle` runit service from `org.toren.desktop`'s `idle-*` keys, and `toren-shell lock`

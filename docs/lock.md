@@ -12,7 +12,7 @@ is the last resort. `hypridle` only decides when a lock is asked for.
 | Lock surfaces | `shell-desktop/modules/ii/lock/LockSurface.qml`, `shell-desktop/modules/waffle/lock/WaffleLock.qml` | draw the clock, date and password field over the still picture |
 | Wallpaper resolver | `shell-desktop/modules/common/panels/lock/LockWallpaper.qml` | turns the lock wallpaper setting into one still path |
 | Still image | `shell-desktop/modules/common/panels/lock/Wallpaper.qml` | draws the picture; on error, the shipped still |
-| Toren Lock (default) | `session/toren-lock/` (`/usr/bin/toren-lock`) | the default locker `toren-shell lock` starts; also Safe Mode and any Wayland session; mirrored in `Toren-Linux/toren-lock` |
+| Toren Lock (default) | `session/toren-lock/` (`/usr/bin/toren-lock`) | the default locker `toren-shell lock` starts; also Safe Mode and any Wayland session |
 | hypridle | `session/hyprland/hypridle.conf` | dim, screensaver, lock, screen-off; `toren-shell lock` is its lock command |
 | Idle timeouts | `toren-idle`, `org.toren.desktop` | reads `idle-*-seconds` and exports them to hypridle |
 | Settings | `shell/hub/pages/LockscreenPage.qml`, `shell/hub/schema/DesktopShellPage.js` | idle timeouts, lock wallpaper, login wallpaper |

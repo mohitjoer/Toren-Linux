@@ -621,8 +621,8 @@ through `Quickshell.Services.Pam` and draws exactly one still picture: the deskt
 (its recorded still when the wallpaper is a video), or the custom file at
 `lock.wallpaper.path` when `lock.wallpaper.mode` is `custom`, falling back to the shipped
 still. Nothing animates behind the password field. Where no desktop shell is running, notably
-in Safe Mode, the standalone surface in `session/toren-lock/` (`toren-lock`, also the
-`Toren-Linux/toren-lock` repository) draws the same still.
+in Safe Mode, the standalone surface in `session/toren-lock/` (`toren-lock`)
+draws the same still.
 
 So the division is the one recorded in
 [`architecture.md`](architecture.md#the-shell): `hypridle` decides **when** —
