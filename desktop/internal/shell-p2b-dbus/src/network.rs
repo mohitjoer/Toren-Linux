@@ -3,14 +3,12 @@
 //! Reads Wi-Fi radio state, the active connection, scanned access points, saved
 //! WireGuard tunnels, and global DNS over the system bus. Frames go out on the
 //! `network` topic. D-Bus, process, and filesystem seams are injectable so unit
-//! tests never touch NetworkManager or the live helper.
+//! tests never touch NetworkManager.
 
 use crate::{publish_frame, PublishFn};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::env;
 use std::net::IpAddr;
-use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -99,7 +97,7 @@ impl NmSettingValue {
     }
 }
 
-/// Seam over NetworkManager, the DNS helper, and nmcli.
+/// Seam over NetworkManager and nmcli.
 pub trait NetworkBackend: Send + Sync {
     fn wireless_enabled(&self) -> bool;
     fn set_wireless_enabled(&self, enabled: bool) -> Result<(), String>;
@@ -130,7 +128,8 @@ pub trait NetworkBackend: Send + Sync {
     fn delete_connection(&self, conn: &str) -> Result<(), String>;
     fn connection_by_uuid(&self, uuid: &str) -> Result<String, String>;
     fn deactivate_connection(&self, active: &str) -> Result<(), String>;
-    fn set_dns(&self, provider: &str, servers: &[String]) -> Result<(), String>;
+    /// Use these servers for every connection; none goes back to automatic.
+    fn set_global_dns(&self, servers: &[String]) -> Result<(), String>;
     fn wg_import(&self, path: &str) -> Result<(), String>;
 }
 
@@ -202,6 +201,21 @@ fn dict_lookup<'a>(
         }
     }
     None
+}
+
+/// NetworkManager's `GlobalDnsConfiguration`: the servers for every domain
+/// (`*`), or an empty dict for none.
+fn global_dns_config(servers: &[String]) -> dbus::arg::PropMap {
+    let mut config = dbus::arg::PropMap::new();
+    if servers.is_empty() {
+        return config;
+    }
+    let mut any = dbus::arg::PropMap::new();
+    any.insert("servers".into(), dbus::arg::Variant(Box::new(servers.to_vec())));
+    let mut domains = dbus::arg::PropMap::new();
+    domains.insert("*".into(), dbus::arg::Variant(Box::new(any)));
+    config.insert("domains".into(), dbus::arg::Variant(Box::new(domains)));
+    config
 }
 
 fn dns_servers_from_global_config(v: &dyn dbus::arg::RefArg) -> Vec<String> {
@@ -540,8 +554,20 @@ impl NetworkBackend for DbusNetwork {
             )
             .map_err(|e| e.to_string())
     }
-    fn set_dns(&self, provider: &str, servers: &[String]) -> Result<(), String> {
-        run_dns_helper(provider, servers, None, None)
+    fn set_global_dns(&self, servers: &[String]) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "connection lock poisoned")?;
+        let proxy = conn.with_proxy(NM_BUS_NAME, NM_PATH, Duration::from_secs(15));
+        proxy
+            .method_call::<(), _, _, _>(
+                NM_PROPS_IFACE,
+                "Set",
+                (
+                    NM_IFACE,
+                    "GlobalDnsConfiguration",
+                    dbus::arg::Variant(global_dns_config(servers)),
+                ),
+            )
+            .map_err(|e| format!("DNS change failed: {}", e.message().unwrap_or("no answer from NetworkManager")))
     }
     fn wg_import(&self, path: &str) -> Result<(), String> {
         wg_import(path)
@@ -760,7 +786,8 @@ impl NetworkState {
     }
 
     pub fn set_dns(&self, provider: &str, servers: &[String]) -> Result<(), String> {
-        self.backend.set_dns(provider, servers)?;
+        let selected = dns_servers_for_selection(provider, servers)?.unwrap_or_default();
+        self.backend.set_global_dns(&selected)?;
         self.publish();
         Ok(())
     }
@@ -998,7 +1025,7 @@ pub fn dns_servers_for_selection(
                 let parsed: IpAddr = raw
                     .trim()
                     .parse()
-                    .map_err(|_| format!("invalid DNS server {raw:?}"))?;
+                    .map_err(|_| format!("{raw:?} is not an IP address"))?;
                 let canonical = parsed.to_canonical();
                 if seen.insert(canonical) {
                     servers.push(canonical.to_string());
@@ -1011,16 +1038,6 @@ pub fn dns_servers_for_selection(
         }
         other => Err(format!("unknown DNS provider {other:?}")),
     }
-}
-
-pub fn dns_helper_args(provider: &str, custom: &[String]) -> Result<Vec<String>, String> {
-    let normalized = provider.trim().to_ascii_lowercase();
-    let servers = dns_servers_for_selection(&normalized, custom)?;
-    let mut args = vec![normalized];
-    if let Some(list) = servers {
-        args.extend(list);
-    }
-    Ok(args)
 }
 
 pub fn dns_provider_for_servers(servers: &[String]) -> &'static str {
@@ -1040,56 +1057,6 @@ fn same_dns_servers(got: &[String], want: &[&str]) -> bool {
         return false;
     }
     want.iter().all(|expected| got.iter().any(|actual| actual == expected))
-}
-
-pub fn dns_helper_path(packaged: &Path, shell_dir: Option<&str>) -> String {
-    if packaged.exists() {
-        return packaged.to_string_lossy().into_owned();
-    }
-    if let Some(dir) = shell_dir.filter(|s| !s.is_empty()) {
-        return Path::new(dir)
-            .join("..")
-            .join("system")
-            .join("helpers")
-            .join("network")
-            .join("toren-dns")
-            .to_string_lossy()
-            .into_owned();
-    }
-    if let Ok(exe) = env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            return dir.join("toren-dns").to_string_lossy().into_owned();
-        }
-    }
-    "toren-dns".into()
-}
-
-pub fn run_dns_helper(
-    provider: &str,
-    custom: &[String],
-    packaged: Option<&Path>,
-    shell_dir: Option<&str>,
-) -> Result<(), String> {
-    let args = dns_helper_args(provider, custom)?;
-    let helper = dns_helper_path(
-        packaged.unwrap_or_else(|| Path::new("/usr/bin/toren-dns")),
-        shell_dir,
-    );
-    let out = Command::new(&helper)
-        .args(&args)
-        .output()
-        .map_err(|e| format!("DNS change failed: {e}"))?;
-    if out.status.success() {
-        return Ok(());
-    }
-    let mut message = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if message.is_empty() {
-        message = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    }
-    if message.is_empty() {
-        message = format!("helper exited {}", out.status);
-    }
-    Err(format!("DNS change failed: {message}"))
 }
 
 pub fn wg_import(path: &str) -> Result<(), String> {
@@ -1145,8 +1112,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use std::path::PathBuf;
     use std::sync::Mutex;
 
     struct FakeNm {
@@ -1248,7 +1213,7 @@ mod tests {
         fn deactivate_connection(&self, _active: &str) -> Result<(), String> {
             Ok(())
         }
-        fn set_dns(&self, _provider: &str, servers: &[String]) -> Result<(), String> {
+        fn set_global_dns(&self, servers: &[String]) -> Result<(), String> {
             *self.dns.lock().unwrap() = servers.to_vec();
             Ok(())
         }
@@ -1684,30 +1649,25 @@ mod tests {
     }
 
     #[test]
-    fn dns_helper_args_normalizes_custom() {
-        let got = dns_helper_args("Custom", &["192.0.2.53".into(), "2001:db8::53".into()]).unwrap();
-        assert_eq!(got, vec!["custom", "192.0.2.53", "2001:db8::53"]);
+    fn global_dns_config_reads_back_what_it_writes() {
+        let servers = vec!["1.1.1.1".to_string(), "2001:db8::53".to_string()];
+        let config = global_dns_config(&servers);
+        assert_eq!(dns_servers_from_global_config(&config), servers);
+        // Automatic is the empty configuration: NetworkManager then goes back
+        // to the DNS of each connection.
+        assert!(global_dns_config(&[]).is_empty());
     }
 
     #[test]
-    fn dns_helper_path_uses_executable_directory() {
-        let tmp = tempfile_dir();
-        let absent = tmp.join("absent-toren-dns");
-        let got = dns_helper_path(&absent, None);
-        let exe = env::current_exe().unwrap();
-        let want = exe.parent().unwrap().join("toren-dns");
-        assert_eq!(got, want.to_string_lossy());
-        let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn dns_helper_path_prefers_packaged() {
-        let tmp = tempfile_dir();
-        let pkg = tmp.join("toren-dns");
-        fs::write(&pkg, b"#!/bin/sh\n").unwrap();
-        let got = dns_helper_path(&pkg, None);
-        assert_eq!(got, pkg.to_string_lossy());
-        let _ = fs::remove_dir_all(&tmp);
+    fn set_dns_applies_the_selection_and_rejects_bad_ones() {
+        let backend = Arc::new(FakeNm::new());
+        let state = NetworkState::new(backend.clone(), None);
+        state.set_dns("cloudflare", &[]).unwrap();
+        assert_eq!(*backend.dns.lock().unwrap(), CLOUDFLARE_DNS_SERVERS);
+        assert!(state.set_dns("custom", &["not an address".into()]).is_err());
+        assert_eq!(*backend.dns.lock().unwrap(), CLOUDFLARE_DNS_SERVERS);
+        state.set_dns("dhcp", &[]).unwrap();
+        assert!(backend.dns.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -1738,19 +1698,5 @@ mod tests {
         state.wifi_forget("home").unwrap();
         assert_eq!(backend.deleted.lock().unwrap().as_slice(), ["/saved/home"]);
         assert_eq!(network_call_names().len(), 11);
-    }
-
-    fn tempfile_dir() -> PathBuf {
-        let dir = env::temp_dir().join(format!(
-            "toren-network-test-{}-{}",
-            std::process::id(),
-            Instant::now().elapsed().as_nanos()
-                + std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
     }
 }

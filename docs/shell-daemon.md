@@ -47,7 +47,7 @@ socket. `toren wm` uses the same package.
 | Part              | Talks to                                                                                      | Without it                         |
 | ----------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
 | tray              | StatusNotifier on the session bus                                                             | empty tray                         |
-| network           | NetworkManager (system bus); DNS edits through `toren-dns`                                    | no Wi-Fi controls                  |
+| network           | NetworkManager (system bus), its DNS setting included                                         | no Wi-Fi controls                  |
 | power profiles    | `org.freedesktop.UPower.PowerProfiles` (power-profiles-daemon)                                | control hidden                     |
 | clipboard         | `wl-paste --watch`, `wl-copy`                                                                 | empty history                      |
 | night light       | `toren-cmd-nightlight`, backend `gammastep`                                                   | control hidden                     |
