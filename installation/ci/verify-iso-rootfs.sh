@@ -105,6 +105,12 @@ if [ ! -x "$TARGET_ROOT/usr/bin/toren-yazi" ] || [ ! -f "$TARGET_ROOT/usr/share/
 	failed=$((failed + 1))
 fi
 
+# The default app for pictures, documents, video and sound
+if [ ! -x "$TARGET_ROOT/usr/bin/toren-viewer" ] || [ ! -f "$TARGET_ROOT/usr/share/applications/org.toren.viewer.desktop" ]; then
+	echo "::error::Toren Viewer (toren-viewer) is missing: pictures and documents have no app!"
+	failed=$((failed + 1))
+fi
+
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then
 	echo "::error::Plymouth label.so is missing from /usr/lib/plymouth!"

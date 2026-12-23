@@ -399,6 +399,7 @@ mkdir -p "$INCLUDE_DIR/usr/share/pixmaps"
 if [ -f "$REPO_ROOT/session/applications/toren-store.desktop" ]; then
 	cp "$REPO_ROOT/session/applications/toren-store.desktop" "$INCLUDE_DIR/usr/share/applications/"
 fi
+cp "$REPO_ROOT/shell-desktop/assets/icons/org.toren.viewer.svg" "$INCLUDE_DIR/usr/share/icons/hicolor/scalable/apps/"
 if [ -f "$REPO_ROOT/shell/assets/toren-store.svg" ]; then
 	cp "$REPO_ROOT/shell/assets/toren-store.svg" "$INCLUDE_DIR/usr/share/icons/hicolor/scalable/apps/toren-store.svg"
 	cp "$REPO_ROOT/shell/assets/toren-store.svg" "$INCLUDE_DIR/usr/share/pixmaps/toren-store.svg"
@@ -698,7 +699,10 @@ echo "build-iso-void: building Toren control binaries..."
 
 	# Toren Files (https://github.com/Toren-Linux/Toren-yazi) is the only file
 	# manager in the image, so an image without it is not built.
-	sh "$REPO_ROOT/packaging/xbps/build-yazi.sh" "$INCLUDE_DIR/usr/bin"
+	sh "$REPO_ROOT/packaging/xbps/build-app.sh" yazi "$INCLUDE_DIR/usr/bin"
+	# Toren Viewer (https://github.com/Toren-Linux/Toren-viewer) opens pictures,
+	# documents, video and sound: the default app for all of them.
+	sh "$REPO_ROOT/packaging/xbps/build-app.sh" viewer "$INCLUDE_DIR/usr/bin"
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks

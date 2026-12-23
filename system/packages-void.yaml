@@ -175,6 +175,7 @@ applications:
     - chromium
     - flatpak
     - file-roller
+    - bsdtar # Toren Viewer lists RAR, ISO, DEB and RPM files with it
     - ffmpegthumbnailer
     - unzip
     - gvfs
@@ -236,7 +237,7 @@ graphics-and-media:
     - alsa-utils
     - sound-theme-freedesktop # the battery and other sounds the desktop plays
     - alsa-plugins
-    - mpv
+    - mpv # also libmpv, which plays video and sound inside Toren Viewer
     - imv
     - ffmpeg
 

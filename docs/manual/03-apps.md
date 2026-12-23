@@ -10,7 +10,8 @@ plugins. From a terminal: `toren-store search NAME`,
 
 The defaults are Ghostty for the terminal, Chromium for the browser and Nemo
 for files. Neovim is the default editor (`EDITOR`/`VISUAL` are `nvim`, and
-text files open as `ghostty -e nvim`).
+text files open as `ghostty -e nvim`). Pictures, PDFs, documents, spreadsheets,
+video and sound open in Toren Viewer (`toren-viewer`).
 
 ## Bundles: many apps in one command
 

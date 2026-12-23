@@ -8,7 +8,7 @@
 #   ROOT           the system to apply to (default /); a directory for tests
 #   --no-packages  do not install packages new in system/packages-void.yaml
 #   --no-build     do not rebuild the control binaries (the Rust workspace
-#                  tools, toren-store, toren-prowl, toren-yazi)
+#                  tools, toren-store, toren-prowl, toren-yazi, toren-viewer)
 #
 # Runs as root. Mirrors the repository-to-system copies in
 # installation/build-iso-void.sh; installation/apply-repo_test.sh fails if the
@@ -195,6 +195,7 @@ put system/plymouth/toren /usr/share/plymouth/themes/toren
 put_as shell/assets/toren-store.svg /usr/share/icons/hicolor/scalable/apps/toren-store.svg
 put_as shell/assets/toren-installer.svg /usr/share/icons/hicolor/scalable/apps/toren-installer.svg
 put_as shell/assets/toren-store.png /usr/share/icons/hicolor/512x512/apps/toren-store.png
+put_as shell-desktop/assets/icons/org.toren.viewer.svg /usr/share/icons/hicolor/scalable/apps/org.toren.viewer.svg
 put_as shell-desktop/assets/icons/toren-settings.svg /usr/share/icons/hicolor/scalable/apps/toren-settings.svg
 put_as shell-desktop/assets/icons/preferences-system.svg /usr/share/icons/hicolor/scalable/apps/preferences-system.svg
 put_as shell-desktop/assets/icons/preferences-system-network.svg /usr/share/icons/hicolor/scalable/apps/preferences-system-network.svg
@@ -305,29 +306,34 @@ if [ "$BUILD" -eq 1 ]; then
 		sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
 			warn "toren-prowl did not build; the installed one is unchanged"
 	fi
-	# toren-yazi (Toren Files, the default file manager) is published as a
-	# ready-made binary, so it needs no cargo. A running system records the
-	# commit it installed, so an update downloads it only when it changed.
-	yazi_stamp=""
-	if [ "$ROOT" = "" ]; then
-		yazi_stamp=/var/cache/toren/toren-yazi.commit
-		mkdir -p /var/cache/toren
-		rm -f "$yazi_stamp.new"
-		if [ ! -x /usr/bin/toren-yazi ] || [ "${TOREN_FORCE_BUILD:-0}" = 1 ]; then
-			rm -f "$yazi_stamp"
+	# Toren Files and Toren Viewer are published as ready-made binaries, so
+	# they need no cargo. A running system records the commit it installed, so
+	# an update downloads one only when it changed.
+	[ "$ROOT" != "" ] || mkdir -p /var/cache/toren
+	for app in yazi viewer; do
+		stamp=""
+		if [ "$ROOT" = "" ]; then
+			stamp=/var/cache/toren/toren-$app.commit
+			rm -f "$stamp.new"
+			if [ ! -x "/usr/bin/toren-$app" ] || [ "${TOREN_FORCE_BUILD:-0}" = 1 ]; then
+				rm -f "$stamp"
+			fi
 		fi
-	fi
-	TOREN_YAZI_STAMP=$yazi_stamp sh "$REPO/packaging/xbps/build-yazi.sh" "$out" ||
-		warn "toren-yazi could not be downloaded or built; the installed one is unchanged"
+		TOREN_APP_STAMP=$stamp sh "$REPO/packaging/xbps/build-app.sh" "$app" "$out" ||
+			warn "toren-$app could not be downloaded or built; the installed one is unchanged"
+	done
 	if [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
 		for b in "$out"/*; do
 			# Replace by rename: a running daemon keeps its old binary until it restarts.
 			install -m 0755 "$b" "$ROOT/usr/bin/.$(basename "$b").new"
 			mv -f "$ROOT/usr/bin/.$(basename "$b").new" "$ROOT/usr/bin/$(basename "$b")"
 		done
-		if [ -n "${yazi_stamp:-}" ] && [ -f "$yazi_stamp.new" ]; then
-			mv -f "$yazi_stamp.new" "$yazi_stamp"
-		fi
+		for app in yazi viewer; do
+			stamp=/var/cache/toren/toren-$app.commit
+			if [ "$ROOT" = "" ] && [ -f "$stamp.new" ]; then
+				mv -f "$stamp.new" "$stamp"
+			fi
+		done
 	else
 		log "no control binaries were built; the installed tools are unchanged"
 	fi
