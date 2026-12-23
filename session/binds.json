@@ -826,7 +826,7 @@
     {
       "id": "fan-profile",
       "category": "display",
-      "label": "Cycle thermal and fan profiles (Balanced, Turbo, Silent)",
+      "label": "Cycle power and fan profiles (Balanced, Performance, Battery)",
       "chord": "XF86Launch4",
       "kind": "app",
       "action": "fan-profile"
