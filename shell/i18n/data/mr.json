@@ -5237,5 +5237,17 @@
   "Scan a code": "Scan a code",
   "Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.": "Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.",
   "The phone opens a page to get the Toren Connect app, or to connect if it has it.": "The phone opens a page to get the Toren Connect app, or to connect if it has it.",
-  "Show code": "Show code"
+  "Show code": "Show code",
+  "Your phone's notifications, calls, music and files on this computer, over Wi-Fi or Bluetooth.": "Your phone's notifications, calls, music and files on this computer, over Wi-Fi or Bluetooth.",
+  "Not here right now. It connects by itself when it is near.": "Not here right now. It connects by itself when it is near.",
+  "Answer messages from here. Dismiss one and it goes away on the phone too.": "Answer messages from here. Dismiss one and it goes away on the phone too.",
+  "Calls": "Calls",
+  "Shows who calls, and pauses the music until the call is over.": "Shows who calls, and pauses the music until the call is over.",
+  "Music and volume": "Music and volume",
+  "The phone can control the music and the volume here, and you can control the phone's.": "The phone can control the music and the volume here, and you can control the phone's.",
+  "Slideshow remote": "Slideshow remote",
+  "The phone can press Page Down and Page Up in the active window. No other key.": "The phone can press Page Down and Page Up in the active window. No other key.",
+  "Scan this with the phone's camera. It works once, for 10 minutes. Do not share it.": "Scan this with the phone's camera. It works once, for 10 minutes. Do not share it.",
+  "Open Toren Connect on the phone, on the same Wi-Fi as this computer.": "Open Toren Connect on the phone, on the same Wi-Fi as this computer.",
+  "Turn on Bluetooth on both, then scan the code. They do not have to be paired under Connections.": "Turn on Bluetooth on both, then scan the code. They do not have to be paired under Connections."
 }

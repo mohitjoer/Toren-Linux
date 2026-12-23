@@ -223,7 +223,7 @@ Item {
         }
         Text {
             width: Math.min(parent.width, 720)
-            text: I18n.tr("See your phone's battery and notifications, and share files, links and text, over Wi-Fi or Bluetooth.")
+            text: I18n.tr("Your phone's notifications, calls, music and files on this computer, over Wi-Fi or Bluetooth.")
             color: Tokens.inkMuted; font.family: Tokens.ui
             font.pixelSize: Tokens.fBody; wrapMode: Text.WordWrap
         }
@@ -324,7 +324,7 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         label: phone.modelData.name
-                        desc: phone.here ? pg.stateOf(phone.modelData) : I18n.tr("Not here right now. It connects by itself when it is on the same network.")
+                        desc: phone.here ? pg.stateOf(phone.modelData) : I18n.tr("Not here right now. It connects by itself when it is near.")
                     }
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
@@ -342,6 +342,28 @@ Item {
                                 width: parent.width * charge / 100
                                 height: parent.height
                                 color: charge <= 15 ? Tokens.alert : Tokens.sun
+                            }
+                        }
+                    }
+                    // what plays on the phone
+                    Repeater {
+                        model: (phone.modelData.players || []).filter(p => p.title)
+                        SettingRow {
+                            id: song
+                            required property var modelData
+                            anchors.left: parent.left; anchors.right: parent.right
+                            divider: true
+                            label: modelData.title
+                            desc: [modelData.artist, modelData.player].filter(t => t).join(" · ")
+                            controlWidth: buttons.width
+                            function press(what) { pg.ask({ "do": "media", "id": phone.modelData.id, "player": modelData.player, "action": what }); }
+                            Row {
+                                id: buttons
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                spacing: Tokens.s2
+                                Btn { text: I18n.tr("Previous"); armed: song.modelData.previous; onAct: song.press("Previous") }
+                                Btn { text: song.modelData.playing ? I18n.tr("Pause") : I18n.tr("Play"); primary: true; onAct: song.press("PlayPause") }
+                                Btn { text: I18n.tr("Next"); armed: song.modelData.next; onAct: song.press("Next") }
                             }
                         }
                     }
@@ -378,12 +400,48 @@ Item {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
                         label: I18n.tr("Show the phone's notifications")
-                        desc: I18n.tr("Dismiss one here and it goes away on the phone too. The app needs notification access on the phone.")
+                        desc: I18n.tr("Answer messages from here. Dismiss one and it goes away on the phone too.")
                         controlWidth: Tokens.px(60)
                         Sw {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             on: phone.modelData.notifications === true
                             onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "notifications", "on": v })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        label: I18n.tr("Calls")
+                        desc: I18n.tr("Shows who calls, and pauses the music until the call is over.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.calls === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "calls", "on": v })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        label: I18n.tr("Music and volume")
+                        desc: I18n.tr("The phone can control the music and the volume here, and you can control the phone's.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.media === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "media", "on": v })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        label: I18n.tr("Slideshow remote")
+                        desc: I18n.tr("The phone can press Page Down and Page Up in the active window. No other key.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.slides === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "slides", "on": v })
                         }
                     }
                     SettingRow {
@@ -434,7 +492,7 @@ Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     label: I18n.tr("Scan a code")
                     desc: qr.rows.length > 0
-                        ? I18n.tr("Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.")
+                        ? I18n.tr("Scan this with the phone's camera. It works once, for 10 minutes. Do not share it.")
                         : I18n.tr("The phone opens a page to get the Toren Connect app, or to connect if it has it.")
                     controlWidth: qrBtn.width
                     Btn {
@@ -506,7 +564,7 @@ Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     divider: true
                     label: pg.devices.length > 0 ? I18n.tr("Another phone") : I18n.tr("Looking for phones…")
-                    desc: I18n.tr("Open the KDE Connect app on the phone, on the same Wi-Fi as this computer.")
+                    desc: I18n.tr("Open Toren Connect on the phone, on the same Wi-Fi as this computer.")
                     controlWidth: lookBtn.width
                     Btn {
                         id: lookBtn
@@ -519,7 +577,7 @@ Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     divider: true
                     label: I18n.tr("Without Wi-Fi")
-                    desc: I18n.tr("Pair the phone's Bluetooth under Connections, then turn on Bluetooth in the app's settings.")
+                    desc: I18n.tr("Turn on Bluetooth on both, then scan the code. They do not have to be paired under Connections.")
                 }
             }
 
