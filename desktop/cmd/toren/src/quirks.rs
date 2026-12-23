@@ -445,10 +445,14 @@ fn run_quirks_apply(args: &[String]) -> i32 {
         }
     }
     let (files, _, pkgs, params, svcs) = resolve_plan(&layers);
+    let mut failed_pkgs = Vec::new();
     for pkg in &pkgs {
         if !sv_installed(pkg) {
             println!("Installing {pkg}...");
-            let _ = privileged(&["xbps-install", "-Sy", pkg]);
+            if let Err(err) = privileged(&["xbps-install", "-Sy", pkg]) {
+                eprintln!("Could not install {pkg}: {err}");
+                failed_pkgs.push(pkg.clone());
+            }
         }
     }
     let mut applied_files = Vec::new();
@@ -533,6 +537,15 @@ fn run_quirks_apply(args: &[String]) -> i32 {
     }
     if let Some(last) = applied_layers.last() {
         let _ = fs::write(legacy_applied(), format!("{}\n", last.id));
+    }
+    if !failed_pkgs.is_empty() {
+        eprintln!(
+            "Applied hardware quirks, but {} package(s) did not install: {}\nTry again: sudo xbps-install -S {}",
+            failed_pkgs.len(),
+            failed_pkgs.join(", "),
+            failed_pkgs.join(" ")
+        );
+        return EXIT_FAIL;
     }
     println!("Successfully applied hardware quirks.");
     EXIT_OK
