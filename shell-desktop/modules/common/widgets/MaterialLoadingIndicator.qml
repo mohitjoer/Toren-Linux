@@ -22,12 +22,8 @@ Rectangle {
 
     // Shape
     property list<var> shapes: [
-        MaterialShape.Shape.SoftBurst,
-        MaterialShape.Shape.Cookie9Sided,
         MaterialShape.Shape.Pentagon,
         MaterialShape.Shape.Pill,
-        MaterialShape.Shape.Sunny,
-        MaterialShape.Shape.Cookie4Sided,
         MaterialShape.Shape.Oval,
     ]
     property int shapeIndex: 0

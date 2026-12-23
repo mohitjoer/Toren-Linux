@@ -105,14 +105,11 @@ Item {
             anchors.centerIn: parent
             spacing: 10 * root.scaleFactor
 
-            MaterialShapeWrappedMaterialSymbol {
+            MaterialSymbol {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "exclamation"
+                text: "error"
                 iconSize: 80 * root.scaleFactor
-                padding: 6 * root.scaleFactor
                 color: Appearance.colors.colError
-                colSymbol: Appearance.colors.colOnError
-                shape: MaterialShape.Shape.Sunny
             }
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter

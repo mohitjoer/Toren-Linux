@@ -69,10 +69,8 @@ StyledFlickable {
                     id: materialShape
                     anchors.centerIn: parent
                     property list<var> charShapes: [
-                        MaterialShape.Shape.Clover4Leaf,
                         MaterialShape.Shape.Arrow,
                         MaterialShape.Shape.Pill,
-                        MaterialShape.Shape.SoftBurst,
                         MaterialShape.Shape.Diamond,
                         MaterialShape.Shape.ClamShell,
                         MaterialShape.Shape.Pentagon,

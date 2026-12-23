@@ -34,7 +34,6 @@ ColumnLayout {
             icon: "widgets"
             title: Translation.tr("No applications")
             shown: !root.hasApps
-            shape: MaterialShape.Shape.Cookie7Sided
         }
     }
 
