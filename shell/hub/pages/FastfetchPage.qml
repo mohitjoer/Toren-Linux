@@ -36,56 +36,24 @@ Item {
     property int rev: 0
     // which overlay is open: the "add a row" catalogue.
     property bool addOpen: false
-    property var installedStoreStyles: []
-    property bool storeStyleOpen: false
-    property bool storeStyleRemoveOpen: false
-    property string storeStyleError: ""
+    property string pageError: ""
 
-    function storeStyleLabels() {
-        return pg.installedStoreStyles.map(function (item) { return item.name; });
-    }
-    function applyStoreStyle(label) {
-        for (var i = 0; i < pg.installedStoreStyles.length; i++) {
-            var item = pg.installedStoreStyles[i];
-            if (item.name === label) {
-                pg.storeStyleError = "";
-                applyStoreStyleProc.command = ["toren-store", "internal", "apply-fastfetch", item.id];
-                applyStoreStyleProc.running = true;
-                return;
-            }
-        }
-    }
-    // `toren-store remove` takes the category and id positionally, not as a flag.
-    function removeStoreStyle(label) {
-        for (var i = 0; i < pg.installedStoreStyles.length; i++) {
-            var item = pg.installedStoreStyles[i];
-            if (item.name === label) {
-                pg.storeStyleError = "";
-                removeStoreStyleProc.command = ["toren-store", "remove", "fastfetch", item.id];
-                removeStoreStyleProc.running = true;
-                return;
-            }
-        }
-    }
-
-    // A store-installed emblem is one flat PNG in ~/Pictures/toren-emblems, so its
-    // id is the file's stem and removing it is the store's own remove. The
+    // An added emblem is one flat PNG in ~/Pictures/toren-emblems. The
     // repoint happens after the file is gone, not before: a commit racing the
     // delete let the reload read the dangling source, and a missing source
     // normalises to the builtin logo, which is not what anyone asked for.
     property string repointAfterRemove: ""
     function removeInstalledEmblem(path) {
         var file = String(path).split("/").pop();
-        var id = file.replace(/\.png$/i, "");
-        if (id.length === 0)
+        if (String(path).indexOf("/toren-emblems/") < 0 || file.length === 0)
             return;
-        pg.storeStyleError = "";
+        pg.pageError = "";
         // with no brand mark to fall back on, the source is left dangling and the
         // backend reads a missing source as the built-in logo
         pg.repointAfterRemove =
             (pg.brandArt.length > 0 && String(pg.model.logo.source).indexOf("/toren-emblems/" + file) >= 0)
                 ? pg.brandArt[0].path : "";
-        removeEmblemProc.command = ["toren-store", "remove", "fastfetch-emblems", id];
+        removeEmblemProc.command = ["rm", "--", String(path).replace(/^~/, Quickshell.env("HOME"))];
         removeEmblemProc.running = true;
     }
     function resetToDefault() { resetProc.running = true; }
@@ -98,9 +66,6 @@ Item {
     // fastfetch's own config path; the head's EDIT CONFIG opens it raw, the same
     // file the Hub writes on Save so hand-edits and the GUI share one source.
     readonly property string configPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/fastfetch/config.jsonc"
-    function browseFastfetch() {
-        Quickshell.execDetached(["toren-store", "open", "fastfetch"]);
-    }
 
     // info modules the Add menu offers, beyond the brand lines already present.
     readonly property var catalog: [
@@ -151,59 +116,12 @@ Item {
         }
     }
 
-    // The Store is an optional tool: the library, the apply/remove pickers and the
-    // browse button exist only when it answers for the fastfetch category, so a
-    // box without it shows no control that cannot work.
-    property bool storeReady: false
-    Process {
-        id: storeStylesProc
-        command: ["toren-store", "catalog", "--category", "fastfetch"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var catalogue = JSON.parse(this.text);
-                    pg.installedStoreStyles = catalogue.items.filter(function (item) { return item.installed; });
-                    pg.storeReady = true;
-                } catch (e) {
-                    pg.installedStoreStyles = [];
-                    pg.storeReady = false;
-                }
-            }
-        }
-    }
-    Process {
-        id: applyStoreStyleProc
-        stderr: StdioCollector { id: applyStoreStyleError }
-        onExited: function (code) {
-            if (code !== 0) {
-                pg.storeStyleError = applyStoreStyleError.text.trim() || I18n.tr("Couldn't apply the Store style.");
-                return;
-            }
-            getProc.running = true;
-            storeStylesProc.running = true;
-        }
-    }
-    // removal only deletes the store copy; the applied config.jsonc is inlined on
-    // apply, so it stays intact. Refresh both, like the apply path.
-    Process {
-        id: removeStoreStyleProc
-        stderr: StdioCollector { id: removeStoreStyleError }
-        onExited: function (code) {
-            if (code !== 0) {
-                pg.storeStyleError = removeStoreStyleError.text.trim() || I18n.tr("Couldn't remove the Store style.");
-                return;
-            }
-            getProc.running = true;
-            storeStylesProc.running = true;
-        }
-    }
     Process {
         id: removeEmblemProc
         stderr: StdioCollector { id: removeEmblemError }
         onExited: function (code) {
             if (code !== 0) {
-                pg.storeStyleError = removeEmblemError.text.trim() || I18n.tr("Couldn't remove the emblem.");
+                pg.pageError = removeEmblemError.text.trim() || I18n.tr("Couldn't remove the emblem.");
                 pg.repointAfterRemove = "";
                 return;
             }
@@ -533,7 +451,7 @@ Item {
     // ---- emblem dither + imported-emblem removal ----------------------------
     // the 1-bit bake toggles through the backend so it can read/write the sibling
     // file; the returned source (baked, or the restored original) flows back into
-    // the model like an import. Reuses storeStyleError as the page's error line.
+    // the model like an import. Reuses pageError as the page's error line.
     Process {
         id: ditherProc
         property bool pendingOn: false
@@ -551,11 +469,11 @@ Item {
         }
         onExited: function (code) {
             if (code !== 0)
-                pg.storeStyleError = ditherError.text.trim() || I18n.tr("Couldn't change the emblem dither.");
+                pg.pageError = ditherError.text.trim() || I18n.tr("Couldn't change the emblem dither.");
         }
     }
     function setDither(v) {
-        pg.storeStyleError = "";
+        pg.pageError = "";
         ditherProc.pendingOn = v;
         ditherProc.command = ["toren-hubd", "fastfetch", "dither-logo", v ? "on" : "off", pg.model.logo.source];
         ditherProc.running = true;
@@ -568,14 +486,14 @@ Item {
         stderr: StdioCollector { id: removeLogoError }
         onExited: function (code) {
             if (code !== 0) {
-                pg.storeStyleError = removeLogoError.text.trim() || I18n.tr("Couldn't remove the imported emblem.");
+                pg.pageError = removeLogoError.text.trim() || I18n.tr("Couldn't remove the imported emblem.");
                 return;
             }
             getProc.running = true; // backend repointed config.jsonc; reload to match
         }
     }
     function removeLogo() {
-        pg.storeStyleError = "";
+        pg.pageError = "";
         removeLogoProc.command = ["toren-hubd", "fastfetch", "remove-logo"];
         removeLogoProc.running = true;
     }
@@ -745,11 +663,6 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Tokens.s2
                 Btn {
-                    visible: pg.storeReady
-                    text: I18n.tr("BROWSE THE STORE")
-                    onAct: pg.browseFastfetch()
-                }
-                Btn {
                     id: editBtn
                     text: I18n.tr("EDIT CONFIG")
                     onAct: pg.openConfig()
@@ -786,35 +699,14 @@ Item {
         Flow {
             width: parent.width
             spacing: Tokens.s3
-            Text {
-                visible: pg.installedStoreStyles.length > 0
-                height: Tokens.ctlH
-                verticalAlignment: Text.AlignVCenter
-                text: I18n.tr("STORE LIBRARY \u00b7 %1").arg(pg.installedStoreStyles.length)
-                color: Tokens.inkMuted
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.fTiny
-                font.weight: Font.Medium
-                font.letterSpacing: Tokens.trackMark
-            }
-            Btn {
-                visible: pg.installedStoreStyles.length > 0
-                text: I18n.tr("APPLY INSTALLED STYLE")
-                onAct: pg.storeStyleOpen = true
-            }
-            Btn {
-                visible: pg.installedStoreStyles.length > 0
-                text: I18n.tr("REMOVE INSTALLED STYLE")
-                onAct: pg.storeStyleRemoveOpen = true
-            }
             Btn {
                 text: I18n.tr("RESET TO DEFAULT")
                 onAct: pg.resetToDefault()
             }
         }
         Text {
-            visible: pg.storeStyleError !== ""
-            text: pg.storeStyleError
+            visible: pg.pageError !== ""
+            text: pg.pageError
             color: Tokens.ink
             font.family: Tokens.ui
             font.pixelSize: Tokens.fSmall
@@ -971,14 +863,18 @@ Item {
                 anchors.bottom: parent.bottom
                 height: 48
                 Btn {
+                    id: previewBtn
                     anchors.left: parent.left; anchors.leftMargin: Tokens.s4
                     anchors.verticalCenter: parent.verticalCenter
                     text: I18n.tr("PREVIEW IN TERMINAL")
                     onAct: pg.previewInTerminal()
                 }
                 Text {
+                    anchors.left: previewBtn.right; anchors.leftMargin: Tokens.s3
                     anchors.right: parent.right; anchors.rightMargin: Tokens.s4
                     anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                     visible: pg.model.logo.kind === "image"
                     text: I18n.tr("Ghostty and kitty show the real logo")
                     color: Tokens.inkFaint; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
@@ -1459,49 +1355,5 @@ Item {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        visible: pg.storeStyleOpen
-        z: 100
-        onClicked: pg.storeStyleOpen = false
-        onVisibleChanged: if (visible) storeStylePicker.open()
 
-        Picker {
-            id: storeStylePicker
-            anchors.centerIn: parent
-            title: I18n.tr("Apply a Store style")
-            options: pg.storeStyleLabels()
-            current: ""
-            onChose: (label) => {
-                pg.applyStoreStyle(label);
-                pg.storeStyleOpen = false;
-            }
-            onDismissed: pg.storeStyleOpen = false
-
-            MouseArea { anchors.fill: parent; z: -1 }
-        }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        visible: pg.storeStyleRemoveOpen
-        z: 100
-        onClicked: pg.storeStyleRemoveOpen = false
-        onVisibleChanged: if (visible) storeStyleRemovePicker.open()
-
-        Picker {
-            id: storeStyleRemovePicker
-            anchors.centerIn: parent
-            title: I18n.tr("Remove a Store style")
-            options: pg.storeStyleLabels()
-            current: ""
-            onChose: (label) => {
-                pg.removeStoreStyle(label);
-                pg.storeStyleRemoveOpen = false;
-            }
-            onDismissed: pg.storeStyleRemoveOpen = false
-
-            MouseArea { anchors.fill: parent; z: -1 }
-        }
-    }
 }

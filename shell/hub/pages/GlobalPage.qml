@@ -13,9 +13,9 @@ Item {
     id: pg
     property var hub
 
-    readonly property string pTitle: I18n.tr("Global")
+    readonly property string pTitle: I18n.tr("General")
     readonly property string pEyebrow: I18n.tr("GLOBAL")
-    readonly property string pBlurb: I18n.tr("Language, regional formats, location and the system font.")
+    readonly property string pBlurb: I18n.tr("The time zone, and the font for the desktop, apps and terminal.")
     function focusKey(k) { sp.focusKey(k) }
 
     // Installed font families, read live so the System font drawer offers exactly

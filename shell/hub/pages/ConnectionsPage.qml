@@ -1002,7 +1002,7 @@ Item {
                                             // the row by id, not `parent`: a Repeater delegate has no
                                             // parent yet while it is being created, so anchoring to it
                                             // logged a TypeError for every band chip built.
-                                            anchors.verticalCenter: bandRow.verticalCenter
+                                            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                                             compact: true
                                             text: wifi.bandLabel(modelData.band)
                                             primary: wifi.selectedBands[netItem.ssid] === modelData.band
@@ -1959,6 +1959,7 @@ Item {
             spacing: Tokens.s3
 
             Row {
+                visible: !Tokens.cards   // the card look has no eyebrow line
                 // the register row holds a fixed box, so the rule and the seal keep
                 // their distance from the title on every page
                 height: Tokens.s5

@@ -115,6 +115,7 @@ Singleton {
     // text and icons drawn on a filled accent (a selected segment, a switch knob)
     readonly property color onSun: role("onPrimary", light ? "#ffffff" : "#1a1a1a")
     readonly property color alert: "#e2342a"
+    readonly property color err: alert
     // fixed traffic-light yellow for a non-destructive window control (minimise)
     readonly property color caution: "#febc2e"
 
@@ -198,6 +199,15 @@ Singleton {
     property var uiScales: ({})
     property var barVisibility: ({})
     property var widgetVisibility: ({})
+
+    // the card look writes an all-caps label in sentence case ("Save", not
+    // "SAVE"), keeping the initials that are always capitals
+    function sentence(t) {
+        t = String(t || "");
+        if (!cards || t !== t.toUpperCase() || t.toLowerCase() === t) return t;
+        return (t.charAt(0) + t.slice(1).toLowerCase())
+            .replace(/\b(dpi|gpu|cpu|url|usb|ssid|vpn|dns|ip)\b/gi, function (w) { return w.toUpperCase(); });
+    }
 
     function uiScaleFor(name) {
         var v = (name && uiScales) ? uiScales[name] : undefined;

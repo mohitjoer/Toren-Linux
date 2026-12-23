@@ -7,15 +7,6 @@ var rows = [
     {
         "tab": "",
         "group": "POWER",
-        "key": "powerProfileEffects",
-        "ctl": "sw",
-        "src": "performance.json",
-        "label": "Follow the power profile",
-        "desc": "Power Saver strips motion, blur and shadows"
-    },
-    {
-        "tab": "",
-        "group": "POWER",
         "key": "autoPowerSaverOnBattery",
         "ctl": "sw",
         "src": "performance.json",
@@ -30,6 +21,6 @@ var rows = [
         "src": "performance.json",
         "caps": "liveConfigEval",
         "label": "Low power mode",
-        "desc": "Turns every effect switch here on at once"
+        "desc": "Turns blur and shadows off until you turn this off again"
     }
 ];

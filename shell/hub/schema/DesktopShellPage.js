@@ -51,7 +51,12 @@ var rows = [
         "ctl": "sw",
         "label": "Shadow",
         "desc": "A shadow under the bar when its shape is Float",
-        "def": true
+        "def": true,
+        "when": {
+            "bar.cornerStyle": [
+                "Float"
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -69,7 +74,12 @@ var rows = [
         "ctl": "sw",
         "label": "Always show",
         "desc": "Keeps the dock on screen instead of hiding it while a window is focused",
-        "def": false
+        "def": false,
+        "when": {
+            "dock.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -78,16 +88,12 @@ var rows = [
         "ctl": "sw",
         "label": "Monochrome icons",
         "desc": "Tints the dock's icons to the colour scheme",
-        "def": false
-    },
-    {
-        "tab": "Bar & dock",
-        "group": "DOCK",
-        "key": "appearance.transparency.enable",
-        "ctl": "sw",
-        "label": "Transparency",
-        "desc": "Lets the wallpaper show through panels and menus",
-        "def": false
+        "def": false,
+        "when": {
+            "dock.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -150,7 +156,12 @@ var rows = [
         "ctl": "sw",
         "label": "Make room for the hidden bar",
         "desc": "Windows move aside when the hidden bar comes back",
-        "def": false
+        "def": false,
+        "when": {
+            "bar.autoHide.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -159,7 +170,12 @@ var rows = [
         "ctl": "sw",
         "label": "Show while holding Super",
         "desc": "The hidden bar comes back while the Super key is held",
-        "def": true
+        "def": true,
+        "when": {
+            "bar.autoHide.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -180,7 +196,12 @@ var rows = [
         "def": 2,
         "unit": "px",
         "from": 1,
-        "to": 10
+        "to": 10,
+        "when": {
+            "bar.autoHide.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -192,7 +213,15 @@ var rows = [
         "def": 140,
         "unit": "ms",
         "from": 0,
-        "to": 1000
+        "to": 1000,
+        "when": {
+            "bar.autoHide.enable": [
+                true
+            ],
+            "bar.autoHide.showWhenPressingSuper.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Bar & dock",
@@ -247,6 +276,15 @@ var rows = [
         "label": "Invert pinned tray items",
         "desc": "Makes the pinned list a blocklist instead of a whitelist",
         "def": true
+    },
+    {
+        "tab": "Look",
+        "group": "TRANSPARENCY",
+        "key": "appearance.transparency.enable",
+        "ctl": "sw",
+        "label": "Transparency",
+        "desc": "Lets the wallpaper show through panels and menus",
+        "def": false
     },
     {
         "tab": "Look",
@@ -307,7 +345,7 @@ var rows = [
         "group": "NIGHT LIGHT",
         "key": "light.night.automatic",
         "ctl": "sw",
-        "label": "On a schedule",
+        "label": "Night light on a schedule",
         "desc": "Warms the screen colours between the times below",
         "def": true
     },
@@ -319,7 +357,12 @@ var rows = [
         "label": "From",
         "desc": "24-hour time",
         "def": "19:00",
-        "eg": "19:00"
+        "eg": "19:00",
+        "when": {
+            "light.night.automatic": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -329,7 +372,12 @@ var rows = [
         "label": "To",
         "desc": "24-hour time",
         "def": "06:30",
-        "eg": "06:30"
+        "eg": "06:30",
+        "when": {
+            "light.night.automatic": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -403,7 +451,12 @@ var rows = [
         "desc": "How much the wallpaper is enlarged to slide",
         "def": 1.07,
         "lo": 1.0,
-        "hi": 1.5
+        "hi": 1.5,
+        "when": {
+            "background.parallax.enableWorkspace": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -431,7 +484,7 @@ var rows = [
         "key": "widgets.clockEnabled",
         "ctl": "sw",
         "label": "Clock on the desktop",
-        "desc": "The clock drawn on the wallpaper",
+        "desc": "Draws a clock on the wallpaper",
         "store": "widgets",
         "def": true
     },
@@ -443,7 +496,12 @@ var rows = [
         "label": "24-hour",
         "desc": "Shows 14:30 rather than 2:30",
         "store": "widgets",
-        "def": true
+        "def": true,
+        "when": {
+            "widgets.clockEnabled": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -453,7 +511,12 @@ var rows = [
         "label": "Seconds",
         "desc": "Adds seconds to the desktop clock",
         "store": "widgets",
-        "def": false
+        "def": false,
+        "when": {
+            "widgets.clockEnabled": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -463,7 +526,12 @@ var rows = [
         "label": "Date",
         "desc": "Shows today's date under the time",
         "store": "widgets",
-        "def": true
+        "def": true,
+        "when": {
+            "widgets.clockEnabled": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -483,7 +551,12 @@ var rows = [
             "Toren": "brand",
             "Mono": "mono"
         },
-        "def": "palette"
+        "def": "palette",
+        "when": {
+            "widgets.clockEnabled": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -495,7 +568,12 @@ var rows = [
         "store": "widgets",
         "lo": 0.5,
         "hi": 2.0,
-        "def": 1.0
+        "def": 1.0,
+        "when": {
+            "widgets.clockEnabled": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -527,70 +605,26 @@ var rows = [
             "Bottom": "bottom",
             "Bottom right": "bottom-right"
         },
-        "def": "top-left"
-    },
-    {
-        "tab": "Look",
-        "group": "STYLED CLOCK",
-        "key": "background.widgets.clock.enable",
-        "ctl": "sw",
-        "label": "Styled clock",
-        "desc": "A second, decorative clock drawn on the wallpaper",
-        "def": false
-    },
-    {
-        "tab": "Look",
-        "group": "STYLED CLOCK",
-        "key": "background.widgets.clock.style",
-        "ctl": "seg",
-        "label": "Clock style",
-        "desc": "An analogue dial or large digits",
-        "def": "cookie",
-        "opts": [
-            "Dial",
-            "Digital"
-        ],
-        "map": {
-            "Dial": "cookie",
-            "Digital": "digital"
+        "def": "top-left",
+        "when": {
+            "widgets.clockEnabled": [
+                true
+            ]
         }
     },
     {
         "tab": "Look",
-        "group": "STYLED CLOCK",
-        "key": "background.widgets.clock.showOnlyWhenLocked",
-        "ctl": "sw",
-        "label": "Only on the lock screen",
-        "desc": "Hides the styled clock until the screen is locked",
-        "def": false
-    },
-    {
-        "tab": "Look",
-        "group": "STYLED CLOCK",
-        "key": "background.widgets.clock.quote.enable",
-        "ctl": "sw",
-        "label": "Quote",
-        "desc": "Shows a line of text under the clock",
-        "def": false
-    },
-    {
-        "tab": "Look",
-        "group": "STYLED CLOCK",
-        "key": "background.widgets.clock.quote.text",
-        "ctl": "text",
-        "label": "Quote text",
-        "desc": "The line shown under the clock",
-        "def": "",
-        "eg": "Stay curious"
-    },
-    {
-        "tab": "Look",
-        "group": "DOCK",
+        "group": "TRANSPARENCY",
         "key": "appearance.transparency.automatic",
         "ctl": "sw",
         "label": "Automatic transparency",
         "desc": "Picks how see-through panels are from the wallpaper's brightness",
-        "def": true
+        "def": true,
+        "when": {
+            "appearance.transparency.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -662,7 +696,15 @@ var rows = [
         "desc": "How see-through the wallpaper layer is",
         "def": 0.11,
         "lo": 0,
-        "hi": 1
+        "hi": 1,
+        "when": {
+            "appearance.transparency.enable": [
+                true
+            ],
+            "appearance.transparency.automatic": [
+                false
+            ]
+        }
     },
     {
         "tab": "Look",
@@ -673,16 +715,15 @@ var rows = [
         "desc": "How see-through panels and menus are",
         "def": 0.57,
         "lo": 0,
-        "hi": 1
-    },
-    {
-        "tab": "Look",
-        "group": "WALLPAPER",
-        "key": "wallpaperSelector.useSystemFileDialog",
-        "ctl": "sw",
-        "label": "System file picker",
-        "desc": "Uses the system dialog to choose a wallpaper",
-        "def": false
+        "hi": 1,
+        "when": {
+            "appearance.transparency.enable": [
+                true
+            ],
+            "appearance.transparency.automatic": [
+                false
+            ]
+        }
     },
     {
         "tab": "Clock",
@@ -712,43 +753,18 @@ var rows = [
     },
     {
         "tab": "Clock",
-        "group": "DATE",
-        "key": "time.dateFormat",
-        "ctl": "text",
-        "label": "Date format",
-        "desc": "How the bar shows the date (Qt date format)",
-        "def": "ddd, dd/MM",
-        "eg": "ddd, dd/MM"
-    },
-    {
-        "tab": "Clock",
         "group": "TIME",
         "key": "time.shortDateFormat",
         "ctl": "text",
-        "label": "Short date format",
-        "desc": "How the bar shows the short date (Qt date format)",
+        "label": "Short date",
+        "desc": "The date on the vertical bar; dd is the day and MM the month",
         "def": "dd/MM",
-        "eg": "dd/MM"
-    },
-    {
-        "tab": "Clock",
-        "group": "TIME",
-        "key": "time.dateWithYearFormat",
-        "ctl": "text",
-        "label": "Long date format",
-        "desc": "How the bar shows the date with its year (Qt date format)",
-        "def": "dd/MM/yyyy",
-        "eg": "dd/MM/yyyy"
-    },
-    {
-        "tab": "Clock",
-        "group": "DATE",
-        "key": "calendar.locale",
-        "ctl": "text",
-        "label": "Calendar language",
-        "desc": "The calendar's language and first weekday, as a locale",
-        "def": "en-GB",
-        "eg": "en-GB"
+        "eg": "dd/MM",
+        "when": {
+            "bar.vertical": [
+                true
+            ]
+        }
     },
     {
         "tab": "Lock screen",
@@ -784,7 +800,12 @@ var rows = [
         "label": "Custom lock wallpaper",
         "desc": "Absolute path to a PNG, JPEG, WebP, GIF or BMP; used when the lock screen wallpaper is Custom",
         "def": "",
-        "eg": "/usr/share/toren/backgrounds/forest.png"
+        "eg": "/usr/share/toren/backgrounds/forest.png",
+        "when": {
+            "lock.wallpaper.mode": [
+                "Custom"
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -792,19 +813,9 @@ var rows = [
         "key": "screenSnip.savePath",
         "ctl": "text",
         "label": "Screenshot folder",
-        "desc": "Where screenshots are saved; empty copies them to the clipboard only",
+        "desc": "Where screenshots are saved. Empty: the Print key uses Pictures/Screenshots, and the bar's button only copies",
         "def": "",
         "eg": "~/Pictures/Screenshots"
-    },
-    {
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "screenRecord.savePath",
-        "ctl": "text",
-        "label": "Recording folder",
-        "desc": "Where screen recordings are saved; empty uses Videos",
-        "def": "",
-        "eg": "~/Videos"
     },
     {
         "tab": "Tools",
@@ -823,15 +834,6 @@ var rows = [
         "label": "Snap to panels",
         "desc": "The region selector offers the bar and other panels",
         "def": false
-    },
-    {
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.content",
-        "ctl": "sw",
-        "label": "Snap to content",
-        "desc": "The region selector offers areas inside windows",
-        "def": true
     },
     {
         "tab": "Tools",
@@ -927,7 +929,7 @@ var rows = [
         "key": "sidebar.cornerOpen.enable",
         "ctl": "sw",
         "label": "Open from screen corners",
-        "desc": "Clicking a top corner opens that side's sidebar. Needs Rounded screen corners on",
+        "desc": "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Look first",
         "def": true
     },
     {
@@ -937,7 +939,16 @@ var rows = [
         "ctl": "sw",
         "label": "Open on hover",
         "desc": "Opens the sidebar when the pointer reaches the corner, without a click",
-        "def": false
+        "def": false,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1031,17 +1042,6 @@ var rows = [
     {
         "tab": "Tools",
         "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.contentRegionOpacity",
-        "ctl": "slid",
-        "label": "Content shade",
-        "desc": "How dark content regions are drawn",
-        "def": 0.8,
-        "lo": 0,
-        "hi": 1
-    },
-    {
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
         "key": "regionSelector.targetRegions.selectionPadding",
         "ctl": "step",
         "label": "Selection padding",
@@ -1082,7 +1082,16 @@ var rows = [
         "ctl": "sw",
         "label": "Bottom corners open sidebars too",
         "desc": "The bottom corners open the sidebars like the top ones",
-        "def": false
+        "def": false,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1094,7 +1103,16 @@ var rows = [
         "def": 250,
         "unit": "px",
         "from": 50,
-        "to": 500
+        "to": 500,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1106,7 +1124,16 @@ var rows = [
         "def": 5,
         "unit": "px",
         "from": 1,
-        "to": 20
+        "to": 20,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1115,16 +1142,34 @@ var rows = [
         "ctl": "sw",
         "label": "Show corner hints",
         "desc": "Marks the corners that open sidebars",
-        "def": false
+        "def": false,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
         "group": "SIDEBARS",
         "key": "sidebar.cornerOpen.clicklessCornerEnd",
         "ctl": "sw",
-        "label": "Clickless corners at the very edge",
-        "desc": "Hover-opening works right up to the screen edge",
-        "def": true
+        "label": "Open at the very edge",
+        "desc": "Pushing the pointer against the screen edge at a corner opens the sidebar",
+        "def": true,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1132,8 +1177,17 @@ var rows = [
         "key": "sidebar.cornerOpen.valueScroll",
         "ctl": "sw",
         "label": "Scroll on corners",
-        "desc": "Scrolling over a corner adjusts values",
-        "def": true
+        "desc": "Scrolling over a left corner changes brightness, over a right corner the volume",
+        "def": true,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1142,7 +1196,12 @@ var rows = [
         "ctl": "sw",
         "label": "Microphone slider",
         "desc": "Shows the microphone slider in quick settings",
-        "def": false
+        "def": false,
+        "when": {
+            "sidebar.quickSliders.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1151,7 +1210,12 @@ var rows = [
         "ctl": "sw",
         "label": "Volume slider",
         "desc": "Shows the volume slider in quick settings",
-        "def": true
+        "def": true,
+        "when": {
+            "sidebar.quickSliders.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "Tools",
@@ -1160,7 +1224,12 @@ var rows = [
         "ctl": "sw",
         "label": "Brightness slider",
         "desc": "Shows the brightness slider in quick settings",
-        "def": true
+        "def": true,
+        "when": {
+            "sidebar.quickSliders.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1254,7 +1323,12 @@ var rows = [
         "label": "Screen",
         "desc": "The screen's name, as Displays lists it",
         "def": "",
-        "eg": "eDP-1"
+        "eg": "eDP-1",
+        "when": {
+            "notifications.forceMonitor.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1291,7 +1365,12 @@ var rows = [
         "def": 3,
         "unit": "%",
         "from": 1,
-        "to": 15
+        "to": 15,
+        "when": {
+            "battery.automaticSuspend": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1303,7 +1382,12 @@ var rows = [
         "def": 10,
         "unit": "%",
         "from": 1,
-        "to": 50
+        "to": 50,
+        "when": {
+            "audio.protection.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1315,7 +1399,12 @@ var rows = [
         "def": 99,
         "unit": "%",
         "from": 10,
-        "to": 150
+        "to": 150,
+        "when": {
+            "audio.protection.enable": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1395,7 +1484,12 @@ var rows = [
         "desc": "The smallest wheel step treated as a mouse scroll",
         "def": 120,
         "from": 1,
-        "to": 500
+        "to": 500,
+        "when": {
+            "interactions.scrolling.fasterTouchpadScroll": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1406,7 +1500,12 @@ var rows = [
         "desc": "How far a mouse wheel step scrolls in the desktop's panels",
         "def": 120,
         "from": 1,
-        "to": 500
+        "to": 500,
+        "when": {
+            "interactions.scrolling.fasterTouchpadScroll": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",
@@ -1417,7 +1516,12 @@ var rows = [
         "desc": "How far a touchpad scroll moves in the desktop's panels",
         "def": 450,
         "from": 1,
-        "to": 1000
+        "to": 1000,
+        "when": {
+            "interactions.scrolling.fasterTouchpadScroll": [
+                true
+            ]
+        }
     },
     {
         "tab": "System",

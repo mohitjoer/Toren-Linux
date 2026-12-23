@@ -61,7 +61,7 @@ row("Bar & dock", "SHAPE", "bar.floatStyleShadow", "sw", "Shadow", "A shadow und
 row("Bar & dock", "DOCK", "dock.enable", "sw", "Dock", "The app dock at the bottom of the screen")
 row("Bar & dock", "DOCK", "dock.pinnedOnStartup", "sw", "Always show", "Keeps the dock on screen instead of hiding it while a window is focused")
 row("Bar & dock", "DOCK", "dock.monochromeIcons", "sw", "Monochrome icons", "Tints the dock's icons to the colour scheme")
-row("Bar & dock", "DOCK", "appearance.transparency.enable", "sw", "Transparency", "Lets the wallpaper show through panels and menus")
+row("Look", "TRANSPARENCY", "appearance.transparency.enable", "sw", "Transparency", "Lets the wallpaper show through panels and menus")
 
 row("Look", "COLOURS", "appearance.palette.type", "seg", "Colour scheme", "How colours are taken from the wallpaper",
     opts=["Auto", "Tonal", "Neutral", "Vibrant", "Expressive", "Monochrome"],
@@ -86,7 +86,7 @@ row("System", "WARNINGS", "battery.critical", "step", "Critical battery warning"
 row("System", "WARNINGS", "sounds.battery", "sw", "Warning sound", "Plays a sound with the battery warnings")
 row("System", "SUSPEND", "battery.automaticSuspend", "sw", "Suspend when empty", "Suspends the computer when the battery is nearly empty")
 
-row("Look", "NIGHT LIGHT", "light.night.automatic", "sw", "On a schedule", "Warms the screen colours between the times below")
+row("Look", "NIGHT LIGHT", "light.night.automatic", "sw", "Night light on a schedule", "Warms the screen colours between the times below")
 row("Look", "NIGHT LIGHT", "light.night.from", "text", "From", "24-hour time", eg="19:00")
 row("Look", "NIGHT LIGHT", "light.night.to", "text", "To", "24-hour time", eg="06:30")
 row("Look", "NIGHT LIGHT", "light.night.colorTemperature", "step", "Warmth", "Lower is warmer", unit="K", **{"from": 2500, "to": 6500})
@@ -110,11 +110,9 @@ row("Look", "BACKGROUND", "background.parallax.workspaceZoom", "slid", "Parallax
 row("Look", "OVERVIEW", "overview.scale", "slid", "Overview size", "Each workspace's size in the overview, against the screen", **{"lo": 0.1, "hi": 0.4})
 row("Look", "OVERVIEW", "overview.centerIcons", "sw", "Centred app icons", "Draws each window's app icon in its middle")
 
-row("Tools", "SCREENSHOTS", "screenSnip.savePath", "text", "Screenshot folder", "Where screenshots are saved; empty copies them to the clipboard only", eg="~/Pictures/Screenshots")
-row("Tools", "SCREENSHOTS", "screenRecord.savePath", "text", "Recording folder", "Where screen recordings are saved; empty uses Videos", eg="~/Videos")
+row("Tools", "SCREENSHOTS", "screenSnip.savePath", "text", "Screenshot folder", "Where screenshots are saved. Empty: the Print key uses Pictures/Screenshots, and the bar's button only copies", eg="~/Pictures/Screenshots")
 row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.windows", "sw", "Snap to windows", "The region selector offers whole windows")
 row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.layers", "sw", "Snap to panels", "The region selector offers the bar and other panels")
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.content", "sw", "Snap to content", "The region selector offers areas inside windows")
 row("Tools", "SCREENSHOTS", "regionSelector.rect.showAimLines", "sw", "Aim lines", "Guide lines across the screen while selecting")
 row("Tools", "SEARCH", "search.engineBaseUrl", "text", "Web search", "The address a web search opens; the query is added at the end", eg="https://duckduckgo.com/?q=")
 row("Tools", "SEARCH", "search.sloppy", "sw", "Forgiving search", "Finds apps even with typos (slower on many apps)")
@@ -154,7 +152,7 @@ row("Bar & dock", "POSITION", "bar.autoHide.pushWindows", "sw", "Make room for t
 row("Bar & dock", "POSITION", "bar.autoHide.showWhenPressingSuper.enable", "sw", "Show while holding Super", "The hidden bar comes back while the Super key is held")
 row("Bar & dock", "TRAY", "tray.filterPassive", "sw", "Hide idle tray icons", "Hides tray icons of apps that say they have nothing to show")
 
-row("Look", "DESKTOP CLOCK", "widgets.clockEnabled", "sw", "Clock on the desktop", "The clock drawn on the wallpaper", store="widgets", **{"def": True})
+row("Look", "DESKTOP CLOCK", "widgets.clockEnabled", "sw", "Clock on the desktop", "Draws a clock on the wallpaper", store="widgets", **{"def": True})
 row("Look", "DESKTOP CLOCK", "widgets.clock24h", "sw", "24-hour", "Shows 14:30 rather than 2:30", store="widgets", **{"def": True})
 row("Look", "DESKTOP CLOCK", "widgets.clockSeconds", "sw", "Seconds", "Adds seconds to the desktop clock", store="widgets", **{"def": False})
 row("Look", "DESKTOP CLOCK", "widgets.dateShow", "sw", "Date", "Shows today's date under the time", store="widgets", **{"def": True})
@@ -163,19 +161,11 @@ row("Look", "DESKTOP CLOCK", "widgets.clockAccent", "seg", "Colour", "Wallpaper 
 row("Look", "DESKTOP CLOCK", "widgets.clockScale", "slid", "Size", "Scales the desktop clock", store="widgets", **{"lo": 0.5, "hi": 2.0, "def": 1.0})
 row("Look", "DESKTOP CLOCK", "widgets.clockAnchor", "chips", "Position", "Where the desktop clock sits", store="widgets",
     opts=['Top left', 'Top', 'Top right', 'Left', 'Centre', 'Right', 'Bottom left', 'Bottom', 'Bottom right'], map={'Top left': 'top-left', 'Top': 'top', 'Top right': 'top-right', 'Left': 'left', 'Centre': 'center', 'Right': 'right', 'Bottom left': 'bottom-left', 'Bottom': 'bottom', 'Bottom right': 'bottom-right'}, **{"def": "top-left"})
-row("Look", "STYLED CLOCK", "background.widgets.clock.enable", "sw", "Styled clock", "A second, decorative clock drawn on the wallpaper")
-row("Look", "STYLED CLOCK", "background.widgets.clock.style", "seg", "Clock style", "An analogue dial or large digits",
-    opts=["Dial", "Digital"], map={"Dial": "cookie", "Digital": "digital"})
-row("Look", "STYLED CLOCK", "background.widgets.clock.showOnlyWhenLocked", "sw", "Only on the lock screen", "Hides the styled clock until the screen is locked")
-row("Look", "STYLED CLOCK", "background.widgets.clock.quote.enable", "sw", "Quote", "Shows a line of text under the clock")
-row("Look", "STYLED CLOCK", "background.widgets.clock.quote.text", "text", "Quote text", "The line shown under the clock", eg="Stay curious")
-row("Look", "DOCK", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
+row("Look", "TRANSPARENCY", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
 row("Look", "LANGUAGE", "language.ui", "seg", "Desktop language", "The language of the bar, panels and menus. Auto follows the system",
     opts=['Auto', 'Deutsch', 'English (US)', 'Español (MX)', 'Français', 'עברית', 'Bahasa Indonesia', 'Italiano', '日本語', 'Português (BR)', 'Русский', 'Türkçe', 'Українська', 'Tiếng Việt', '简体中文'], map={'Auto': 'auto', 'Deutsch': 'de_DE', 'English (US)': 'en_US', 'Español (MX)': 'es_MX', 'Français': 'fr_FR', 'עברית': 'he_HE', 'Bahasa Indonesia': 'id_ID', 'Italiano': 'it_IT', '日本語': 'ja_JP', 'Português (BR)': 'pt_BR', 'Русский': 'ru_RU', 'Türkçe': 'tr_TR', 'Українська': 'uk_UA', 'Tiếng Việt': 'vi_VN', '简体中文': 'zh_CN'})
 
-row("Clock", "DATE", "time.dateFormat", "text", "Date format", "How the bar shows the date (Qt date format)", eg="ddd, dd/MM")
-
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Needs Rounded screen corners on")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Look first")
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.clickless", "sw", "Open on hover", "Opens the sidebar when the pointer reaches the corner, without a click")
 row("Tools", "SIDEBARS", "sidebar.quickToggles.style", "seg", "Quick settings layout", "Tiles of different sizes, or a row of round buttons",
     opts=["Tiles", "Classic"], map={"Tiles": "android", "Classic": "classic"})
@@ -200,20 +190,13 @@ row("Look", "BACKGROUND", "appearance.extraBackgroundTint", "sw", "Tinted layers
 row("Look", "BACKGROUND", "background.hideWhenFullscreen", "sw", "Hide widgets over fullscreen apps", "Hides the wallpaper widgets while a fullscreen app is up")
 row("Look", "TRANSPARENCY", "appearance.transparency.backgroundTransparency", "slid", "Wallpaper transparency", "How see-through the wallpaper layer is", **{"lo": 0, "hi": 1})
 row("Look", "TRANSPARENCY", "appearance.transparency.contentTransparency", "slid", "Panel transparency", "How see-through panels and menus are", **{"lo": 0, "hi": 1})
-row("Look", "WALLPAPER", "wallpaperSelector.useSystemFileDialog", "sw", "System file picker", "Uses the system dialog to choose a wallpaper")
-
-row("Clock", "TIME", "time.shortDateFormat", "text", "Short date format", "How the bar shows the short date (Qt date format)", eg="dd/MM")
-row("Clock", "TIME", "time.dateWithYearFormat", "text", "Long date format", "How the bar shows the date with its year (Qt date format)", eg="dd/MM/yyyy")
-row("Clock", "DATE", "calendar.locale", "text", "Calendar language", "The calendar's language and first weekday, as a locale", eg="en-GB")
-
-
+row("Clock", "TIME", "time.shortDateFormat", "text", "Short date", "The date on the vertical bar; dd is the day and MM the month", eg="dd/MM")
 row("Tools", "SEARCH", "search.prefix.action", "text", "Actions", "Type this first to search desktop actions", eg="/")
 row("Tools", "SEARCH", "search.prefix.showDefaultActionsWithoutPrefix", "sw", "Actions without a prefix", "Lists desktop actions in plain search too")
 row("Tools", "SEARCH", "search.nonAppResultDelay", "step", "Result delay", "How long search waits before showing non-app results", unit="ms", **{"from": 0, "to": 500})
 row("Tools", "SEARCH", "search.excludedSites", "multi", "Excluded sites", "Sites web search never opens")
 row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.showLabel", "sw", "Label regions", "Names the region being selected")
 row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.opacity", "slid", "Region shade", "How dark the area outside the selection is", **{"lo": 0, "hi": 1})
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.contentRegionOpacity", "slid", "Content shade", "How dark content regions are drawn", **{"lo": 0, "hi": 1})
 row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.selectionPadding", "step", "Selection padding", "Gap kept around a whole-window selection", unit="px", **{"from": 0, "to": 20})
 row("Tools", "SCREENSHOTS", "regionSelector.circle.padding", "step", "Circle padding", "Gap around a circular selection", unit="px", **{"from": 0, "to": 40})
 row("Tools", "SCREENSHOTS", "regionSelector.circle.strokeWidth", "step", "Circle outline", "Thickness of a circular selection's outline", unit="px", **{"from": 1, "to": 20})
@@ -221,8 +204,8 @@ row("Tools", "SIDEBARS", "sidebar.cornerOpen.bottom", "sw", "Bottom corners open
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.cornerRegionWidth", "step", "Corner width", "How wide a screen corner's clickable area is", unit="px", **{"from": 50, "to": 500})
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.cornerRegionHeight", "step", "Corner height", "How tall a screen corner's clickable area is", unit="px", **{"from": 1, "to": 20})
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.visualize", "sw", "Show corner hints", "Marks the corners that open sidebars")
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.clicklessCornerEnd", "sw", "Clickless corners at the very edge", "Hover-opening works right up to the screen edge")
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.valueScroll", "sw", "Scroll on corners", "Scrolling over a corner adjusts values")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.clicklessCornerEnd", "sw", "Open at the very edge", "Pushing the pointer against the screen edge at a corner opens the sidebar")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.valueScroll", "sw", "Scroll on corners", "Scrolling over a left corner changes brightness, over a right corner the volume")
 row("Tools", "SIDEBARS", "sidebar.quickSliders.showMic", "sw", "Microphone slider", "Shows the microphone slider in quick settings")
 row("Tools", "SIDEBARS", "sidebar.quickSliders.showVolume", "sw", "Volume slider", "Shows the volume slider in quick settings")
 row("Tools", "SIDEBARS", "sidebar.quickSliders.showBrightness", "sw", "Brightness slider", "Shows the brightness slider in quick settings")
@@ -236,6 +219,48 @@ row("System", "INPUT", "interactions.scrolling.mouseScrollFactor", "step", "Mous
 row("System", "INPUT", "interactions.scrolling.touchpadScrollFactor", "step", "Touchpad scroll speed", "How far a touchpad scroll moves in the desktop's panels", **{"from": 1, "to": 1000})
 row("System", "INPUT", "interactions.deadPixelWorkaround.enable", "sw", "Dead-pixel workaround", "Keeps a margin off the very edge of the screen for the corner gestures")
 row("System", "PERFORMANCE", "resources.historyLength", "step", "Graph history", "How many samples the resource graphs keep", **{"from": 10, "to": 600})
+
+# Rows that only act while another setting is on: hidden until it is, so the
+# page never offers a control that does nothing. Values are as the page shows
+# them (a mapped row's label, not what the file stores).
+CORNERS = {"appearance.fakeScreenRounding": ["Always", "Not fullscreen"], "sidebar.cornerOpen.enable": [True]}
+WHEN = {
+    "bar.floatStyleShadow": {"bar.cornerStyle": ["Float"]},
+    "bar.autoHide.pushWindows": {"bar.autoHide.enable": [True]},
+    "bar.autoHide.showWhenPressingSuper.enable": {"bar.autoHide.enable": [True]},
+    "bar.autoHide.showWhenPressingSuper.delay": {"bar.autoHide.enable": [True], "bar.autoHide.showWhenPressingSuper.enable": [True]},
+    "bar.autoHide.hoverRegionWidth": {"bar.autoHide.enable": [True]},
+    "dock.pinnedOnStartup": {"dock.enable": [True]},
+    "dock.monochromeIcons": {"dock.enable": [True]},
+    "appearance.transparency.automatic": {"appearance.transparency.enable": [True]},
+    "appearance.transparency.backgroundTransparency": {"appearance.transparency.enable": [True], "appearance.transparency.automatic": [False]},
+    "appearance.transparency.contentTransparency": {"appearance.transparency.enable": [True], "appearance.transparency.automatic": [False]},
+    "background.parallax.workspaceZoom": {"background.parallax.enableWorkspace": [True]},
+    "light.night.from": {"light.night.automatic": [True]},
+    "light.night.to": {"light.night.automatic": [True]},
+    "time.shortDateFormat": {"bar.vertical": [True]},
+    "lock.wallpaper.path": {"lock.wallpaper.mode": ["Custom"]},
+    "notifications.forceMonitor.name": {"notifications.forceMonitor.enable": [True]},
+    "battery.suspend": {"battery.automaticSuspend": [True]},
+    "audio.protection.maxAllowedIncrease": {"audio.protection.enable": [True]},
+    "audio.protection.maxAllowed": {"audio.protection.enable": [True]},
+    "interactions.scrolling.mouseScrollDeltaThreshold": {"interactions.scrolling.fasterTouchpadScroll": [True]},
+    "interactions.scrolling.mouseScrollFactor": {"interactions.scrolling.fasterTouchpadScroll": [True]},
+    "interactions.scrolling.touchpadScrollFactor": {"interactions.scrolling.fasterTouchpadScroll": [True]},
+    "sidebar.quickSliders.showMic": {"sidebar.quickSliders.enable": [True]},
+    "sidebar.quickSliders.showVolume": {"sidebar.quickSliders.enable": [True]},
+    "sidebar.quickSliders.showBrightness": {"sidebar.quickSliders.enable": [True]},
+}
+for k in ("clickless", "bottom", "cornerRegionWidth", "cornerRegionHeight", "visualize", "clicklessCornerEnd", "valueScroll"):
+    WHEN["sidebar.cornerOpen." + k] = CORNERS
+for k in ("clock24h", "clockSeconds", "dateShow", "clockAccent", "clockScale", "clockAnchor"):
+    WHEN["widgets." + k] = {"widgets.clockEnabled": [True]}
+shown = {r["key"] for r in R}
+for k, w in WHEN.items():
+    assert k in shown and set(w) <= shown, k
+for r in R:
+    if r["key"] in WHEN:
+        r["when"] = WHEN[r["key"]]
 
 # tabs in this order; rows keep their order inside a tab
 TABS = ["Bar & dock", "Look", "Clock", "Lock screen", "Tools", "System"]

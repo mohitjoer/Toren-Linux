@@ -197,9 +197,6 @@ Item {
     // the card's caret plus search keep them a click away rather than a wall of
     // switches in the way.
     readonly property var schema: [
-        { "tab": "", "group": I18n.tr("POWER"), "key": "powerProfileEffects", "ctl": "sw", "src": "performance",
-          "label": I18n.tr("Follow the power profile"),
-          "desc": I18n.tr("Power Saver strips motion, blur and shadows.") },
         { "tab": "", "group": I18n.tr("POWER"), "key": "autoPowerSaverOnBattery", "ctl": "sw", "src": "performance",
           "label": I18n.tr("Auto power saver on battery"),
           "desc": I18n.tr("Switches to Power Saver when you unplug.") },
@@ -215,10 +212,10 @@ Item {
     // row, instead of drawing a switch nothing on this desktop reads.
     // Blur, shadows and motion are set on the Window Manager page; this page
     // only turns them down (low power, the power profile).
-    // The two POWER switches act on power-profiles-daemon's profile (the shell
-    // daemon watches it); with no such daemon running there is nothing for them
-    // to follow, so they stay out of the page.
-    readonly property var ppdRows: ["powerProfileEffects", "autoPowerSaverOnBattery"]
+    // The POWER switch acts on power-profiles-daemon's profile (the shell
+    // daemon watches it); with no such daemon running there is nothing for it
+    // to switch, so it stays out of the page.
+    readonly property var ppdRows: ["autoPowerSaverOnBattery"]
     readonly property var visibleSchema: pg.schema.filter(function (r) {
         if (pg.ppdRows.indexOf(r.key) >= 0 && !Svc.PowerProfiles.available) return false;
         return Settings.supports(r.caps);

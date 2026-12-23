@@ -9,13 +9,6 @@ Rectangle {
     property bool compact: false
     signal act()
 
-    // the card look writes an all-caps label in sentence case ("Save", not "SAVE")
-    function sentence(t) {
-        t = String(t || "");
-        if (!Tokens.cards || t !== t.toUpperCase() || t.toLowerCase() === t) return t;
-        return t.charAt(0) + t.slice(1).toLowerCase();
-    }
-
     activeFocusOnTab: armed
     function activate() { if (armed) act() }
     Keys.onPressed: event => {
@@ -44,7 +37,7 @@ Rectangle {
     Text {
         id: lab
         anchors.centerIn: parent
-        text: btn.sentence(btn.text)
+        text: Tokens.sentence(btn.text)
         color: btn.primary && btn.armed ? (Tokens.cards ? Tokens.onSun : Tokens.inkOnBone) : Tokens.ink
         font.family: Tokens.ui
         font.pixelSize: btn.compact ? 10 : (Tokens.cards ? 12 : 11)

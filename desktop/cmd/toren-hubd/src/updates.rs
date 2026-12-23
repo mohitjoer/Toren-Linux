@@ -92,24 +92,27 @@ fn set_channel(ch: &str) -> Result<()> {
     print_json(&serde_json::json!({"status": "set", "channel": ch}))
 }
 
+/// One `toren snapshot list` line: `NAME  YYYY-MM-DD HH:MM  why it was taken`.
+fn parse_snapshot(line: &str) -> Option<SnapshotEntry> {
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    let day = fields.get(1)?;
+    if day.len() != 10 || day.matches('-').count() != 2 {
+        return None; // a heading, or "no snapshots"
+    }
+    Some(SnapshotEntry {
+        id: fields[0].into(),
+        date: fields[1..fields.len().min(3)].join(" "),
+        reason: fields.get(3..).unwrap_or_default().join(" "),
+        path: String::new(),
+    })
+}
+
 pub fn list_snapshots() -> Result<()> {
     let mut entries = Vec::new();
     if let Ok(out) = Command::new("toren").args(["snapshot", "list"]).output() {
         if out.status.success() {
             for l in String::from_utf8_lossy(&out.stdout).lines() {
-                let l = l.trim();
-                if l.is_empty() || l.starts_with("ID") || l.starts_with("--") {
-                    continue;
-                }
-                let fields: Vec<&str> = l.split_whitespace().collect();
-                if fields.len() >= 3 {
-                    entries.push(SnapshotEntry {
-                        id: fields[0].into(),
-                        date: fields[1].into(),
-                        reason: fields[2].into(),
-                        path: fields[3..].join(" "),
-                    });
-                }
+                entries.extend(parse_snapshot(l));
             }
         }
     }
@@ -120,6 +123,20 @@ pub fn list_snapshots() -> Result<()> {
 mod tests {
     use super::*;
     use crate::testutil::TestEnv;
+
+    #[test]
+    fn snapshot_lines_split_into_date_and_reason() {
+        let s = parse_snapshot(
+            "  pre-update-20261223-130055       2026-12-23 13:00 before a system update (ASURA 7a4dc19c)",
+        )
+        .unwrap();
+        assert_eq!(s.id, "pre-update-20261223-130055");
+        assert_eq!(s.date, "2026-12-23 13:00");
+        assert_eq!(s.reason, "before a system update (ASURA 7a4dc19c)");
+        assert_eq!(parse_snapshot("manual 2026-12-16 15:57").unwrap().reason, "");
+        assert!(parse_snapshot("No snapshots yet.").is_none());
+        assert!(parse_snapshot("").is_none());
+    }
 
     #[test]
     fn test_updates_status() {

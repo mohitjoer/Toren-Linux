@@ -672,7 +672,6 @@ Item {
             // the facts the diagram draws, in words: a mono label over its value
             Column {
                 width: Math.max(200, kbmSect.span(Spans.cols) - pinnedMap.width - Tokens.s6)
-                anchors.verticalCenter: pinnedMap.verticalCenter
                 spacing: Tokens.s3
                 Repeater {
                     model: [

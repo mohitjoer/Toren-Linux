@@ -188,8 +188,8 @@ Item {
                         id: trow
                         required property var modelData
                         required property int index
-                        anchors.left: parent.left
-                        anchors.right: parent.right
+                        anchors.left: parent ? parent.left : undefined
+                        anchors.right: parent ? parent.right : undefined
                         divider: index > 0
                         label: trow.modelData.name
                         desc: trow.modelData.installed ? I18n.tr("Installed") : I18n.tr("Not installed: connecting it now takes effect once it is")

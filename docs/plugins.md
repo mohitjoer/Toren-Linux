@@ -10,7 +10,7 @@ If you only read one thing, read **"Who does what"** below.
 
 This is about **shell** plugins, widgets that run in Quickshell. A **Hyprland
 compositor** plugin (a `.so` the compositor loads: title bars, cursor motion,
-key sounds) is a different thing, managed on Settings > Plugins; see
+key sounds) is a different thing, not managed in Settings; see
 `docs/hyprland-plugins.md`.
 
 ---

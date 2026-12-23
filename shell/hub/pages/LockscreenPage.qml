@@ -131,8 +131,12 @@ Item {
         command: ["toren", "greeter", "wallpaper", "show"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var lines = text.trim().split("\n").filter(s => s !== "");
-                pg.greeterStatus = lines.length > 0 ? lines.join("  ") : I18n.tr("Follows the desktop wallpaper.");
+                // "Login wallpaper: sync|custom|default", then "image:" and "source:" lines
+                var mode = (text.match(/^Login wallpaper:\s*(\S+)/m) || [])[1] || "sync";
+                var source = (text.match(/^\s*source:\s*(.+)$/m) || [])[1] || "";
+                var says = mode === "sync" ? I18n.tr("Follows the desktop wallpaper.")
+                    : mode === "default" ? I18n.tr("The shipped picture") : I18n.tr("A different picture");
+                pg.greeterStatus = source !== "" ? says + "\n" + source : says;
             }
         }
     }
@@ -281,7 +285,7 @@ Item {
     Flickable {
         anchors.fill: parent
         contentWidth: width
-        contentHeight: contentCol.implicitHeight + Tokens.s8 * 2
+        contentHeight: contentCol.implicitHeight + Tokens.s6 * 2
         clip: true
 
         Column {

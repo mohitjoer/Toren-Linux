@@ -9,7 +9,7 @@ import qs.Ui.Singletons
 
 // The Machine page. Real hardware, not the shared config store, so it is
 // full-bleed and draws its own head. Backed by `toren-hubd gpu` (render mode,
-// per-session GPU tuning, passthrough) and `toren-hubd cpu` (persistent CPU
+// per-session GPU tuning) and `toren-hubd cpu` (persistent CPU
 // power-profile definitions + battery), each capability-gated so a knob appears
 // only where the machine exposes it.
 //
@@ -27,11 +27,6 @@ Item {
     // passthrough dossier + render mode (unchanged backend)
     property var caps: ({})
     property string mode: "hybrid"
-    property string planText: ""
-    property bool planning: false
-    property bool enabling: false
-    property bool showChecks: false
-    property string actionError: ""
     property string capsError: ""
     property string modeWarn: ""
     // hardware display-routing switch (the MUX): which GPU the built-in panel
@@ -117,8 +112,6 @@ Item {
     readonly property string dgpuName: pg.caps.passthrough ? pg.caps.passthrough.model : I18n.tr("the discrete GPU")
 
     readonly property bool capsLoaded: pg.caps.verdict !== undefined
-    readonly property bool ptPending: pg.capsError === "" && !pg.capsLoaded
-    readonly property bool ptOk: pg.caps.verdict === "ready"
 
     readonly property var safeTune: (pg.tune || []).filter(t => t.risk === "safe")
     readonly property var advTune: (pg.tune || []).filter(t => t.risk === "advanced")
@@ -137,17 +130,6 @@ Item {
         if (pg.thermalNow !== "")
             s += "  ·  " + I18n.tr(pg.thermalNow);
         return s;
-    }
-
-    readonly property string ptText: {
-        switch (pg.caps.verdict) {
-        case "ready": return I18n.tr("Ready. %1 is free for a VM to claim, and returns to the desktop when the VM stops.").arg(pg.dgpuName);
-        case "needs-relogin": return I18n.tr("Set up. Log out and back in once, then it is ready.");
-        case "needs-reboot": return I18n.tr("Your screen runs on %1. Switch to Hybrid GPU mode in the BIOS (look for GPU Mode, MUX, or Hybrid/Optimus) and reboot, so the built-in GPU drives the display and the discrete GPU is free.").arg(pg.dgpuName);
-        case "needs-setup": return I18n.tr("Not set up yet. Review the changes, then enable it below.");
-        case "incapable": return I18n.tr("This machine can't pass a GPU to a VM. Open the readiness checks below for why.");
-        default: return pg.capsError !== "" ? I18n.tr("Couldn't read your graphics hardware.") : I18n.tr("Checking…");
-        }
     }
 
     // short role tag for a gpu slot, so a tuning row reads "dGPU · Power limit".
@@ -224,11 +206,6 @@ Item {
         cpuSetProc.command = ["toren-hubd", "cpu", "set", scope, id, "" + value];
         cpuSetProc.running = true;
     }
-    function act(cmd) {
-        pg.actionError = "";
-        runProc.command = cmd;
-        runProc.running = true;
-    }
     function setMode(m) {
         pg.modeWarn = "";
         modeSetProc.command = ["toren-hubd", "gpu", "mode", "set", m];
@@ -269,21 +246,6 @@ Item {
     function deletePreset(name) {
         presetSaveProc.command = ["toren-hubd", "gpu", "tune", "preset", "delete", name];
         presetSaveProc.running = true;
-    }
-    function reviewEnable() {
-        planProc.command = ["toren-hubd", "gpu", "apply", "enable", "--dry-run"];
-        planProc.running = true;
-    }
-    function enableInTerminal() {
-        Spawn.run(["toren-app", "terminal", "--", "sh", "-c",
-            "toren-hubd gpu apply enable; echo; printf 'Done. Press enter to close '; read -r _"]);
-        pg.planning = false;
-        pg.planText = "";
-        pg.enabling = true;
-    }
-    function recheck() {
-        pg.enabling = false;
-        pg.reload();
     }
     function modeLabel(m) { return m.length ? m.charAt(0).toUpperCase() + m.slice(1) : ""; }
 
@@ -454,22 +416,6 @@ Item {
             }
         }
     }
-    Process {
-        id: runProc
-        stdout: StdioCollector { onStreamFinished: pg.reload() }
-        stderr: StdioCollector {
-            onStreamFinished: {
-                var e = this.text.trim();
-                if (e.length > 0) pg.actionError = e;
-            }
-        }
-    }
-    Process {
-        id: planProc
-        stdout: StdioCollector {
-            onStreamFinished: { pg.planText = this.text; pg.planning = true; }
-        }
-    }
     // live temperature + utilisation for the render GPU: nvidia-smi first, then
     // the first amdgpu card's sysfs, so it degrades on any hardware.
     Process {
@@ -512,10 +458,6 @@ done
         interval: 2000; repeat: true; running: pg.visible
         triggeredOnStart: true
         onTriggered: liveProc.running = true
-    }
-    Timer {
-        interval: 4000; repeat: true; running: pg.enabling
-        onTriggered: capsProc.running = true
     }
 
     // ── one tuning knob as a SettingRow, control chosen from its kind ──────────
@@ -632,7 +574,7 @@ done
             }
         }
         Text {
-            text: I18n.tr("Machine"); color: Tokens.ink
+            text: I18n.tr("Graphics & Power"); color: Tokens.ink
             font.family: Tokens.display; font.pixelSize: Tokens.fTitle
         }
         Text {
@@ -753,7 +695,7 @@ done
                     // Hybrid/Performance/Passthrough only mean something with a
                     // second GPU to switch between; a single-GPU box always renders
                     // on its one GPU, so hide the switcher rather than lock it.
-                    visible: !!(pg.caps && pg.caps.host)
+                    visible: !!(pg.caps && pg.caps.host && pg.caps.passthrough)
 
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
@@ -763,7 +705,7 @@ done
                         Seg {
                             anchors.left: parent.left; anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            options: ["Hybrid", "Performance", "Passthrough"]
+                            options: ["Hybrid", "Performance"]
                             current: pg.modeLabel(pg.mode)
                             onChose: (label) => pg.setMode(label.toLowerCase())
                         }
@@ -777,11 +719,9 @@ done
                         wrapMode: Text.WordWrap
                         text: pg.mode === "hybrid"
                             ? I18n.tr("Hybrid keeps the built-in GPU primary for battery; apps can still use %1 on demand.").arg(pg.dgpuName)
-                            : (pg.mode === "performance"
-                                ? (pg.caps.chassis === "laptop" && pg.mux.capable
+                            : (pg.caps.chassis === "laptop" && pg.mux.capable
                                     ? I18n.tr("Performance pins %1 as primary, so video decode and GPU work leave the CPU's heat budget. This laptop has a display-routing switch: set it to Discrete below and reboot to move the screen to %1, for the full effect.").arg(pg.dgpuName)
                                     : I18n.tr("Performance pins %1 as primary: fastest, more power draw.").arg(pg.dgpuName))
-                                : I18n.tr("Passthrough runs the desktop on the built-in GPU so %1 is free for a VM.").arg(pg.dgpuName))
                         color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                     }
 
@@ -932,6 +872,7 @@ done
                 SettingCard {
                     width: gfxCol.colWidth
                     title: I18n.tr("TUNING · THIS SESSION")
+                    visible: (pg.tune || []).length > 0
 
                     // the per-session promise, said plainly and kept in view.
                     Text {
@@ -1136,197 +1077,7 @@ done
 
                 // Idle timers (dim, lock, screen off) live on the Lockscreen page.
 
-                // ── GPU PASSTHROUGH · ADVANCED ──
-                SettingCard {
-                    width: gfxCol.colWidth
-                    title: I18n.tr("GPU PASSTHROUGH · ADVANCED")
-
-                    Text {
-                        width: parent.width
-                        leftPadding: Tokens.s4; rightPadding: Tokens.s4
-                        topPadding: Tokens.s3; bottomPadding: Tokens.s1
-                        wrapMode: Text.WordWrap
-                        text: I18n.tr("Free %1 from the desktop and bind it to vfio so a virtual machine can own it for near-native performance. This sets up the host only; you run the VM yourself (libvirt + Looking Glass).").arg(pg.dgpuName)
-                        color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
-                    }
-
-                    // the passthrough surface: status, actions, plan, and readiness
-                    // checks -- a bespoke console, kept intact and inset into the card.
-                    Column {
-                        anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: Tokens.s4; anchors.rightMargin: Tokens.s4
-                        topPadding: Tokens.s1; bottomPadding: Tokens.s4
-                        spacing: Tokens.s3
-
-                        Row {
-                            width: parent.width; spacing: Tokens.s2
-                            Rectangle {
-                                width: 7; height: 7; radius: 3.5
-                                anchors.top: parent.top; anchors.topMargin: 5
-                                color: pg.ptPending ? Tokens.inkMuted : (pg.ptOk ? Tokens.ink : "transparent")
-                                border.width: (!pg.ptPending && !pg.ptOk) ? Tokens.border : 0
-                                border.color: Tokens.ink
-                            }
-                            Text {
-                                width: parent.width - 7 - Tokens.s2
-                                wrapMode: Text.WordWrap
-                                text: pg.ptText
-                                color: pg.ptPending ? Tokens.inkMuted : (pg.ptOk ? Tokens.inkDim : Tokens.ink)
-                                font.family: Tokens.ui; font.pixelSize: Tokens.fSmall; font.weight: Font.Medium
-                            }
-                        }
-
-                        Btn {
-                            visible: pg.caps.enabled === true
-                            text: I18n.tr("Disable passthrough")
-                            onAct: pg.act(["toren-hubd", "gpu", "apply", "disable"])
-                        }
-                        Btn {
-                            visible: pg.caps.enabled !== true && pg.caps.verdict !== "incapable" && !pg.planning && !pg.enabling
-                            text: I18n.tr("Review changes")
-                            onAct: pg.reviewEnable()
-                        }
-
-                        Rectangle {
-                            visible: pg.planning
-                            width: parent.width; height: 220
-                            radius: Tokens.radius; color: Tokens.tint5
-                            border.width: Tokens.border; border.color: Tokens.line
-                            clip: true
-                            Flickable {
-                                id: planFlick
-                                anchors.fill: parent; anchors.margins: Tokens.s3
-                                contentWidth: width; contentHeight: planView.height
-                                clip: true; boundsBehavior: Flickable.StopAtBounds
-                                ScrollBar.vertical: ScrollRail { policy: ScrollBar.AsNeeded }
-                                WheelScroll { }
-                                Text {
-                                    id: planView
-                                    width: planFlick.width
-                                    text: pg.planText
-                                    color: Tokens.inkDim; font.family: Tokens.mono
-                                    font.pixelSize: Tokens.fMicro; wrapMode: Text.WrapAnywhere
-                                }
-                            }
-                        }
-                        Row {
-                            visible: pg.planning
-                            spacing: Tokens.s2
-                            Btn { text: I18n.tr("Enable passthrough"); primary: true; onAct: pg.enableInTerminal() }
-                            Btn { text: I18n.tr("Close"); onAct: { pg.planning = false; pg.planText = ""; } }
-                        }
-
-                        Text {
-                            visible: pg.enabling
-                            width: parent.width; wrapMode: Text.WordWrap
-                            text: I18n.tr("Setting up in a terminal window (it builds a kernel module, so it can take a few minutes). Click Recheck when it finishes.")
-                            color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
-                        }
-                        Btn { visible: pg.enabling; text: I18n.tr("Recheck"); onAct: pg.recheck() }
-
-                        Item {
-                            width: parent.width; height: 22
-                            Row {
-                                anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                                spacing: Tokens.s2
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: ">"; rotation: pg.showChecks ? 90 : 0
-                                    color: chkHov.hovered ? Tokens.ink : Tokens.inkMuted
-                                    font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
-                                    Behavior on rotation { NumberAnimation { duration: Tokens.move; easing.type: Tokens.ease } }
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: pg.showChecks ? I18n.tr("Hide readiness checks") : I18n.tr("Readiness checks")
-                                    color: chkHov.hovered ? Tokens.ink : Tokens.inkMuted
-                                    font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
-                                    font.weight: Font.Medium; font.letterSpacing: Tokens.trackLabel
-                                }
-                            }
-                            HoverHandler { id: chkHov; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: pg.showChecks = !pg.showChecks }
-                        }
-                        Item {
-                            width: parent.width; clip: true
-                            height: pg.showChecks ? checksCol.implicitHeight : 0
-                            visible: height > 0.5
-                            opacity: pg.showChecks ? 1 : 0
-                            Behavior on height { NumberAnimation { duration: Tokens.move; easing.type: Tokens.ease } }
-                            Behavior on opacity { NumberAnimation { duration: Tokens.snap } }
-                            Column {
-                                id: checksCol
-                                width: parent.width; spacing: 0
-                                Repeater {
-                                    model: pg.caps.checks || []
-                                    delegate: Item {
-                                        id: cr
-                                        required property var modelData
-                                        readonly property string lvl: cr.modelData ? cr.modelData.level : ""
-                                        readonly property bool attn: cr.lvl === "warn" || cr.lvl === "bad" || cr.lvl === "fail"
-                                        width: parent.width; height: 30
-                                        Rectangle {
-                                            id: crdot
-                                            width: 7; height: 7; radius: 3.5
-                                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                                            color: cr.attn ? "transparent" : Tokens.ink
-                                            border.width: cr.attn ? Tokens.border : 0
-                                            border.color: Tokens.ink
-                                        }
-                                        Text {
-                                            anchors.left: crdot.right; anchors.leftMargin: Tokens.s3
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: cr.modelData ? I18n.tr(cr.modelData.label) : ""
-                                            color: Tokens.inkDim; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
-                                        }
-                                        Text {
-                                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                                            text: cr.modelData ? cr.modelData.value : ""
-                                            color: cr.attn ? Tokens.ink : Tokens.inkMuted
-                                            font.family: Tokens.mono; font.pixelSize: Tokens.fTiny
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
-        }
-
-        // action error banner (passthrough)
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            visible: pg.actionError !== ""
-            height: Math.min(errText.implicitHeight + Tokens.s3 * 2, 110)
-            radius: Tokens.radius; color: Tokens.paper
-            border.width: Tokens.border; border.color: Tokens.lineStrong
-            clip: true
-            Rectangle {
-                id: errTag
-                anchors.left: parent.left; anchors.top: parent.top
-                anchors.leftMargin: Tokens.s3; anchors.topMargin: Tokens.s3
-                width: errTagLab.width + Tokens.s2 * 2; height: 18
-                radius: Tokens.radius; color: Tokens.bone
-                Text {
-                    id: errTagLab
-                    anchors.centerIn: parent; text: I18n.tr("ERROR")
-                    color: Tokens.inkOnBone; font.family: Tokens.ui; font.pixelSize: Tokens.fTiny
-                    font.weight: Font.Medium; font.letterSpacing: Tokens.trackLabel
-                }
-            }
-            Text {
-                id: errText
-                anchors {
-                    left: errTag.right; right: parent.right; top: parent.top
-                    leftMargin: Tokens.s3; rightMargin: Tokens.s3; topMargin: Tokens.s3
-                }
-                text: pg.actionError
-                color: Tokens.ink; wrapMode: Text.WordWrap
-                elide: Text.ElideRight; maximumLineCount: 4
-                font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
-            }
-            TapHandler { onTapped: pg.actionError = "" }
         }
     }
 }

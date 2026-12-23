@@ -151,7 +151,7 @@ Item {
         spacing: 1
         Text {
             width: parent.width
-            text: I18n.tr(row.label)
+            text: Tokens.sentence(I18n.tr(row.label))
             color: Tokens.ink
             font.family: Tokens.ui
             font.pixelSize: Tokens.fRow

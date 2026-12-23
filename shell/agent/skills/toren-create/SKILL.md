@@ -73,8 +73,8 @@ page:
     (`SlotBar`, `SlotBackground`, `SlotLock`, `SlotLauncher`, `SlotNotifications`,
     `SlotOsd`, `SlotSession`, `Panel`, `Overlay`) alongside `PluginSurface` /
     `PluginObjectSlot`; `shell-desktop/plugins/` ships 21 built-in desktop-piece
-    manifests; `toren plugin` + `toren-plugins-place` + `plugins/discover.sh` +
-    Settings **Add-ons** manage enablement, slot selection, and settings in
+    manifests; `toren plugin` + `toren-plugins-place` + `plugins/discover.sh`
+    manage enablement, slot selection, and settings in
     `~/.config/toren/plugins.json`. Pass `--with-page` (or `toren page new --for-plugin`)
     to wire a custom Settings page directly to `pluginApi.saveSetting`.
   - **Not wired up yet:** `shell-desktop/shell.qml` still renders `DesktopFamily`

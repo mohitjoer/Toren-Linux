@@ -44,7 +44,7 @@ The apps shelf mixes curated native packages with Flatpak application ids.
 Plugins extend Toren Linux capabilities:
 
 1. The catalogue entry references the canonical upstream repository.
-2. The store runs `toren plugin install <upstream> --yes` (removal runs `toren plugin remove <id>`), matching the Hub Add-ons manager.
+2. The store runs `toren plugin install <upstream> --yes` (removal runs `toren plugin remove <id>`).
 3. Installed plugins reside in `~/.local/share/toren/plugins`.
 
 ### 3. Themes (`themes`)

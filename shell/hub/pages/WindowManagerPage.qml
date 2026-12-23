@@ -19,9 +19,7 @@ Item {
     id: pg
     property var hub
 
-    function cap(s) { s = String(s || ""); return s.length ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
-    readonly property string providerName: Settings.provider
-    readonly property string pTitle: pg.providerName !== "" ? pg.cap(pg.providerName) : I18n.tr("Window Manager")
+    readonly property string pTitle: I18n.tr("Window Manager")
     readonly property string pEyebrow: I18n.tr("COMPOSITOR")
     readonly property string pBlurb: I18n.tr("How windows look and behave. Changes preview live and are kept when you save.")
 

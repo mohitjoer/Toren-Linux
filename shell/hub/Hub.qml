@@ -14,7 +14,6 @@ import "schema/DisplaysPage.js" as DisplaysSchema
 import "schema/GpuPage.js" as GpuSchema
 import "schema/FastfetchPage.js" as FastfetchSchema
 import "schema/LockscreenPage.js" as LockscreenSchema
-import "schema/AddonsPage.js" as AddonsSchema
 import "schema/WindowRulesPage.js" as WindowRulesSchema
 import "schema/AppOverridesPage.js" as AppOverridesSchema
 import "schema/SessionPage.js" as SessionSchema
@@ -191,8 +190,6 @@ Rectangle {
         { name: "SYSTEM", items: [
             { key: "performance", name: "Performance" }, { key: "session", name: "Session" },
             { key: "fastfetch", name: "Fastfetch" } ] },
-        { name: "EXTEND", items: [
-            { key: "addons", name: "Add-ons" } ] },
         { name: "AGENTS", items: [
             { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
         { name: "", items: [ { key: "about", name: "About" } ] }
@@ -214,7 +211,6 @@ Rectangle {
         "desktop-shell": "desktop bar dock panel taskbar weather colours colors scheme palette transparency clock time 12-hour 24-hour seconds notifications popup osd lock screen battery warning suspend night light warmth blue sound volume overview workspaces rounded corners",
         "fastfetch": "fetch neofetch terminal system info logo ascii emblem readout",
         "lockscreen": "lock screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
-        "addons": "installed plugin addon extension manage enable remove update widget bundle extras store marketplace browse",
         "windowrules": "window rule float pin size place opacity class title override",
         "appoverrides": "app override per-app opacity blur corner class inherit opaque transparent",
         "session": "session login startup autostart launch run command boot environment variable env var export",
@@ -237,7 +233,6 @@ Rectangle {
         "displays": DisplaysSchema.rows, "gpu": GpuSchema.rows,
         "fastfetch": FastfetchSchema.rows,
         "lockscreen": LockscreenSchema.rows,
-        "addons": AddonsSchema.rows,
         "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows,
         "session": SessionSchema.rows,
         "performance": PerformanceSchema.rows,
@@ -331,7 +326,7 @@ Rectangle {
         "screenshot": "recording capture", "screencast": "recording capture", "screensaver": "lockscreen lock", "lock": "lockscreen", "passkey": "lockscreen security key", "yubikey": "lockscreen security key", "fido": "lockscreen security key",
         "startup": "session", "boot": "session", "battery": "performance power", "powersaving": "performance power", "potato": "performance", "lag": "performance",
         "gap": "gaps spacing", "spacing": "gaps", "glass": "blur liquid", "liquid": "glass blur",
-        "titlebar": "title bar", "titlebars": "title bar", "plugin": "addons", "plugins": "addons",
+        "titlebar": "title bar", "titlebars": "title bar",
         "monitor": "displays screen", "monitors": "displays screen", "resolution": "displays screen", "hidpi": "displays scale", "refresh": "displays",
         "mouse": "input pointer", "pointer": "input", "keyboard": "input", "touchpad": "input trackpad", "trackpad": "input touchpad",
         "clock": "widgets desktop",
@@ -534,7 +529,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "session": "SessionPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "addons": "AddonsPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "DesktopShellPage", "session": "SessionPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -1183,7 +1178,7 @@ Rectangle {
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
         "performance": "speed", "session": "power_settings_new",
-        "fastfetch": "terminal", "addons": "extension", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
+        "fastfetch": "terminal", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
     })
     readonly property var groupIcon: ({
         "DESKTOP": "desktop_windows", "OVERVIEW": "home", "DEVICES": "devices",
@@ -1439,8 +1434,11 @@ Rectangle {
         // async page swap (only the page content fades). A porting page (no
         // file) stays framed too.
         readonly property bool full: hub.pageFile(hub.section) !== "" && !hub.framedSet[hub.section]
+        // these act the moment a switch is flipped: nothing to save or revert,
+        // and the bar's Reset would only touch settings from other pages
+        readonly property bool live: hub.section === "ai" || hub.section === "agent-desktop"
         anchors.top: parent.top
-        anchors.bottom: pageArea.full ? parent.bottom : bar.top
+        anchors.bottom: pageArea.full || pageArea.live ? parent.bottom : bar.top
         // The card look gives every page the same breathing room: the title
         // sits level with the sidebar's "Settings", and the last card stops
         // short of the window's bottom edge.
@@ -1713,7 +1711,7 @@ Rectangle {
     // ── action bar ─────────────────────────────────────────────────────────
     ActionBar {
         id: bar
-        visible: !pageArea.full
+        visible: !pageArea.full && !pageArea.live
         anchors { left: Tokens.cards ? rail.right : parent.left; right: parent.right; bottom: parent.bottom }
         dirty: hub.dirty
         onSaved: hub.save()

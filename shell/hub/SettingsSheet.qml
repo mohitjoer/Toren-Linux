@@ -549,15 +549,33 @@ Item {
                                                 radius: Tokens.radius
                                                 border.width: Tokens.border
                                                 border.color: Tokens.line
-                                                AnimatedImage {
+                                                Item {
+                                                    id: tiles
                                                     anchors.fill: parent
                                                     anchors.margins: Tokens.s3
-                                                    source: Qt.resolvedUrl("art/tiling-" + demo.layout + ".gif")
-                                                    fillMode: Image.PreserveAspectFit
-                                                    playing: true
-                                                    cache: false
-                                                    asynchronous: true
-                                                    onStatusChanged: if (status === Image.Ready) playing = true
+                                                    clip: true
+                                                    // each window as fractions of the screen: x, y, width, height
+                                                    readonly property var plans: ({
+                                                        "dwindle": [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.25, 0.5], [0.75, 0.5, 0.25, 0.5]],
+                                                        "master": [[0, 0, 0.6, 1], [0.6, 0, 0.4, 0.34], [0.6, 0.34, 0.4, 0.33], [0.6, 0.67, 0.4, 0.33]],
+                                                        "scrolling": [[-0.35, 0, 0.5, 1], [0.15, 0, 0.7, 1], [0.85, 0, 0.5, 1]]
+                                                    })
+                                                    readonly property int focused: demo.layout === "scrolling" ? 1 : 0
+                                                    Repeater {
+                                                        model: tiles.plans[demo.layout]
+                                                        Rectangle {
+                                                            required property var modelData
+                                                            required property int index
+                                                            x: modelData[0] * tiles.width + 2
+                                                            y: modelData[1] * tiles.height + 2
+                                                            width: modelData[2] * tiles.width - 4
+                                                            height: modelData[3] * tiles.height - 4
+                                                            radius: Tokens.radius
+                                                            color: index === tiles.focused ? Tokens.tint16 : Tokens.tint5
+                                                            border.width: Tokens.border
+                                                            border.color: index === tiles.focused ? Tokens.sun : Tokens.line
+                                                        }
+                                                    }
                                                 }
                                             }
                                             Column {

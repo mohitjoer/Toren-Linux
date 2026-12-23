@@ -1093,10 +1093,10 @@ Item {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
                         // The SCALE above is the compositor (hardware) scale apps
-                        // render at; this is the Toren shell's own interface scale
-                        // on this monitor, shrinking or growing its chrome without
-                        // touching that crisp compositor scale. Live shell setting.
-                        label: I18n.tr("INTERFACE SCALE")
+                        // render at; this one sizes only the Settings window, the
+                        // one surface that reads displays.ui_scale.
+                        label: I18n.tr("SETTINGS WINDOW SIZE")
+                        desc: I18n.tr("Only this window, on this display.")
                         value: { void pg.tick; return pg.sel ? (pg.uiScalePct(pg.sel.name) + "%") : ""; }
                         controlWidth: 58
                         Step {
@@ -1129,7 +1129,7 @@ Item {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
                         label: I18n.tr("DESKTOP WIDGETS")
-                        desc: I18n.tr("Show desktop widgets and desktop-widget plugins on this display.")
+                        desc: I18n.tr("Show the desktop clock on this display.")
                         source: "shell.json"
                         controlWidth: 54
                         Sw {
