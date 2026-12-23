@@ -254,6 +254,27 @@ export AQ_NO_MODIFIERS=1
 # If multiple DRM devices exist (e.g. card1+card2 when simpledrm drops card0),
 # pin AQ_DRM_DEVICES to the integrated GPU(s) so Hyprland does not hold the
 # discrete NVIDIA DRM node open and block PCIe RTD3 power-down.
+#
+# First, though, the choice made in Settings > Graphics & Power, which toren-gpu
+# keeps in gpu.conf. It names cards by PCI slot (toren-gpu-0000-01-00-0) because
+# card numbers move between boots. A card that is gone is skipped, so an old
+# choice cannot leave the session without a screen.
+_gpu_conf="${XDG_CONFIG_HOME:-$HOME/.config}/toren/hyprland/gpu.conf"
+if [ -z "${AQ_DRM_DEVICES:-}" ] && [ -r "$_gpu_conf" ]; then
+    _chosen=""
+    for _want in $(sed -n 's/^env = AQ_DRM_DEVICES,//p' "$_gpu_conf" | tail -n 1 | tr ':' ' '); do
+        for card in /sys/class/drm/card[0-9]*; do
+            case "${card##*/}" in *-*) continue ;; esac
+            _slot=$(basename "$(readlink -f "$card/device" 2>/dev/null)" | tr ':.' '--')
+            [ "${_want##*/}" = "toren-gpu-$_slot" ] || continue
+            [ -e "/dev/dri/${card##*/}" ] || continue
+            _chosen="${_chosen:+$_chosen:}/dev/dri/${card##*/}"
+        done
+    done
+    if [ -n "$_chosen" ]; then
+        export AQ_DRM_DEVICES="$_chosen"
+    fi
+fi
 if [ -z "${AQ_DRM_DEVICES:-}" ]; then
     _igpus=""
     _has_other=0

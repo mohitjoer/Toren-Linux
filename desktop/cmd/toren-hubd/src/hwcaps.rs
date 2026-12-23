@@ -389,7 +389,7 @@ fn build_checks(input: &CapInputs, host: Option<&Gpu>, pass: Option<&Gpu>) -> (V
             level: "warn".into(),
             label: "Virtualization stack".into(),
             value: "QEMU not installed".into(),
-            hint: "A plain VM needs QEMU: apt install qemu-system-x86.".into(),
+            hint: "A plain VM needs QEMU: sudo xbps-install qemu.".into(),
         });
     } else {
         checks.push(Check {
@@ -397,7 +397,7 @@ fn build_checks(input: &CapInputs, host: Option<&Gpu>, pass: Option<&Gpu>) -> (V
             level: "warn".into(),
             label: "Passthrough stack".into(),
             value: format!("missing: {} (passthrough only)", miss.join(", ")),
-            hint: "Only for the GPU-passthrough VM; plain VMs need none of it. Looking Glass and the kvmfr module are not in the Ubuntu archive.".into(),
+            hint: "Only for the GPU-passthrough VM; plain VMs need none of it.".into(),
         });
     }
     if input.tooling.libvirt {

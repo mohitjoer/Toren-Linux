@@ -59,26 +59,58 @@ def detect_gpus():
         except Exception:
             pass
 
-        vram_mb = 0
+        vram = 0  # bytes, as toren-hubd reads it
         vram_file = os.path.join(dev_path, "mem_info_vram_total")
         if os.path.exists(vram_file):
             try:
                 with open(vram_file, "r") as f:
-                    vram_mb = int(int(f.read().strip()) / (1024 * 1024))
+                    vram = int(f.read().strip())
             except Exception:
                 pass
 
         cards.append({
             "slot": slot,
-            "class": "VGA",
             "card": name,
             "driver": driver,
-            "vram": vram_mb,
+            "vram": vram,
             "connected": connected_count,
             "model": model
         })
 
+    classify(cards)
     return cards
+
+def vendor(card):
+    drv = card["driver"].lower()
+    if drv in ("nvidia", "nouveau"):
+        return "nvidia"
+    if drv in ("i915", "xe"):
+        return "intel"
+    if drv in ("amdgpu", "radeon"):
+        return "amd"
+    return ""
+
+def classify(cards):
+    """Set each card's class: "discrete" or "integrated"."""
+    amd = [c for c in cards if vendor(c) == "amd"]
+    others = {vendor(c) for c in cards}
+    for c in cards:
+        v = vendor(c)
+        discrete = v == "nvidia"
+        if v == "intel":
+            # the built-in one is on the root bus; an Arc card is behind a bridge
+            discrete = c["slot"].split(":")[1:2] != ["00"]
+        elif v == "amd":
+            # The driver is the same for both kinds, so go by what is beside it.
+            if len(amd) > 1:
+                discrete = c is not min(amd, key=lambda a: a["vram"])
+            elif "intel" in others:
+                discrete = True
+            elif "nvidia" in others:
+                discrete = False
+            else:
+                discrete = c["vram"] >= 2 * 1024 ** 3
+        c["class"] = "discrete" if discrete else "integrated"
 
 def get_gpu_conf_path():
     p = os.environ.get("ASURA_GPU_CONF")
@@ -89,31 +121,19 @@ def get_gpu_conf_path():
         base = os.path.join(os.environ.get("HOME", "/root"), ".config")
     return os.path.join(base, "toren", "hyprland", "gpu.conf")
 
+# toren-session reads this file at login and turns each toren-gpu-<slot> name
+# into that card's /dev/dri node, whose number can change between boots.
 def set_mode(mode):
     if mode not in ("hybrid", "performance", "passthrough"):
         sys.stderr.write(f"toren-gpu: unknown mode '{mode}', must be hybrid, performance, or passthrough\n")
         sys.exit(1)
 
     cards = detect_gpus()
-    dgpu = None
-    igpu = None
-
-    for c in cards:
-        drv = c.get("driver", "").lower()
-        if "nvidia" in drv or "nouveau" in drv:
-            dgpu = c
-        elif "intel" in c.get("model", "").lower() or "i915" in drv or "xe" in drv:
-            igpu = c
-        elif "amd" in drv or "radeon" in drv:
-            if c.get("connected", 0) > 0 and not igpu:
-                igpu = c
-            else:
-                dgpu = c
-
-    if not igpu and cards:
-        igpu = cards[0]
-    if not dgpu and len(cards) > 1:
-        dgpu = cards[1]
+    dgpu = next((c for c in cards if c["class"] == "discrete"), None)
+    igpu = next((c for c in cards if c["class"] == "integrated"), None)
+    if mode != "hybrid" and not (dgpu and igpu):
+        sys.stderr.write(f"toren-gpu: {mode} mode needs a built-in and a discrete GPU\n")
+        sys.exit(1)
 
     conf_path = get_gpu_conf_path()
     os.makedirs(os.path.dirname(conf_path), exist_ok=True)
