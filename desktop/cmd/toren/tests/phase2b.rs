@@ -52,7 +52,7 @@ use toren::snapshot::{
 use toren::sys::{capture_stdout, git_out, set_pkg_sudo_pick};
 use toren::update::{
     apply_repo, apply_repo_args, find_or_clone_repo, is_toren_repo, parse_broken_shlibs,
-    resolve_update_branch, toren_update,
+    resolve_update_branch, toren_update, xbps_summary,
 };
 use toren::upkeep::{
     reboot_needed, set_booted_kernel, set_modules_dir, set_notify_send, set_update_check_output,
@@ -1756,6 +1756,18 @@ fn apply_repo_args_include_root() {
 #[test]
 fn apply_repo_refuses_old_checkout() {
     assert!(apply_repo(tempdir().to_str().unwrap(), "/").is_err());
+}
+
+#[test]
+fn xbps_summary_says_what_changed() {
+    let line = |s: &str| format!("shaderc-2026.5_1: updated successfully.\n\n{s}\n");
+    assert_eq!(
+        xbps_summary(&line(
+            "1 downloaded, 2 installed, 13 updated, 15 configured, 0 removed, 0 on hold."
+        )),
+        "13 updated, 2 installed"
+    );
+    assert_eq!(xbps_summary("[*] Updating repository `https://x' ...\n"), "up to date");
 }
 
 #[test]

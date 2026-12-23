@@ -11,6 +11,11 @@ that is still being tested is not offered yet. The desktop picks up an update
 without logging out. A notice appears when an update is available, and when a
 reboot would finish one (a new kernel).
 
+While it runs, one line per step shows what is happening. Everything the
+programs print goes to `~/.cache/toren/update.log`, and a step that fails shows
+the end of it. `TOREN_UPDATE_PLAIN=1 toren update` prints it all on the screen
+instead.
+
 ## Channels
 
 ```sh

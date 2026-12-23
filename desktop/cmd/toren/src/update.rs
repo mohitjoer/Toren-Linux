@@ -7,7 +7,8 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::cell::RefCell;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use regex::Regex;
@@ -31,7 +32,7 @@ use crate::snapshot::{
 };
 use crate::status::overlay_paths;
 use crate::sys::{check_applyable, euid, git_out, self_path, short};
-use crate::updateui::{UpdateUi, UI_DIM, UI_RESET};
+use crate::updateui::{summarize, tell, UpdateUi, UI_DIM, UI_RESET};
 use crate::upkeep::report_reboot_needed;
 
 pub const UPDATE_USAGE: &str = r#"Usage: toren update [flags]
@@ -156,31 +157,43 @@ pub fn toren_update(args: &[String]) -> i32 {
     let is_root = euid() == 0;
     let update_system_pkgs = (is_root || set.get_bool("system")) && !set.get_bool("toren-only");
 
+    let toren_err: RefCell<Option<String>> = RefCell::new(None);
+    let ui: RefCell<Option<UpdateUi>> = RefCell::new(None);
+    let snapshot_step = update_system_pkgs && !no_snapshot && is_btrfs_root();
     let snapshot_fn = |p: &Paths| -> std::io::Result<()> {
         git_snapshot(p).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        if !dry_run && update_system_pkgs {
+        if !dry_run && snapshot_step {
+            let mut ui_guard = ui.borrow_mut();
+            let ui_ref = ui_guard.as_mut().unwrap();
+            ui_ref.begin("System snapshot");
             match create_btrfs_snapshot() {
-                Err(err) => eprintln!("toren update: btrfs snapshot: {err}"),
+                Err(err) => ui_ref.end(Some(&format!("btrfs snapshot: {err}")), ""),
                 Ok(snap) if !snap.is_empty() => {
                     println!("created system Btrfs snapshot: {snap}");
                     prune_btrfs_snapshots("/.snapshots", KEEP_UPDATE_SNAPSHOTS);
+                    ui_ref.end(None, snap.rsplit('/').next().unwrap_or(""));
                 }
-                Ok(_) => {}
+                Ok(_) => ui_ref.end(None, "not available"),
             }
         }
         Ok(())
     };
 
-    let toren_err: RefCell<Option<String>> = RefCell::new(None);
-    let ui: RefCell<Option<UpdateUi>> = RefCell::new(None);
     if !dry_run {
         run_user_hooks("pre-update", &[]);
-        let _stop = prime_sudo(is_root);
+    }
+    // Until the update is done: a password prompt would be lost behind the
+    // progress line, and a long build outlasts sudo's own timeout.
+    let _sudo = (!dry_run).then(|| prime_sudo(is_root));
+    if !dry_run {
         let mut steps = 5;
+        if snapshot_step {
+            steps += 1;
+        }
         if update_system_pkgs && is_btrfs_root() {
             steps += 1;
         }
-        *ui.borrow_mut() = Some(UpdateUi::new(steps));
+        *ui.borrow_mut() = Some(UpdateUi::new(steps, &target_branch));
     }
 
     let snapshot_ref: Option<&dyn Fn(&Paths) -> std::io::Result<()>> = if no_snapshot {
@@ -194,7 +207,7 @@ pub fn toren_update(args: &[String]) -> i32 {
             let mut ui_guard = ui.borrow_mut();
             let ui_ref = ui_guard.as_mut().unwrap();
             if update_system_pkgs {
-                ui_ref.begin("System packages (XBPS)");
+                ui_ref.begin("System packages");
                 match void_fetch() {
                     Ok(()) => ui_ref.end(None, ""),
                     Err(err) => ui_ref.end(Some(&err), ""),
@@ -249,7 +262,7 @@ pub fn toren_update(args: &[String]) -> i32 {
         }
         if update_system_pkgs && is_btrfs_root() {
             if look_path("grub-mkconfig").is_some() {
-                ui_ref.begin("Boot menu (snapshot entries)");
+                ui_ref.begin("Boot menu");
                 let status = Command::new("grub-mkconfig")
                     .args(["-o", "/boot/grub/grub.cfg"])
                     .stdin(Stdio::inherit())
@@ -277,16 +290,23 @@ pub fn toren_update(args: &[String]) -> i32 {
             return EXIT_FAIL;
         }
     };
-    println!("updated to revision {}", status.revision);
-    println!(
-        "config materialized; {} user edit(s), {} stale, {} missing",
-        status.edits, status.stale, status.missing
-    );
+    for line in [
+        format!("updated to revision {}", status.revision),
+        format!(
+            "config materialized; {} user edit(s), {} stale, {} missing",
+            status.edits, status.stale, status.missing
+        ),
+    ] {
+        match ui.borrow().as_ref() {
+            Some(ui) => ui.detail(&line),
+            None => println!("{line}"),
+        }
+    }
 
     if !dry_run {
         let mut ui_guard = ui.borrow_mut();
         let ui_ref = ui_guard.as_mut().unwrap();
-        ui_ref.begin("Refreshing the desktop");
+        ui_ref.begin("Desktop refresh");
         let code = if euid() == 0 {
             refresh_as_sudo_user()
         } else {
@@ -312,7 +332,9 @@ pub fn toren_update(args: &[String]) -> i32 {
         if let Some(ui) = ui.borrow_mut().as_mut() {
             ui.finish(false, "Toren was not updated");
         }
-        eprintln!("\n==> Toren update FAILED: {err}");
+        if !ui.borrow().as_ref().is_some_and(|ui| ui.fancy) {
+            eprintln!("\n==> Toren update FAILED: {err}");
+        }
         eprintln!("==> The desktop was refreshed, but runs the code it had before. `toren doctor` checks the system.");
         return EXIT_FAIL;
     }
@@ -389,23 +411,62 @@ fn elevate(prog: &str, args: &[&str]) -> Command {
     }
 }
 
+/// Run a command with piped output, passing each line on as it arrives and
+/// returning all of it.
+fn run_echoed(cmd: &mut Command) -> Result<(String, std::process::ExitStatus), String> {
+    fn echo(from: impl std::io::Read) -> String {
+        let mut from = BufReader::new(from);
+        let mut all = String::new();
+        let mut line = Vec::new();
+        while matches!(from.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+            let text = String::from_utf8_lossy(&line).into_owned();
+            print!("{text}");
+            all.push_str(&text);
+            line.clear();
+        }
+        all
+    }
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let stderr = std::thread::spawn(move || err.map(echo).unwrap_or_default());
+    let mut text = out.map(echo).unwrap_or_default();
+    text.push_str(&stderr.join().unwrap_or_default());
+    let status = child.wait().map_err(|e| e.to_string())?;
+    Ok((text, status))
+}
+
+/// "2 updated, 1 installed" from xbps-install's closing line, which it prints
+/// only when there was something to do.
+pub fn xbps_summary(out: &str) -> String {
+    let re = Regex::new(r"(?m)^\d+ downloaded, (\d+) installed, (\d+) updated, .*?(\d+) removed")
+        .expect("xbps summary");
+    let Some(c) = re.captures(out) else {
+        return "up to date".to_string();
+    };
+    let parts: Vec<String> = [(2, "updated"), (1, "installed"), (3, "removed")]
+        .into_iter()
+        .filter(|(i, _)| &c[*i] != "0")
+        .map(|(i, what)| format!("{} {what}", &c[i]))
+        .collect();
+    if parts.is_empty() {
+        "up to date".to_string()
+    } else {
+        parts.join(", ")
+    }
+}
+
 fn run_local_xbps_update() -> Result<(), String> {
     let run = || -> Result<(String, Option<i32>), String> {
         let mut cmd = elevate("xbps-install", &["-Su", "-y"]);
         cmd.stdin(Stdio::inherit())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let out = cmd.output().map_err(|e| e.to_string())?;
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        print!("{text}");
-        if out.status.success() {
+        let (text, status) = run_echoed(&mut cmd)?;
+        if status.success() {
+            summarize(&xbps_summary(&text));
             Ok((text, None))
         } else {
-            Ok((text, out.status.code()))
+            Ok((text, status.code()))
         }
     };
     let (out, code) = run()?;
@@ -427,10 +488,10 @@ fn run_local_xbps_update() -> Result<(), String> {
     if hold.is_empty() {
         return Err("xbps-install: unresolved shared libraries".into());
     }
-    eprintln!(
-        "\n==> A repository has not caught up with a library update; holding back for now: {}",
+    tell(&format!(
+        "==> A repository has not caught up with a library update; holding back for now: {}",
         hold.join(" ")
-    );
+    ));
     let mut hold_args = vec!["-m", "hold"];
     let hold_refs: Vec<&str> = hold.iter().map(String::as_str).collect();
     hold_args.extend(hold_refs.iter().copied());
@@ -446,13 +507,14 @@ fn run_local_xbps_update() -> Result<(), String> {
     unhold_args.extend(hold_refs.iter().copied());
     let _ = elevate("xbps-pkgdb", &unhold_args).status();
     if retry.1.is_some() {
-        eprintln!("==> The system packages could not be updated yet; the desktop update continues.");
+        summarize("not updated yet");
+        tell("==> The system packages could not be updated yet; the desktop update continues.");
         return Ok(());
     }
-    println!(
+    tell(&format!(
         "==> System packages updated; held back until their repository rebuilds: {}",
         hold.join(" ")
-    );
+    ));
     Ok(())
 }
 
@@ -524,27 +586,50 @@ fn update_flatpaks() -> Result<(), String> {
     }
 }
 
-fn prime_sudo(is_root: bool) -> impl Drop {
-    struct Guard;
-    impl Drop for Guard {
-        fn drop(&mut self) {}
+/// Asks for the sudo password up front and keeps it valid until dropped.
+struct SudoSession(Option<Arc<AtomicBool>>);
+
+impl Drop for SudoSession {
+    fn drop(&mut self) {
+        if let Some(stop) = &self.0 {
+            stop.store(true, Ordering::Relaxed);
+        }
     }
-    if is_root || unsafe { libc::isatty(libc::STDOUT_FILENO) != 1 } {
-        return Guard;
+}
+
+fn prime_sudo(is_root: bool) -> SudoSession {
+    if is_root || unsafe { libc::isatty(libc::STDOUT_FILENO) != 1 } || look_path("sudo").is_none() {
+        return SudoSession(None);
     }
-    if look_path("sudo").is_none() {
-        return Guard;
-    }
-    if Command::new("sudo").args(["-n", "-v"]).status().map(|s| !s.success()).unwrap_or(true) {
+    let renew = || {
+        Command::new("sudo")
+            .args(["-n", "-v"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    };
+    if !renew() {
         println!("Toren needs your password to install the update.");
-        let _ = Command::new("sudo")
-            .arg("-v")
-            .stdin(Stdio::inherit())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .status();
+        let ok = Command::new("sudo").arg("-v").status().is_ok_and(|s| s.success());
+        if !ok {
+            return SudoSession(None);
+        }
     }
-    Guard
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    std::thread::spawn(move || {
+        let mut waited = 0;
+        while !flag.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_secs(1));
+            waited += 1;
+            if waited % 60 == 0 && !flag.load(Ordering::Relaxed) && !renew() {
+                return;
+            }
+        }
+    });
+    SudoSession(Some(stop))
 }
 
 fn run_update_migrations() -> Result<(), String> {
@@ -569,31 +654,31 @@ fn run_update_migrations() -> Result<(), String> {
 fn follow_branch(repo_dir: &str, branch: &str) -> Result<String, String> {
     let r#ref = fetch_channel(repo_dir, branch)?;
     if update_force() {
-        println!("    --force: taking the tip of {branch} without checking CI");
+        tell(&format!("    --force: taking the tip of {branch} without checking CI"));
         return Ok(git_out(repo_dir, &["rev-parse", &r#ref]));
     }
     let Some(repo) = github_repo_of(repo_dir) else {
-        println!("    origin is not on GitHub, so its CI cannot be read; keeping the installed Toren");
-        println!("    `toren update --force` takes the tip of {branch} unchecked");
+        tell("    origin is not on GitHub, so its CI cannot be read; keeping the installed Toren");
+        tell(&format!("    `toren update --force` takes the tip of {branch} unchecked"));
         return Ok(String::new());
     };
     if !repo.eq_ignore_ascii_case(OFFICIAL_REPO) {
-        println!("    origin is {repo}, not {OFFICIAL_REPO}; keeping the installed Toren");
-        println!("    `toren update --force` applies it anyway");
+        tell(&format!("    origin is {repo}, not {OFFICIAL_REPO}; keeping the installed Toren"));
+        tell("    `toren update --force` applies it anyway");
         return Ok(String::new());
     }
     match gated_target(repo_dir, &repo, &r#ref) {
         Err(err) => {
-            println!("    could not read CI results from GitHub ({err})");
-            println!("    keeping the installed Toren; `toren update --force` takes the tip unchecked");
+            tell(&format!("    could not read CI results from GitHub ({err})"));
+            tell("    keeping the installed Toren; `toren update --force` takes the tip unchecked");
             Ok(String::new())
         }
         Ok((target, note)) => {
             if !note.is_empty() {
-                println!("    {note}");
+                tell(&format!("    {note}"));
             }
             if target.is_empty() {
-                println!("    keeping the installed Toren");
+                tell("    keeping the installed Toren");
             }
             Ok(target)
         }
@@ -618,23 +703,25 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
                 "    Toren is already at the latest checked commit {}",
                 short(&applied)
             );
+            summarize(&format!("up to date ({})", short(&applied)));
             return Ok(());
         }
         if is_ancestor_in(&repo_dir, &target, &applied) {
-            println!(
+            tell(&format!(
                 "    the installed Toren ({}) is newer than {}; nothing was applied",
                 short(&applied),
                 short(&target)
-            );
+            ));
             return Ok(());
         }
     }
     let (head, note) = sync_to_target(&repo_dir, branch, &target)?;
     if !note.is_empty() {
-        println!("    {note}");
+        tell(&format!("    {note}"));
     }
     if head == applied && !update_force() {
         println!("    Toren is already at {}", short(&head));
+        summarize(&format!("up to date ({})", short(&head)));
         return Ok(());
     }
     if !applied.is_empty() && applied != head {
@@ -652,7 +739,7 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
         if !log.is_empty() {
             println!("    new since {}:", short(&applied));
             for l in log.lines() {
-                println!("      {l}");
+                tell(&format!("      {l}"));
             }
         }
     }
@@ -660,6 +747,11 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
         check_applyable(&repo_dir, &head, &target)?;
     }
     println!("    applying {}", short(&head));
+    summarize(&if applied.is_empty() || applied == head {
+        format!("{} applied", short(&head))
+    } else {
+        format!("{} → {}", short(&applied), short(&head))
+    });
     apply_repo(&repo_dir, root)
 }
 
