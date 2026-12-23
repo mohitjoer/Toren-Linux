@@ -272,12 +272,16 @@ Item { // Bar content region
                         color: BluetoothStatus.enabled ? rightSidebarButton.colText : rightSidebarButton.colOff
                     }
 
-                    MaterialSymbol { // Volume
+                    Revealer { // Sound: only while it is muted
+                        reveal: Audio.sink?.audio?.muted ?? false
+                        Layout.fillHeight: true
                         Layout.alignment: Qt.AlignVCenter
-                        text: Audio.sink?.audio?.muted ? "volume_off" : (Audio.sink?.audio?.volume === 0 ? "volume_mute" : (Audio.sink?.audio?.volume < 0.5 ? "volume_down" : "volume_up"))
-                        iconSize: 16
-                        fill: 1
-                        color: Audio.sink?.audio?.muted ? rightSidebarButton.colOff : rightSidebarButton.colText
+                        MaterialSymbol {
+                            text: "volume_off"
+                            iconSize: 16
+                            fill: 1
+                            color: Appearance.colors.colError
+                        }
                     }
 
                     Revealer {
