@@ -137,6 +137,11 @@ sends its own messages to its log rather than to the VT. On the way down,
 `/etc/runit/shutdown.d/00-plymouth.sh` puts the logo back before services stop
 and keeps it up until the machine is off.
 
+Between the login and the desktop, `toren-session` runs `toren login-splash`: it puts the
+login VT in graphics mode, where the kernel draws no text, and paints the same logo on
+`/dev/fb0` until the compositor takes the display. The script hands the console back with
+`--off` when it ends.
+
 The greeter runs as `_greeter`, which has no session of its own to ask logind to
 end, and `plymouthd` runs as root. `plymouth --ping` fails for an unprivileged
 user even while the splash owns the display, so the wrapper gates on the

@@ -9,6 +9,12 @@ exec >>"$LOG" 2>&1
 
 echo "--- toren-session-safe $(date -Is)"
 
+# Only the logo until the compositor draws, as in toren-session.
+if command -v toren >/dev/null 2>&1; then
+    trap 'toren login-splash --off 2>/dev/null || true' EXIT
+    toren login-splash || true
+fi
+
 export XDG_SESSION_DESKTOP=toren
 export XDG_CURRENT_DESKTOP=ASURA
 export DESKTOP_SESSION=toren

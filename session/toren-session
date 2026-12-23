@@ -76,6 +76,14 @@ if command -v plymouth >/dev/null 2>&1 && { [ -s "$PLYMOUTH_PID" ] || pgrep -x p
     fi
 fi
 
+# Only the logo from here until the compositor draws, instead of the bare text
+# console greetd leaves. Every way out of this script gives the console back: in
+# graphics mode it would look frozen.
+if command -v toren >/dev/null 2>&1; then
+    trap 'toren login-splash --off 2>/dev/null || true' EXIT
+    toren login-splash || true
+fi
+
 # The two desktop names are different strings and both are deliberate.
 # XDG_CURRENT_DESKTOP is what the portal dispatcher lower-cases to derive its
 # per-desktop configuration file name, so "ASURA" finds "asura-portals.conf".
@@ -466,15 +474,6 @@ else
     HYPR_CONF="${ASURA_HYPRLAND_CONFIG:-/usr/share/toren/hyprland/hyprland.conf}"
 fi
 
-# On a VT, everything the compositor prints shows as console text until its first
-# frame and again after it exits. Keep it in a log and blank the VT instead.
-if [ -t 1 ]; then
-    SESSION_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/toren/session.log"
-    if mkdir -p "${SESSION_LOG%/*}" 2>/dev/null && (: >"$SESSION_LOG") 2>/dev/null; then
-        printf '\033[2J\033[H\033[?25l'
-        exec >>"$SESSION_LOG" 2>&1
-    fi
-fi
 echo "toren-session: Hyprland $(Hyprland --version 2>/dev/null | sed -n '1s/^Hyprland \([0-9][0-9.]*\).*/\1/p'), config $HYPR_CONF"
 
 # Launch Hyprland with automatic fallback if hardware EGL/DRM fails

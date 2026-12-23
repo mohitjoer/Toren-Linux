@@ -220,6 +220,25 @@ else
     check "the compositor is not started when the overlay fails" 0
 fi
 
+# ----------------------------------------------------- the logo until the desktop
+# The console must be covered before the compositor starts, and handed back when
+# the script ends, or a session that failed leaves a screen that looks frozen.
+echo "--- checking that the console shows the logo until the compositor starts"
+rm -f "$WORK/config/toren/session/toren-session.env" "$WORK/splash.log"
+cat > "$WORK/bin/toren" <<STUB
+#!/bin/sh
+[ "\$1" = login-splash ] || exit 0
+[ -f "$WORK/seen.env" ] && when=after || when=before
+echo "\$when \$*" >> "$WORK/splash.log"
+STUB
+chmod +x "$WORK/bin/toren"
+rm -f "$WORK/seen.env"
+run_session
+[ "$(cat "$WORK/splash.log")" = "before login-splash
+after login-splash --off" ]
+check "the logo covers the console until the compositor starts" $?
+rm -f "$WORK/bin/toren"
+
 # --------------------------------------------------------------- the log line
 grep -q 'toren-session' "$WORK/state/toren/session.log"
 check "the session logs what it did" $?

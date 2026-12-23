@@ -33,6 +33,7 @@ pub mod install;
 pub mod ipc;
 pub mod kernel;
 pub mod layout;
+pub mod login_splash;
 pub mod machinemap;
 pub mod manage;
 pub mod manual;
@@ -156,6 +157,8 @@ pub fn run(args: &[String]) -> i32 {
         "install" => install::toren_install(&args[1..]),
         "kernel" => kernel::toren_kernel(&args[1..]),
         "layout" => layout::toren_layout(&args[1..]),
+        // Not in the command list: only toren-session has a use for it.
+        "login-splash" => login_splash::toren_login_splash(&args[1..]),
         "machinemap" => machinemap::toren_machinemap(&args[1..]),
         "map" => machinemap::toren_machinemap(&args[1..]),
         "hook" => hooks::toren_hooks(&args[1..]),
@@ -228,6 +231,7 @@ fn help_text(name: &str) -> Option<&'static str> {
         "install" => install::INSTALL_USAGE,
         "kernel" => kernel::KERNEL_USAGE,
         "layout" => layout::LAYOUT_USAGE,
+        "login-splash" => login_splash::LOGIN_SPLASH_USAGE,
         "machinemap" | "map" => machinemap::MAP_USAGE,
         "hook" => hooks::HOOK_USAGE,
         "unhold" => hold::UNHOLD_USAGE,
