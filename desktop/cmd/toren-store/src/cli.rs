@@ -32,7 +32,13 @@ pub fn usage() -> &'static str {
   remove ID          remove an app
   open               open the Store window
   settings           open the Store's settings
+  --version          the Store's version
 "
+}
+
+/// The About page reads the last word of this line.
+pub fn version() -> &'static str {
+    concat!("toren-store ", env!("CARGO_PKG_VERSION"), "\n")
 }
 
 /// dispatch routes one command. It returns an error for every bad invocation so
@@ -49,6 +55,12 @@ pub fn dispatch<S: AsRef<str>>(args: &[S]) -> Result<(), String> {
             let stdout = io::stdout();
             let mut out = stdout.lock();
             write_all_flush(&mut out, usage()).map_err(|err| err.to_string())?;
+            Ok(())
+        }
+        "-V" | "--version" | "version" => {
+            let stdout = io::stdout();
+            let mut out = stdout.lock();
+            write_all_flush(&mut out, version()).map_err(|err| err.to_string())?;
             Ok(())
         }
         "catalog" => {
@@ -129,7 +141,7 @@ pub fn run_catalog<P: Provider, W: Write + ?Sized, S: AsRef<str>>(
     cat.revision = catalog_revision(&cat);
     write_json(w, &cat)?;
     // A freshly built catalogue is the baseline the user is now looking at,
-    // so acknowledge it: the refresh dot stays clear until upstream advances.
+    // so acknowledge it: `check` stays quiet until upstream advances.
     if !cat.items.is_empty() {
         write_seen_revision(&cat.revision);
     }
@@ -192,7 +204,7 @@ struct CheckOutput {
 
 /// runCheck probes the live catalogue (no downloads) and reports whether it has
 /// advanced past the last acknowledged revision, so the store lights its
-/// refresh dot only on a real change. It never writes the seen revision: only
+/// update flag only on a real change. It never writes the seen revision: only
 /// viewing the catalogue (runCatalog) acknowledges it.
 pub fn run_check<P: Provider, W: Write + ?Sized>(w: &mut W, provs: &[P]) -> Result<(), String> {
     let ctx = Context::new();

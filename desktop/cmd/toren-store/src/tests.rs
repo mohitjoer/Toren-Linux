@@ -2069,3 +2069,14 @@ fn shelf_apps_are_unique_and_in_a_known_topic() {
         );
     }
 }
+
+#[test]
+fn version_line_ends_with_the_version() {
+    // The window shows the last word, so nothing may follow it.
+    let line = crate::cli::version();
+    assert_eq!(
+        line.trim().rsplit(' ').next(),
+        Some(env!("CARGO_PKG_VERSION"))
+    );
+    assert!(dispatch(&["--version"]).is_ok());
+}

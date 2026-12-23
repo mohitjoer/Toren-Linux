@@ -65,6 +65,7 @@ toren-store install CATEGORY ID                    Streamed progress lines on st
 toren-store remove CATEGORY ID                     Streamed progress lines on stdout, status on stderr
 toren-store open SECTION                           discover | library | window section
 toren-store settings CATEGORY [ID]                 Hub page for that category via toren-shell hub open; the id is unused
+toren-store --version                              the version the About page shows ("i" in the header)
 ```
 
 ### Catalog Categories
@@ -92,7 +93,7 @@ Every freshly built catalog computes a deterministic revision hash (SHA-256 over
 
 - Viewing the catalog acknowledges the revision at `~/.cache/toren-store/seen-revision`.
 - `toren-store check` inspects the active catalog and reports `{"revision","updateAvailable","offline"}`.
-- When an unseen catalog update is available, the store UI illuminates the refresh indicator.
+- The store window does not use `check`: it builds the catalog each time it opens and after every install or removal. "Check for updates" on the Library page builds it again.
 
 ## Search
 

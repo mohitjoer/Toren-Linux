@@ -27,6 +27,7 @@ Rectangle {
     // What the home page lists, held as keys from the moment it is opened: an
     // install changes a tile's button, never which tiles are there.
     property var homeKeys: ({ slides: [], tiles: [], shelves: [] })
+    readonly property bool showAbout: view === "about" && !app.searching
     readonly property bool showHome: view === "discover" && categoryID === "" && !app.searching
     readonly property var itemsByKey: {
         const out = {};
@@ -37,7 +38,7 @@ Rectangle {
     function layOutHome() {
         app.homeKeys = StoreLogic.home(app.searchableItems.filter(item => app.itemForKey(StoreLogic.itemKey(item), Store.items) !== null), app.discoverSeed);
     }
-    function focusPage() { if (app.showHome) homePage.forceActiveFocus(); else productGrid.forceActiveFocus(); }
+    function focusPage() { if (app.showAbout) aboutPage.forceActiveFocus(); else if (app.showHome) homePage.forceActiveFocus(); else productGrid.forceActiveFocus(); }
     // Focusing the empty field changes nothing yet; typing does, and then the
     // whole store is searched, whatever page the reader was on.
     readonly property bool searching: app.searchOpen && app.query.trim() !== ""
@@ -105,6 +106,8 @@ Rectangle {
             return I18n.tr("Results for “%1”").arg(app.query.trim());
         if (app.view === "library")
             return I18n.tr("Library");
+        if (app.view === "about")
+            return I18n.tr("About");
         const category = Store.category(app.categoryID);
         return category ? I18n.tr(String(category.name || category.id)) : "";
     }
@@ -210,7 +213,7 @@ Rectangle {
     }
 
     function validRoute(route) {
-        if (route === "discover" || route === "library")
+        if (route === "discover" || route === "library" || route === "about")
             return true;
         return Store.categories.some(category => category.id === route);
     }
@@ -270,7 +273,7 @@ Rectangle {
         searchOpen = false;
         searchContext = null;
         query = "";
-        if (route === "discover" || route === "library") {
+        if (route === "discover" || route === "library" || route === "about") {
             view = route;
             categoryID = "";
         } else {
@@ -393,7 +396,7 @@ Rectangle {
     Keys.onPressed: event => {
         if (event.text === "/" && event.modifiers === Qt.NoModifier) {
             header.focusSearch();
-        } else if (!detailOpen && !showHome && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+        } else if (!detailOpen && !showHome && !showAbout && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
             openSelectedDetail();
         } else {
             return;
@@ -430,12 +433,11 @@ Rectangle {
         anchors { left: parent.left; top: parent.top; right: parent.right }
         height: implicitHeight
         query: app.query
-        updateAvailable: Store.updateAvailable
+        aboutOpen: app.showAbout
         offline: Store.offline
-        refreshing: Store.refreshing
         searchActive: app.searching
         resultCount: app.collection.length
-        onRefreshRequested: Store.refresh(true)
+        onAboutRequested: app.openRoute(app.showAbout ? "discover" : "about")
         onQueryEdited: value => app.searchFor(value)
         onSearchActivated: app.enterSearch()
         onSearchEscaped: app.exitSearch()
@@ -484,7 +486,7 @@ Rectangle {
         id: pageHead
         anchors { left: sheet.left; top: sheet.top; right: sheet.right }
         height: 64
-        visible: !app.showHome && !app.catalogLoading && !app.catalogError
+        visible: app.showAbout || (!app.showHome && !app.catalogLoading && !app.catalogError)
 
         Row {
             anchors { left: parent.left; leftMargin: Tokens.s5; bottom: parent.bottom; bottomMargin: Tokens.s3 }
@@ -502,6 +504,7 @@ Rectangle {
             }
             Text {
                 anchors.baseline: pageTitleText.baseline
+                visible: !app.showAbout
                 text: app.searching && Store.searching ? I18n.tr("searching…") : String(app.collection.length)
                 color: Tokens.inkFaint
                 font.family: Tokens.ui
@@ -576,7 +579,7 @@ Rectangle {
         id: productGrid
         objectName: "toren-store-grid"
         anchors { left: sheet.left; top: providerTabs.bottom; topMargin: Tokens.s1; right: sheet.right; bottom: sheet.bottom }
-        visible: !app.showHome
+        visible: !app.showHome && !app.showAbout
         list: app.libraryBrowse
         items: app.collection
         selectedKey: app.selectedKey
@@ -594,13 +597,22 @@ Rectangle {
         }
     }
 
+    AboutPage {
+        id: aboutPage
+        objectName: "toren-store-about"
+        anchors { left: sheet.left; top: pageHead.bottom; right: sheet.right; bottom: sheet.bottom }
+        visible: app.showAbout
+        version: Store.version
+        itemCount: Store.items.length
+    }
+
     // initial catalogue fetch: show progress, never the empty plate, so a slow
     // network never reads as "there is nothing here".
     Column {
         id: loadingState
         anchors.centerIn: sheet
         spacing: Tokens.s4
-        visible: app.catalogLoading
+        visible: app.catalogLoading && !app.showAbout
         z: 2
 
         Text {
@@ -639,7 +651,7 @@ Rectangle {
     Column {
         anchors.centerIn: sheet
         spacing: Tokens.s3
-        visible: app.catalogError
+        visible: app.catalogError && !app.showAbout
         z: 2
 
         Text {
@@ -678,7 +690,7 @@ Rectangle {
     Column {
         anchors.centerIn: sheet
         spacing: Tokens.s3
-        visible: (app.showHome ? app.homeKeys.shelves.length === 0 : app.collection.length === 0) && !app.catalogLoading && !app.catalogError
+        visible: (app.showHome ? app.homeKeys.shelves.length === 0 : app.collection.length === 0) && !app.showAbout && !app.catalogLoading && !app.catalogError
         z: 2
 
         Text {

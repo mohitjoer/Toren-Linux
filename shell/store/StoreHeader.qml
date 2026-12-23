@@ -2,18 +2,17 @@ import QtQuick
 import qs.Ui.Singletons
 
 // The top bar: who we are, one search field in the middle for the whole store,
-// and Refresh. The sections live in StoreRail.
+// and the "i" that opens the About page. The sections live in StoreRail.
 Item {
     id: header
 
     property string query: ""
     property bool offline: false
-    property bool refreshing: false
     property bool searchActive: false
     property int resultCount: 0
-    property bool updateAvailable: false
+    property bool aboutOpen: false
 
-    signal refreshRequested()
+    signal aboutRequested()
     signal queryEdited(string value)
     signal searchActivated()
     signal searchEscaped()
@@ -21,67 +20,6 @@ Item {
     implicitHeight: 60
 
     function focusSearch() { searchField.forceActiveFocus(); }
-
-    // Refresh, with an attention dot when the catalogue has moved past what was
-    // last pulled.
-    component NavPlate: Rectangle {
-        id: plate
-        property string label: ""
-        property string icon: ""
-        property bool active: false
-        property bool flagged: false
-        signal chose()
-        width: navContent.implicitWidth + Tokens.s3 * 2
-        height: 32
-        radius: Tokens.radiusCard
-        color: plate.active ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2)
-                : (ph.hovered ? Tokens.tint10 : "transparent")
-        border.width: plate.activeFocus ? Tokens.border : 0
-        border.color: Tokens.bone
-        activeFocusOnTab: true
-        Behavior on color { ColorAnimation { duration: Tokens.snap } }
-        Accessible.role: Accessible.Button
-        Accessible.name: plate.label
-        Accessible.onPressAction: plate.chose()
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                plate.chose();
-                event.accepted = true;
-            }
-        }
-        Row {
-            id: navContent
-            anchors.centerIn: parent
-            spacing: Tokens.s2
-            Text {
-                visible: plate.icon !== ""
-                text: plate.icon
-                color: plate.active ? Tokens.sun : Tokens.inkDim
-                font.family: "Material Symbols Rounded"
-                font.pixelSize: 18
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Text {
-                text: plate.label
-                color: plate.active || plate.activeFocus || ph.hovered ? Tokens.ink : Tokens.inkDim
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.fSmall
-                font.weight: plate.active ? Font.DemiBold : Font.Medium
-                anchors.verticalCenter: parent.verticalCenter
-                Behavior on color { ColorAnimation { duration: Tokens.snap } }
-            }
-            Rectangle {
-                visible: plate.flagged
-                width: 6
-                height: 6
-                radius: 3
-                color: Tokens.alert
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
-        HoverHandler { id: ph; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: plate.chose() }
-    }
 
     Item {
         id: tier1
@@ -200,17 +138,36 @@ Item {
             TapHandler { onTapped: searchField.forceActiveFocus() }
         }
 
-        Row {
-            anchors { right: parent.right; rightMargin: Tokens.s6; verticalCenter: parent.verticalCenter }
-            spacing: Tokens.s1
-
-            NavPlate {
-                icon: "refresh"
-                objectName: "toren-store-header-refresh"
-                label: header.refreshing ? I18n.tr("Refreshing") : I18n.tr("Refresh")
-                flagged: header.updateAvailable && !header.refreshing
-                onChose: header.refreshRequested()
+        Rectangle {
+            id: info
+            objectName: "toren-store-header-about"
+            anchors { right: parent.right; rightMargin: Tokens.s5; verticalCenter: parent.verticalCenter }
+            width: 36
+            height: 36
+            radius: Tokens.radiusCard
+            color: header.aboutOpen ? Tokens.tint10 : (infoHover.hovered ? Tokens.tint5 : "transparent")
+            border.width: info.activeFocus ? Tokens.border : 0
+            border.color: Tokens.bone
+            activeFocusOnTab: true
+            Behavior on color { ColorAnimation { duration: Tokens.snap } }
+            Accessible.role: Accessible.Button
+            Accessible.name: I18n.tr("About")
+            Accessible.onPressAction: header.aboutRequested()
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                    header.aboutRequested();
+                    event.accepted = true;
+                }
             }
+            Text {
+                anchors.centerIn: parent
+                text: "info"
+                color: header.aboutOpen ? Tokens.sun : (infoHover.hovered ? Tokens.ink : Tokens.inkDim)
+                font.family: "Material Symbols Rounded"
+                font.pixelSize: 22
+            }
+            HoverHandler { id: infoHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: header.aboutRequested() }
         }
     }
 }

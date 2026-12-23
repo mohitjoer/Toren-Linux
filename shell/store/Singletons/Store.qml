@@ -24,9 +24,8 @@ Singleton {
     property string _installError: ""
     property bool _clearBusyAfterRefresh: false
     property var _queue: []
-    property bool updateAvailable: false
+    property string version: ""
     property string revision: ""
-    property bool _forced: false
     property string _op: "install"            // which flow installProc is running
     property bool _cancelled: false
     // Packages matching the typed query anywhere in the archive, beyond the
@@ -37,7 +36,6 @@ Singleton {
     readonly property bool searching: searchTimer.running || searchProc.running
     property string _searchQuery: ""
     property string _searchOutput: ""
-    property string _checkOutput: ""
     // What `toren-store details` told about the apps opened so far, by itemKey.
     property var details: ({})
 
@@ -68,7 +66,6 @@ Singleton {
     function refresh(force) {
         if (catalogProc.running)
             return;
-        root._forced = force === true;
         loading = true;
         error = "";
         _catalogOutput = "";
@@ -90,23 +87,13 @@ Singleton {
         searchTimer.restart();
     }
 
-    // A lightweight upstream probe (catalogue only, no downloads): it lights
-    // the refresh dot when the catalogue has advanced past what the user last
-    // pulled, without touching the shown catalogue.
-    function check() {
-        if (checkProc.running)
-            return;
-        root._checkOutput = "";
-        checkProc.running = true;
-    }
-
     // Stop every child process before the window tears down, so no fetch is in
     // flight when the QML engine is destroyed -- a shutdown-crash guard.
     function shutdown() {
         catalogProc.running = false;
         installProc.running = false;
         searchProc.running = false;
-        checkProc.running = false;
+        versionProc.running = false;
         detailsProc.running = false;
     }
 
@@ -214,7 +201,7 @@ Singleton {
 
     Component.onCompleted: {
         refresh(false);
-        check();
+        versionProc.running = true;
     }
 
     Process {
@@ -242,8 +229,6 @@ Singleton {
                 root.generatedAt = String(next.generatedAt || "");
                 root.error = "";
                 root.revision = String(next.revision || "");
-                if (root._forced)
-                    root.updateAvailable = false;
                 // Hits held from before an install or removal still carry the old
                 // installed state.
                 if (root._searchQuery.length >= 2)
@@ -336,20 +321,8 @@ Singleton {
     }
 
     Process {
-        id: checkProc
-        command: ["toren-store", "check"]
-        stdout: StdioCollector { onStreamFinished: root._checkOutput = text }
-        onExited: code => {
-            if (code !== 0)
-                return;
-            try {
-                const next = JSON.parse(root._checkOutput);
-                root.updateAvailable = next.updateAvailable === true;
-                if (next.revision)
-                    root.revision = String(next.revision);
-            } catch (e) {
-                // A failed probe just leaves the dot as it was.
-            }
-        }
+        id: versionProc
+        command: ["toren-store", "--version"]
+        stdout: StdioCollector { onStreamFinished: root.version = text.trim().split(" ").pop() }
     }
 }

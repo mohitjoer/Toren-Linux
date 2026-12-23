@@ -108,7 +108,7 @@ pub fn read_seen_revision() -> String {
 }
 
 /// writeSeenRevision records rev as the acknowledged baseline. Best effort: a
-/// failure only means the refresh dot may show once more, never a broken
+/// failure only means `check` may report it once more, never a broken
 /// store.
 pub fn write_seen_revision(rev: &str) {
     if rev.is_empty() {
