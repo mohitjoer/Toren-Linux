@@ -12,7 +12,8 @@ hl.config({
         },
     },
     decoration = {
-        rounding = 0,
+        -- decoration.lua defines this from Settings -> Desktop -> Look -> Rounded corners
+        rounding = TOREN_ROUNDED and TOREN_ROUNDED() and 12 or 0,
         active_opacity = 1.0,
         inactive_opacity = 1.0,
         dim_inactive = true,
