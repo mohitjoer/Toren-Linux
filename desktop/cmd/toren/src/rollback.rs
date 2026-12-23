@@ -10,7 +10,7 @@ use toren_overlay::{revisions, rollback};
 
 use crate::flags::{new_flags, parse_flags};
 use crate::helpers::{EXIT_FAIL, EXIT_OK, EXIT_USAGE};
-use crate::snapshot::{describe_snapshot, list_btrfs_snapshots, snapshot_dir};
+use crate::snapshot::{booted_snapshot, describe_snapshot, list_btrfs_snapshots, snapshot_dir};
 use crate::status::overlay_paths;
 use crate::sys::run_privileged;
 
@@ -190,9 +190,15 @@ fn rollback_system(target: &str) -> i32 {
         }
     }
     let _ = fs::remove_dir(&top);
-    println!("==> Updating GRUB bootloader menu...");
-    if let Err(err) = privileged(&["grub-mkconfig", "-o", "/boot/grub/grub.cfg"]) {
-        eprintln!("warning: grub-mkconfig failed: {err}");
+    // grub-mkconfig cannot read the temporary root of a started snapshot; the
+    // restored system refreshes its own menu (toren-maintenance).
+    if fs::read_to_string("/proc/cmdline").is_ok_and(|c| booted_snapshot(&c).is_some()) {
+        println!("==> The boot menu is updated after the restart.");
+    } else {
+        println!("==> Updating GRUB bootloader menu...");
+        if let Err(err) = privileged(&["grub-mkconfig", "-o", "/boot/grub/grub.cfg"]) {
+            eprintln!("warning: grub-mkconfig failed: {err}");
+        }
     }
     println!("\nRollback prepared: @ is now a writable copy of {name}.");
     println!("The current root is kept as {aside}; it stays in use until you reboot.");
@@ -234,24 +240,30 @@ pub fn system_rollback_plan(device: &str, top: &str, name: &str, stamp: &str) ->
     )
 }
 
-fn root_device() -> Result<String, String> {
+fn mount_source(path: &str) -> Result<String, String> {
     let out = Command::new("findmnt")
-        .args(["-no", "SOURCE", "/"])
+        .args(["-no", "SOURCE", path])
         .output()
-        .map_err(|e| format!("findmnt /: {e}"))?;
+        .map_err(|e| format!("findmnt {path}: {e}"))?;
     if !out.status.success() {
-        return Err("findmnt / failed".into());
+        return Err(format!("findmnt {path} failed"));
     }
-    let mut dev = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if let Some(i) = dev.find('[') {
-        if i > 0 {
-            dev.truncate(i);
-        }
+    let source = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    // Btrfs names the subvolume too: /dev/sda2[/@]
+    Ok(source.split('[').next().unwrap_or_default().to_string())
+}
+
+fn root_device() -> Result<String, String> {
+    let root = mount_source("/")?;
+    if root.starts_with("/dev/") {
+        return Ok(root);
     }
-    if !dev.starts_with("/dev/") {
-        return Err(format!("/ is mounted from {dev:?}, not a block device"));
+    // Started from a snapshot, / is a temporary layer over it; the snapshots
+    // are still mounted from the disk itself.
+    match mount_source(&snapshot_dir()) {
+        Ok(dev) if dev.starts_with("/dev/") => Ok(dev),
+        _ => Err(format!("/ is mounted from {root:?}, not a block device")),
     }
-    Ok(dev)
 }
 
 fn running_kernel() -> String {

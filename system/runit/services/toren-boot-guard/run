@@ -62,7 +62,12 @@ else
         fi
         if [ -n "$latest" ] && command -v grub-reboot >/dev/null 2>&1; then
             echo "toren-boot-guard: rolling back to snapshot: $latest"
-            grub-reboot "Toren Linux (snapshot $latest)" 2>/dev/null || true
+            entry="Toren Linux (snapshot $latest)"
+            # The snapshots sit in a submenu, which is part of an entry's name.
+            if grep -q '^submenu "Toren Linux snapshots"' /boot/grub/grub.cfg 2>/dev/null; then
+                entry="Toren Linux snapshots>$entry"
+            fi
+            grub-reboot "$entry" 2>/dev/null || true
             # Reboot into the selected snapshot
             if command -v reboot >/dev/null 2>&1; then
                 reboot

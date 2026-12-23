@@ -27,6 +27,12 @@ if [ -f /etc/toren-live ] || grep -qw "boot=live" /proc/cmdline 2>/dev/null; the
 	exec sleep infinity
 fi
 
+# Started from a snapshot in the boot menu: say so, once the desktop is up.
+if grep -q 'subvol=@snapshots/' /proc/cmdline 2>/dev/null; then
+	sleep 20
+	toren notify-snapshot || true
+fi
+
 sleep 600
 _n=0
 while :; do

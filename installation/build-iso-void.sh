@@ -626,6 +626,11 @@ if [ -d "$REPO_ROOT/system/modules-load.d" ]; then
 	cp "$REPO_ROOT/system/modules-load.d"/*.conf "$INCLUDE_DIR/etc/modules-load.d/"
 fi
 
+if [ -d "$REPO_ROOT/system/dracut.conf.d" ]; then
+	mkdir -p "$INCLUDE_DIR/etc/dracut.conf.d"
+	cp "$REPO_ROOT/system/dracut.conf.d"/*.conf "$INCLUDE_DIR/etc/dracut.conf.d/"
+fi
+
 if [ -d "$REPO_ROOT/system/tlp.d" ]; then
 	mkdir -p "$INCLUDE_DIR/etc/tlp.d"
 	cp "$REPO_ROOT/system/tlp.d"/*.conf "$INCLUDE_DIR/etc/tlp.d/"
@@ -1633,15 +1638,16 @@ if [ ! -f "$ROOTFS/etc/zsh/zprofile" ] || ! grep -q 'toren-autologin.sh' "$ROOTF
 ZPROFILE
 fi
 
-# Ensure the target rootfs /boot/initramfs-*.img actually includes crypt, btrfs
-# and plymouth (50-plymouth.conf was overlaid after linux was configured) and
-# mark it so the installer can reuse it without running dracut again.
+# Ensure the target rootfs /boot/initramfs-*.img actually includes crypt, btrfs,
+# overlayfs (snapshots started from the boot menu) and plymouth (the settings
+# were overlaid after linux was configured) and mark it so the installer can
+# reuse it without running dracut again.
 INITRD_READY=0
 for kdir in "$ROOTFS"/usr/lib/modules/*; do
 	[ -d "$kdir" ] || continue
 	kver=${kdir##*/}
 	img="/boot/initramfs-${kver}.img"
-	if [ -f "$ROOTFS$img" ] && chroot "$ROOTFS" sh -c "command -v lsinitrd >/dev/null 2>&1 && lsinitrd '$img' 2>/dev/null | grep -q 'cryptsetup' && lsinitrd '$img' 2>/dev/null | grep -qE '(^|/)btrfs(\\.ko|/|$)'"; then
+	if [ -f "$ROOTFS$img" ] && chroot "$ROOTFS" sh -c "command -v lsinitrd >/dev/null 2>&1 && lsinitrd '$img' 2>/dev/null | grep -q 'cryptsetup' && lsinitrd '$img' 2>/dev/null | grep -qE '(^|/)btrfs(\\.ko|/|$)' && lsinitrd '$img' 2>/dev/null | grep -q 'overlayfs-lib'"; then
 		INITRD_READY=1
 	elif chroot "$ROOTFS" sh -c "command -v dracut >/dev/null 2>&1 && dracut --force --no-hostonly '$img' '$kver' >/dev/null 2>&1"; then
 		INITRD_READY=1

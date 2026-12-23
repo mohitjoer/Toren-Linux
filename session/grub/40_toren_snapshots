@@ -1,24 +1,19 @@
 #!/bin/sh
-# Toren: emit a GRUB menuentry for every Btrfs snapshot in /.snapshots so a
-# failed boot can be recovered by selecting one. Sourced by grub-mkconfig.
-# Snapshots are read-only recovery images (the system boots read-only from
-# one); run `toren rollback --system <name>` to make one the root for good.
+# Toren: a GRUB submenu with every Btrfs snapshot in /.snapshots, so a system
+# that no longer starts can be started as it was. Run by grub-mkconfig.
 # The snapshots live in the top-level subvolume @snapshots, mounted at
 # /.snapshots, so the kernel is given rootflags=subvol=@snapshots/<name>.
+# Snapshots are read-only; rd.overlay=1 puts a temporary writable layer over
+# one (system/dracut.conf.d), so the desktop starts and nothing written to the
+# system survives a restart. `toren rollback --system <name>` makes one the
+# root for good.
 set -e
 
 . /usr/share/grub/grub-mkconfig_lib 2>/dev/null || true
 
-prefix="/.snapshots"
+prefix="${TOREN_SNAPSHOT_DIR:-/.snapshots}"
+boot="${TOREN_BOOT_DIR:-/boot}"
 [ -d "$prefix" ] || exit 0
-
-# Latest kernel + initramfs, matching the main Toren entry.
-kernel=$(ls /boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1)
-[ -n "$kernel" ] || exit 0
-kver=${kernel#/boot/vmlinuz-}
-initrd="/boot/initramfs-${kver}.img"
-[ -f "$initrd" ] || initrd="/boot/initrd.img-${kver}"
-[ -f "$initrd" ] || exit 0
 
 if [ -z "${GRUB_DEVICE_UUID:-}" ]; then
     root_src=$(findmnt -n -o SOURCE / 2>/dev/null || true)
@@ -37,33 +32,62 @@ cmdline="${GRUB_CMDLINE_LINUX:-} ${GRUB_CMDLINE_LINUX_DEFAULT:-loglevel=4 quiet 
 # path relative to it come from grub-mkconfig's own helpers, not a bare
 # /boot/vmlinuz on the root partition.
 grub_probe=${grub_probe:-grub-probe}
-boot_device=$($grub_probe --target=device /boot 2>/dev/null || true)
+boot_device=$($grub_probe --target=device "$boot" 2>/dev/null || true)
 access=""
 if [ -n "$boot_device" ] && command -v prepare_grub_to_access_device >/dev/null 2>&1; then
-    access=$(prepare_grub_to_access_device "$boot_device" | sed 's/^/    /')
+    access=$(prepare_grub_to_access_device "$boot_device" | sed 's/^/        /')
 fi
-if command -v make_system_path_relative_to_its_root >/dev/null 2>&1; then
-    kernel_path=$(make_system_path_relative_to_its_root "$kernel")
-    initrd_path=$(make_system_path_relative_to_its_root "$initrd")
-else
-    kernel_path=$kernel
-    initrd_path=$initrd
-fi
-[ -n "$access" ] || access="    search --no-floppy --fs-uuid --set=root $GRUB_DEVICE_UUID"
+[ -n "$access" ] || access="        search --no-floppy --fs-uuid --set=root $GRUB_DEVICE_UUID"
 
+relative() {
+    if command -v make_system_path_relative_to_its_root >/dev/null 2>&1; then
+        make_system_path_relative_to_its_root "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
+# The newest kernel in directory $1 that has an initramfs, and its modules in
+# snapshot $2: a kernel without them starts to a system with no drivers.
+# Sets kver and initrd (its file name).
+find_kernel() {
+    for kver in $(ls -1 "$1" 2>/dev/null | sed -n 's/^vmlinuz-//p' | sort -rV); do
+        [ -d "$2/usr/lib/modules/$kver" ] || continue
+        for initrd in "initramfs-$kver.img" "initrd.img-$kver"; do
+            [ ! -f "$1/$initrd" ] || return 0
+        done
+    done
+    return 1
+}
+
+entries=""
 for snap in $(ls -1 "$prefix" 2>/dev/null | sort -r); do
     [ -d "$prefix/$snap" ] || continue
+    if find_kernel "$prefix/$snap/boot" "$prefix/$snap"; then
+        # /boot is part of the system, so the snapshot holds its own kernel.
+        dir="/@snapshots/$snap/boot"
+    elif find_kernel "$boot" "$prefix/$snap"; then
+        dir=$(relative "$boot")
+        dir=${dir%/}
+    else
+        echo "Snapshot $snap: no kernel fits it any more, left out of the menu" >&2
+        continue
+    fi
+    echo "Found snapshot: $snap (Linux $kver)" >&2
+    [ -n "$entries" ] || printf 'submenu "Toren Linux snapshots" --class toren --class gnu-linux --class gnu --class os {\n'
+    entries=1
     cat <<EOF
-menuentry "Toren Linux (snapshot $snap)" --class toren --class gnu-linux --class gnu --class os {
-    load_video
-    set gfxpayload=keep
-    insmod gzio
-    insmod part_gpt
-    insmod btrfs
+    menuentry "Toren Linux (snapshot $snap)" --class toren --class gnu-linux --class gnu --class os {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod btrfs
 $access
-    echo 'Loading Linux $kver (snapshot $snap)...'
-    linux $kernel_path root=UUID=$GRUB_DEVICE_UUID ro rootflags=subvol=@snapshots/$snap $cmdline
-    initrd $initrd_path
-}
+        echo 'Loading Linux $kver (snapshot $snap)...'
+        linux $dir/vmlinuz-$kver root=UUID=$GRUB_DEVICE_UUID ro rootflags=subvol=@snapshots/$snap rd.overlay=1 $cmdline
+        initrd $dir/$initrd
+    }
 EOF
 done
+[ -z "$entries" ] || echo "}"

@@ -50,6 +50,13 @@ shows what takes the space and cleans some of it up.
 
 ## Going back
 
+If Toren does not start, or starts broken: choose **Toren Linux snapshots** in
+the boot menu, then the day you want. (No menu? Press Esc right after the
+computer's own logo.) The system runs as it was, with your
+current files. Nothing you change in the system there is kept after a restart,
+so you can look around first; `sudo toren rollback --system NAME` makes that
+snapshot your system for good. A new snapshot is in the menu within a few
+minutes.
 
 - `toren rollback`: your desktop settings as they were before the last change.
 - `toren snapshot`: the system snapshots, with the date, why each was taken

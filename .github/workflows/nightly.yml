@@ -31,6 +31,7 @@ jobs:
           sh installation/build-iso-void_test.sh
           sh installation/toren-installer_test.sh
           sh installation/apply-repo_test.sh
+          sh installation/snapshot-menu_test.sh
       - name: Contract test suite
         run: sh tests/contract/run.sh --no-cargo
 

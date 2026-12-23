@@ -262,6 +262,31 @@ pub fn prune_btrfs_snapshots(dir: &str, keep: usize) {
     }
 }
 
+/// The snapshot this system was started from in the boot menu, if any.
+pub fn booted_snapshot(cmdline: &str) -> Option<&str> {
+    cmdline
+        .split_whitespace()
+        .filter_map(|word| word.strip_prefix("rootflags="))
+        .flat_map(|flags| flags.split(','))
+        .find_map(|flag| flag.trim_start_matches("subvol=").trim_start_matches('/').strip_prefix("@snapshots/"))
+        .filter(|name| !name.is_empty())
+}
+
+/// At login, from the toren-updates user service.
+pub fn toren_notify_snapshot(_args: &[String]) -> i32 {
+    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    if let Some(name) = booted_snapshot(&cmdline) {
+        crate::upkeep::notify_warning(
+            "Started from a snapshot",
+            &format!(
+                "Your files are the current ones, but changes to the system are gone after a restart. To keep this older system, run: sudo toren rollback --system {name}"
+            ),
+            true,
+        );
+    }
+    EXIT_OK
+}
+
 pub fn is_btrfs_root() -> bool {
     if let Ok(data) = fs::read_to_string("/proc/mounts") {
         for line in data.lines() {
@@ -321,4 +346,17 @@ fn local_stamp() -> String {
         tm.tm_min,
         tm.tm_sec
     )
+}
+
+#[cfg(test)]
+mod boot_tests {
+    use super::booted_snapshot;
+
+    #[test]
+    fn the_command_line_names_the_snapshot() {
+        let line = "BOOT_IMAGE=/x root=UUID=1 ro rootflags=subvol=@snapshots/pre-update-20261223-101500 rd.overlay=1 quiet";
+        assert_eq!(booted_snapshot(line), Some("pre-update-20261223-101500"));
+        assert_eq!(booted_snapshot("root=UUID=1 rootflags=subvol=@ quiet"), None);
+        assert_eq!(booted_snapshot(""), None);
+    }
 }

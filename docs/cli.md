@@ -96,6 +96,7 @@ toren <command> [flags]
 | `clean`   | `toren clean`                                      | Removes orphaned packages and the downloaded package cache. Kernels are left alone.             |
 | `notify-updates` | `toren notify-updates`                        | Checks once for an update or a needed reboot and notifies the desktop. The `toren-updates` user service runs it. |
 | `notify-disk` | `toren notify-disk`                               | Warns once when `/` or `/home` is almost full, or when a disk reports trouble. The `toren-updates` user service runs it every hour. |
+| `notify-snapshot` | `toren notify-snapshot`                      | Says so when this session was started from a snapshot in the boot menu. The `toren-updates` user service runs it at login. |
 | `disk-health` | `toren disk-health`                              | As root, asks each built-in disk for its SMART health and writes `/var/lib/toren/disk-health.json`. `toren-maintenance` runs it every day. |
 | `storage` | `toren storage [--json]` / `toren storage clean trash\|packages\|apps` | What fills the disk, and freeing some of it. The Storage page in Settings uses it. |
 | `default-apps` | `toren default-apps [--json]` / `set KIND APP` / `reset KIND` | Which application opens each kind of file or link. Writes the user's `~/.config/mimeapps.list`. The Default apps page in Settings uses it. |

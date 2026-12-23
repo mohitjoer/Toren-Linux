@@ -120,6 +120,9 @@ put session/units /usr/share/toren/units
 put session/units /usr/share/toren/session/units
 put session/units /usr/lib/systemd/user
 put session/grub /usr/share/toren/session/grub
+if [ -d "$ROOT/etc/grub.d" ]; then
+	put_bin session/grub/40_toren_snapshots /etc/grub.d/40_toren_snapshots
+fi
 put session/greeter /usr/share/toren/greeter
 put session/greetd /usr/share/toren/session/greetd
 # The portable still-wallpaper lock. Safe Mode's Super+L runs `toren-lock`,
@@ -220,6 +223,7 @@ for f in "$REPO"/system/polkit/*.policy; do
 done
 put system/modprobe.d /etc/modprobe.d
 put system/modules-load.d /etc/modules-load.d
+put system/dracut.conf.d /etc/dracut.conf.d
 put system/tlp.d /etc/tlp.d
 put system/sysctl.d /etc/sysctl.d
 put system/runit/shutdown.d /etc/runit/shutdown.d

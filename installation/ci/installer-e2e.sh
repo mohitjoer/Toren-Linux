@@ -5,6 +5,8 @@
 # Usage: installation/ci/installer-e2e.sh ISO MODE OUTDIR
 #   MODE plain  Btrfs, no encryption. The installed disk is then booted in
 #               QEMU (BIOS), and the test passes when runit reaches stage 2.
+#               Then a snapshot of it is started from the boot menu, which must
+#               give a system that can be written to.
 #   MODE luks   Btrfs on LUKS2. The installed disk is unlocked with the
 #               passphrase, its crypttab, fstab and GRUB command line are
 #               checked, then it is booted in QEMU and unlocked over serial.
@@ -45,7 +47,8 @@ log() { printf 'installer-e2e: %s\n' "$*"; }
 
 cleanup() {
 	set +e
-	for m in "$TARGET_MNT/boot" "$TARGET_MNT" \
+	for m in "$TARGET_MNT/dev" "$TARGET_MNT/proc" "$TARGET_MNT/sys" "$TARGET_MNT/.snapshots" \
+		"$TARGET_MNT/boot" "$TARGET_MNT" \
 		"$CHROOT/sys/firmware" "$CHROOT/run" "$CHROOT/sys" "$CHROOT/proc" \
 		"$CHROOT/dev/pts" "$CHROOT/dev" "$CHROOT" "$OVL" \
 		"$ROOTFS_MNT" "$SQUASH_MNT" "$ISO_MNT"; do
@@ -202,6 +205,35 @@ sudo test -f "$TARGET_MNT/etc/sudoers.d/zz-toren-greeter" || { echo "::error::mi
 grep -q 'plymouth' "$TARGET_MNT/etc/rc.shutdown" || { echo "::error::missing plymouth splash in rc.shutdown" >&2; exit 1; }
 ! grep -q '^\[initial_session\]' "$TARGET_MNT/etc/greetd/config.toml" || { echo "::error::unexpected greetd initial_session on plain install" >&2; exit 1; }
 
+# A snapshot for the second boot. Its own service reports over serial what the
+# root is and whether it takes a write.
+SNAP=manual-20260101-000000
+sudo mount -o subvol=@snapshots "$ROOT_PART" "$TARGET_MNT/.snapshots"
+sudo btrfs subvolume snapshot "$TARGET_MNT" "$TARGET_MNT/.snapshots/$SNAP" >/dev/null
+sudo mkdir -p "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root"
+sudo tee "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root/run" >/dev/null <<'RUN'
+#!/bin/sh
+if touch /usr/toren-ci-write 2>/dev/null; then can=writable; else can=read-only; fi
+echo "TOREN-CI snapshot root: $(findmnt -no FSTYPE /) $can" >/dev/ttyS0
+exec sleep infinity
+RUN
+sudo chmod 0755 "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root/run"
+sudo ln -s /etc/sv/toren-ci-root "$TARGET_MNT/.snapshots/$SNAP/etc/runit/runsvdir/default/toren-ci-root"
+sudo btrfs property set -ts "$TARGET_MNT/.snapshots/$SNAP" ro true
+for m in dev proc sys; do sudo mount --bind "/$m" "$TARGET_MNT/$m"; done
+sudo chroot "$TARGET_MNT" grub-mkconfig -o /boot/grub/grub.cfg >"$OUT/grub-mkconfig.log" 2>&1 || {
+	cat "$OUT/grub-mkconfig.log"
+	echo "::error::grub-mkconfig failed with a snapshot present"
+	exit 1
+}
+for m in dev proc sys; do sudo umount "$TARGET_MNT/$m"; done
+sudo umount "$TARGET_MNT/.snapshots"
+sudo grep -qF "menuentry \"Toren Linux (snapshot $SNAP)\"" "$GRUB_CFG" || {
+	cat "$OUT/grub-mkconfig.log"
+	echo "::error::the snapshot is not in the boot menu"
+	exit 1
+}
+
 sudo sed -i -E '/^\s*linux\s/{s/ (quiet|splash|loglevel=[0-9]+|rd\.plymouth=1|plymouth\.enable=1|plymouth\.ignore-serial-consoles|console=tty0|console=ttyS0[^ ]*)//g; s/$/ console=ttyS0,115200/}' "$GRUB_CFG"
 sudo umount "$TARGET_MNT"
 sudo losetup -d "$LOOP"
@@ -282,6 +314,38 @@ tail -n 60 "$OUT/serial.log" 2>/dev/null || true
 if [ "$booted" -ne 1 ]; then
 	echo "::error::the installed system did not reach runit stage 2"
 	exit 1
+fi
+
+if [ "$MODE" = plain ]; then
+	# ── 4. Start the snapshot from the boot menu ────────────────────────────
+	QPID=$(sudo cat "$WORK/qemu.pid")
+	sudo kill "$QPID"
+	for _ in $(seq 1 20); do sudo kill -0 "$QPID" 2>/dev/null || break; sleep 0.5; done
+	LOOP=$(sudo losetup -fP --show "$DISK")
+	sudo mount -o subvol=@ "${LOOP}p1" "$TARGET_MNT"
+	printf 'set default="Toren Linux snapshots>Toren Linux (snapshot %s)"\n' "$SNAP" | sudo tee -a "$GRUB_CFG" >/dev/null
+	sudo umount "$TARGET_MNT"
+	sudo losetup -d "$LOOP"
+	LOOP=""
+	log "booting the snapshot"
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -serial file:"$OUT/serial-snapshot.log" \
+		-daemonize -pidfile "$WORK/qemu.pid"
+	for _ in $(seq 1 120); do
+		sleep 2
+		! sudo grep -qa "TOREN-CI snapshot root:" "$OUT/serial-snapshot.log" 2>/dev/null || break
+		! sudo grep -qaE "Kernel panic|emergency shell" "$OUT/serial-snapshot.log" 2>/dev/null || break
+	done
+	sudo chmod a+r "$OUT/serial-snapshot.log" 2>/dev/null || true
+	echo "== serial, snapshot (last 60 lines) =="
+	tail -n 60 "$OUT/serial-snapshot.log" 2>/dev/null || true
+	grep -qa "TOREN-CI snapshot root: overlay writable" "$OUT/serial-snapshot.log" || {
+		echo "::error::the snapshot did not start to a usable system"
+		exit 1
+	}
+	log "the snapshot starts from the boot menu, with a writable root"
 fi
 
 if [ "$MODE" = luks ]; then

@@ -1,7 +1,8 @@
 #!/bin/sh
 exec 2>&1
 # Scheduled maintenance without a cron daemon: weekly fstrim, monthly btrfs
-# scrub, a daily disk health check.
+# scrub, a daily disk health check, and a boot menu that lists the snapshots
+# there are.
 STATE_DIR="/var/lib/toren/maintenance"
 mkdir -p "$STATE_DIR"
 
@@ -47,6 +48,25 @@ if [ -f "$STATE_DIR/hostonly-initramfs-pending" ] && command -v dracut >/dev/nul
 		[ "$ok" -eq 1 ] && rm -f "$STATE_DIR/hostonly-initramfs-pending"
 	) &
 fi
+
+# The boot menu lists every snapshot. They come and go with updates and package
+# installs, so rebuild it when the list (or the script that writes it) changes:
+# an entry for a deleted snapshot would not start.
+(
+	menu=/etc/grub.d/40_toren_snapshots
+	while [ -x "$menu" ] && [ -d /.snapshots ] && [ -f /boot/grub/grub.cfg ] \
+		&& [ "$(findmnt -no FSTYPE / 2>/dev/null)" = btrfs ]; do
+		sleep 300
+		want=$({ ls -1 /.snapshots; cat "$menu"; } 2>/dev/null | cksum)
+		[ "$want" != "$(cat "$STATE_DIR/boot-menu" 2>/dev/null)" ] || continue
+		# An update writes the menu itself, and may be halfway through a kernel.
+		# (pgrep sees the first 15 letters of a name.)
+		! pgrep -x 'xbps-install|xbps-remove|xbps-reconfigur|grub-mkconfig|dracut' >/dev/null 2>&1 || continue
+		if grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1; then
+			printf '%s\n' "$want" >"$STATE_DIR/boot-menu"
+		fi
+	done
+) &
 
 while true; do
 	# Is a disk failing? The desktop reads the answer (toren notify-disk).
