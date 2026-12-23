@@ -69,8 +69,8 @@ row("Look", "COLOURS", "appearance.palette.type", "seg", "Colour scheme", "How c
          "Expressive": "scheme-expressive", "Monochrome": "scheme-monochrome"})
 row("Look", "SCREEN", "appearance.fakeScreenRounding", "seg", "Rounded screen corners", "Draws rounded corners over the screen's edges",
     opts=["Off", "Always", "Not fullscreen"], map={"Off": 0, "Always": 1, "Not fullscreen": 2})
-row("Look", "APPS", "toren.gtkRoundedCorners", "sw", "Rounded app corners",
-    "GTK and libadwaita apps (Files, settings dialogs) draw rounded window corners. Off keeps them square. Applies to apps opened after the change",
+row("Look", "CORNERS", "toren.gtkRoundedCorners", "sw", "Rounded corners",
+    "Windows, panels, menus and apps. Off makes them all square. Apps already open change when reopened",
     store="gtk-corners", **{"def": False})
 
 row("Clock", "TIME", "time.format", "seg", "Time format", "How the bar and lock screen show the time",

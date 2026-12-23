@@ -148,8 +148,8 @@ DockButton {
         active: isSeparator
         anchors {
             fill: parent
-            topMargin: dockVisualBackground.margin + dockRow.padding + Appearance.rounding.normal
-            bottomMargin: dockVisualBackground.margin + dockRow.padding + Appearance.rounding.normal
+            topMargin: dockVisualBackground.margin + dockRow.padding + Appearance.insets.normal
+            bottomMargin: dockVisualBackground.margin + dockRow.padding + Appearance.insets.normal
         }
         sourceComponent: DockSeparator {}
     }

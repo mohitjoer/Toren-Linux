@@ -23,7 +23,7 @@ Item {
             maskSource: Rectangle {
                 width: listview.width
                 height: listview.height
-                radius: 10
+                radius: Appearance.corner(10)
             }
         }
 

@@ -332,11 +332,11 @@ var rows = [
     },
     {
         "tab": "Look",
-        "group": "APPS",
+        "group": "CORNERS",
         "key": "toren.gtkRoundedCorners",
         "ctl": "sw",
-        "label": "Rounded app corners",
-        "desc": "GTK and libadwaita apps (Files, settings dialogs) draw rounded window corners. Off keeps them square. Applies to apps opened after the change",
+        "label": "Rounded corners",
+        "desc": "Windows, panels, menus and apps. Off makes them all square. Apps already open change when reopened",
         "store": "gtk-corners",
         "def": false
     },

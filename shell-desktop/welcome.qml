@@ -308,7 +308,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             implicitHeight: 52
             color: Appearance.m3colors.m3surfaceContainerLow
-            radius: Appearance.rounding.windowRounding - 2
+            radius: Math.max(0, Appearance.rounding.windowRounding - 2)
 
             RowLayout {
                 anchors.fill: parent
@@ -462,7 +462,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: Appearance.m3colors.m3surfaceContainerLow
-            radius: Appearance.rounding.windowRounding - 2
+            radius: Math.max(0, Appearance.rounding.windowRounding - 2)
             clip: true
 
             StackLayout {
@@ -1317,7 +1317,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             implicitHeight: 52
             color: Appearance.m3colors.m3surfaceContainerLow
-            radius: Appearance.rounding.windowRounding - 2
+            radius: Math.max(0, Appearance.rounding.windowRounding - 2)
 
             RowLayout {
                 anchors.fill: parent

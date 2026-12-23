@@ -204,7 +204,7 @@ PanelWindow {
                 id: frame
                 width: cell.width
                 height: cell.rect.height
-                radius: 10
+                radius: Appearance.corner(10)
                 clip: true
                 color: Appearance.colors.colLayer1
 
@@ -228,7 +228,7 @@ PanelWindow {
                     anchors.margins: 8
                     width: Math.max(22, wsText.implicitWidth + 12)
                     height: 22
-                    radius: 6
+                    radius: Appearance.corner(6)
                     color: cell.picked ? Appearance.colors.colOnLayer0 : Appearance.colors.colLayer0
                     Text {
                         id: wsText
@@ -244,7 +244,7 @@ PanelWindow {
             Rectangle {
                 anchors.fill: frame
                 anchors.margins: -4
-                radius: 14
+                radius: Appearance.corner(14)
                 color: "transparent"
                 border.width: cell.picked ? 2 : 0
                 border.color: Appearance.colors.colOnLayer0

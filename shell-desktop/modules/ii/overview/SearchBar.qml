@@ -50,7 +50,7 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
         implicitWidth: 32
         implicitHeight: 32
-        radius: 8
+        radius: Appearance.corner(8)
         color: root.searchPrefixType !== SearchBar.SearchPrefixType.DefaultSearch
             ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.85)
             : Appearance.colors.colLayer1
@@ -177,7 +177,7 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
         implicitWidth: escText.implicitWidth + 14
         implicitHeight: 22
-        radius: 6
+        radius: Appearance.corner(6)
         color: Appearance.colors.colLayer1
         border.width: 1
         border.color: Appearance.colors.colLayer0Border

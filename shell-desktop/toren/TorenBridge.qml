@@ -59,11 +59,7 @@ Item {
         bridge.firstRun();
     }
 
-    // The desktop rounding stays as set. Appearance.rounding is not
-    // only corner radii: it also uses those values as margins and padding,
-    // and rounding.full as "a circle". ASURA's square parts are the
-    // windows (toren/hyprland.conf), the plain bar, no screen corners, and its
-    // own bar widgets, which set their own radii.
+    // Corner radii follow the Rounded corners setting: see Appearance.rounding.
     Process {
         id: dockMarker
         command: ["sh", "-c", "m=\"$1/desktop-layout-8\"; [ -e \"$m\" ] && exit 1; mkdir -p \"$1\" && touch \"$m\"", "sh", bridge.stateDir]

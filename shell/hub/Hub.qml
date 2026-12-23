@@ -1642,7 +1642,7 @@ Rectangle {
         readonly property bool here: hub.section === "updates"
         Rectangle {
             anchors.fill: parent
-            radius: Tokens.cards ? height / 2 : Tokens.radius
+            radius: Tokens.radius
             color: Tokens.cards ? (updatesBtn.here ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2) : (ubh.hovered ? Tokens.tint16 : Tokens.tint10))
                 : (updatesBtn.here ? Tokens.bone : (ubh.hovered ? Tokens.paperLift : Tokens.paper))
             border.width: Tokens.cards ? 0 : Tokens.border
@@ -1686,7 +1686,7 @@ Rectangle {
         height: Tokens.cards ? 30 : 26
         Rectangle {
             anchors.fill: parent
-            radius: Tokens.cards ? height / 2 : Tokens.radius
+            radius: Tokens.radius
             color: Tokens.cards ? (filesPop.open ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2) : (fbh.hovered ? Tokens.tint16 : Tokens.tint10))
                 : (filesPop.open ? Tokens.bone : (fbh.hovered ? Tokens.paperLift : Tokens.paper))
             border.width: Tokens.cards ? 0 : Tokens.border

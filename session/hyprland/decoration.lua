@@ -14,6 +14,18 @@ local function palette()
 end
 local color = palette()
 
+-- Square unless Settings -> Desktop -> Look -> Rounded corners is on. The choice is
+-- the file the GTK stylesheets import; no file means the default, square.
+function TOREN_ROUNDED()
+    local config = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+    local f = io.open(config .. "/gtk-4.0/toren-corners.css", "r")
+    local text = f and f:read("*a") or "sharp-gtk"
+    if f then
+        f:close()
+    end
+    return not text:find("sharp-gtk", 1, true)
+end
+
 hl.config({
     general = {
         gaps_in = 6,
@@ -40,7 +52,7 @@ hl.config({
         orientation = "left",
     },
     decoration = {
-        rounding = 12,
+        rounding = TOREN_ROUNDED() and 12 or 0,
         rounding_power = 2,
         active_opacity = 0.98,
         inactive_opacity = 0.92,

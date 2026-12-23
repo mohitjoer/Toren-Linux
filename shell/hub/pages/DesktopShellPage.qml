@@ -28,15 +28,15 @@ Item {
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
     readonly property string path: pg.configHome + "/toren/desktop/config.json"
 
-    // Rounded app corners: kept outside config.json, in the file the GTK
+    // Rounded corners: kept outside config.json, in the file the GTK
     // stylesheets import (~/.config/gtk-N.0/toren-corners.css). It imports
-    // Toren's square-corner rules, or holds a comment when the user wants the
-    // apps' own rounded corners. toren-session writes the square one at login
+    // Toren's square-corner rules, or holds a comment when the user wants
+    // rounded corners. The desktop's panels and decoration.lua read it too. toren-session writes the square one at login
     // when the file is missing, so square is the default.
     property bool gtkRounded: false
     function cornersCss(v, rounded) {
         return rounded
-            ? "/* Toren: apps keep their own rounded corners (Settings -> Desktop -> Look). */\n"
+            ? "/* Toren: rounded corners are on (Settings -> Desktop -> Look). */\n"
             : "@import url(\"file:///usr/share/toren/apps/gtk/sharp-gtk" + v + ".css\");\n";
     }
     function setGtkRounded(rounded) {
@@ -170,6 +170,8 @@ Item {
     FileView {
         id: gtk4Corners
         path: pg.configHome + "/gtk-4.0/toren-corners.css"
+        // the panels watch this file; the windows need telling
+        onSaved: Quickshell.execDetached(["hyprctl", "reload"])
         blockLoading: true
         watchChanges: true
         printErrors: false

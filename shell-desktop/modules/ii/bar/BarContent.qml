@@ -431,7 +431,7 @@ Item { // Bar content region
                     id: layoutMark
                     implicitWidth: 24
                     implicitHeight: 24
-                    radius: 4
+                    radius: Appearance.corner(4)
                     color: layoutMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
 
                     MaterialSymbol {

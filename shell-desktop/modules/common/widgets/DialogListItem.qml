@@ -7,7 +7,7 @@ RippleButton {
     id: root
     property bool active: false
 
-    horizontalPadding: Appearance.rounding.large
+    horizontalPadding: Appearance.insets.large
     verticalPadding: 12
 
     clip: true

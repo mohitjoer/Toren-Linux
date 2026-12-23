@@ -61,6 +61,10 @@ safe_source("shell.lua")
 safe_source("monitors-auto.lua")
 safe_source("monitors-user.lua")
 safe_source("settings.lua")
+-- Rounded corners off (decoration.lua) wins over the radius picked in Settings.
+if TOREN_ROUNDED and not TOREN_ROUNDED() then
+    hl.config({ decoration = { rounding = 0 } })
+end
 safe_source("layouts.lua") -- per-workspace layouts (toren layout)
 safe_source("rebinds.lua")
 safe_source("toren.lua")

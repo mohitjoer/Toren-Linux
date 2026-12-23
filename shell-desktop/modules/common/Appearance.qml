@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.modules.common.functions
 pragma Singleton
 pragma ComponentBehavior: Bound
@@ -203,17 +204,38 @@ Singleton {
         property color colOnErrorContainer: m3colors.m3onErrorContainer
     }
 
+    // Settings -> Desktop -> Look -> Rounded corners. The choice is the file the GTK
+    // stylesheets import; Hyprland's decoration.lua reads the same one.
+    property bool square: true
+    function corner(size) { return root.square ? 0 : size }
+    FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/gtk-4.0/toren-corners.css"
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.square = text().includes("sharp-gtk")
+    }
+
+    // Corner radii only: they go to 0 with square corners. For space use `insets`.
+    // `full` stays: circles and switches are shapes, not corners.
     rounding: QtObject {
         property int unsharpen: 2
-        property int unsharpenmore: 6
-        property int verysmall: 8
-        property int small: 12
-        property int normal: 17
-        property int large: 23
-        property int verylarge: 30
+        property int unsharpenmore: root.corner(6)
+        property int verysmall: root.corner(8)
+        property int small: root.corner(12)
+        property int normal: root.corner(17)
+        property int large: root.corner(23)
+        property int verylarge: root.corner(30)
         property int full: 9999
-        property int screenRounding: large
-        property int windowRounding: 18
+        property int screenRounding: 23
+        property int windowRounding: root.corner(18)
+    }
+
+    readonly property QtObject insets: QtObject {
+        readonly property int small: 12
+        readonly property int normal: 17
+        readonly property int large: 23
     }
 
     font: QtObject {

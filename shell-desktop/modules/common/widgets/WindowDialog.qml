@@ -34,7 +34,7 @@ Rectangle {
     }
 
     property real dialogRadius: 0
-    property real dialogPadding: Appearance.rounding.large
+    property real dialogPadding: Appearance.insets.large
 
     radius: 0
 

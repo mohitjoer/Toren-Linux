@@ -167,7 +167,7 @@ RippleButton {
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: 38
             implicitHeight: 38
-            radius: 8
+            radius: Appearance.corner(8)
             color: root.selected
                 ? ColorUtils.transparentize(Appearance.colors.colOnPrimaryContainer, 0.9)
                 : Appearance.colors.colLayer1
@@ -395,7 +395,7 @@ RippleButton {
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: actionPillRow.implicitWidth + 14
             implicitHeight: 24
-            radius: 6
+            radius: Appearance.corner(6)
             color: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.85)
             border.width: 1
             border.color: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.6)

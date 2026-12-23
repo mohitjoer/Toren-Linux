@@ -190,7 +190,7 @@ Item { // Wrapper
         clip: true
         implicitWidth: root.launcherWidth
         implicitHeight: columnLayout.implicitHeight
-        radius: 4
+        radius: Appearance.corner(4)
         color: Appearance.colors.colLayer0
         border.width: 1
         border.color: Appearance.colors.colLayer0Border
@@ -599,7 +599,7 @@ Item { // Wrapper
                         Rectangle {
                             implicitWidth: 18
                             implicitHeight: 18
-                            radius: 4
+                            radius: Appearance.corner(4)
                             color: Appearance.colors.colLayer1
                             border.width: 1
                             border.color: Appearance.colors.colLayer0Border
@@ -613,7 +613,7 @@ Item { // Wrapper
                         Rectangle {
                             implicitWidth: 18
                             implicitHeight: 18
-                            radius: 4
+                            radius: Appearance.corner(4)
                             color: Appearance.colors.colLayer1
                             border.width: 1
                             border.color: Appearance.colors.colLayer0Border
@@ -636,7 +636,7 @@ Item { // Wrapper
                         Rectangle {
                             implicitWidth: 20
                             implicitHeight: 18
-                            radius: 4
+                            radius: Appearance.corner(4)
                             color: Appearance.colors.colLayer1
                             border.width: 1
                             border.color: Appearance.colors.colLayer0Border
@@ -659,7 +659,7 @@ Item { // Wrapper
                         Rectangle {
                             implicitWidth: 28
                             implicitHeight: 18
-                            radius: 4
+                            radius: Appearance.corner(4)
                             color: Appearance.colors.colLayer1
                             border.width: 1
                             border.color: Appearance.colors.colLayer0Border
