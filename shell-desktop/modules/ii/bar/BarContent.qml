@@ -30,10 +30,6 @@ Item { // Bar content region
         "tile": "dashboard", "scroll": "view_week", "master": "view_quilt",
         "monocle": "crop_square", "float": "filter_none"
     })
-    readonly property var layoutNameMap: ({
-        "tile": "Tiling", "scroll": "Scrolling", "master": "Master",
-        "monocle": "Monocle", "float": "Floating"
-    })
     FileView {
         path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/layouts.json"
         watchChanges: true
@@ -448,11 +444,6 @@ Item { // Bar content region
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton
                         onClicked: Quickshell.execDetached(["toren", "layout", "next"])
-                    }
-
-                    StyledToolTip {
-                        extraVisibleCondition: layoutMouse.containsMouse
-                        text: Translation.tr("%1 layout. Click for the next one").arg(root.layoutNameMap[root.activeLayout] ?? "")
                     }
                 }
             }
