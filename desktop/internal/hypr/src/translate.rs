@@ -53,6 +53,8 @@ fn fixed_shortest(f: f64) -> String {
 }
 
 fn format_lua_key(k: &str) -> String {
+    // Hyprland's Lua config spells these two with underscores.
+    match k { "tap-to-click" => return "tap_to_click".into(), "tap-and-drag" => return "tap_and_drag".into(), _ => {} }
     let mut chars = k.chars();
     let Some(first) = chars.next() else { return "[\"\"]".into() };
     if !(first.is_alphabetic() || first == '_') || chars.any(|c| !(c.is_alphabetic() || c.is_ascii_digit() || c == '_')) {

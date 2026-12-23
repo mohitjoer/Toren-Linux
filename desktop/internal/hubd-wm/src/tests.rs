@@ -357,6 +357,31 @@ fn everything() -> Overrides {
     o
 }
 
+// One key Lua cannot parse loses the whole file, and with it every saved
+// setting, so no option may be written with a bare dash in its name.
+#[test]
+fn generated_lua_keys_parse() {
+    let _sb = Sandbox::new();
+    let got = gen_settings_lua(&everything(), false);
+    assert!(got.contains("tap_to_click = "), "{got}");
+    assert!(got.contains("tap_and_drag = "), "{got}");
+    for line in got.lines().map(str::trim) {
+        let Some((key, _)) = line.split_once(" = ") else { continue };
+        if key.contains(|c: char| c == '(' || c == '{' || c == '"') {
+            continue;
+        }
+        assert!(
+            key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
+            "not a Lua name: {line}"
+        );
+    }
+    // Hyprland has no such options; the hl.animation lines carry them.
+    assert!(!got.contains("windows_move = "), "{got}");
+    assert!(!got.contains("windowsIn = "), "{got}");
+    assert!(got.contains("leaf = \"windowsMove\""), "{got}");
+    assert!(got.contains("leaf = \"windowsIn\""), "{got}");
+}
+
 #[test]
 fn generated_settings_are_valid_hyprlang() {
     let sb = Sandbox::new();

@@ -57,6 +57,25 @@ impl HlOpts {
     }
 }
 
+/// An option name as a key in a Lua table. Hyprland's Lua config spells the
+/// touchpad options with underscores, where hyprlang has dashes. Anything else
+/// that is not a plain Lua name is quoted: written bare, one such key is a
+/// syntax error, and the whole settings file is lost with it.
+fn lua_option_key(name: &str) -> String {
+    match name {
+        "tap-to-click" => return "tap_to_click".into(),
+        "tap-and-drag" => return "tap_and_drag".into(),
+        _ => {}
+    }
+    let plain = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if plain {
+        name.into()
+    } else {
+        format!("[{}]", toren_hypr::quote_lua(name))
+    }
+}
+
 #[derive(Default)]
 struct HlNode {
     name: String,
@@ -121,20 +140,20 @@ impl HlNode {
             if it.kid.is_none() {
                 let v = &it.val;
                 if v == "true" || v == "false" {
-                    b.push_str(&format!("{pad}{} = {v},\n", it.key));
+                    b.push_str(&format!("{pad}{} = {v},\n", lua_option_key(&it.key)));
                 } else if v.parse::<f64>().is_ok() {
-                    b.push_str(&format!("{pad}{} = {v},\n", it.key));
+                    b.push_str(&format!("{pad}{} = {v},\n", lua_option_key(&it.key)));
                 } else {
                     b.push_str(&format!(
                         "{pad}{} = {},\n",
-                        it.key,
+                        lua_option_key(&it.key),
                         toren_hypr::quote_lua(v)
                     ));
                 }
                 continue;
             }
             let kid = it.kid.as_ref().unwrap();
-            b.push_str(&format!("{pad}{} = {{\n", kid.name));
+            b.push_str(&format!("{pad}{} = {{\n", lua_option_key(&kid.name)));
             kid.render_lua(b, depth + 1);
             b.push_str(&format!("{pad}}},\n"));
         }
@@ -680,22 +699,6 @@ pub fn diff_options(o: &Overrides, follow: bool) -> HlOpts {
         out.set_bool("animations:enabled", false);
     }
     out.extend(scrolling_options(o));
-    if a.wobbly_windows {
-        out.set_int("animations:windows_move", 1);
-    }
-    match a.window_style.as_str() {
-        "slide" | "gnomed" => {
-            out.set_raw(
-                "animation:windowsIn",
-                format!("1,2,default,{}", a.window_style),
-            );
-            out.set_raw(
-                "animation:windowsOut",
-                format!("1,2,default,{}", a.window_style),
-            );
-        }
-        _ => {}
-    }
     out
 }
 
@@ -785,22 +788,6 @@ pub fn full_options(o: &Overrides, follow: bool) -> HlOpts {
     out.set_bool("gestures:workspace_swipe_create_new", inn.swipe_create_new);
     out.set_int("gestures:workspace_swipe_distance", inn.swipe_distance);
     out.set_bool("animations:enabled", a.animations);
-    if a.wobbly_windows {
-        out.set_int("animations:windows_move", 1);
-    }
-    match a.window_style.as_str() {
-        "slide" | "gnomed" => {
-            out.set_raw(
-                "animation:windowsIn",
-                format!("1,2,default,{}", a.window_style),
-            );
-            out.set_raw(
-                "animation:windowsOut",
-                format!("1,2,default,{}", a.window_style),
-            );
-        }
-        _ => {}
-    }
     out.set_bool("dwindle:preserve_split", dw.preserve_split);
     out.set_bool("dwindle:smart_split", dw.smart_split);
     out.set_bool("dwindle:smart_resizing", dw.smart_resizing);
