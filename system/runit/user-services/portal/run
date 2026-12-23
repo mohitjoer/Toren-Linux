@@ -110,4 +110,7 @@ if [ -z "$EXE" ]; then
 	echo "xdg-desktop-portal not found" >&2
 	exit 1
 fi
-exec "$EXE"
+# An app that asks for a portal before this point makes D-Bus start a dispatcher of
+# its own. Take over from it: without --replace this one finds the name taken and
+# quits, and runit starts it again every second for the whole session.
+exec "$EXE" --replace
