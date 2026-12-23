@@ -308,6 +308,34 @@ Item { // Bar content region
                         }
                     }
 
+                    MaterialSymbol { // Power profile: click for the next one
+                        id: powerProfileIcon
+                        Layout.alignment: Qt.AlignVCenter
+                        readonly property int profile: PowerProfileService.profile
+                        text: profile === PowerProfile.PowerSaver ? "energy_savings_leaf"
+                            : profile === PowerProfile.Performance ? "local_fire_department" : "airwave"
+                        iconSize: 16
+                        fill: 1
+                        color: profile === PowerProfile.Performance || powerProfileMouse.containsMouse
+                            ? Appearance.colors.colPrimary : rightSidebarButton.colText
+
+                        MouseArea {
+                            id: powerProfileMouse
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: PowerProfileService.cycle()
+                        }
+                        StyledToolTip {
+                            extraVisibleCondition: powerProfileMouse.containsMouse
+                            text: Translation.tr("Power profile: %1. Click to change").arg(
+                                powerProfileIcon.profile === PowerProfile.PowerSaver ? Translation.tr("Battery saver")
+                                : powerProfileIcon.profile === PowerProfile.Performance ? Translation.tr("Performance")
+                                : Translation.tr("Balanced"))
+                        }
+                    }
+
                     RowLayout { // Battery: a ring, then the figure
                         id: batteryGroup
                         visible: Battery.available
