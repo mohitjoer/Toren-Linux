@@ -49,7 +49,7 @@ MouseArea {
         StyledText {
             anchors.horizontalCenter: parent.horizontalCenter
             text: DateTime.time
-            color: "#f2f2f2"
+            color: Appearance.m3colors.m3primaryFixed // light in both modes, for the scrim
             font.pixelSize: Math.round(root.height * 0.1)
             font.weight: Font.Light
         }
@@ -57,7 +57,7 @@ MouseArea {
         StyledText {
             anchors.horizontalCenter: parent.horizontalCenter
             text: DateTime.collapsedCalendarFormat
-            color: "#d9d9d9"
+            color: Appearance.m3colors.m3secondaryFixedDim
             font.pixelSize: Math.max(14, Math.round(root.height * 0.022))
             font.weight: Font.Light
         }
