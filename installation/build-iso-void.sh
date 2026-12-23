@@ -1306,9 +1306,6 @@ mkdir -p "$ROOTFS/home/toren/.config/toren" \
          "$ROOTFS/etc/skel/.config/toren"
 mkdir -p "$ROOTFS/home/toren/Desktop"
 chown -R toren:toren "$ROOTFS/home/toren/Desktop" 2>/dev/null || true
-if [ -f "$ROOTFS/usr/share/applications/nemo.desktop" ]; then
-	sed -i 's/^Name=.*/Name=Files/' "$ROOTFS/usr/share/applications/nemo.desktop"
-fi
 if [ -d "$ROOTFS/usr/share/toren" ]; then
 	cp -a "$ROOTFS/usr/share/toren"/* "$ROOTFS/home/toren/.config/toren/"
 	cp -a "$ROOTFS/usr/share/toren"/* "$ROOTFS/etc/skel/.config/toren/"

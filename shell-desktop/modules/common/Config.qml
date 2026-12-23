@@ -332,7 +332,7 @@ Singleton {
             }
 
             property JsonObject launcher: JsonObject {
-                property list<string> pinnedApps: [ "org.kde.dolphin", "kitty", "cmake-gui"]
+                property list<string> pinnedApps: [ "toren-yazi", "com.mitchellh.ghostty", "chromium"]
             }
 
             property JsonObject light: JsonObject {

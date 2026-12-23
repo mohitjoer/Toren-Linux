@@ -1015,9 +1015,9 @@ ApplicationWindow {
 
                                 AppToolCard {
                                     iconName: "folder_open"
-                                    titleText: "Thunar"
+                                    titleText: "Toren Files"
                                     badgeText: Translation.tr("Files")
-                                    descText: Translation.tr("Lightweight file manager with archive plugins")
+                                    descText: Translation.tr("Browse, open and organize your files")
                                     command: ["toren-app", "files"]
                                 }
 
