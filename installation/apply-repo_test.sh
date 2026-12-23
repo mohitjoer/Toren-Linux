@@ -72,4 +72,5 @@ for f in shell-desktop/settings.qml shell-desktop/modules/settings; do
 done
 [ -L "$T/root/usr/share/toren/shell-desktop/asura" ] || { echo "apply-repo_test: the ISO's asura symlink was removed" >&2; exit 1; }
 [ -x "$T/root/usr/bin/toren-session" ] || { echo "apply-repo_test: toren-session is not executable" >&2; exit 1; }
+grep -qx 'preserve=/usr/lib/os-release' "$T/root/etc/xbps.d/toren.conf" || { echo "apply-repo_test: a base-files update would rename the system to Void" >&2; exit 1; }
 echo "apply-repo_test: ok"
