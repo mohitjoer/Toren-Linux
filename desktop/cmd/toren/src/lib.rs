@@ -18,6 +18,7 @@ pub mod channel_follow;
 pub mod clipboard;
 pub mod config;
 pub mod doctor;
+pub mod doctor_checks;
 pub mod doctor_json;
 pub mod fingerprint;
 pub mod flags;

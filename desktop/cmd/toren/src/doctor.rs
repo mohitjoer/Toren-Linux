@@ -16,6 +16,10 @@ use toren_runner::{exec, reason, Runner};
 
 use crate::adopt::AdoptState;
 use crate::config::settings_catalogue;
+use crate::doctor_checks::{
+    app_colours, changed_here, gpu_drivers, ghostty_palette_overridden, missing_quirk_parts,
+    power_mismatch, service_process,
+};
 use crate::doctor_json::doctor_json;
 use crate::fingerprint::{fprint_block_begin, has_supported_fingerprint_reader};
 use crate::flags::{new_flags, parse_flags};
@@ -102,6 +106,13 @@ pub fn toren_doctor(args: &[String]) -> i32 {
                 "{} {reason} file(s) — `toren materialize` fixes them, and your edits are preserved",
                 counts[reason]
             );
+        }
+    }
+    let mine = changed_here(&paths, &findings);
+    if !mine.is_empty() {
+        println!("  {} of them changed here after the base was installed; materialize puts the installed version back:", mine.len());
+        for path in mine {
+            println!("    {path}");
         }
     }
     if counts.get(DRIFT_USER_EDIT).copied().unwrap_or(0) > 0 {
@@ -594,6 +605,24 @@ pub fn report_desktop_shell(root: &str, run: &dyn Runner) -> i32 {
         Ok(info) if info.len() > 0 => println!("  {:<18} generated from the wallpaper", "palette"),
         _ => println!("  {:<18} none generated yet: the desktop uses default colours (Super+Shift+W picks a wallpaper and makes one)", "palette"),
     }
+    let config = env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| format!("{home}/.config"));
+    match app_colours(&colors, Path::new(&config)) {
+        None => {}
+        Some(old) if old.is_empty() => println!("  {:<18} terminal, btop, Qt and KDE files carry the palette", "app colours"),
+        Some(old) => {
+            problems += 1;
+            println!("  {:<18} not the wallpaper's: {}", "app colours", old.join(", "));
+            println!("  {:<18} bash {dir}/scripts/colors/applycolor.sh", "fix");
+        }
+    }
+    if ghostty_palette_overridden(&fs::read_to_string(Path::new(&config).join("ghostty/config")).unwrap_or_default()) {
+        problems += 1;
+        println!("  {:<18} ~/.config/ghostty/config loads the shipped config after yours, so its grey colours win", "ghostty");
+        println!("  {:<18} move the /usr/share/toren/apps/ghostty/config line above the ~/.config/toren one", "fix");
+    }
     let look = fs::read_to_string(Path::new(&home).join(".config/toren/hyprland/shell.conf")).unwrap_or_default();
     if look.contains("shell-desktop") {
         println!("  {:<18} desktop compositor look is loaded", "compositor look");
@@ -734,8 +763,9 @@ fn quickshell_log_path() -> String {
 }
 
 fn plugin_slot_broken(host: &str, enabled_on: &HashMap<String, String>) -> bool {
+    // Nothing chosen: the slot shows its built-in, which is the default.
     let Some(id) = enabled_on.get(host) else {
-        return true;
+        return false;
     };
     if id.is_empty() || !plugin_id_exists(id) {
         return true;
@@ -796,12 +826,12 @@ pub fn report_plugins(_root: &str, fix: bool) -> i32 {
         if plugin_slot_broken(host, &enabled_on) {
             let msg = if *host == "slot:lock" {
                 format!(
-                    "slot {host} is empty or broken; the lock must never be empty or broken, so it falls back to the built-in {}",
+                    "slot {host} is broken; the lock must never be empty or broken, so it falls back to the built-in {}",
                     def.id
                 )
             } else {
                 format!(
-                    "slot {host} is empty or broken; falls back to the built-in {}",
+                    "slot {host} is broken; falls back to the built-in {}",
                     def.id
                 )
             };
@@ -1202,7 +1232,54 @@ pub fn report_runit_services(root: &str) -> i32 {
         }
     }
     println!("  all {count} runit user service(s) configured and executable");
-    EXIT_OK
+    if !root.is_empty() {
+        return EXIT_OK;
+    }
+    let config = env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| format!("{}/.config", home_dir()));
+    let failing = failing_user_services(&Path::new(&config).join("service"), &|dir| {
+        Command::new("sv")
+            .arg("status")
+            .arg(dir)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
+    });
+    for (svc, state) in &failing {
+        if *state == SvState::Flapping {
+            println!("  {svc:<18} RESTARTING: it keeps quitting and runit starts it again");
+        } else {
+            println!("  {svc:<18} stopped (start: sv up ~/.config/service/{svc})");
+        }
+    }
+    if failing.is_empty() {
+        println!("  none of them is stopped or restarting");
+        return EXIT_OK;
+    }
+    EXIT_FAIL
+}
+
+/// The enabled user services that are not up. One with a `down` file is meant to be
+/// started by hand, so it does not count.
+pub fn failing_user_services(dir: &Path, status: &dyn Fn(&Path) -> String) -> Vec<(String, SvState)> {
+    let mut failing = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return failing;
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        if !path.join("run").exists() || path.join("down").exists() {
+            continue;
+        }
+        let state = parse_sv_status(&status(&path));
+        if state == SvState::Flapping || state == SvState::Stopped {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            failing.push((name, state));
+        }
+    }
+    failing.sort_by(|a, b| a.0.cmp(&b.0));
+    failing
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1272,7 +1349,11 @@ pub fn report_core_services(root: &str, fix: bool) -> i32 {
         if st == SvState::Unknown || (st == SvState::Missing && euid() != 0) {
             if enabled(svc) {
                 if euid() != 0 {
-                    return SvState::EnabledUnverified;
+                    return match service_process(Path::new("/proc"), svc) {
+                        Some(true) => SvState::Running,
+                        Some(false) => SvState::Stopped,
+                        None => SvState::EnabledUnverified,
+                    };
                 }
                 return SvState::Running;
             }
@@ -1578,6 +1659,27 @@ pub fn report_hardware_power(root: &str, fix: bool) -> i32 {
             }
         }
     }
+    for (dev, driver) in gpu_drivers(&join_root(root, "/sys/bus/pci/devices")) {
+        match driver.as_str() {
+            "nouveau" => println!("  • GPU {dev} runs on nouveau, the basic open driver: no CUDA, and usually much slower than the nvidia package"),
+            "" => {
+                problems += 1;
+                println!("  • GPU {dev} has no driver loaded");
+            }
+            _ => println!("  • GPU {dev} driver: {driver}"),
+        }
+    }
+    if root.is_empty() {
+        if !crate::power::sysd_answers() {
+            problems += 1;
+            println!("  • Power profiles: toren-sysd does not answer, so the profile cannot be changed (sudo sv restart toren-sysd)");
+        } else if let Some(why) = power_mismatch(Path::new("/sys")) {
+            problems += 1;
+            println!("  • Power profiles: {why} (toren power profile balanced)");
+        } else {
+            println!("  • Power profiles: toren-sysd answers, and the CPU settings match the profile");
+        }
+    }
     if !nvidia_found {
         println!("  • NVIDIA GPU: not present (Intel/AMD/integrated graphics)");
     }
@@ -1799,6 +1901,7 @@ pub fn report_hardware_quirks(root: &str) -> i32 {
         return EXIT_OK;
     }
     let mut all_applied = true;
+    let mut missing = false;
     for m in &matched {
         let status = if applied_map.get(&m.def.id).copied().unwrap_or(false) {
             "applied"
@@ -1813,17 +1916,37 @@ pub fn report_hardware_quirks(root: &str) -> i32 {
             m.def.id
         );
     }
+    if root.is_empty() {
+        if let Some(state) = &applied {
+            let (packages, files) = missing_quirk_parts(state, &crate::sys::sv_installed);
+            if !packages.is_empty() {
+                missing = true;
+                println!("  missing package   {}", packages.join(", "));
+                println!("  fix               sudo xbps-install -S {}", packages.join(" "));
+            }
+            if !files.is_empty() {
+                missing = true;
+                println!("  missing file      {}", files.join(", "));
+                println!("  fix               run 'toren hardware quirks apply'");
+            }
+        }
+    }
     if !stale.is_empty() {
         println!(
             "  stale applied     {} (no longer matches current hardware)",
             stale.join(", ")
         );
         println!("  fix               run 'toren hardware quirks remove' or 'toren hardware quirks apply' to re-sync");
+    } else if missing {
+        println!("  status            applied, but parts are missing");
     } else if all_applied {
         println!("  status            applied and active");
     } else {
         println!("  status            available (unapplied layers detected)");
         println!("  fix               run 'toren hardware quirks apply' to apply all matched hardware layers");
+    }
+    if missing {
+        return EXIT_FAIL;
     }
     EXIT_OK
 }

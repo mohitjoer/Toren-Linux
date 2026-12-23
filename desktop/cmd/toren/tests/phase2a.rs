@@ -1428,17 +1428,36 @@ const PLUGIN_TEST_OLD_INTERFACE_MANIFEST: &str = r#"{
 }"#;
 
 #[test]
-fn report_plugins_empty_slots() {
+fn report_plugins_unset_slots_are_the_default() {
     let _g = lock();
     plugin_test_env();
     let (out, code) = capture_stdout(|| report_plugins("", false));
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("problem"), "{out}");
+}
+
+#[test]
+fn report_plugins_broken_slot() {
+    let _g = lock();
+    plugin_test_env();
+    plugin_test_break_slots();
+    let (out, code) = capture_stdout(|| report_plugins("", false));
     assert_eq!(code, 1, "{out}");
-    assert!(
-        out.contains("slot:bar is empty or broken; falls back to the built-in toren-bar-ii"),
-        "{out}"
-    );
+    assert!(out.contains("slot:bar is broken; falls back to the built-in toren-bar-ii"), "{out}");
     assert!(out.contains("the lock must never be empty or broken"), "{out}");
     assert!(out.contains("toren plugin enable toren-lock-ii"), "{out}");
+    assert!(!out.contains("slot:osd"), "{out}");
+}
+
+/// Put a plugin that is not installed on the bar and the lock.
+fn plugin_test_break_slots() {
+    let path = plugin_config_file();
+    fs::create_dir_all(std::path::Path::new(&path).parent().unwrap()).unwrap();
+    fs::write(
+        path,
+        r#"{"gone-bar":{"enabled":true,"host":"slot:bar"},"gone-lock":{"enabled":true,"host":"slot:lock"}}"#,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -1488,22 +1507,37 @@ fn report_plugins_duplicate_id() {
 fn report_plugins_fix_resets_slot() {
     let _g = lock();
     plugin_test_env();
+    plugin_test_break_slots();
     let _ = capture_stdout(|| report_plugins("", true));
     let body = fs::read(plugin_config_file()).unwrap();
     let state: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    for id in [
-        "toren-bar-ii",
-        "toren-background-ii",
-        "toren-lock-ii",
-        "toren-launcher-ii",
-        "toren-notifications-ii",
-        "toren-osd-ii",
-        "toren-session-ii",
-    ] {
+    for id in ["toren-bar-ii", "toren-lock-ii"] {
         assert_eq!(state[id]["enabled"], true, "after fix, {id} is not enabled: {state}");
     }
-    let (out, code) = capture_stdout(|| report_plugins("", false));
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(state["gone-bar"]["enabled"], false, "{state}");
+    let (out, _) = capture_stdout(|| report_plugins("", false));
+    assert!(!out.contains("is broken"), "{out}");
+}
+
+// --- user services ---
+
+#[test]
+fn failing_user_services_are_named() {
+    let dir = tempdir();
+    for svc in ["dbus", "portal", "manual", "stopped"] {
+        fs::create_dir_all(dir.join(svc)).unwrap();
+        fs::write(dir.join(svc).join("run"), "#!/bin/sh\n").unwrap();
+    }
+    fs::write(dir.join("manual/down"), "").unwrap();
+    let got = toren::doctor::failing_user_services(&dir, &|p: &std::path::Path| {
+        match p.file_name().unwrap().to_str().unwrap() {
+            "dbus" => "run: dbus: (pid 1) 8057s".into(),
+            "portal" => "down: portal: 0s, normally up, want up".into(),
+            _ => "down: other: 9s, normally up".into(),
+        }
+    });
+    let names: Vec<_> = got.iter().map(|(n, s)| format!("{n} {s:?}")).collect();
+    assert_eq!(names, ["portal Flapping", "stopped Stopped"]);
 }
 
 // --- fingerprint ---

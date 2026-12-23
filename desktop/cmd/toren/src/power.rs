@@ -348,3 +348,17 @@ pub fn apply_via_sysd(_gov: &str, _epp: &str, profile: &str) -> bool {
         .and_then(|v| v.get("status").and_then(|s| s.as_str()).map(|s| s == "ok"))
         .unwrap_or(false)
 }
+
+/// Whether toren-sysd, which applies the profiles, answers on its socket.
+pub fn sysd_answers() -> bool {
+    let Ok(mut conn) = UnixStream::connect(sysd_socket_path()) else {
+        return false;
+    };
+    let _ = conn.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = conn.set_write_timeout(Some(Duration::from_secs(2)));
+    if conn.write_all(b"{\"action\":\"ping\"}\n").is_err() {
+        return false;
+    }
+    let mut resp = String::new();
+    BufReader::new(conn).read_line(&mut resp).is_ok() && resp.contains("\"status\"")
+}
