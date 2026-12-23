@@ -262,6 +262,15 @@ fn ipc_discovery_and_usage() {
     assert!(quickshell_path_arg(&["quickshell".into(), "--path".into()]).is_none());
 
     assert!(pick_shell_instance(&[]).is_err());
+    // a test copy from a checkout does not take the shortcuts away
+    assert_eq!(
+        pick_shell_instance(&[
+            "/home/me/Toren-Linux/shell-desktop".into(),
+            "/usr/share/toren/shell-desktop".into(),
+        ])
+        .unwrap(),
+        "/usr/share/toren/shell-desktop"
+    );
     assert_eq!(
         pick_shell_instance(&["/usr/share/toren/shell".into()]).unwrap(),
         "/usr/share/toren/shell"

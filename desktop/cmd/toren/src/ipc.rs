@@ -9,6 +9,9 @@ use std::sync::Mutex;
 use crate::helpers::{look_path, EXIT_FAIL, EXIT_OK, EXIT_USAGE};
 use crate::usage::IPC_USAGE;
 
+/// Where the packaged desktop runs from.
+const INSTALLED_SHELL: &str = "/usr/share/toren/shell-desktop";
+
 type IpcExec = fn(&[String]) -> Result<(), String>;
 
 fn default_ipc_exec(cmdline: &[String]) -> Result<(), String> {
@@ -180,6 +183,9 @@ pub fn pick_shell_instance(paths: &[String]) -> Result<String, String> {
     match shells.len() {
         0 => Err("no instance of the shell is running; the call would reach nothing, so it is not made".into()),
         1 => Ok(shells[0].clone()),
+        // The installed desktop is the one on the screen; a second copy is a test
+        // run from a checkout, and must not leave every shortcut dead.
+        _ if shells.iter().any(|p| p == INSTALLED_SHELL) => Ok(INSTALLED_SHELL.into()),
         _ => {
             let preferred: Vec<_> = shells
                 .iter()
