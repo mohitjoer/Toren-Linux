@@ -92,7 +92,7 @@ put migrations /usr/share/toren/migrations
 for f in "$ROOT"/usr/share/toren/migrations/*/*.sh; do
 	[ -f "$f" ] && chmod 0755 "$f"
 done
-put desktop/catalog /usr/share/toren/store/catalog
+put_mirror desktop/catalog /usr/share/toren/store/catalog
 put system/runit/user-services /usr/share/toren/runit/services
 put system/hardware/models /usr/share/toren/hardware/models
 put system/hardware/components /usr/share/toren/hardware/components
