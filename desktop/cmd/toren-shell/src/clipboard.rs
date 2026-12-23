@@ -40,12 +40,17 @@ pub struct ClipEntry {
     pub starred: bool,
     #[serde(skip)]
     pub hash: u64,
-    #[serde(skip)]
+    /// When it was copied. Streamed as `ts`, in milliseconds.
+    #[serde(rename = "ts", serialize_with = "as_millis", skip_deserializing)]
     pub ts_nanos: u128,
     #[serde(skip)]
     pub data: Vec<u8>,
     #[serde(skip)]
     pub thumb_bytes: usize,
+}
+
+fn as_millis<S: serde::Serializer>(nanos: &u128, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_u64((nanos / 1_000_000) as u64)
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -582,7 +587,9 @@ pub fn classify_clip(mime: &str, data: &[u8]) -> (String, String, Option<Vec<u8>
         return ("text".into(), preview, None, 0, 0);
     }
     if mime.starts_with("image/") {
-        if let Some((t, w, h)) = thumbnail_png(data, CLIP_THUMBNAIL_SIZE) {
+        let thumb = thumbnail_png(data, CLIP_THUMBNAIL_SIZE)
+            .or_else(|| thumbnail_png(&png_from_any(data)?, CLIP_THUMBNAIL_SIZE));
+        if let Some((t, w, h)) = thumb {
             return ("image".into(), String::new(), Some(t), w, h);
         }
         return ("binary".into(), String::new(), None, 0, 0);
@@ -731,6 +738,9 @@ impl ClipState {
         loop {
             let mut cmd = Command::new("wl-paste");
             cmd.args(["--watch", &self_s, "__clip-ingest"]);
+            // wl-paste guesses the type it wants from the name of its output file:
+            // the daemon's log ends in .log, so it watched text and skipped images.
+            cmd.stdout(Stdio::null());
             unsafe {
                 cmd.pre_exec(|| {
                     libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
@@ -855,6 +865,10 @@ pub fn run_clip_ingest() {
         thread::sleep(Duration::from_secs(5));
         std::process::exit(0);
     });
+    // wl-paste --watch pipes the copied data in here. The app that owns it serves
+    // one reader at a time, so an unread pipe (anything over 64 KB) would block
+    // the reads below.
+    thread::spawn(|| std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink()));
     if let Ok(st) = std::env::var("CLIPBOARD_STATE") {
         if st == "clear" || st == "sensitive" {
             return;
@@ -932,6 +946,27 @@ pub fn clip_copy(d: &Daemon, cmd: &str) -> String {
 }
 
 // ── PNG codec (no extra crates) ─────────────────────────────────────────────
+
+/// Converts what `decode_png` cannot read (JPEG, WebP, unusual PNGs) with
+/// ImageMagick, so every copied picture gets a thumbnail.
+fn png_from_any(data: &[u8]) -> Option<Vec<u8>> {
+    let size = format!("{CLIP_THUMBNAIL_SIZE}x{CLIP_THUMBNAIL_SIZE}>");
+    let mut child = Command::new("magick")
+        .args(["-[0]", "-thumbnail", &size, "-depth", "8", "-interlace", "none", "PNG32:-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdin = child.stdin.take()?;
+    let input = data.to_vec();
+    let writer = thread::spawn(move || {
+        let _ = stdin.write_all(&input);
+    });
+    let out = child.wait_with_output().ok()?;
+    let _ = writer.join();
+    out.status.success().then_some(out.stdout)
+}
 
 fn thumbnail_png(data: &[u8], max: i32) -> Option<(Vec<u8>, i32, i32)> {
     let (w, h, rgba) = decode_png(data)?;
@@ -1510,6 +1545,17 @@ mod tests {
         assert_eq!(kind, "binary");
         assert!(thumb.is_none());
         assert_eq!(classify_clip("application/pdf", b"%PDF").0, "binary");
+    }
+
+    #[test]
+    fn jpeg_gets_a_thumbnail() {
+        let jpeg = Command::new("magick")
+            .args(["-size", "8x6", "xc:red", "jpg:-"])
+            .output();
+        let Ok(jpeg) = jpeg else { return };
+        let (kind, _, thumb, w, h) = classify_clip("image/jpeg", &jpeg.stdout);
+        assert_eq!((kind.as_str(), w, h), ("image", 8, 6));
+        assert!(thumb.is_some());
     }
 
     #[test]

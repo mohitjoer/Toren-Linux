@@ -778,6 +778,8 @@ pub fn send_command(line: &str) -> Result<(), String> {
     let _ = conn.set_read_timeout(Some(Duration::from_secs(45)));
     let _ = conn.set_write_timeout(Some(Duration::from_secs(45)));
     writeln!(conn, "{line}").map_err(|e| e.to_string())?;
+    // A `call` connection stays open for more calls until this side is done.
+    let _ = conn.shutdown(std::net::Shutdown::Write);
     let mut data = Vec::new();
     conn.read_to_end(&mut data).map_err(|e| {
         if data.is_empty() {

@@ -11,6 +11,7 @@ Singleton {
     id: root
     property bool barOpen: true
     property bool calendarOpen: false
+    property bool clipboardOpen: false
     property bool crosshairOpen: false
     property bool sidebarLeftOpen: false
     property bool sidebarRightOpen: false

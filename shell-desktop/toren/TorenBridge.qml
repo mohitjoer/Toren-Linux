@@ -159,7 +159,7 @@ Item {
                 GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
                 break;
             case "clipboard":
-                bridge.callSelf("search", "clipboardToggle");
+                GlobalStates.clipboardOpen = !GlobalStates.clipboardOpen;
                 break;
             case "screenshot":
                 bridge.callSelf("region", "screenshot");

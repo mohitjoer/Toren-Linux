@@ -25,7 +25,7 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 | Ctrl+Alt+Delete              | `session`                              | session menu                      |
 | Super+Shift+T                | `ocr`                                  | region selector, text recognition |
 | Super+K                      | `toggleCheatsheet`                     | cheatsheet                        |
-| Super+Ctrl+V                 | `toggleSurface clipboard`              | overview, clipboard search        |
+| Super+Shift+C, Super+Ctrl+V  | `toggleSurface clipboard`              | clipboard history, text and images |
 
 ## Toren's own pieces here
 
