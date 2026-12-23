@@ -290,12 +290,16 @@ fn is_user_config(relative: &str) -> bool {
         return true;
     }
     if parts[0] == "hyprland" && parts.len() == 2 {
-        match parts[1] {
-            "monitors-auto.conf" | "monitors-user.conf" | "settings.conf" | "rebinds.conf"
-            | "toren.conf" | "user.conf" | "shell.conf" | "vm-perf.conf" | "layouts.lua" => {
-                return true;
-            }
-            _ => {}
+        // Each has a hyprlang and a Lua form; an update must keep both.
+        let name = parts[1]
+            .strip_suffix(".conf")
+            .or_else(|| parts[1].strip_suffix(".lua"));
+        if let Some(
+            "monitors-auto" | "monitors-user" | "settings" | "rebinds" | "toren" | "user"
+            | "shell" | "vm-perf" | "layouts" | "gpu",
+        ) = name
+        {
+            return true;
         }
     }
     if parts.len() == 1 {

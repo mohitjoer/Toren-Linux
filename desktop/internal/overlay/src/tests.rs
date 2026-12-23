@@ -285,6 +285,31 @@ fn doctor_never_writes() {
 }
 
 #[test]
+fn materialize_keeps_the_users_hyprland_files_in_both_forms() {
+    let m = Machine::new();
+    m.base_file("hyprland/binds.lua", "shipped\n");
+    let dir = Path::new(&m.paths.config).join("hyprland");
+    let names = [
+        "monitors-auto", "monitors-user", "settings", "rebinds", "toren", "user", "shell",
+        "vm-perf", "layouts", "gpu",
+    ];
+    for name in names {
+        for ext in ["conf", "lua"] {
+            m.write(dir.join(format!("{name}.{ext}")), "mine\n");
+        }
+    }
+    m.write(dir.join("leftover.lua"), "old\n");
+    materialize(&m.paths).unwrap();
+    for name in names {
+        for ext in ["conf", "lua"] {
+            let path = dir.join(format!("{name}.{ext}"));
+            assert!(path.exists(), "an update deleted {}", path.display());
+        }
+    }
+    assert!(!dir.join("leftover.lua").exists());
+}
+
+#[test]
 fn materialize_prunes_orphans_preserving_user_config() {
     let m = Machine::new();
     m.base_file("shipped.conf", "base\n");
