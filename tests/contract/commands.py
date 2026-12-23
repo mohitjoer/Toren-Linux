@@ -49,7 +49,7 @@ ALIAS = {
     "fwupdmgr": ["fwupd"], "fprintd-list": ["fprintd"], "fprintd-delete": ["fprintd"], "fprintd-enroll": ["fprintd"], "fprintd-verify": ["fprintd"], "tailscale": ["tailscale"], "rfkill": ["rfkill"], "nvidia-smi": ["nvidia-utils", "nvidia"],
     "ssh": ["openssh", "openssh-client"], "ssh-add": ["openssh", "openssh-client"], "ssh-copy-id": ["openssh", "openssh-client"], "ssh-keygen": ["openssh", "openssh-client"],
     "qemu-img": ["qemu", "qemu-utils"], "quickget": ["quickemu"], "lsusb": ["usbutils"],
-    "btrfs": ["btrfs-progs"], "grub-mkconfig": ["grub", "grub2-common"], "grub-reboot": ["grub", "grub2-common"], "pkexec": ["polkit", "policykit-1"],
+    "btrfs": ["btrfs-progs"], "smartctl": ["smartmontools"], "grub-mkconfig": ["grub", "grub2-common"], "grub-reboot": ["grub", "grub2-common"], "pkexec": ["polkit", "policykit-1"],
     "gtk-update-icon-cache": ["gtk+3", "gtk-update-icon-cache", "libgtk-3-bin"],
     "genisoimage": ["cdrtools", "xorriso"], "mkisofs": ["cdrtools", "xorriso"], "xorriso": ["xorriso"],
 }

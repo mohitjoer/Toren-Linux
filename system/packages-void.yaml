@@ -63,6 +63,7 @@ essential:
     # System services (Workstream C)
     - socklog-void
     - earlyoom
+    - smartmontools # disk health, for the failing-disk warning
     - thermald
 
 desktop:

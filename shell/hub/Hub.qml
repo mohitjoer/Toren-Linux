@@ -60,8 +60,9 @@ Rectangle {
         if (s === "agent" || s === "agents") return "ai";
         // the Toren page held only the idle timeouts, which Lock screen edits
         if (s === "toren") return "lockscreen";
+        if (s === "autostart") return "startup";
         // the older shell's pages are gone: their deep links open the Desktop page
-        if (["bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "autostart", "environment"].indexOf(s) >= 0)
+        if (["bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
             return "desktop-shell";
         return s;
     }
@@ -187,7 +188,8 @@ Rectangle {
             { key: "keybinds", name: "Keybinds" } ] },
         { name: "SYSTEM", items: [
             { key: "users", name: "Users" }, { key: "firewall", name: "Firewall" },
-            { key: "performance", name: "Performance" },
+            { key: "default-apps", name: "Default apps" }, { key: "startup", name: "Startup apps" },
+            { key: "storage", name: "Storage" }, { key: "performance", name: "Performance" },
             { key: "fastfetch", name: "Fastfetch" } ] },
         { name: "AGENTS", items: [
             { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
@@ -215,6 +217,9 @@ Rectangle {
         "lockscreen": "lock wallpaper picture background screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
         "windowrules": "window rule float pin size place opacity class title override",
         "appoverrides": "app override per-app opacity blur corner class inherit opaque transparent",
+        "default-apps": "default apps application browser brave chromium firefox open with viewer player music video pictures photos images pdf documents text editor mail email file manager mime association",
+        "startup": "startup autostart start login boot automatically run launch apps background",
+        "storage": "storage disk drive space full free size cleanup clean trash bin cache downloads snapshots ssd health smart",
         "performance": "performance battery power saving save lowpower potato lag cpu gpu ram memory idle freeze reduce motion fps",
         "updates": "update upgrade version channel commit behind check origin",
         "about": "about toren os linux version hardware specs distribution system license thanks contributor",
@@ -529,7 +534,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -1178,7 +1183,7 @@ Rectangle {
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
         "performance": "speed",
-        "fastfetch": "terminal", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
+        "fastfetch": "terminal", "default-apps": "apps", "startup": "rocket_launch", "storage": "hard_drive", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
     })
     readonly property var groupIcon: ({
         "DESKTOP": "desktop_windows", "OVERVIEW": "home", "DEVICES": "devices",

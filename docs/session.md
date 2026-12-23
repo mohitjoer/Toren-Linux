@@ -125,7 +125,7 @@ Toren's own system service directories, copied from `system/runit/services/` to 
 
 - `toren-sysd` (`system/runit/services/toren-sysd/run`) — root daemon at `/run/toren/sysd.sock`
 - `toren-boot-guard` (`system/runit/services/toren-boot-guard/run`) — boot health marker
-- `toren-maintenance` (`system/runit/services/toren-maintenance/run`) — fstrim, scrub, first-boot mirror and host-only initramfs
+- `toren-maintenance` (`system/runit/services/toren-maintenance/run`) — fstrim, scrub, first-boot mirror and host-only initramfs, disk health
 - `earlyoom` (`system/runit/services/earlyoom/run`) — out-of-memory killer
 - `scx-lavd` (`system/runit/services/scx-lavd/run`) — sched_ext LAVD scheduler, linked only when `/usr/bin/scx_lavd` exists
 - `ananicy-cpp` (`system/runit/services/ananicy-cpp/run`) — process priority rules, linked when the binary exists (the installer names it in its enable loop)
@@ -157,7 +157,7 @@ The user services are:
 - `toren-userd` (`system/runit/user-services/toren-userd/run`)
 - `toren-wallpaper` (`system/runit/user-services/toren-wallpaper/run`) — wallpaper daemon
 - `toren-idle` (`system/runit/user-services/toren-idle/run`) — hypridle with the idle timeouts
-- `toren-updates` (`system/runit/user-services/toren-updates/run`) — update check
+- `toren-updates` (`system/runit/user-services/toren-updates/run`) — update and disk check
 
 ### The services Toren ships
 

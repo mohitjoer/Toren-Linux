@@ -5,6 +5,11 @@
   screen, screenshots, search, battery and notifications, on the Desktop
   page) and the system (displays, connections, input, keybinds, graphics and
   power, window manager, updates, and **Agents**).
+- **System > Default apps**: which app opens links, pictures, music, PDFs, text
+  and so on. In a terminal: `toren default-apps`.
+- **System > Startup apps**: apps that start when you log in.
+- **System > Storage**: what fills the disk, and freeing some of it. In a
+  terminal: `toren storage`.
 - **Your desktop settings file** is `~/.config/toren/desktop/config.json`;
   Settings writes it, and the desktop reloads it when it changes.
 - **Hyprland** (gaps, borders, window rules, monitors, keyboard layout): put

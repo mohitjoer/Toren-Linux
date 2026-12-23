@@ -42,7 +42,14 @@ toren clean                # remove orphaned packages and the package cache
 package files. XBPS lists what it will remove and asks before it does;
 kernels are left alone.
 
+## Disk warnings
+
+A notice appears when the disk is almost full, and when a disk reports that it
+is failing or wearing out (checked once a day). **Settings > System > Storage**
+shows what takes the space and cleans some of it up.
+
 ## Going back
+
 
 - `toren rollback`: your desktop settings as they were before the last change.
 - `toren snapshot`: the system snapshots, with the date, why each was taken

@@ -62,6 +62,8 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren role list\|gamer\|dev\|...` | Larger role setups (gaming stack, development toolchain). |
 | `toren share send FILE DEVICE\|receive\|devices` | Send files over Tailscale (needs `toren enable tailscale`). |
 | `toren clean` | Remove orphaned packages and the package cache. |
+| `toren storage [--json]` | What fills the disk; `clean trash\|packages\|apps` frees some. |
+| `toren default-apps [set KIND APP\|reset KIND]` | Which app opens links, pictures, music, PDFs, text and so on. |
 | `toren mirror fastest\|list\|set NAME\|reset` | Which Void mirror downloads come from. |
 
 ## Updates, state and repair

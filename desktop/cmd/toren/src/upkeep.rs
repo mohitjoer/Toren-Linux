@@ -266,19 +266,44 @@ fn notify_state_dir() -> String {
         .into()
 }
 
-fn notify_once(kind: &str, key: &str, title: &str, body: &str) {
+/// Whether this notice, with this key, was already shown.
+pub fn notify_seen(kind: &str, key: &str) -> bool {
+    fs::read_to_string(Path::new(&notify_state_dir()).join(kind)).is_ok_and(|b| b.trim() == key)
+}
+
+fn notify_mark(kind: &str, key: &str) {
     let dir = notify_state_dir();
-    let path = Path::new(&dir).join(kind);
-    if let Ok(b) = fs::read_to_string(&path) {
-        if b.trim() == key {
-            return;
-        }
-    }
-    if notify_send(title, body).is_err() {
-        return;
-    }
     let _ = fs::create_dir_all(&dir);
-    let _ = fs::write(path, format!("{key}\n"));
+    let _ = fs::write(Path::new(&dir).join(kind), format!("{key}\n"));
+}
+
+/// Forget a notice once its reason is gone, so it shows again if it returns.
+pub fn notify_clear(kind: &str) {
+    let _ = fs::remove_file(Path::new(&notify_state_dir()).join(kind));
+}
+
+fn notify_once(kind: &str, key: &str, title: &str, body: &str) {
+    if !notify_seen(kind, key) && notify_send(title, body).is_ok() {
+        notify_mark(kind, key);
+    }
+}
+
+/// A warning. A critical one stays on screen until it is closed.
+pub fn notify_warning(title: &str, body: &str, critical: bool) -> bool {
+    if let Some(f) = *NOTIFY.lock().unwrap_or_else(|e| e.into_inner()) {
+        return f(title, body).is_ok();
+    }
+    let urgency = if critical { "critical" } else { "normal" };
+    Command::new("notify-send")
+        .args(["-a", "Toren", "-i", "drive-harddisk", "-u", urgency, title, body])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+pub fn notify_alert(kind: &str, key: &str, title: &str, body: &str, critical: bool) {
+    if notify_warning(title, body, critical) {
+        notify_mark(kind, key);
+    }
 }
 
 pub fn toren_notify_updates(_args: &[String]) -> i32 {
@@ -313,17 +338,19 @@ pub fn toren_notify_updates(_args: &[String]) -> i32 {
 
 pub fn toren_upkeep(args: &[String]) -> i32 {
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
-        println!("Usage: toren upkeep [firmware | clean | notify-updates]");
+        println!("Usage: toren upkeep [firmware | clean | notify-updates | notify-disk]");
         println!();
         println!("  firmware         check or install device firmware updates");
         println!("  clean            remove orphaned packages and the package cache");
         println!("  notify-updates   check once for an update or a needed reboot");
+        println!("  notify-disk      warn when a disk is almost full or failing");
         return EXIT_OK;
     }
     match args[0].as_str() {
         "firmware" => toren_firmware(&args[1..]),
         "clean" => toren_clean(&args[1..]),
         "notify-updates" => toren_notify_updates(&args[1..]),
+        "notify-disk" => crate::storage::toren_notify_disk(&args[1..]),
         other => {
             eprintln!("toren upkeep: unknown command {other:?}");
             EXIT_USAGE

@@ -17,6 +17,7 @@ pub mod channel;
 pub mod channel_follow;
 pub mod clipboard;
 pub mod config;
+pub mod default_apps;
 pub mod doctor;
 pub mod doctor_checks;
 pub mod doctor_json;
@@ -70,6 +71,7 @@ pub mod share;
 pub mod snapshot;
 pub mod state;
 pub mod status;
+pub mod storage;
 pub mod sys;
 pub mod theme;
 pub mod theme_set;
@@ -91,6 +93,7 @@ const EXTRA_COMMANDS: &[(&str, &str)] = &[
     ("bundle", "install a curated set of apps: gaming, dev, editors, apps, creative, office"),
     ("channel", "the channel updates follow (get, or set stable|unstable)"),
     ("clipboard", "clipboard history: list, clear, pin, unpin, delete"),
+    ("default-apps", "which application opens links, pictures, music and so on"),
     ("fingerprint", "manage fingerprint reader, enrolment, and PAM authentication"),
     ("gpu", "inspect GPUs and run commands offloaded to discrete graphics"),
     ("greeter", "turn the Toren login screen on or off, or try it"),
@@ -104,6 +107,7 @@ const EXTRA_COMMANDS: &[(&str, &str)] = &[
     ("machinemap", "write a readable map of this machine for people and AI agents"),
     ("page", "scaffold and manage user Settings pages"),
     ("plugin", "shell plugins: new, audit, install, enable, remove"),
+    ("storage", "what fills the disk, and freeing some of it"),
     ("wm", "compositor seam: status, caps, and actions"),
 ];
 
@@ -173,7 +177,10 @@ pub fn run(args: &[String]) -> i32 {
         "enable" => services::toren_enable(&args[1..]),
         "disable" => services::toren_disable(&args[1..]),
         "clean" => upkeep::toren_clean(&args[1..]),
+        "default-apps" => default_apps::toren_default_apps(&args[1..]),
+        "disk-health" => storage::toren_disk_health(&args[1..]),
         "firmware" => upkeep::toren_firmware(&args[1..]),
+        "notify-disk" => storage::toren_notify_disk(&args[1..]),
         "notify-updates" => upkeep::toren_notify_updates(&args[1..]),
         "manage" => manage::toren_manage(&args[1..]),
         "manual" => manual::toren_manual(&args[1..]),
@@ -196,6 +203,7 @@ pub fn run(args: &[String]) -> i32 {
         "services" => services::toren_enable(&["--list".into()]),
         "share" => share::toren_share(&args[1..]),
         "snapshot" => snapshot::toren_snapshot(&args[1..]),
+        "storage" => storage::toren_storage(&args[1..]),
         "update" => update::toren_update(&args[1..]),
         "upkeep" => upkeep::toren_upkeep(&args[1..]),
         other => {
@@ -247,7 +255,10 @@ fn help_text(name: &str) -> Option<&'static str> {
         "unhold" => hold::UNHOLD_USAGE,
         "enable" | "disable" | "services" => services::ENABLE_USAGE,
         "clean" => upkeep::CLEAN_USAGE,
+        "default-apps" => default_apps::DEFAULT_APPS_USAGE,
+        "disk-health" => "Usage: toren disk-health\n\nAsks each built-in disk whether it is failing (SMART) and records the answer\nfor the desktop's warnings. Needs root; toren-maintenance runs it every day.\n",
         "firmware" => upkeep::FIRMWARE_USAGE,
+        "notify-disk" => "Usage: toren notify-disk\n\nChecks once whether a disk is almost full or failing and notifies the desktop.\n",
         "manage" => manage::MANAGE_USAGE,
         "manual" => manual::MANUAL_USAGE,
         "materialize" => manage::MATERIALIZE_USAGE,
@@ -268,6 +279,7 @@ fn help_text(name: &str) -> Option<&'static str> {
         "rollback" => rollback::ROLLBACK_USAGE,
         "share" => share::SHARE_USAGE,
         "snapshot" => snapshot::SNAPSHOT_USAGE,
+        "storage" => storage::STORAGE_USAGE,
         "update" => update::UPDATE_USAGE,
         _ => return None,
     })
