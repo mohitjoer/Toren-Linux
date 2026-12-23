@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -213,17 +214,22 @@ Item { // Bar content region
                 Layout.fillWidth: false
 
                 implicitWidth: indicatorsRowLayout.implicitWidth + 24
-                implicitHeight: indicatorsRowLayout.implicitHeight + 8
+                implicitHeight: 24
 
                 buttonRadius: Appearance.rounding.full
-                colBackground: hovered ? Appearance.colors.colLayer1Hover : Appearance.colors.colLayer1
-                colBackgroundHover: Appearance.colors.colLayer1Hover
-                colRipple: Appearance.colors.colLayer1Active
-                colBackgroundToggled: Appearance.colors.colSecondaryContainer
-                colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
-                colRippleToggled: Appearance.colors.colSecondaryContainerActive
+                // Part of the bar: no background of its own until it is hovered
+                // or the panel it opens is showing.
+                readonly property color accent: Appearance.colors.colPrimary
+                readonly property color ink: Appearance.colors.colOnLayer0
+                colBackground: ColorUtils.transparentize(ink, 1)
+                colBackgroundHover: ColorUtils.transparentize(ink, 0.93)
+                colRipple: ColorUtils.transparentize(ink, 0.8)
+                colBackgroundToggled: ColorUtils.transparentize(accent, 0.82)
+                colBackgroundToggledHover: ColorUtils.transparentize(accent, 0.76)
+                colRippleToggled: ColorUtils.transparentize(accent, 0.65)
                 toggled: GlobalStates.sidebarRightOpen
-                property color colText: toggled ? Appearance.m3colors.m3onSecondaryContainer : Appearance.colors.colOnLayer0
+                property color colText: ink
+                readonly property color colOff: Appearance.colors.colSubtext
 
                 Behavior on colText {
                     animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
@@ -244,29 +250,34 @@ Item { // Bar content region
 
                 RowLayout {
                     id: indicatorsRowLayout
-                    anchors.centerIn: parent
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
 
                     MaterialSymbol { // Network
                         Layout.alignment: Qt.AlignVCenter
                         text: Network.materialSymbol
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: rightSidebarButton.colText
+                        iconSize: 16
+                        fill: 1
+                        color: Network.wifiStatus === "disabled" && !Network.ethernet ? rightSidebarButton.colOff : rightSidebarButton.colText
                     }
 
                     MaterialSymbol { // Bluetooth
                         Layout.alignment: Qt.AlignVCenter
                         visible: true
                         text: BluetoothStatus.connected ? "bluetooth_connected" : (BluetoothStatus.available && !BluetoothStatus.enabled) ? "bluetooth_disabled" : "bluetooth"
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: rightSidebarButton.colText
+                        iconSize: 16
+                        fill: 1
+                        color: BluetoothStatus.enabled ? rightSidebarButton.colText : rightSidebarButton.colOff
                     }
 
                     MaterialSymbol { // Volume
                         Layout.alignment: Qt.AlignVCenter
                         text: Audio.sink?.audio?.muted ? "volume_off" : (Audio.sink?.audio?.volume === 0 ? "volume_mute" : (Audio.sink?.audio?.volume < 0.5 ? "volume_down" : "volume_up"))
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: rightSidebarButton.colText
+                        iconSize: 16
+                        fill: 1
+                        color: Audio.sink?.audio?.muted ? rightSidebarButton.colOff : rightSidebarButton.colText
                     }
 
                     Revealer {
@@ -275,7 +286,8 @@ Item { // Bar content region
                         Layout.alignment: Qt.AlignVCenter
                         MaterialSymbol {
                             text: "mic_off"
-                            iconSize: Appearance.font.pixelSize.larger
+                            iconSize: 16
+                            fill: 1
                             color: Appearance.colors.colError
                         }
                     }
@@ -296,74 +308,69 @@ Item { // Bar content region
                         }
                     }
 
-                    RowLayout { // Battery
+                    RowLayout { // Battery: a ring, then the figure
                         id: batteryGroup
                         visible: Battery.available
-                        spacing: 5
                         Layout.alignment: Qt.AlignVCenter
+                        Layout.leftMargin: 2
+                        spacing: 6
 
                         readonly property bool isCharging: Battery.isCharging
-                        readonly property real percentage: Battery.percentage
-                        readonly property bool isLow: percentage <= (Config.options?.battery?.low ?? 20) / 100
-                        readonly property color levelColor: (isLow && !isCharging) ? Appearance.colors.colError
-                            : isCharging ? Appearance.colors.colPrimary
+                        readonly property real percentage: Math.max(0, Math.min(1, Battery.percentage))
+                        readonly property bool isLow: !isCharging && percentage <= (Config.options?.battery?.low ?? 20) / 100
+                        readonly property color levelColor: isCharging ? Appearance.colors.colPrimary
+                            : isLow ? Appearance.colors.colError
                             : rightSidebarButton.colText
 
-                        Item { // Battery icon
-                            implicitWidth: 22
-                            implicitHeight: 12
+                        Item { // ring: the arc is the charge
                             Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: 18
+                            implicitHeight: 18
 
-                            Rectangle { // body
-                                id: batteryBody
-                                width: 20
-                                height: 12
-                                color: "transparent"
-                                border.width: 1.5
-                                border.color: rightSidebarButton.colText
-                                radius: 2
+                            Shape {
+                                anchors.fill: parent
+                                preferredRendererType: Shape.CurveRenderer
 
-                                Rectangle { // charge
-                                    x: 2.5
-                                    y: 2.5
-                                    height: parent.height - 5
-                                    width: Math.max(1, (parent.width - 5) * Math.max(0, Math.min(1, batteryGroup.percentage)))
-                                    color: batteryGroup.levelColor
-                                    radius: 1
-                                    Behavior on width {
-                                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                                ShapePath { // track
+                                    strokeWidth: 2.5
+                                    strokeColor: ColorUtils.transparentize(batteryGroup.levelColor, 0.78)
+                                    fillColor: "transparent"
+                                    PathAngleArc {
+                                        centerX: 9; centerY: 9
+                                        radiusX: 7.5; radiusY: 7.5
+                                        startAngle: -90
+                                        sweepAngle: 360
+                                    }
+                                }
+                                ShapePath { // charge
+                                    strokeWidth: 2.5
+                                    strokeColor: batteryGroup.levelColor
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    PathAngleArc {
+                                        centerX: 9; centerY: 9
+                                        radiusX: 7.5; radiusY: 7.5
+                                        startAngle: -90
+                                        sweepAngle: 360 * batteryGroup.percentage
                                     }
                                 }
                             }
-
-                            Rectangle { // terminal
-                                anchors {
-                                    left: batteryBody.right
-                                    verticalCenter: batteryBody.verticalCenter
-                                }
-                                width: 2
-                                height: 5
-                                color: rightSidebarButton.colText
-                            }
-
-                            MaterialSymbol { // charging bolt
-                                anchors.centerIn: batteryBody
+                            MaterialSymbol {
+                                anchors.centerIn: parent
                                 visible: batteryGroup.isCharging
-                                fill: 1
                                 text: "bolt"
-                                iconSize: 13
-                                color: Appearance.colors.colLayer0
-                                style: Text.Outline
-                                styleColor: Appearance.colors.colLayer0
+                                fill: 1
+                                iconSize: 11
+                                color: batteryGroup.levelColor
                             }
                         }
 
                         StyledText {
                             Layout.alignment: Qt.AlignVCenter
                             text: `${Math.round(batteryGroup.percentage * 100)}%`
-                            color: (batteryGroup.isLow && !batteryGroup.isCharging) ? Appearance.colors.colError : rightSidebarButton.colText
-                            font.pixelSize: Appearance.font.pixelSize.small
-                            font.family: Appearance.font.family.monospace
+                            font.pixelSize: Appearance.font.pixelSize.smallie
+                            font.weight: Font.Medium
+                            color: batteryGroup.isLow ? batteryGroup.levelColor : rightSidebarButton.colText
                         }
 
                         BatteryPopup {

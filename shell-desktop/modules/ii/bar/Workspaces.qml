@@ -3,6 +3,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import qs.toren
 import QtQuick
 import QtQuick.Layouts
@@ -16,8 +17,9 @@ import Quickshell.Widgets
 // windows, in order. The original widget drew a fixed row of slots
 // (bar.workspaces.shown, 10) and marks the empty ones with dots; Hyprland
 // itself keeps no empty workspace but the active one, so its list is exactly
-// what to show. Each workspace shows its main window's icon, or a dot when it
-// has none; the active one is underlined. Left click switches, the wheel
+// what to show. Each workspace is a small dot; the active one stretches into a
+// slim accent bar. Hovering springs a dot open over a soft glow and nudges its
+// neighbours. Left click switches, the wheel
 // steps through workspaces, right click opens the overview (BarContent).
 ButtonMouseArea {
     id: root
@@ -29,6 +31,8 @@ ButtonMouseArea {
     // BarContent pads its group with this (read but never defined before).
     property real widgetPadding: 4
     property real workspaceButtonWidth: 26
+    // Position in the row of the dot under the pointer, -1 for none
+    property int hoveredIndex: -1
     property real iconSize: workspaceButtonWidth * 0.69
 
     // Per-workspace layouts moved to the right side of BarContent.qml.
@@ -47,6 +51,8 @@ ButtonMouseArea {
         }
         return ids.sort((a, b) => a - b);
     }
+
+    onShownIdsChanged: if (hoveredIndex >= shownIds.length) hoveredIndex = -1
 
     Layout.alignment: vertical ? Qt.AlignHCenter : Qt.AlignVCenter
     Layout.fillWidth: vertical
@@ -68,8 +74,8 @@ ButtonMouseArea {
         id: row
         anchors.centerIn: parent
         flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-        rowSpacing: 2
-        columnSpacing: 2
+        rowSpacing: 0
+        columnSpacing: 0
 
         // ASURA Logo Button
         Rectangle {
@@ -77,8 +83,8 @@ ButtonMouseArea {
             readonly property bool hovered: logoMouse.containsMouse
             implicitWidth: root.workspaceButtonWidth + 2
             implicitHeight: root.workspaceButtonWidth
-            radius: 4
-            color: logoMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
+            radius: Appearance.rounding.verysmall
+            color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, logoMouse.containsMouse ? 0.91 : 1)
             Behavior on color {
                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
             }
@@ -92,6 +98,10 @@ ButtonMouseArea {
                     : Quickshell.shellPath("assets/icons/toren-logo-dark.svg")
                 fillMode: Image.PreserveAspectFit
                 smooth: true
+                scale: logoMouse.pressed ? 0.9 : logoMouse.containsMouse ? 1.15 : 1
+                Behavior on scale {
+                    NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 2.5 }
+                }
             }
 
             MouseArea {
@@ -121,36 +131,53 @@ ButtonMouseArea {
             delegate: Item {
                 id: ws
                 required property int modelData
+                required property int index
                 readonly property bool active: modelData === root.activeId
                 readonly property var mainWindow: HyprlandData.biggestWindowForWorkspace(modelData)
-                readonly property bool hovered: wsMouse.containsMouse
+                readonly property bool hovered: root.hoveredIndex === index
+                readonly property bool nearHovered: root.hoveredIndex >= 0 && Math.abs(root.hoveredIndex - index) === 1
 
-                implicitWidth: root.vertical ? root.workspaceButtonWidth : (ws.active ? 28 : 14)
-                implicitHeight: root.vertical ? (ws.active ? 28 : 14) : root.workspaceButtonWidth
-
-                Behavior on implicitWidth {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                // Animated once here; the dot and its cell both follow it, so
+                // the gaps between dots stay even while they stretch.
+                property real length: wsMouse.pressed ? (ws.active ? 22 : 11)
+                    : ws.active ? (ws.hovered ? 30 : 26)
+                    : ws.hovered ? 16
+                    : ws.nearHovered ? 8 : 6
+                property real thickness: wsMouse.pressed ? 6 : ws.hovered ? 8 : 6
+                Behavior on length {
+                    NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
                 }
-                Behavior on implicitHeight {
-                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                Behavior on thickness {
+                    NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+                }
+
+                implicitWidth: root.vertical ? root.workspaceButtonWidth : ws.length + 8
+                implicitHeight: root.vertical ? ws.length + 8 : root.workspaceButtonWidth
+
+                Rectangle { // glow
+                    anchors.centerIn: parent
+                    width: root.vertical ? ws.thickness + 8 : ws.length + 8
+                    height: root.vertical ? ws.length + 8 : ws.thickness + 8
+                    radius: Math.min(width, height) / 2
+                    color: ws.active ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer0
+                    opacity: ws.hovered ? 0.16 : 0
+                    scale: ws.hovered ? 1 : 0.5
+                    Behavior on opacity {
+                        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on scale {
+                        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: root.vertical ? 8 : (ws.active ? 24 : 8)
-                    height: root.vertical ? (ws.active ? 24 : 8) : 8
-                    radius: 4
+                    width: root.vertical ? ws.thickness : ws.length
+                    height: root.vertical ? ws.length : ws.thickness
+                    radius: ws.thickness / 2
                     color: ws.active
                         ? Appearance.colors.colPrimary
-                        : (ws.hovered ? Appearance.colors.colOnLayer1 : Appearance.colors.colSubtext)
-                    opacity: ws.active ? 1.0 : (ws.hovered ? 0.85 : 0.45)
-
-                    Behavior on width {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                    }
-                    Behavior on height {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                    }
+                        : ColorUtils.transparentize(Appearance.colors.colOnLayer0, ws.hovered ? 0.1 : ws.nearHovered ? 0.5 : 0.62)
                     Behavior on color {
                         animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
                     }
@@ -160,6 +187,12 @@ ButtonMouseArea {
                     id: wsMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    onContainsMouseChanged: {
+                        if (containsMouse)
+                            root.hoveredIndex = ws.index;
+                        else if (root.hoveredIndex === ws.index)
+                            root.hoveredIndex = -1;
+                    }
                     acceptedButtons: Qt.LeftButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: HyprDispatch.run(`workspace ${ws.modelData}`)
