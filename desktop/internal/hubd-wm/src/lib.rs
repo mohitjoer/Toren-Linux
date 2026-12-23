@@ -58,7 +58,7 @@ pub use state::{
     Frame, Output, Snapshot, Window, Workspace, FRAME_FOCUS, FRAME_KEYBOARD, FRAME_OUTPUTS,
     FRAME_OVERVIEW, FRAME_READY, FRAME_WINDOWS, FRAME_WORKSPACES,
 };
-pub use store::{load_store, Overrides};
+pub use store::{load_store, upgrade_store, Overrides};
 
 #[cfg(test)]
 mod tests;

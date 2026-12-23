@@ -731,7 +731,8 @@ pub fn full_options(o: &Overrides, follow: bool) -> HlOpts {
             hl_rgb(&a.inactive_border, &d.appearance.inactive_border),
         );
     }
-    out.set_int("decoration:rounding", a.rounding);
+    let rounding = if crate::store::square_corners() { 0 } else { a.rounding };
+    out.set_int("decoration:rounding", rounding);
     out.set_f64("decoration:rounding_power", a.rounding_power);
     out.set_f64("decoration:active_opacity", a.active_opacity);
     out.set_f64("decoration:inactive_opacity", a.inactive_opacity);

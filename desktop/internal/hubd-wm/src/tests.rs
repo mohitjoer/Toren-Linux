@@ -688,3 +688,61 @@ fn conf_bind_lua_keeps_flags() {
     assert!(!got.expr.contains("hl.dispatch("));
     assert_eq!(got.opts, "{ release = true }");
 }
+
+/// Settings shows and diffs against `default_overrides`, so it has to say what
+/// the shipped decoration.lua sets.
+#[test]
+fn defaults_match_the_shipped_decoration() {
+    let lua = include_str!("../../../../session/hyprland/decoration.lua");
+    let value = |section: &str, key: &str| {
+        let body = &lua[lua.find(&format!("\n{section} = {{")).unwrap_or_else(|| panic!("no {section}"))..];
+        let line = body.lines().map(str::trim).find(|l| l.starts_with(&format!("{key} = ")));
+        let line = line.unwrap_or_else(|| panic!("no {section}.{key}"));
+        line.split_once(" = ").unwrap().1.trim_end_matches(',').trim_matches('"').to_string()
+    };
+    let num = |section: &str, key: &str| value(section, key).parse::<f64>().unwrap();
+    let d = crate::store::default_overrides();
+    let a = &d.appearance;
+    let (general, deco) = ("    general", "    decoration");
+    let (shadow, blur) = ("        shadow", "        blur");
+    for (section, key, ours) in [
+        (general, "gaps_in", a.gaps_in as f64),
+        (general, "gaps_out", a.gaps_out as f64),
+        (general, "border_size", a.border_size as f64),
+        (deco, "rounding_power", a.rounding_power),
+        (deco, "active_opacity", a.active_opacity),
+        (deco, "inactive_opacity", a.inactive_opacity),
+        (shadow, "range", a.shadow_range as f64),
+        (shadow, "render_power", a.shadow_power as f64),
+        (blur, "size", a.blur_size as f64),
+        (blur, "passes", a.blur_passes as f64),
+        (blur, "vibrancy", a.blur_vibrancy),
+        (blur, "noise", a.blur_noise),
+        ("    dwindle", "force_split", crate::settings::dwindle_force_split(&d.dwindle.force_split) as f64),
+        ("    master", "mfact", d.master.mfact),
+    ] {
+        assert_eq!(num(section, key), ours, "{key}");
+    }
+    assert_eq!(value(deco, "rounding"), format!("TOREN_ROUNDED() and {} or 0", a.rounding));
+    assert_eq!(value(general, "layout"), a.layout);
+    assert_eq!(value("    dwindle", "preserve_split"), d.dwindle.preserve_split.to_string());
+    assert_eq!(value("    dwindle", "smart_split"), d.dwindle.smart_split.to_string());
+    assert_eq!(value("    master", "new_status"), d.master.new_status);
+    assert_eq!(value("    master", "new_on_top"), d.master.new_on_top.to_string());
+}
+
+#[test]
+fn an_old_store_keeps_what_the_user_sees() {
+    let mut old = serde_json::json!({
+        "desktop": { "appearance": { "gapsIn": 12, "gapsOut": 30, "activeOpacity": 1.0 } }
+    });
+    let map = old.as_object_mut().unwrap();
+    crate::store::upgrade_store(map);
+    // 12 and 1.0 were never applied; 30 was
+    assert_eq!(map["desktop"]["appearance"], serde_json::json!({ "gapsOut": 30 }));
+    // once upgraded, choosing 12 is a choice
+    map["desktop"]["appearance"]["gapsIn"] = 12.into();
+    let again = map.clone();
+    crate::store::upgrade_store(map);
+    assert_eq!(*map, again);
+}

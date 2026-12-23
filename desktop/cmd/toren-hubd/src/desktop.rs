@@ -145,7 +145,9 @@ pub fn effective_store() -> Map<String, Value> {
             base = m;
         }
     }
-    json_merge(&base, &read_json_map(desktop_store_path()))
+    let mut stored = read_json_map(desktop_store_path());
+    toren_hubd_wm::upgrade_store(&mut stored);
+    json_merge(&base, &stored)
 }
 
 fn forward_defaults() -> Result<()> {

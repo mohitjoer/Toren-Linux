@@ -430,29 +430,31 @@ impl Overrides {
     }
 }
 
-/// Mirrors the packaged hyprland configuration so a diff against it writes only
-/// real divergences.
+/// Mirrors the packaged hyprland configuration (session/hyprland/decoration.lua)
+/// so a diff against it writes only real divergences. A value that is not what
+/// that file sets is shown wrong in Settings and cannot be chosen, so when one
+/// changes there, change it here and add the old one to `upgrade_store`.
 pub fn default_overrides() -> Overrides {
     Overrides {
         appearance: Appearance {
-            gaps_in: 12,
-            gaps_out: 18,
-            border_size: 2,
-            rounding: 0,
-            rounding_power: 4.0,
-            active_opacity: 1.0,
-            inactive_opacity: 0.94,
+            gaps_in: 6,
+            gaps_out: 12,
+            border_size: 1,
+            rounding: 12,
+            rounding_power: 2.0,
+            active_opacity: 0.98,
+            inactive_opacity: 0.92,
             dim_inactive: false,
             dim_strength: 0.5,
             blur_enabled: true,
-            blur_size: 4,
-            blur_passes: 1,
+            blur_size: 8,
+            blur_passes: 3,
             blur_xray: false,
-            blur_vibrancy: 0.17,
-            blur_noise: 0.01,
+            blur_vibrancy: 0.22,
+            blur_noise: 0.015,
             shadow_enabled: true,
-            shadow_range: 45,
-            shadow_power: 4,
+            shadow_range: 28,
+            shadow_power: 3,
             glow_enabled: false,
             glow_range: 10,
             glow_color: "#ffffff".into(),
@@ -489,17 +491,17 @@ pub fn default_overrides() -> Overrides {
             gaps_workspaces: 0,
         },
         dwindle: Dwindle {
-            preserve_split: false,
+            preserve_split: true,
             smart_split: false,
             smart_resizing: true,
             default_split_ratio: 1.0,
-            force_split: "follow".into(),
+            force_split: "right/bottom".into(),
             use_active_for_splits: true,
         },
         master: Master {
             mfact: 0.55,
-            new_status: "slave".into(),
-            new_on_top: false,
+            new_status: "master".into(),
+            new_on_top: true,
             orientation: "left".into(),
             smart_resizing: true,
         },
@@ -613,6 +615,9 @@ fn wm_hyprland_field(k: &str) -> bool {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NeutralStore {
+    /// Which defaults the file was saved against; see `upgrade_store`.
+    #[serde(default)]
+    pub defaults: u64,
     #[serde(default)]
     pub desktop: Map<String, Value>,
     #[serde(default)]
@@ -638,6 +643,51 @@ fn merge_value(base: &mut Value, over: &Value) {
         }
         (b, o) => *b = o.clone(),
     }
+}
+
+pub const STORE_DEFAULTS: u64 = 2;
+
+/// Settings saves every value, and up to version 1 its defaults were not the ones
+/// the desktop ships. A stored value equal to such a default was never written to
+/// Hyprland, so drop it: what the user sees stays, and Settings now shows it.
+pub fn upgrade_store(store: &mut Map<String, Value>) {
+    if store.get("defaults").and_then(Value::as_u64).unwrap_or(0) >= STORE_DEFAULTS {
+        return;
+    }
+    let old = serde_json::json!({
+        "/desktop/appearance": {
+            "gapsIn": 12, "gapsOut": 18, "borderSize": 2, "rounding": 0, "roundingPower": 4,
+            "activeOpacity": 1, "inactiveOpacity": 0.94, "blurSize": 4, "blurPasses": 1,
+            "blurVibrancy": 0.17, "blurNoise": 0.01, "shadowRange": 45, "shadowPower": 4
+        },
+        "/wm/hyprland/dwindle": { "preserveSplit": false, "forceSplit": "follow" },
+        "/wm/hyprland/master": { "newStatus": "slave", "newOnTop": false }
+    });
+    let mut root = Value::Object(std::mem::take(store));
+    for (path, fields) in old.as_object().into_iter().flatten() {
+        let Some(section) = root.pointer_mut(path).and_then(Value::as_object_mut) else {
+            continue;
+        };
+        for (key, was) in fields.as_object().into_iter().flatten() {
+            let same = section
+                .get(key)
+                .is_some_and(|v| v == was || (v.is_number() && v.as_f64() == was.as_f64()));
+            if same {
+                section.remove(key);
+            }
+        }
+    }
+    if let Value::Object(map) = root {
+        *store = map;
+    }
+    store.insert("defaults".into(), STORE_DEFAULTS.into());
+}
+
+/// Whether Settings -> Desktop -> Look -> Rounded corners is off, which it is until
+/// chosen. The GTK stylesheets import the file that holds the choice.
+pub fn square_corners() -> bool {
+    fs::read_to_string(crate::paths::config_home().join("gtk-4.0/toren-corners.css"))
+        .map_or(true, |css| css.contains("sharp-gtk"))
 }
 
 /// Reads desktop.json into the override model with defaults filled.
@@ -677,7 +727,9 @@ pub fn load_store(path: impl AsRef<std::path::Path>) -> Overrides {
 
 pub fn read_neutral_store(path: &std::path::Path) -> Option<NeutralStore> {
     let b = fs::read(path).ok()?;
-    serde_json::from_slice(&b).ok()
+    let mut map = serde_json::from_slice::<Map<String, Value>>(&b).ok()?;
+    upgrade_store(&mut map);
+    serde_json::from_value(Value::Object(map)).ok()
 }
 
 fn normalize_overrides(mut o: Overrides) -> Overrides {
@@ -688,7 +740,10 @@ fn normalize_overrides(mut o: Overrides) -> Overrides {
 /// Renders an Overrides as the namespaced desktop.json tree.
 pub fn split_store(o: &Overrides) -> Result<NeutralStore, serde_json::Error> {
     let flat = serde_json::to_value(o)?;
-    let mut ns = NeutralStore::default();
+    let mut ns = NeutralStore {
+        defaults: STORE_DEFAULTS,
+        ..Default::default()
+    };
     if let Value::Object(map) = flat {
         for (k, v) in map {
             if wm_hyprland_field(&k) {

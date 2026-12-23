@@ -126,7 +126,7 @@ var rows = [{
         "group": "SHAPE",
         "key": "desktop.appearance.rounding",
         "label": "Corner radius",
-        "desc": "How rounded window corners are, 0 keeps them square",
+        "desc": "How round window corners are when Rounded corners is on (Desktop, Look)",
         "ctl": "step",
         "src": "desktop.json",
         "lo": 0.0,
