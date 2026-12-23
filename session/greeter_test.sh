@@ -329,6 +329,15 @@ run_greeter >/dev/null
 rc=0; ! grep -q '^keymap_' "$WORK/weston.ini" || rc=$?
 check "without a keyboard file weston keeps its default and still starts" $rc
 
+# Num Lock is on with or without a layout, and in weston's [keyboard] section.
+rc=0
+for conf in "$WORK/no-keyboard-file" "$WORK/keyboard"; do
+    KEYBOARD_CONF="$conf" run_greeter >/dev/null
+    [ "$(grep -c '^\[keyboard\]$' "$WORK/weston.ini")" = 1 ] &&
+        sed -n '/^\[keyboard\]$/,/^\[/p' "$WORK/weston.ini" | grep -q '^numlock-on=true$' || rc=1
+done
+check "the login screen starts with Num Lock on" $rc
+
 # /etc/environment sets LIBSEAT_BACKEND=seatd globally, and the installer adds
 # _greeter to _seatd so the seatd socket is usually the one to use. This case is
 # the machine where that group membership is missing: when elogind is present

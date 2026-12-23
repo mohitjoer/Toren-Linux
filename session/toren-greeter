@@ -257,10 +257,14 @@ KEYBOARD=${ASURA_KEYBOARD:-/etc/default/keyboard}
 xkb() { sed -n "s/^XKB$1=\"\(.*\)\"/\1/p" "$KEYBOARD" 2>/dev/null | head -n 1; }
 layout=$(xkb LAYOUT)
 if [ -n "$layout" ]; then
+[keyboard]
+# A password typed on the number pad should be digits from the first key. This
+# section stays last: the layout below is appended to it.
+numlock-on=true
     variant=$(xkb VARIANT)
     options=$(xkb OPTIONS)
     {
-        printf '[keyboard]\nkeymap_layout=%s\n' "$layout"
+        printf 'keymap_layout=%s\n' "$layout"
         [ -z "$variant" ] || printf 'keymap_variant=%s\n' "$variant"
         [ -z "$options" ] || printf 'keymap_options=%s\n' "$options"
     } >> "$INI"
