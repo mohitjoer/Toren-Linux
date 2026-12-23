@@ -195,6 +195,8 @@ Item {
                         desc: trow.modelData.installed ? I18n.tr("Installed") : I18n.tr("Not installed: connecting it now takes effect once it is")
                         opacity: trow.modelData.installed ? 1 : 0.6
                         controlWidth: Tokens.px(300)
+                        // no room beside the name: the switches go under it
+                        footH: col.width < Tokens.px(560) ? 26 : 0
 
                         Row {
                             anchors.right: parent.right

@@ -706,7 +706,7 @@ Item {
     Column {
         id: head
         anchors.top: parent.top
-        anchors.topMargin: Tokens.s6
+        anchors.topMargin: Tokens.cards ? 0 : Tokens.s6
         // the head sits on the body's grid, so the title starts over the first
         // card column instead of floating in the middle of a page-wide window
         x: Tokens.s6
@@ -1191,11 +1191,14 @@ Item {
 
         Item {
             id: shroot
-            readonly property int railW: 200
+            // no room for the categories beside the names: all of them, and the search
+            readonly property int railW: width < Tokens.px(560) ? 0 : 200
+            onRailWChanged: if (railW === 0 && pg.railModel.length > 0) pg.selectedCat = pg.railModel[0].name
 
             // ── category rail: All + every category, with counts ──
             Flickable {
                 id: railFlick
+                visible: shroot.railW > 0
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                 width: shroot.railW
                 contentWidth: width
@@ -1266,6 +1269,7 @@ Item {
             // divider between the rail and the content column
             Rectangle {
                 id: railDiv
+                visible: shroot.railW > 0
                 anchors.left: railFlick.right
                 anchors.leftMargin: Tokens.s4
                 anchors.top: parent.top

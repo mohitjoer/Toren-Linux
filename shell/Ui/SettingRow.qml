@@ -209,6 +209,9 @@ Item {
             id: valueText
             visible: row.value !== "" && !row.editingValue
             text: row.value
+            // a long value never pushes the label off the row
+            width: Math.min(implicitWidth, row.width * 0.6)
+            elide: Text.ElideRight
             color: Tokens.ink
             font.family: Tokens.ui; font.pixelSize: Tokens.fBody; font.weight: Font.Light
             anchors.verticalCenter: parent.verticalCenter

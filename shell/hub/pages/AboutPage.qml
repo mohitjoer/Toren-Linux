@@ -35,7 +35,7 @@ Item {
         id: head
         anchors {
             left: parent.left; right: parent.right; top: parent.top
-            leftMargin: Tokens.s6; rightMargin: Tokens.s6; topMargin: Tokens.s6
+            leftMargin: Tokens.s6; rightMargin: Tokens.s6; topMargin: Tokens.cards ? 0 : Tokens.s6
         }
         spacing: Tokens.s3
 
@@ -156,8 +156,7 @@ Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     divider: false
                     label: I18n.tr("Model")
-                    value: pg.hardwareModel
-                    desc: I18n.tr("Device hardware platform")
+                    desc: pg.hardwareModel
                 }
 
                 SettingRow {

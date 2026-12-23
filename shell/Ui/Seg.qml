@@ -61,7 +61,7 @@ Item {
                 Text {
                     id: mlab
                     text: seg.glyphFor(parent.modelData) + I18n.tr(parent.modelData)
-                    font.family: Tokens.ui; font.pixelSize: 10
+                    font.family: Tokens.ui; font.pixelSize: Tokens.cards ? 11 : 10
                     font.weight: Font.Medium; font.letterSpacing: 0.6
                 }
             }

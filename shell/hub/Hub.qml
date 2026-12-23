@@ -1244,6 +1244,8 @@ Rectangle {
             }
             Text {
                 text: rr.label
+                width: Math.min(implicitWidth, rr.width - parent.x - x - (rr.chevron ? Tokens.px(30) : Tokens.px(6)))
+                elide: Text.ElideRight
                 font.family: Tokens.ui
                 font.pixelSize: Tokens.px(13)
                 font.weight: rr.selected ? Font.DemiBold : Font.Normal

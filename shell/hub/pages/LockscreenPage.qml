@@ -304,7 +304,7 @@ Item {
         Column {
             id: contentCol
             x: Tokens.s6
-            y: Tokens.s6
+            y: Tokens.cards ? 0 : Tokens.s6
             width: Math.min(pg.width - Tokens.s6 * 2, 720)
             spacing: Tokens.s4
 

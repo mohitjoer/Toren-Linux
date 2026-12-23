@@ -617,7 +617,7 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         anchors.leftMargin: Tokens.s6
         anchors.rightMargin: Tokens.s6
-        anchors.topMargin: Tokens.s6
+        anchors.topMargin: Tokens.cards ? 0 : Tokens.s6
         // the register row sits off the title: a rule over a 32px
         // title needs more than the gap between two lines of body text
         spacing: Tokens.s3
@@ -658,34 +658,6 @@ Item {
                 text: I18n.tr("Fastfetch"); color: Tokens.ink
                 font.family: Tokens.display; font.pixelSize: Tokens.fTitle
             }
-            Row {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Tokens.s2
-                Btn {
-                    id: editBtn
-                    text: I18n.tr("EDIT CONFIG")
-                    onAct: pg.openConfig()
-
-                    HoverHandler { id: editHov; cursorShape: Qt.PointingHandCursor }
-                    ToolTip {
-                        id: editTip
-                        visible: editHov.hovered
-                        delay: 300
-                        text: I18n.tr("Opens the fastfetch readout config (config.jsonc) directly. Yours; the Hub writes your changes here too.")
-                        contentItem: Text {
-                            width: 260
-                            text: editTip.text
-                            color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
-                            wrapMode: Text.WordWrap
-                        }
-                        background: Rectangle {
-                            color: Tokens.paperLift; radius: Tokens.radius
-                            border.width: Tokens.border; border.color: Tokens.lineStrong
-                        }
-                    }
-                }
-            }
         }
 
         Text {
@@ -702,6 +674,29 @@ Item {
             Btn {
                 text: I18n.tr("RESET TO DEFAULT")
                 onAct: pg.resetToDefault()
+            }
+            Btn {
+                id: editBtn
+                text: I18n.tr("EDIT CONFIG")
+                onAct: pg.openConfig()
+
+                HoverHandler { id: editHov; cursorShape: Qt.PointingHandCursor }
+                ToolTip {
+                    id: editTip
+                    visible: editHov.hovered
+                    delay: 300
+                    text: I18n.tr("Opens the fastfetch readout config (config.jsonc) directly. Yours; the Hub writes your changes here too.")
+                    contentItem: Text {
+                        width: 260
+                        text: editTip.text
+                        color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                        wrapMode: Text.WordWrap
+                    }
+                    background: Rectangle {
+                        color: Tokens.paperLift; radius: Tokens.radius
+                        border.width: Tokens.border; border.color: Tokens.lineStrong
+                    }
+                }
             }
         }
         Text {
@@ -907,6 +902,7 @@ Item {
                     SectionHead { label: I18n.tr("EMBLEM") }
 
                     Seg {
+                        width: Math.min(implicitWidth, parent.width)
                         options: ["Image", "ASCII", "Built-in", "None"]
                         current: {
                             var k = pg.model.logo.kind;

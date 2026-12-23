@@ -547,7 +547,7 @@ done
         anchors { left: parent.left; right: parent.right; top: parent.top }
         anchors.leftMargin: Tokens.s6
         anchors.rightMargin: Tokens.s6
-        anchors.topMargin: Tokens.s6
+        anchors.topMargin: Tokens.cards ? 0 : Tokens.s6
         // the register row sits off the title: a rule over a 32px
         // title needs more than the gap between two lines of body text
         spacing: Tokens.s3

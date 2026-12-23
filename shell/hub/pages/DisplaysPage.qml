@@ -799,6 +799,8 @@ Item {
     // ── body: detected readout, quick actions, drag canvas, per-monitor controls
     Item {
         id: body
+        // too narrow for two columns: the canvas sits over the controls
+        readonly property bool stacked: width < 600
         anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: bar.top }
         anchors.leftMargin: Tokens.s6; anchors.rightMargin: Tokens.s6
         anchors.topMargin: Tokens.s5; anchors.bottomMargin: Tokens.s5
@@ -811,6 +813,7 @@ Item {
             // detected-count readout: singular/plural on monCount.
             Text {
                 id: detected
+                visible: implicitWidth + bodyActions.width + Tokens.s3 < bodyBar.width
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 text: (pg.monCount === 1 ? I18n.tr("1 DISPLAY DETECTED") : I18n.tr("%1 DISPLAYS DETECTED").arg(pg.monCount))
                 color: Tokens.inkMuted; font.family: Tokens.ui
@@ -834,8 +837,10 @@ Item {
         Rectangle {
             id: canvasArea
             anchors.left: parent.left; anchors.top: bodyBar.bottom
-            anchors.bottom: parent.bottom; anchors.right: controls.left
-            anchors.topMargin: Tokens.s3; anchors.rightMargin: Tokens.s5
+            anchors.bottom: body.stacked ? undefined : parent.bottom
+            anchors.right: body.stacked ? parent.right : controls.left
+            anchors.topMargin: Tokens.s3; anchors.rightMargin: body.stacked ? 0 : Tokens.s5
+            height: 180
             radius: Tokens.radius
             color: "transparent"
             border.width: Tokens.border
@@ -996,9 +1001,9 @@ Item {
         // ── per-monitor controls + profiles ──
         Flickable {
             id: controls
-            anchors.right: parent.right; anchors.top: bodyBar.bottom; anchors.bottom: parent.bottom
+            anchors.right: parent.right; anchors.top: body.stacked ? canvasArea.bottom : bodyBar.bottom; anchors.bottom: parent.bottom
             anchors.topMargin: Tokens.s3
-            width: 392
+            width: body.stacked ? body.width : 392
             contentWidth: width
             contentHeight: Math.max(ctlCol.height + Tokens.s4, height)
             clip: true

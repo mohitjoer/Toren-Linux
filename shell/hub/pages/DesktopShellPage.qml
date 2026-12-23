@@ -319,6 +319,7 @@ Item {
     SchemaPage {
         id: sp
         anchors.fill: parent
+        anchors.leftMargin: Tokens.s6; anchors.rightMargin: Tokens.s6
         schema: DesktopShellSchema.rows
         draft: pg.draft
         defaults: pg.defaults

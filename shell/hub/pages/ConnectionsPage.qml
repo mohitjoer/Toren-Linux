@@ -1949,6 +1949,7 @@ Item {
         id: content
         anchors.fill: parent
         anchors.margins: Tokens.s6
+        anchors.topMargin: Tokens.cards ? 0 : Tokens.s6
 
         // head: eyebrow, Fraunces title, blurb (matches every page).
         Column {

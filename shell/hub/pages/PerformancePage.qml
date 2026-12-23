@@ -238,7 +238,7 @@ Item {
     Column {
         id: head
         anchors.top: parent.top
-        anchors.topMargin: Tokens.s6
+        anchors.topMargin: Tokens.cards ? 0 : Tokens.s6
         // the head sits on the body's grid, so the title starts over the first
         // card column instead of floating in the middle of a page-wide window
         x: Tokens.s6
@@ -398,6 +398,8 @@ Item {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, bar.width - actions.width - dot.width - Tokens.s6 * 2 - Tokens.s3 * 2)
+                elide: Text.ElideRight
                 text: pg.dirtyCount > 0
                     ? (pg.dirtyCount === 1
                         ? I18n.tr("%1 CHANGE · NOT SAVED").arg(pg.dirtyCount)
@@ -411,6 +413,7 @@ Item {
         }
 
         Row {
+            id: actions
             anchors.right: parent.right
             anchors.rightMargin: Tokens.s6
             anchors.verticalCenter: parent.verticalCenter

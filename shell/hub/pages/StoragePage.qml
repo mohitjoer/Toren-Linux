@@ -81,7 +81,7 @@ Item {
         id: head
         anchors {
             left: parent.left; right: parent.right; top: parent.top
-            leftMargin: Tokens.s6; rightMargin: Tokens.s6; topMargin: Tokens.s6
+            leftMargin: Tokens.s6; rightMargin: Tokens.s6; topMargin: Tokens.cards ? 0 : Tokens.s6
         }
         spacing: Tokens.s3
 
@@ -187,10 +187,12 @@ Item {
                         divider: index > 0
                         label: modelData.label
                         value: pg.size(modelData.bytes)
-                        controlWidth: 230
+                        readonly property bool roomy: width > 480
+                        controlWidth: roomy ? 230 : 60
                         Item {
                             anchors.fill: parent
                             Rectangle {
+                                visible: item.roomy
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 160; height: 6

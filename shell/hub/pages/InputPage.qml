@@ -657,7 +657,7 @@ Item {
                 id: pinnedMap
                 compact: true
                 keyMax: 40
-                width: Math.min(500, Math.round(kbmSect.span(Spans.cols) * 0.46))
+                width: Math.min(500, kbmSect.span(Spans.cols) < 560 ? kbmSect.span(Spans.cols) : Math.round(kbmSect.span(Spans.cols) * 0.46))
                 height: implicitHeight
                 layoutCode: pg.primaryLayout(false)
                 layoutName: pg.nameIn(pg.layoutOptions, pg.primaryLayout(false))
@@ -670,7 +670,9 @@ Item {
             }
 
             // the facts the diagram draws, in words: a mono label over its value
+            // (left out when narrow: the rows below say the same)
             Column {
+                visible: kbmSect.span(Spans.cols) >= 560
                 width: Math.max(200, kbmSect.span(Spans.cols) - pinnedMap.width - Tokens.s6)
                 spacing: Tokens.s3
                 Repeater {

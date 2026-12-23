@@ -84,10 +84,8 @@ Item {
     Column {
         id: head
         anchors.top: parent.top
-        // the head sits on the body's grid, so the title starts over the first
-        // card column instead of floating in the middle of a page-wide window
-        x: Tokens.s6
-        width: Math.max(320, pg.width - Tokens.s6 * 2 - Tokens.s3)
+        // the Hub frames this page, so the margin is already there
+        width: Math.max(320, pg.width - Tokens.s3)
         // the register row sits off the title: a rule over a 32px
         // title needs more than the gap between two lines of body text
         spacing: Tokens.s3

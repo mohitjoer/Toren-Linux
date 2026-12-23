@@ -264,7 +264,7 @@ Item {
     Column {
         id: head
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        anchors { leftMargin: Tokens.s6; rightMargin: Tokens.s6; topMargin: Tokens.s6 }
+        anchors { leftMargin: Tokens.s6; rightMargin: Tokens.s6; topMargin: Tokens.cards ? 0 : Tokens.s6 }
         // the register row sits off the title: a rule over a 32px
         // title needs more than the gap between two lines of body text
         spacing: Tokens.s3
@@ -330,7 +330,11 @@ Item {
             // ── status readout (left) + automatic-check schedule (right) ──
             Item {
                 width: idleCol.width
-                implicitHeight: Math.max(status.implicitHeight, autoCol.implicitHeight)
+                id: hero
+                // too narrow for two columns: the schedule goes under the status
+                readonly property bool stacked: width < Tokens.px(560)
+                implicitHeight: stacked ? status.implicitHeight + Tokens.s4 + autoCol.implicitHeight
+                    : Math.max(status.implicitHeight, autoCol.implicitHeight)
 
                 // editorial status, not a boxed banner. a 2px rule encodes state
                 // (an update is available), not style: bright when behind, faint
@@ -338,8 +342,8 @@ Item {
                 Item {
                     id: status
                     anchors.left: parent.left
-                    anchors.right: autoCol.left
-                    anchors.rightMargin: Tokens.s6
+                    anchors.right: hero.stacked ? parent.right : autoCol.left
+                    anchors.rightMargin: hero.stacked ? 0 : Tokens.s6
                     anchors.top: parent.top
                     implicitHeight: statusCol.implicitHeight
 
@@ -418,8 +422,9 @@ Item {
                 // automatic checks: a Seg over the cadence + a derived blurb.
                 Column {
                     id: autoCol
-                    anchors.right: parent.right; anchors.top: parent.top
-                    anchors.topMargin: 2
+                    anchors.right: parent.right
+                    anchors.top: hero.stacked ? status.bottom : parent.top
+                    anchors.topMargin: hero.stacked ? Tokens.s4 : 2
                     spacing: Tokens.s2
 
                     Text {
@@ -772,27 +777,37 @@ Item {
                             visible: srow.index > 0
                         }
                         Row {
+                            id: snapText
                             anchors.left: parent.left; anchors.leftMargin: Tokens.s4
+                            anchors.right: restoreBtn.left; anchors.rightMargin: Tokens.s3
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Tokens.s3
                             Text {
+                                id: snapId
                                 text: srow.modelData.id || ""
                                 color: Tokens.ink
                                 font.family: Tokens.mono; font.pixelSize: Tokens.fSmall; font.weight: Font.Medium
                             }
                             Text {
                                 text: srow.modelData.reason || ""
-                                visible: text !== ""
+                                visible: text !== "" && width > Tokens.px(60)
+                                width: Math.min(implicitWidth, snapText.width - snapId.width - Tokens.s3
+                                    - (snapDate.visible ? snapDate.width + Tokens.s3 : 0))
+                                elide: Text.ElideRight
                                 color: Tokens.inkMuted
                                 font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
                             }
                             Text {
+                                id: snapDate
+                                // the name holds the date too, so this goes first
+                                visible: snapText.width > Tokens.px(460)
                                 text: srow.modelData.date || ""
                                 color: Tokens.inkFaint
                                 font.family: Tokens.mono; font.pixelSize: Tokens.fMicro
                             }
                         }
                         Btn {
+                            id: restoreBtn
                             anchors.right: parent.right; anchors.rightMargin: Tokens.s4
                             anchors.verticalCenter: parent.verticalCenter
                             text: I18n.tr("RESTORE")
