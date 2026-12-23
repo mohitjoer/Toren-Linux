@@ -1,3 +1,19 @@
+-- The borders take the wallpaper's palette, the file every other part of the
+-- desktop reads; neutral greys until there is one.
+local function palette()
+    local home = os.getenv("HOME") or ""
+    local state = os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")
+    local f = io.open(state .. "/quickshell/user/generated/colors.json", "r")
+    local text = f and f:read("*a") or ""
+    if f then
+        f:close()
+    end
+    return function(role, fallback)
+        return text:match('"' .. role .. '"%s*:%s*"#(%x%x%x%x%x%x)"') or fallback
+    end
+end
+local color = palette()
+
 hl.config({
     general = {
         gaps_in = 6,
@@ -7,8 +23,8 @@ hl.config({
         resize_on_border = true,
         allow_tearing = true,
         col = {
-            active_border = { colors = { "rgba(f2f2f2ee)", "rgba(8a8a8a66)" }, angle = 45 },
-            inactive_border = "rgba(37373788)",
+            active_border = { colors = { "rgba(" .. color("primary", "f2f2f2") .. "ee)", "rgba(" .. color("secondary", "8a8a8a") .. "66)" }, angle = 45 },
+            inactive_border = "rgba(" .. color("outline_variant", "373737") .. "88)",
         },
     },
     dwindle = {

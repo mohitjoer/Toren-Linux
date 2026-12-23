@@ -116,6 +116,25 @@ Singleton {
         onLoadFailed: root.resetFilePathNextTime();
     }
 
+    // toren-shell's daemon repaints the apps with its own scheme when it starts and
+    // when the wallpaper changes. It writes this file first, so give it a moment to
+    // finish, then put the desktop's colours back where they were replaced.
+    FileView {
+        path: `${Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache"}/toren/colors.json`
+        watchChanges: true
+        printErrors: false
+        onFileChanged: {
+            this.reload();
+            settleColors.restart();
+        }
+    }
+    Timer {
+        id: settleColors
+        interval: 2500
+        running: true // once at login too, after the daemon's first paint
+        onTriggered: Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/colors/applycolor.sh"), "--settle"])
+    }
+
     function toggleLightDark() {
         const currentlyDark = Appearance.m3colors.darkmode;
         Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", currentlyDark ? "light" : "dark", "--noswitch"]);

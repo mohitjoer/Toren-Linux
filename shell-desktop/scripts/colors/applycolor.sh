@@ -52,33 +52,6 @@ apply_ghostty() {
   [ -z "$json_file" ] && return 0
   command -v jq >/dev/null 2>&1 || return 0
 
-  # Sync to ~/.cache/toren/colors.json with Material roles + Scheme.qml aliases + camelCase aliases
-  mkdir -p "$XDG_CACHE_HOME/toren"
-  jq '. + {
-    "color1": (.error // "#f7768e"),
-    "color2": (.primary // "#9ece6a"),
-    "color3": (.tertiary // "#e0af68"),
-    "color4": (.secondary // "#7aa2f7"),
-    "color5": (.primary_fixed // "#bb9af7"),
-    "color6": (.secondary_fixed // "#7dcfff"),
-    "onSurface": (.on_surface // .onSurface),
-    "onSurfaceVariant": (.on_surface_variant // .onSurfaceVariant),
-    "surfaceContainerLow": (.surface_container_low // .surfaceContainerLow),
-    "surfaceContainer": (.surface_container // .surfaceContainer),
-    "surfaceContainerHigh": (.surface_container_high // .surfaceContainerHigh),
-    "surfaceContainerHighest": (.surface_container_highest // .surfaceContainerHighest),
-    "surfaceContainerLowest": (.surface_container_lowest // .surfaceContainerLowest),
-    "surfaceVariant": (.surface_variant // .surfaceVariant),
-    "surfaceTint": (.surface_tint // .surfaceTint),
-    "inverseSurface": (.inverse_surface // .inverseSurface),
-    "inverseOnSurface": (.inverse_on_surface // .inverseOnSurface),
-    "primaryContainer": (.primary_container // .primaryContainer),
-    "secondaryContainer": (.secondary_container // .secondaryContainer),
-    "tertiaryContainer": (.tertiary_container // .tertiaryContainer),
-    "errorContainer": (.error_container // .errorContainer),
-    "outlineVariant": (.outline_variant // .outlineVariant)
-  }' "$json_file" > "$XDG_CACHE_HOME/toren/colors.json.tmp" 2>/dev/null && mv "$XDG_CACHE_HOME/toren/colors.json.tmp" "$XDG_CACHE_HOME/toren/colors.json"
-
   local bg fg cursor cur_text sel_bg sel_fg p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15
   bg=$(jq -r '.background // "#0f0c07"' "$json_file")
   fg=$(jq -r '.on_surface // "#f3ede1"' "$json_file")
@@ -204,6 +177,155 @@ apply_term() {
   apply_kitty &
 }
 
+# The palette the wallpaper gave, or nothing when there is none yet.
+palette_file() {
+  local f
+  for f in "$STATE_DIR/user/generated/colors.json" "$XDG_CACHE_HOME/toren/colors.json"; do
+    [ -s "$f" ] && { printf '%s\n' "$f"; return 0; }
+  done
+  return 1
+}
+
+# Fill a Toren template ({{colors.NAME.default.hex}}) from the palette into $2.
+# Fails, writing nothing, when a colour is missing. The base16 names are the
+# daemon's (matugen_base16 in shell-p2b-core).
+render_template() {
+  local name="$1" out="$2" json dir script
+  json=$(palette_file) || return 1
+  for dir in "$XDG_CONFIG_HOME/toren/shell/matugen/templates" /usr/share/toren/shell/matugen/templates; do
+    [ -f "$dir/$name" ] && break
+  done
+  [ -f "$dir/$name" ] || return 1
+  script=$(jq -r '
+    . + { background: (.surface // .background), foreground: .on_surface,
+          color0: (.surface // .background), color4: .secondary, color5: .primary,
+          color8: .outline, color15: .on_surface }
+    | to_entries[] | select(.value | type == "string" and startswith("#"))
+    | "s/{{ *colors\\.\(.key)\\.default\\.hex *}}/\(.value)/g",
+      "s/{{ *colors\\.\(.key)_argb\\.default\\.hex *}}/#ff\(.value[1:])/g"' "$json") || return 1
+  mkdir -p "$(dirname "$out")"
+  sed -e "$script" "$dir/$name" >"$out.tmp" || { rm -f "$out.tmp"; return 1; }
+  if [ ! -s "$out.tmp" ] || grep -q '{{' "$out.tmp"; then
+    rm -f "$out.tmp"
+    return 1
+  fi
+  mv "$out.tmp" "$out"
+}
+
+# The copy of the palette the Hub, the plugins and the daemon read.
+sync_palette() {
+  local json_file="$STATE_DIR/user/generated/colors.json" out="$XDG_CACHE_HOME/toren/colors.json"
+  [ -s "$json_file" ] || return 0
+  # Sync to ~/.cache/toren/colors.json with Material roles + Scheme.qml aliases + camelCase aliases
+  mkdir -p "$XDG_CACHE_HOME/toren"
+  jq '. + {
+    "color1": (.error // "#f7768e"),
+    "color2": (.primary // "#9ece6a"),
+    "color3": (.tertiary // "#e0af68"),
+    "color4": (.secondary // "#7aa2f7"),
+    "color5": (.primary_fixed // "#bb9af7"),
+    "color6": (.secondary_fixed // "#7dcfff"),
+    "onSurface": (.on_surface // .onSurface),
+    "onSurfaceVariant": (.on_surface_variant // .onSurfaceVariant),
+    "surfaceContainerLow": (.surface_container_low // .surfaceContainerLow),
+    "surfaceContainer": (.surface_container // .surfaceContainer),
+    "surfaceContainerHigh": (.surface_container_high // .surfaceContainerHigh),
+    "surfaceContainerHighest": (.surface_container_highest // .surfaceContainerHighest),
+    "surfaceContainerLowest": (.surface_container_lowest // .surfaceContainerLowest),
+    "surfaceVariant": (.surface_variant // .surfaceVariant),
+    "surfaceTint": (.surface_tint // .surfaceTint),
+    "inverseSurface": (.inverse_surface // .inverseSurface),
+    "inverseOnSurface": (.inverse_on_surface // .inverseOnSurface),
+    "primaryContainer": (.primary_container // .primaryContainer),
+    "secondaryContainer": (.secondary_container // .secondaryContainer),
+    "tertiaryContainer": (.tertiary_container // .tertiaryContainer),
+    "errorContainer": (.error_container // .errorContainer),
+    "outlineVariant": (.outline_variant // .outlineVariant)
+  }' "$json_file" > "$out.tmp" 2>/dev/null || { rm -f "$out.tmp"; return 0; }
+  # The desktop watches this file, so leave it alone when nothing changed.
+  if cmp -s "$out.tmp" "$out"; then rm -f "$out.tmp"; else mv "$out.tmp" "$out"; fi
+}
+
+# btop, on its next start. A theme the user wrote is left alone.
+apply_btop() {
+  local out="$XDG_CONFIG_HOME/btop/themes/toren.theme"
+  if [ -e "$out" ] && ! head -c 512 "$out" | grep -q 'Rendered by toren theme'; then
+    return 0
+  fi
+  render_template btop.theme "$out"
+}
+
+# Qt apps, through qt6ct. A colour file the user wrote is left alone.
+apply_qt() {
+  local out="$XDG_CONFIG_HOME/qt6ct/colors/toren.conf"
+  if [ -e "$out" ] && ! head -c 512 "$out" | grep -q 'Rendered by toren theme'; then
+    return 0
+  fi
+  render_template qt6ct-colors.conf "$out"
+}
+
+# KDE apps read kdeglobals. Only its colour groups are replaced; the rest is the
+# user's.
+apply_kde() {
+  local colors="$XDG_CACHE_HOME/toren/kdeglobals-colors.conf" globals="$XDG_CONFIG_HOME/kdeglobals"
+  render_template kdeglobals-colors.conf "$colors" || return 0
+  {
+    if [ -f "$globals" ]; then
+      awk '
+        /^\[/ { skip = ($0 ~ /^\[(Colors:|ColorEffects:|WM\])/); general = ($0 == "[General]") }
+        skip { next }
+        general && /^ColorScheme=/ { print "ColorScheme=Toren"; next }
+        { print }' "$globals"
+      echo
+    fi
+    cat "$colors"
+  } | cat -s >"$globals.tmp" && mv "$globals.tmp" "$globals"
+  # Tell running KDE apps that the palette changed.
+  if command -v dbus-send >/dev/null 2>&1; then
+    dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null || true
+  fi
+}
+
+# Window borders. hyprland/decoration.lua reads the same palette when the config
+# loads; this recolours the running session. A border set in the user's own files wins.
+apply_borders() {
+  local json primary secondary inactive
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  grep -qsE 'active_border' "$XDG_CONFIG_HOME"/toren/hyprland/{settings,user}.lua \
+    "$XDG_CONFIG_HOME"/toren/user_edits/hyprland/{settings,user}.lua && return 0
+  json=$(palette_file) || return 0
+  primary=$(jq -r '.primary // empty' "$json")
+  secondary=$(jq -r '.secondary // empty' "$json")
+  inactive=$(jq -r '.outline_variant // empty' "$json")
+  [ -n "$primary" ] && [ -n "$secondary" ] && [ -n "$inactive" ] || return 0
+  hyprctl eval "hl.config({ general = { col = { active_border = { colors = { \"rgba(${primary#\#}ee)\", \"rgba(${secondary#\#}66)\" }, angle = 45 }, inactive_border = \"rgba(${inactive#\#}88)\" } } })" >/dev/null 2>&1 || true
+}
+
+# toren-shell's daemon repaints these files with its own scheme when it starts and
+# when the wallpaper changes. The desktop calls this with --settle after such a
+# repaint: true when every file and the border still carry the desktop's palette.
+settled() {
+  local json primary f
+  json=$(palette_file) || return 0
+  primary=$(jq -r '.primary // empty' "$json")
+  [ -n "$primary" ] || return 0
+  for f in "$XDG_CACHE_HOME/toren/colors.json" "$XDG_CONFIG_HOME/btop/themes/toren.theme" \
+    "$XDG_CONFIG_HOME/ghostty/colors" "$XDG_CONFIG_HOME/toren/apps/ghostty/colors" \
+    "$XDG_CONFIG_HOME/qt6ct/colors/toren.conf" "$XDG_CONFIG_HOME/kdeglobals"; do
+    [ ! -f "$f" ] || grep -qi "${primary#\#}" "$f" || return 1
+  done
+  ! command -v hyprctl >/dev/null 2>&1 ||
+    hyprctl getoption general:col.active_border 2>/dev/null | grep -qi "${primary#\#}"
+}
+
+if [ "${1:-}" = "--settle" ]; then
+  command -v jq >/dev/null 2>&1 || exit 0
+  # A fixed theme picked in the Hub owns the palette; so does theming turned off.
+  [ "$(jq -r '.followWallpaper' "$XDG_CONFIG_HOME/toren/theme.json" 2>/dev/null)" != "false" ] || exit 0
+  [ "$(jq -r '.appearance.wallpaperTheming.enableAppsAndShell' "$XDG_CONFIG_HOME/toren/desktop/config.json" 2>/dev/null)" != "false" ] || exit 0
+  settled && exit 0
+fi
+
 # Check if terminal theming is enabled in config
 CONFIG_FILE="$XDG_CONFIG_HOME/toren/desktop/config.json"
 if [ -f "$CONFIG_FILE" ]; then
@@ -213,4 +335,14 @@ if [ -f "$CONFIG_FILE" ]; then
   fi
 else
   apply_term &
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  sync_palette
+  apply_borders &
+  apply_btop &
+  if [ "$(jq -r '.appearance.wallpaperTheming.enableQtApps' "$CONFIG_FILE" 2>/dev/null)" != "false" ]; then
+    apply_qt &
+    apply_kde &
+  fi
 fi
