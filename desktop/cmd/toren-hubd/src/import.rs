@@ -299,7 +299,7 @@ pub fn describe_exec(cmd: &str) -> String {
     if cmd == "nautilus" {
         return "files".into();
     }
-    if cmd == "chromium" {
+    if cmd == "chromium" || cmd == "brave-browser" || cmd == "brave" {
         return "browser".into();
     }
     if cmd.contains("hyprpicker") {

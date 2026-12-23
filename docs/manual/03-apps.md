@@ -8,10 +8,14 @@ plugins. From a terminal: `toren-store search NAME`,
 
 ## Already installed
 
-The defaults are Ghostty for the terminal, Chromium for the browser and
+The defaults are Ghostty for the terminal, Brave for the browser and
 Toren Files (`toren-yazi`) for files. Neovim is the default editor (`EDITOR`/`VISUAL` are `nvim`, and
 text files open as `ghostty -e nvim`). Pictures, PDFs, documents, spreadsheets,
 video and sound open in Toren Viewer (`toren-viewer`).
+
+Brave comes with the ISO. No package repository Toren uses carries it, so Toren
+packages the official build itself, and `sudo toren update` keeps it current. A
+machine installed before Brave was the default keeps the browser it has.
 
 ## Bundles: many apps in one command
 

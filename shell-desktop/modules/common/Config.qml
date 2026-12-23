@@ -307,7 +307,7 @@ Singleton {
                 property real height: 60
                 property bool pinnedOnStartup: false
                 property list<string> pinnedApps: [ // IDs of pinned entries
-                    "com.mitchellh.ghostty", "toren-yazi", "chromium", "toren-store",]
+                    "com.mitchellh.ghostty", "toren-yazi", "brave-browser", "toren-store",]
                 property list<string> ignoredAppRegexes: []
             }
 
@@ -332,7 +332,7 @@ Singleton {
             }
 
             property JsonObject launcher: JsonObject {
-                property list<string> pinnedApps: [ "toren-yazi", "com.mitchellh.ghostty", "chromium"]
+                property list<string> pinnedApps: [ "toren-yazi", "com.mitchellh.ghostty", "brave-browser"]
             }
 
             property JsonObject light: JsonObject {

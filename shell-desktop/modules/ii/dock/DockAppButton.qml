@@ -38,9 +38,9 @@ DockButton {
                 if (e) return e;
             }
         }
-        // Browser fallback (e.g. chromium on systems with brave/firefox)
+        // Browser fallback (e.g. brave on systems with chromium/firefox)
         if (idLower.includes("chromium") || idLower.includes("firefox") || idLower.includes("browser") || idLower.includes("web")) {
-            for (let name of ["chromium", "firefox", "brave-browser", "google-chrome", "com.brave.Browser", "com.google.Chrome"]) {
+            for (let name of ["brave-browser", "com.brave.Browser", "chromium", "firefox", "google-chrome", "com.google.Chrome"]) {
                 let e = DesktopEntries.byId(name) || DesktopEntries.heuristicLookup(name);
                 if (e) return e;
             }

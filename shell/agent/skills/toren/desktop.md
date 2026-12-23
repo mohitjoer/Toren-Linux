@@ -56,7 +56,7 @@ same file. Useful keys:
 | ----------------------------- | ------------------------------------------------------------------------ |
 | `dock.enable`                 | the dock on or off                                                       |
 | `dock.pinnedOnStartup`        | `true` keeps the dock shown (auto-hide off)                              |
-| `dock.pinnedApps`             | desktop-entry ids, e.g. `["com.mitchellh.ghostty", "toren-yazi", "chromium"]` |
+| `dock.pinnedApps`             | desktop-entry ids, e.g. `["com.mitchellh.ghostty", "toren-yazi", "brave-browser"]` |
 | `dock.monochromeIcons`        | tint the dock's icons                                                    |
 | `bar.borderless`              | no boxes behind the bar's groups                                         |
 | `bar.workspaces.showAppIcons` | app icons in the workspace indicator                                     |

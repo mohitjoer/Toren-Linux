@@ -90,8 +90,8 @@ default_browser() {
 		printf '%s' "$alt"
 		return 0
 	fi
-	first_of chromium firefox chromium-browser google-chrome-stable google-chrome \
-		brave-browser zen zen-browser vivaldi-stable librewolf epiphany
+	first_of brave-browser brave chromium firefox chromium-browser google-chrome-stable google-chrome \
+		zen zen-browser vivaldi-stable librewolf epiphany
 }
 
 # The terminal the editor fallback runs in. Not the stored terminal role: that is

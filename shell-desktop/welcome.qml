@@ -991,7 +991,7 @@ ApplicationWindow {
 
                                 AppToolCard {
                                     iconName: "travel_explore"
-                                    titleText: "Chromium"
+                                    titleText: "Brave"
                                     badgeText: Translation.tr("Browser")
                                     descText: Translation.tr("GPU-accelerated Wayland web browser")
                                     command: ["toren-app", "browser"]
@@ -1176,7 +1176,7 @@ ApplicationWindow {
                             ShortcutCard {
                                 comboText: "Super + B"
                                 titleText: Translation.tr("Browser")
-                                descText: Translation.tr("Default Chromium web browser")
+                                descText: Translation.tr("The default web browser")
                                 command: ["toren-app", "browser"]
                             }
 

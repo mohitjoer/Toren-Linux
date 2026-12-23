@@ -588,6 +588,13 @@ if [ -z "$HYPR_REPOS" ]; then
 fi
 echo "build-iso-void: Hyprland stack from:$HYPR_REPOS"
 
+# Brave, the browser: Void does not package it either, so its official build is
+# packaged here and mklive installs it from this directory.
+BRAVE_REPO="$BUILD_DIR/brave-repo"
+sh "$REPO_ROOT/packaging/xbps/build-brave.sh" "$BRAVE_REPO"
+mkdir -p "$INCLUDE_DIR/usr/share/toren/packaging"
+cp "$REPO_ROOT/packaging/xbps/build-brave.sh" "$INCLUDE_DIR/usr/share/toren/packaging/"
+
 # Compatibility symlinks for software that links libsystemd
 mkdir -p "$INCLUDE_DIR/usr/lib"
 # libsystemd compatibility symlinks redirecting to Void's native libelogind
@@ -1701,7 +1708,7 @@ FINAL_ISO="$BUILD_DIR/$ISO_NAME.iso"
 #   -v linux       kernel package (`-k` is the CONSOLE KEYMAP in void-mklive;
 #                  passing `-k linux` there made the live image boot with
 #                  `KEYMAP=linux`, which loadkeys cannot open)
-#   -r URL         the Hyprland stack repositories (HYPR_REPOS), then the
+#   -r URL         Brave (BRAVE_REPO), the Hyprland stack repositories (HYPR_REPOS), then the
 #                  Void mirror
 #   -p PACKAGES    package list from system/packages-void.yaml
 #   -I INCLUDE_DIR overlay rootfs (Toren's files laid over the base)
@@ -1717,7 +1724,7 @@ echo "build-iso-void: generating ISO with void-mklive..."
 (
 	cd "$MKLIVE_DIR"
 	export SPLASH_IMAGE="$REPO_ROOT/public/branding/boot-splash.png"
-	repo_args=""
+	repo_args="-r $BRAVE_REPO"
 	for url in $HYPR_REPOS; do
 		repo_args="$repo_args -r $url"
 	done

@@ -373,12 +373,30 @@ pub fn toren_update(args: &[String]) -> i32 {
     EXIT_OK
 }
 
+/// Packages Brave for this machine; no repository carries it.
+const BRAVE_SCRIPT: &str = "/usr/share/toren/packaging/build-brave.sh";
+
 fn void_fetch() -> Result<(), String> {
     if run_sysd_pkg_update().is_ok() {
         println!("system packages updated via toren-sysd");
+    } else {
+        run_local_xbps_update()?;
+    }
+    update_brave()
+}
+
+/// A browser cannot wait for the next Toren commit to get its security fixes.
+/// Does nothing when Brave was removed.
+fn update_brave() -> Result<(), String> {
+    if !Path::new(BRAVE_SCRIPT).is_file() {
         return Ok(());
     }
-    run_local_xbps_update()
+    let (_, status) = run_echoed(&mut elevate("sh", &[BRAVE_SCRIPT, "--update"]))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Brave was not updated; the next update tries again".into())
+    }
 }
 
 fn run_sysd_pkg_update() -> Result<(), String> {

@@ -174,7 +174,7 @@ session:
 
 applications:
   packages:
-    - chromium
+    - brave-browser # the browser; not in Void: packaging/xbps/build-brave.sh makes it
     - flatpak
     - file-roller
     - bsdtar # Toren Viewer lists RAR, ISO, DEB and RPM files with it

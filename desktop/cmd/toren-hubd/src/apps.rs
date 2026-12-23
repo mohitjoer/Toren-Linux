@@ -32,12 +32,12 @@ const APP_ROLE_DEFS: &[RoleDef] = &[
     RoleDef {
         role: "browser",
         label: "Browser",
-        fallback: "chromium",
+        fallback: "brave-browser",
         cands: &[
+            ("Brave", "brave-browser|brave|brave-browser-stable"),
             ("Firefox", "firefox"),
             ("Chromium", "chromium"),
             ("Chrome", "google-chrome-stable"),
-            ("Brave", "brave"),
             ("Vivaldi", "vivaldi-stable"),
             ("Zen", "zen|zen-browser"),
             ("LibreWolf", "librewolf"),

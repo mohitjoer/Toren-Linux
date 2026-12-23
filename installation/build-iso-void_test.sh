@@ -90,6 +90,11 @@ fi
 grep -Fq 'packaging/xbps/build-app.sh" yazi' "$SCRIPT"
 grep -Fq 'packaging/xbps/build-app.sh" viewer' "$SCRIPT"
 sh "$REPO_ROOT/packaging/xbps/build-app_test.sh"
+grep -Fq 'packaging/xbps/build-brave.sh" "$BRAVE_REPO"' "$SCRIPT"
+grep -Eq '^[[:space:]]+- brave-browser( |$)' "$MANIFEST"
+! grep -Eq '^[[:space:]]+- chromium( |$)' "$MANIFEST"
+grep -q '^x-scheme-handler/https=brave-browser.desktop' "$REPO_ROOT/apps/mimeapps/toren-mimeapps.list"
+sh "$REPO_ROOT/packaging/xbps/build-brave_test.sh"
 # The entry that folders open with must be one this repository installs.
 grep -q '^inode/directory=toren-yazi.desktop' "$REPO_ROOT/apps/mimeapps/toren-mimeapps.list"
 grep -q '^Exec=toren-yazi' "$REPO_ROOT/session/applications/toren-yazi.desktop"

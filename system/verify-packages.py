@@ -26,6 +26,8 @@ import subprocess
 import sys
 
 DEFAULT_MANIFEST = "system/packages-void.yaml"
+# In no repository: packaging/xbps/build-brave.sh makes it from the official build.
+BUILT_HERE = {"brave-browser"}
 
 
 def load(path):
@@ -85,7 +87,7 @@ def main(argv):
     for group, entries in groups.items():
         for name in entries["packages"]:
             total += 1
-            if not in_repository(name):
+            if name not in BUILT_HERE and not in_repository(name):
                 missing.append((group, name))
         for name in entries["exclude"]:
             if not in_repository(name):

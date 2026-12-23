@@ -93,6 +93,8 @@ for f in "$ROOT"/usr/share/toren/migrations/*/*.sh; do
 	[ -f "$f" ] && chmod 0755 "$f"
 done
 put_mirror desktop/catalog /usr/share/toren/store/catalog
+# `toren update` keeps a Brave the ISO installed current with it.
+put packaging/xbps/build-brave.sh /usr/share/toren/packaging
 put system/runit/user-services /usr/share/toren/runit/services
 put system/hardware/models /usr/share/toren/hardware/models
 put system/hardware/components /usr/share/toren/hardware/components
@@ -355,6 +357,8 @@ if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null
 	# manifest has a few hundred).
 	installed=$(xbps-query -l 2>/dev/null | awk '{ n = $2; sub(/-[^-]*$/, "", n); print n }')
 	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*\(#.*\)\?$/\1/p' "$REPO/system/packages-void.yaml"); do
+		# The ISO brings Brave; a machine installed before that keeps its browser.
+		[ "$p" != brave-browser ] || continue
 		if [ -n "$installed" ]; then
 			printf '%s\n' "$installed" | grep -qxF "$p" && continue
 			# a virtual package or alternative provider: ask xbps itself
