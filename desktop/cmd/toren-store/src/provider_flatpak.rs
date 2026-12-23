@@ -15,40 +15,12 @@ pub struct FlatpakSeed {
     pub id: &'static str,
     pub title: &'static str,
     pub summary: &'static str,
+    /// Which of the window's topics it is listed under (see APP_TOPICS).
+    pub topic: &'static str,
+    pub rank: u16,
 }
 
-pub const SEED_APPS_FLATPAK: &[FlatpakSeed] = &[
-    FlatpakSeed {
-        id: "com.discordapp.Discord",
-        title: "Discord (Flatpak)",
-        summary: "Voice, video, and text chat for communities",
-    },
-    FlatpakSeed {
-        id: "com.spotify.Client",
-        title: "Spotify (Flatpak)",
-        summary: "Music streaming desktop client",
-    },
-    FlatpakSeed {
-        id: "md.obsidian.Obsidian",
-        title: "Obsidian (Flatpak)",
-        summary: "Markdown knowledge base and notes",
-    },
-    FlatpakSeed {
-        id: "com.bitwarden.desktop",
-        title: "Bitwarden (Flatpak)",
-        summary: "Open-source password manager",
-    },
-    FlatpakSeed {
-        id: "org.signal.Signal",
-        title: "Signal (Flatpak)",
-        summary: "Private encrypted messenger",
-    },
-    FlatpakSeed {
-        id: "com.visualstudio.code",
-        title: "VS Code (Flatpak)",
-        summary: "Visual Studio Code editor",
-    },
-];
+pub use crate::flathub_shelf::SEED_APPS_FLATPAK;
 
 pub fn flatpak_installed(ctx: &Context) -> HashMap<String, String> {
     let mut res = HashMap::new();
@@ -134,11 +106,7 @@ pub fn flatpak_search(
     items
 }
 
-pub fn flatpak_install(ctx: &Context, app_id: &str) -> Result<(), String> {
-    if !have("flatpak") {
-        return Err("flatpak is not installed".to_string());
-    }
-    crate::helpers::emit_stage("AUTHORIZING", 10);
+fn add_flathub(ctx: &Context) {
     let _ = run_command(
         ctx,
         "flatpak",
@@ -151,6 +119,30 @@ pub fn flatpak_install(ctx: &Context, app_id: &str) -> Result<(), String> {
         ],
         true,
     );
+}
+
+/// fetch_flathub_list downloads Flathub's app list, icons included, which a new
+/// machine does not have yet.
+pub fn fetch_flathub_list(ctx: &Context) -> bool {
+    if !have("flatpak") {
+        return false;
+    }
+    add_flathub(ctx);
+    run_command(
+        ctx,
+        "flatpak",
+        &["update", "--user", "--appstream", "flathub"],
+        true,
+    )
+    .is_ok()
+}
+
+pub fn flatpak_install(ctx: &Context, app_id: &str) -> Result<(), String> {
+    if !have("flatpak") {
+        return Err("flatpak is not installed".to_string());
+    }
+    crate::helpers::emit_stage("AUTHORIZING", 10);
+    add_flathub(ctx);
     crate::helpers::emit_stage("INSTALLING", 40);
     match run_command(
         ctx,

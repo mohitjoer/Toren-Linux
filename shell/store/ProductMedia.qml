@@ -78,22 +78,6 @@ Item {
         }
     }
 
-    // ── foreground plate shadow (plate only): a soft drop shadow shaped by the
-    // art's own alpha, so the framed preview lifts off the bleed ─────────────
-    MultiEffect {
-        anchors.fill: parent
-        source: media.front
-        visible: media.plate && media.front.status === Image.Ready
-        autoPaddingEnabled: false
-        blurEnabled: false
-        shadowEnabled: visible
-        shadowColor: "#d0000000"
-        shadowBlur: 1
-        shadowVerticalOffset: 14
-        shadowScale: 1.005
-        opacity: 0.9
-    }
-
     Image {
         id: still
         anchors.centerIn: parent

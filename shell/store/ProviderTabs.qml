@@ -2,7 +2,7 @@ import QtQuick
 import qs.Ui
 import qs.Ui.Singletons
 
-// A subtab strip under the app bar. Themes uses it to browse colour schemes per
+// A strip of filters under the page title. Themes uses it to browse colour schemes per
 // provider; the Decor tab uses it to switch between its picture catalogues.
 // Entries are plain names, or {key, label} pairs when the label and the value
 // differ. The leading All plate and the trailing plate are optional, so a strip
@@ -27,12 +27,12 @@ Item {
         property string label: ""
         property bool on: false
         signal chose()
-        width: plateText.implicitWidth + Tokens.s4
-        height: 30
-        radius: Tokens.radius
-        color: plate.on ? Tokens.bone : (ph.hovered ? Tokens.tint5 : "transparent")
+        width: plateText.implicitWidth + Tokens.s5
+        height: 28
+        radius: Tokens.radiusCard
+        color: plate.on ? Tokens.tint16 : (ph.hovered ? Tokens.tint10 : "transparent")
         border.width: Tokens.border
-        border.color: plate.on ? Tokens.bone : Tokens.line
+        border.color: plate.activeFocus ? Tokens.bone : (plate.on ? "transparent" : Tokens.lineSoft)
         activeFocusOnTab: true
         Behavior on color { ColorAnimation { duration: Tokens.snap } }
         Accessible.role: Accessible.Button
@@ -47,12 +47,11 @@ Item {
         Text {
             id: plateText
             anchors.centerIn: parent
-            text: I18n.tr(plate.label)
-            color: plate.on ? Tokens.inkOnBone : (plate.activeFocus ? Tokens.ink : Tokens.inkDim)
+            text: Tokens.sentence(I18n.tr(plate.label))
+            color: plate.on ? Tokens.ink : (plate.activeFocus ? Tokens.ink : Tokens.inkDim)
             font.family: Tokens.ui
-            font.pixelSize: 11
+            font.pixelSize: 12
             font.weight: Font.Medium
-            font.letterSpacing: Tokens.trackLabel
             Behavior on color { ColorAnimation { duration: Tokens.snap } }
         }
         HoverHandler { id: ph; cursorShape: Qt.PointingHandCursor }
@@ -62,7 +61,7 @@ Item {
     Flickable {
         id: strip
         anchors {
-            left: parent.left; leftMargin: Tokens.s6
+            left: parent.left; leftMargin: Tokens.s5
             right: installAllBtn.left; rightMargin: Tokens.s4
             verticalCenter: parent.verticalCenter
         }
@@ -94,7 +93,7 @@ Item {
                     readonly property string entryLabel: (modelData && modelData.label !== undefined)
                             ? String(modelData.label) : String(modelData)
                     objectName: "toren-store-provider-" + entryKey
-                    label: entryLabel.toUpperCase()
+                    label: entryLabel
                     on: tabs.active === entryKey
                     onChose: tabs.picked(entryKey)
                 }
@@ -112,7 +111,7 @@ Item {
     Btn {
         id: installAllBtn
         objectName: "toren-store-provider-install-all"
-        anchors { right: parent.right; rightMargin: Tokens.s6; verticalCenter: parent.verticalCenter }
+        anchors { right: parent.right; rightMargin: Tokens.s5; verticalCenter: parent.verticalCenter }
         visible: tabs.active !== "" && tabs.active !== "__mine__" && tabs.installableCount > 0
         text: tabs.busy ? I18n.tr("INSTALLING") : (I18n.tr("INSTALL ALL / ") + tabs.installableCount)
         armed: !tabs.busy
@@ -120,11 +119,5 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: installAllBtn.text
         Accessible.onPressAction: tabs.installAll()
-    }
-
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: Tokens.border
-        color: Tokens.line
     }
 }

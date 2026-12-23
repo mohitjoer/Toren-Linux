@@ -1,6 +1,7 @@
 use crate::catalog::{build_catalog, provider_for, providers, Provider};
 use crate::catalog_revision::{catalog_revision, read_seen_revision, write_seen_revision};
 use crate::context::transaction_context;
+use crate::details::{add_flatpak_sizes, app_details, fetch_missing_list};
 use crate::helpers::{write_all_flush, Context};
 use crate::model::{Catalog, Item};
 use crate::provider_xbps::XbpsProvider;
@@ -11,6 +12,11 @@ use std::time::Duration;
 
 pub const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// How long Flathub gets to say how big an app is.
+const SIZE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a new machine gets to download Flathub's app list.
+const LIST_TIMEOUT: Duration = Duration::from_secs(120);
+
 pub fn search_timeout() -> Duration {
     SEARCH_TIMEOUT
 }
@@ -20,6 +26,7 @@ pub fn usage() -> &'static str {
 
   catalog            the catalog as JSON
   search QUERY       search the catalog and the package sources
+  details apps ID    everything known about one app
   check              which providers (xbps, flatpak) are available
   install ID         install an app
   remove ID          remove an app
@@ -33,7 +40,7 @@ pub fn usage() -> &'static str {
 pub fn dispatch<S: AsRef<str>>(args: &[S]) -> Result<(), String> {
     if args.is_empty() {
         return Err(
-            "no command; expected catalog, search, check, install, remove, open, or settings"
+            "no command; expected catalog, search, details, check, install, remove, open, or settings"
                 .to_string(),
         );
     }
@@ -51,6 +58,11 @@ pub fn dispatch<S: AsRef<str>>(args: &[S]) -> Result<(), String> {
             run_catalog(&mut out, &provs, &args[1..])
         }
         "search" => run_search(&args[1..]),
+        "details" => {
+            let stdout = io::stdout();
+            let mut out = stdout.lock();
+            run_details(&mut out, &args[1..])
+        }
         "check" => {
             let provs = providers();
             let stdout = io::stdout();
@@ -68,7 +80,7 @@ pub fn dispatch<S: AsRef<str>>(args: &[S]) -> Result<(), String> {
         "open" => crate::routing::run_open(&args[1..]),
         "settings" => crate::routing::run_settings(&args[1..]),
         other => Err(format!(
-            "unknown command {:?}; expected catalog, search, check, install, remove, open, or settings",
+            "unknown command {:?}; expected catalog, search, details, check, install, remove, open, or settings",
             other
         )),
     }
@@ -140,6 +152,34 @@ pub fn run_search<S: AsRef<str>>(args: &[S]) -> Result<(), String> {
     let mut lock = stdout.lock();
     write_json(&mut lock, &out)?;
     lock.flush().map_err(|err| err.to_string())
+}
+
+/// run_details prints what is on disk at once, so the page fills without a wait,
+/// and a fuller line each time Flathub has added something: its app list on a
+/// machine that had none, then the sizes.
+pub fn run_details<W: Write + ?Sized, S: AsRef<str>>(w: &mut W, args: &[S]) -> Result<(), String> {
+    if args.len() != 2 {
+        return Err("details needs <category> <id>".to_string());
+    }
+    if args[0].as_ref() != "apps" {
+        return Err(format!(
+            "no details for category {:?}; only apps have them",
+            args[0].as_ref()
+        ));
+    }
+    let id = args[1].as_ref();
+    let mut details = app_details(&Context::new(), id)?;
+    write_json(w, &details)?;
+    w.flush().map_err(|err| err.to_string())?;
+    if fetch_missing_list(&Context::with_timeout(LIST_TIMEOUT), id) {
+        details = app_details(&Context::new(), id)?;
+        write_json(w, &details)?;
+        w.flush().map_err(|err| err.to_string())?;
+    }
+    if add_flatpak_sizes(&Context::with_timeout(SIZE_TIMEOUT), &mut details) {
+        write_json(w, &details)?;
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]

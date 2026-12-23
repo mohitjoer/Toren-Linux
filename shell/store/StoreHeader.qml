@@ -1,119 +1,43 @@
 import QtQuick
 import qs.Ui.Singletons
 
-// The store's app bar, in two tiers. Tier 1 carries identity (the Toren mark and
-// wordmark), a persistent search field with a magnifier, and the account
-// actions (Library, Refresh). Tier 2 is the category navigation as bone-invert
-// plates (the design system's Tabs idiom), so every section stays visible
-// rather than clipping in one crammed row.
+// The top bar: who we are, one search field in the middle for the whole store,
+// and Refresh. The sections live in StoreRail.
 Item {
     id: header
 
-    property string view: "discover"
-    property string categoryID: ""
-    property var categories: []
     property string query: ""
-    property int libraryCount: 0
-    property int updateCount: 0
     property bool offline: false
     property bool refreshing: false
     property bool searchActive: false
     property int resultCount: 0
     property bool updateAvailable: false
 
-    signal routeRequested(string view, string categoryID)
     signal refreshRequested()
     signal queryEdited(string value)
     signal searchActivated()
     signal searchEscaped()
 
-    readonly property int tier1Height: 60
-    readonly property int tier2Height: 48
-    implicitHeight: tier1Height + tier2Height
+    implicitHeight: 60
 
-    Rectangle {
-        anchors.fill: parent
-        color: Tokens.paperLift
-        z: -1
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: Tokens.border
-            color: Tokens.lineSoft
-        }
-    }
-
-    readonly property string libraryLabel: updateCount > 0
-            ? (updateCount === 1
-                ? I18n.tr("LIBRARY %1 / %2 UPDATE").arg(libraryCount).arg(updateCount)
-                : I18n.tr("LIBRARY %1 / %2 UPDATES").arg(libraryCount).arg(updateCount))
-            : I18n.tr("LIBRARY %1").arg(libraryCount)
-
-    function activateDiscover() { routeRequested("discover", ""); }
-    function activateCategory(id) { routeRequested("discover", id); }
-    function activateLibrary() { routeRequested("library", ""); }
     function focusSearch() { searchField.forceActiveFocus(); }
 
-    // A right-aligned account action: mono label, hairline underline when current.
-    component HeaderAction: Item {
-        id: act
-        required property string label
-        property bool current: false
-        property bool flagged: false
-        signal triggered()
-        implicitWidth: actLabel.implicitWidth + (act.flagged ? Tokens.s2 : 0)
-        implicitHeight: actLabel.implicitHeight + Tokens.s3
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: act.label
-        Accessible.onPressAction: act.triggered()
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                act.triggered();
-                event.accepted = true;
-            }
-        }
-        Text {
-            id: actLabel
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
-            text: I18n.tr(act.label)
-            color: act.current || act.activeFocus ? Tokens.ink : Tokens.inkDim
-            font.family: Tokens.mono
-            font.pixelSize: Tokens.fMicro
-            font.weight: Font.Medium
-            font.letterSpacing: Tokens.trackLabel
-        }
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: actLabel.bottom; topMargin: 3 }
-            height: Tokens.border * 2
-            color: Tokens.ink
-            visible: act.current || act.activeFocus
-        }
-        // Attention dot: upstream (toren-store) has advanced past what the user
-        // last pulled. Fixed alert red so it always reads as "something new".
-        Rectangle {
-            visible: act.flagged
-            width: 5
-            height: 5
-            radius: 2.5
-            color: Tokens.alert
-            anchors { left: actLabel.right; leftMargin: Tokens.s1; top: actLabel.top }
-        }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: act.triggered() }
-    }
-
-    // A category plate: bone-invert when active with the // lead, matching Tabs.
+    // Refresh, with an attention dot when the catalogue has moved past what was
+    // last pulled.
     component NavPlate: Rectangle {
         id: plate
         property string label: ""
+        property string icon: ""
         property bool active: false
+        property bool flagged: false
         signal chose()
-        width: navContent.implicitWidth + Tokens.s4
-        height: 30
-        radius: Tokens.radius
-        color: plate.active ? Tokens.bone : (ph.hovered ? Tokens.tint5 : "transparent")
-        border.width: Tokens.border
-        border.color: plate.active ? Tokens.bone : Tokens.line
+        width: navContent.implicitWidth + Tokens.s3 * 2
+        height: 32
+        radius: Tokens.radiusCard
+        color: plate.active ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2)
+                : (ph.hovered ? Tokens.tint10 : "transparent")
+        border.width: plate.activeFocus ? Tokens.border : 0
+        border.color: Tokens.bone
         activeFocusOnTab: true
         Behavior on color { ColorAnimation { duration: Tokens.snap } }
         Accessible.role: Accessible.Button
@@ -130,36 +54,42 @@ Item {
             anchors.centerIn: parent
             spacing: Tokens.s2
             Text {
-                visible: plate.active
-                text: "//"
-                color: Tokens.inkOnBoneDim
-                font.family: Tokens.mono
-                font.pixelSize: 10
+                visible: plate.icon !== ""
+                text: plate.icon
+                color: plate.active ? Tokens.sun : Tokens.inkDim
+                font.family: "Material Symbols Rounded"
+                font.pixelSize: 18
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
-                text: I18n.tr(plate.label)
-                color: plate.active ? Tokens.inkOnBone : (plate.activeFocus ? Tokens.ink : Tokens.inkDim)
+                text: plate.label
+                color: plate.active || plate.activeFocus || ph.hovered ? Tokens.ink : Tokens.inkDim
                 font.family: Tokens.ui
-                font.pixelSize: 11
-                font.weight: Font.Medium
-                font.letterSpacing: Tokens.trackLabel
+                font.pixelSize: Tokens.fSmall
+                font.weight: plate.active ? Font.DemiBold : Font.Medium
                 anchors.verticalCenter: parent.verticalCenter
                 Behavior on color { ColorAnimation { duration: Tokens.snap } }
+            }
+            Rectangle {
+                visible: plate.flagged
+                width: 6
+                height: 6
+                radius: 3
+                color: Tokens.alert
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
         HoverHandler { id: ph; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: plate.chose() }
     }
 
-    // ---- Tier 1: identity, search, account ----
     Item {
         id: tier1
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: header.tier1Height
+        height: parent.height
 
         Row {
-            anchors { left: parent.left; leftMargin: Tokens.s6; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: Tokens.s5; verticalCenter: parent.verticalCenter }
             spacing: Tokens.s3
             Image {
                 source: Qt.resolvedUrl("assets/logo-mark.png")
@@ -173,12 +103,11 @@ Item {
                 Accessible.ignored: true
             }
             Text {
-                text: I18n.tr("TOREN STORE")
+                text: I18n.tr("Toren Store")
                 color: Tokens.ink
-                font.family: Tokens.mono
-                font.pixelSize: 15
-                font.weight: Font.Medium
-                font.letterSpacing: Tokens.trackMark
+                font.family: Tokens.display
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
@@ -188,12 +117,12 @@ Item {
             objectName: "toren-store-header-search"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(460, header.width * 0.42)
-            height: 34
-            radius: Tokens.radius
-            color: searchField.activeFocus ? Tokens.tint5 : "transparent"
+            width: Math.min(520, header.width * 0.44)
+            height: 36
+            radius: Tokens.radiusCard
+            color: searchField.activeFocus ? Tokens.tint10 : Tokens.tint5
             border.width: Tokens.border
-            border.color: searchField.activeFocus ? Tokens.lineStrong : Tokens.line
+            border.color: searchField.activeFocus ? Tokens.lineStrong : Tokens.lineSoft
             Behavior on border.color { ColorAnimation { duration: Tokens.snap } }
 
             Item {
@@ -224,7 +153,7 @@ Item {
                 selectionColor: Tokens.tint16
                 selectedTextColor: Tokens.ink
                 font.family: Tokens.ui
-                font.pixelSize: Tokens.fRow
+                font.pixelSize: Tokens.fBody
                 clip: true
                 activeFocusOnTab: true
                 Accessible.role: Accessible.EditableText
@@ -260,12 +189,11 @@ Item {
                 anchors { right: parent.right; rightMargin: Tokens.s3; verticalCenter: parent.verticalCenter }
                 visible: header.searchActive && header.query !== ""
                 text: header.resultCount === 1
-                        ? I18n.tr("%1 RESULT").arg(header.resultCount)
-                        : I18n.tr("%1 RESULTS").arg(header.resultCount)
-                color: Tokens.inkDim
-                font.family: Tokens.mono
+                        ? I18n.tr("%1 result").arg(header.resultCount)
+                        : I18n.tr("%1 results").arg(header.resultCount)
+                color: Tokens.inkFaint
+                font.family: Tokens.ui
                 font.pixelSize: Tokens.fMicro
-                font.letterSpacing: Tokens.trackLabel
             }
 
             HoverHandler { cursorShape: Qt.IBeamCursor }
@@ -274,99 +202,15 @@ Item {
 
         Row {
             anchors { right: parent.right; rightMargin: Tokens.s6; verticalCenter: parent.verticalCenter }
-            spacing: Tokens.s5
+            spacing: Tokens.s1
 
-            HeaderAction {
-                objectName: "toren-store-header-library"
-                label: header.libraryLabel
-                current: header.view === "library"
-                onTriggered: header.activateLibrary()
-            }
-            HeaderAction {
+            NavPlate {
+                icon: "refresh"
                 objectName: "toren-store-header-refresh"
-                label: header.refreshing ? I18n.tr("SYNCING") : I18n.tr("REFRESH")
-                current: header.refreshing
+                label: header.refreshing ? I18n.tr("Refreshing") : I18n.tr("Refresh")
                 flagged: header.updateAvailable && !header.refreshing
-                onTriggered: header.refreshRequested()
+                onChose: header.refreshRequested()
             }
         }
-    }
-
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; top: tier1.bottom }
-        height: Tokens.border
-        color: Tokens.line
-    }
-
-    // ---- Tier 2: category navigation ----
-    Item {
-        id: tier2
-        anchors { left: parent.left; right: parent.right; top: tier1.bottom }
-        height: header.tier2Height
-
-        Flickable {
-            id: navScroll
-            objectName: "toren-store-header-categories"
-            anchors { fill: parent; leftMargin: Tokens.s6; rightMargin: Tokens.s6 }
-            contentWidth: navRow.width
-            contentHeight: height
-            clip: true
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-
-            function reveal(itemX, itemWidth) {
-                const maximum = Math.max(0, contentWidth - width);
-                if (itemX < contentX)
-                    contentX = Math.max(0, itemX);
-                else if (itemX + itemWidth > contentX + width)
-                    contentX = Math.min(maximum, itemX + itemWidth - width);
-            }
-
-            Row {
-                id: navRow
-                height: parent.height
-                spacing: Tokens.s2
-
-                NavPlate {
-                    objectName: "toren-store-header-discover"
-                    label: I18n.tr("DISCOVER")
-                    active: header.view === "discover" && header.categoryID === "" && !header.searchActive
-                    anchors.verticalCenter: parent.verticalCenter
-                    onChose: header.activateDiscover()
-                }
-                Repeater {
-                    model: header.categories
-                    delegate: NavPlate {
-                        required property var modelData
-                        required property int index
-                        objectName: "toren-store-header-category-" + String(modelData.id || "")
-                        label: String(modelData.name || modelData.id || "").toUpperCase()
-                        active: header.view === "discover" && header.categoryID === String(modelData.id || "") && !header.searchActive
-                        anchors.verticalCenter: parent.verticalCenter
-                        onChose: header.activateCategory(String(modelData.id || ""))
-                        onActiveFocusChanged: if (activeFocus) navScroll.reveal(x, width)
-                    }
-                }
-            }
-        }
-
-        // A right-edge fade telling the eye there are more categories to scroll to.
-        Rectangle {
-            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-            width: Tokens.s7
-            visible: navScroll.contentWidth > navScroll.width + 1
-                    && navScroll.contentX < navScroll.contentWidth - navScroll.width - 1
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "transparent" }
-                GradientStop { position: 1; color: Tokens.paper }
-            }
-        }
-    }
-
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: Tokens.border
-        color: Tokens.line
     }
 }

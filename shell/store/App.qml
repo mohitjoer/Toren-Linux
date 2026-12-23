@@ -21,8 +21,26 @@ Rectangle {
     property bool searchOpen: false
     property string providerFilter: ""
     property string pluginFilter: ""
+    property string topicFilter: ""
     property string selectedKey: ""
-    property var previewItem: null
+    property string libraryFilter: ""
+    // What the home page lists, held as keys from the moment it is opened: an
+    // install changes a tile's button, never which tiles are there.
+    property var homeKeys: ({ slides: [], tiles: [], shelves: [] })
+    readonly property bool showHome: view === "discover" && categoryID === "" && !app.searching
+    readonly property var itemsByKey: {
+        const out = {};
+        app.searchableItems.forEach(item => out[StoreLogic.itemKey(item)] = item);
+        return out;
+    }
+    function liveItems(keys) { return keys.map(key => app.itemsByKey[key]).filter(Boolean); }
+    function layOutHome() {
+        app.homeKeys = StoreLogic.home(app.searchableItems.filter(item => app.itemForKey(StoreLogic.itemKey(item), Store.items) !== null), app.discoverSeed);
+    }
+    function focusPage() { if (app.showHome) homePage.forceActiveFocus(); else productGrid.forceActiveFocus(); }
+    // Focusing the empty field changes nothing yet; typing does, and then the
+    // whole store is searched, whatever page the reader was on.
+    readonly property bool searching: app.searchOpen && app.query.trim() !== ""
     property var detailItem: null
     property bool detailOpen: false
     property real gridOffset: 0
@@ -36,7 +54,7 @@ Rectangle {
     // catalogue's categories load, with nothing to validate the route against;
     // stash it and apply once the categories arrive so the store lands right.
     property string pendingRoute: ""
-    onNavigationCategoriesChanged: if (app.pendingRoute !== "" && app.validRoute(app.pendingRoute)) app.openRoute(app.pendingRoute)
+    onNavigationCategoriesChanged: if (app.pendingRoute !== "" && app.validRoute(app.pendingRoute.split(":")[0])) app.openRoute(app.pendingRoute)
 
     // The catalogue plus whatever search found for the typed query that the shelf
     // does not already hold.
@@ -60,35 +78,44 @@ Rectangle {
     // StoreLogic.collection, so the landing holds still while you browse but
     // changes each day. Absent on category/search/library views, which ignore it.
     readonly property int discoverSeed: Math.floor(Date.now() / 86400000)
-    readonly property var collection: StoreLogic.collection(searchableItems, {
-        view: view,
-        categoryID: categoryID,
+    // The library leads with what waits for an update. Split and joined, not
+    // sorted: the engine's sort does not keep equal items in order.
+    readonly property var collection: app.view === "library" && !app.searching
+            ? app.listed.filter(item => item.updateAvailable === true).concat(app.listed.filter(item => item.updateAvailable !== true))
+            : app.listed
+    readonly property var listed: StoreLogic.collection(searchableItems, {
+        view: app.searching ? "discover" : view,
+        categoryID: app.searching ? "" : (app.view === "library" ? app.libraryFilter : categoryID),
         query: query,
         provider: app.themesBrowse && app.providerFilter !== "" && app.providerFilter !== "__mine__" ? app.providerFilter : "",
         installedOnly: app.themesBrowse && app.providerFilter === "__mine__",
+        topic: app.appsBrowse ? app.topicFilter : "",
         pluginKind: app.pluginsBrowse ? app.pluginFilter : "",
         seed: app.discoverSeed
     })
     readonly property var selectedItem: itemForKey(selectedKey, collection)
     readonly property var resolvedDetail: detailItem
-            ? itemForKey(StoreLogic.itemKey(detailItem), searchableItems) || detailItem
+            ? StoreLogic.withDetails(itemForKey(StoreLogic.itemKey(detailItem), searchableItems) || detailItem,
+                    Store.details[StoreLogic.itemKey(detailItem)])
             : null
     readonly property int selectedIndex: indexForKey(selectedKey, collection)
-    // The header counts the catalogue, not the hits of a search in progress.
-    readonly property int libraryCount: StoreLogic.installed(Store.items).length
     readonly property int updateCount: Store.items.filter(item => item.updateAvailable === true).length
-    readonly property string positionText: collection.length > 0 && selectedIndex >= 0
-            ? String(selectedIndex + 1) + " / " + String(collection.length)
-            : ""
-    readonly property bool showHero: view === "discover" && categoryID === "" && !searchOpen && collection.length > 0
+    readonly property string pageTitle: {
+        if (app.searching)
+            return I18n.tr("Results for “%1”").arg(app.query.trim());
+        if (app.view === "library")
+            return I18n.tr("Library");
+        const category = Store.category(app.categoryID);
+        return category ? I18n.tr(String(category.name || category.id)) : "";
+    }
     // The Themes category browses per provider through a subtab strip; the filter
     // narrows the collection to one provider or to the installed library.
     // The backend calls it "themes"; "colorschemes" is kept as an alias so a mixed catalogue still browses.
-    readonly property bool themesBrowse: (app.categoryID === "themes" || app.categoryID === "colorschemes") && app.view === "discover" && !app.searchOpen
+    readonly property bool themesBrowse: (app.categoryID === "themes" || app.categoryID === "colorschemes") && app.view === "discover" && !app.searching
     // The Decor tab browses its three catalogues through the same strip; here a
     // plate is a category, so picking one simply routes to it.
     readonly property bool decorBrowse: app.decorFamily.indexOf(app.categoryID) >= 0
-            && app.view === "discover" && !app.searchOpen
+            && app.view === "discover" && !app.searching
     readonly property var decorTabs: {
         var out = [];
         var cats = Store.categories;
@@ -104,11 +131,20 @@ Rectangle {
     // The Plugins category browses through the same strip: ALL / BAR / DESKTOP,
     // where BAR is the plugins hosted on the bar (topbarGlyph) and DESKTOP is
     // everything else. The filter narrows the collection by StoreLogic.pluginKind.
-    readonly property bool pluginsBrowse: app.categoryID === "plugins" && app.view === "discover" && !app.searchOpen
+    readonly property bool pluginsBrowse: app.categoryID === "plugins" && app.view === "discover" && !app.searching
     readonly property var pluginTabs: [
-        { "key": "bar", "label": I18n.tr("BAR") },
-        { "key": "desktop", "label": I18n.tr("DESKTOP") }
+        { "key": "bar", "label": I18n.tr("Bar") },
+        { "key": "desktop", "label": I18n.tr("Desktop") }
     ]
+    // Apps browse by topic, only those that have any.
+    readonly property bool appsBrowse: app.categoryID === "apps" && app.view === "discover" && !app.searching
+    readonly property var topicTabs: StoreLogic.appTopics()
+            .filter(topic => Store.items.some(item => item.metadata && item.metadata.topic === topic.key))
+            .map(topic => ({ "key": topic.key, "label": I18n.tr(topic.label) }))
+    readonly property bool libraryBrowse: app.view === "library" && !app.searching
+    readonly property var libraryTabs: app.navigationCategories
+            .filter(category => Store.items.some(item => item.category === category.id && StoreLogic.isInstalled(item)))
+            .map(category => ({ "key": String(category.id), "label": I18n.tr(String(category.name || category.id)) }))
     readonly property var themeProviders: {
         var seen = ({});
         var out = [];
@@ -210,19 +246,23 @@ Rectangle {
                 if (context.focusObject && context.focusObject.forceActiveFocus)
                     context.focusObject.forceActiveFocus();
                 else
-                    productGrid.forceActiveFocus();
+                    app.focusPage();
             });
         });
     }
 
-    function openRoute(route) {
+    // A route is a page, or "apps:games" for one topic of the Apps page.
+    function openRoute(target) {
+        const route = String(target).split(":")[0];
         if (!validRoute(route)) {
-            app.pendingRoute = route;
+            app.pendingRoute = target;
             return;
         }
+        app.topicFilter = String(target).split(":")[1] || "";
         app.pendingRoute = "";
         app.providerFilter = "";
         app.pluginFilter = "";
+        app.libraryFilter = "";
         detailClear.stop();
         detailOpen = false;
         detailItem = null;
@@ -230,7 +270,6 @@ Rectangle {
         searchOpen = false;
         searchContext = null;
         query = "";
-        previewItem = null;
         if (route === "discover" || route === "library") {
             view = route;
             categoryID = "";
@@ -238,32 +277,37 @@ Rectangle {
             view = "discover";
             categoryID = route;
         }
+        if (route === "discover")
+            layOutHome();
         reconcileSelection(0);
-        Qt.callLater(function() { productGrid.forceActiveFocus(); });
+        Qt.callLater(function() { app.focusPage(); });
     }
 
     function selectKey(key) {
         selectedKey = StoreLogic.selectionKey(collection, key, 0);
-        previewItem = null;
     }
 
-    function selectedCoverRect() {
-        const rect = productGrid.cellRectFor(selectedKey);
+    function coverRect(key) {
+        if (app.showHome)
+            return Qt.rect(0, 0, 0, 0);
+        const rect = productGrid.cellRectFor(key);
         if (rect.width === 0)
             return Qt.rect(0, 0, 0, 0);
         const point = productGrid.mapToItem(productDetail, rect.x, rect.y);
         return Qt.rect(point.x, point.y, rect.width, rect.height);
     }
 
-    function openSelectedDetail() {
-        if (!selectedItem)
+    function openSelectedDetail() { openDetail(selectedItem); }
+
+    function openDetail(item) {
+        if (!item)
             return;
         detailClear.stop();
         detailContext = snapshotContext();
-        detailOriginRect = selectedCoverRect();
-        detailItem = selectedItem;
+        detailOriginRect = coverRect(StoreLogic.itemKey(item));
+        detailItem = item;
         detailOpen = true;
-        previewItem = null;
+        Store.loadDetails(item);
         Qt.callLater(function() { productDetail.focusInitialAction(); });
     }
 
@@ -285,14 +329,12 @@ Rectangle {
             return;
         searchContext = snapshotContext();
         searchOpen = true;
-        previewItem = null;
         reconcileSelection(0);
     }
 
     function searchFor(value) {
         enterSearch();
         query = value;
-        previewItem = null;
         reconcileSelection(0);
     }
 
@@ -336,11 +378,13 @@ Rectangle {
     onQueryChanged: Store.search(app.query)
     onCollectionChanged: reconcileSelection(0)
     onSearchableItemsChanged: {
+        if (homeKeys.shelves.length === 0 && Store.items.length > 0)
+            layOutHome();
         reconcileSelection(0);
         if (detailItem)
             detailItem = itemForKey(StoreLogic.itemKey(detailItem), searchableItems) || detailItem;
     }
-    Component.onCompleted: Qt.callLater(function() { productGrid.forceActiveFocus(); })
+    Component.onCompleted: Qt.callLater(function() { app.focusPage(); })
 
     Keys.onEscapePressed: event => {
         escapeLayer();
@@ -349,7 +393,7 @@ Rectangle {
     Keys.onPressed: event => {
         if (event.text === "/" && event.modifiers === Qt.NoModifier) {
             header.focusSearch();
-        } else if (!detailOpen && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+        } else if (!detailOpen && !showHome && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
             openSelectedDetail();
         } else {
             return;
@@ -385,92 +429,164 @@ Rectangle {
         objectName: "toren-store-header"
         anchors { left: parent.left; top: parent.top; right: parent.right }
         height: implicitHeight
-        view: app.view
-        categoryID: app.categoryID
-        categories: app.navigationCategories
         query: app.query
-        libraryCount: app.libraryCount
-        updateCount: app.updateCount
         updateAvailable: Store.updateAvailable
         offline: Store.offline
         refreshing: Store.refreshing
-        searchActive: app.searchOpen
+        searchActive: app.searching
         resultCount: app.collection.length
-        onRouteRequested: (routeView, routeCategory) => app.openRoute(routeCategory || routeView)
         onRefreshRequested: Store.refresh(true)
         onQueryEdited: value => app.searchFor(value)
         onSearchActivated: app.enterSearch()
         onSearchEscaped: app.exitSearch()
     }
+    StoreRail {
+        id: rail
+        objectName: "toren-store-rail"
+        anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
+        width: implicitWidth
+        view: app.view
+        categoryID: app.categoryID
+        categories: app.navigationCategories
+        updateCount: app.updateCount
+        searchActive: app.searching
+        onRouteRequested: (routeView, routeCategory) => app.openRoute(routeCategory || routeView)
+    }
+
+    // The page sits on its own sheet, rounded where it meets the bar and the rail.
+    Rectangle {
+        id: sheet
+        anchors { left: rail.right; top: header.bottom; right: parent.right; bottom: parent.bottom }
+        color: Tokens.paperLift
+        topLeftRadius: Tokens.radiusCard
+        border.width: 0
+    }
+
+    HomePage {
+        id: homePage
+        objectName: "toren-store-home"
+        anchors.fill: sheet
+        visible: app.showHome && !app.catalogLoading && !app.catalogError
+        enabled: !app.detailOpen
+        slides: app.liveItems(app.homeKeys.slides)
+        tiles: app.liveItems(app.homeKeys.tiles)
+        shelves: app.homeKeys.shelves.map(shelf => ({ title: shelf.title, route: shelf.route, items: app.liveItems(shelf.keys) }))
+        busyKey: Store.busyKey
+        installStage: Store.installStage
+        installErrorKey: Store.installErrorKey
+        reducedMotion: app.reducedMotion
+        onInstallRequested: item => Store.install(item)
+        onDetailsRequested: item => app.openDetail(item)
+        onRouteRequested: route => app.openRoute(route)
+    }
+
+    Item {
+        id: pageHead
+        anchors { left: sheet.left; top: sheet.top; right: sheet.right }
+        height: 64
+        visible: !app.showHome && !app.catalogLoading && !app.catalogError
+
+        Row {
+            anchors { left: parent.left; leftMargin: Tokens.s5; bottom: parent.bottom; bottomMargin: Tokens.s3 }
+            spacing: Tokens.s2
+            Text {
+                id: pageTitleText
+                text: app.pageTitle
+                textFormat: Text.PlainText
+                width: Math.min(implicitWidth, pageHead.width * 0.6)
+                elide: Text.ElideRight
+                color: Tokens.ink
+                font.family: Tokens.display
+                font.pixelSize: Tokens.fValue
+                font.weight: Font.DemiBold
+            }
+            Text {
+                anchors.baseline: pageTitleText.baseline
+                text: app.searching && Store.searching ? I18n.tr("searching…") : String(app.collection.length)
+                color: Tokens.inkFaint
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
+            }
+        }
+        Btn {
+            objectName: "toren-store-library-update"
+            anchors { right: parent.right; rightMargin: Tokens.s5; bottom: parent.bottom; bottomMargin: Tokens.s3 }
+            visible: app.libraryBrowse
+            text: app.updateCount > 0 ? I18n.tr("UPDATE ALL")
+                    : (Store.refreshing ? I18n.tr("CHECKING") : I18n.tr("CHECK FOR UPDATES"))
+            primary: app.updateCount > 0
+            armed: Store.busyKey === "" && !Store.refreshing
+            onAct: app.updateCount > 0 ? Store.updateAll() : Store.refresh(true)
+            Accessible.role: Accessible.Button
+            Accessible.name: text
+            Accessible.onPressAction: if (armed) act()
+        }
+    }
     ProviderTabs {
         id: providerTabs
         objectName: "toren-store-provider-tabs"
-        anchors { left: parent.left; top: header.bottom; right: parent.right }
-        readonly property bool shown: app.themesBrowse || app.decorBrowse || app.pluginsBrowse
+        anchors { left: sheet.left; top: pageHead.bottom; right: sheet.right }
+        readonly property bool shown: app.themesBrowse || app.decorBrowse || app.pluginsBrowse || app.libraryBrowse || app.appsBrowse
         height: shown ? implicitHeight : 0
         visible: shown
         providers: app.themesBrowse ? app.themeProviders
-                   : (app.pluginsBrowse ? app.pluginTabs : app.decorTabs)
+                   : (app.appsBrowse ? app.topicTabs : app.libraryBrowse ? app.libraryTabs : (app.pluginsBrowse ? app.pluginTabs : app.decorTabs))
         active: app.themesBrowse ? app.providerFilter
-                : (app.pluginsBrowse ? app.pluginFilter : app.categoryID)
+                : (app.appsBrowse ? app.topicFilter : app.libraryBrowse ? app.libraryFilter : (app.pluginsBrowse ? app.pluginFilter : app.categoryID))
         // Themes and Plugins each browse one catalogue, so both offer an All
         // plate; Themes also offers the installed library, while Decor's plates
         // are whole catalogues so it offers neither.
-        allLabel: app.themesBrowse || app.pluginsBrowse ? I18n.tr("ALL") : ""
-        trailingLabel: app.themesBrowse ? I18n.tr("MY THEMES") : ""
+        allLabel: !app.decorBrowse ? I18n.tr("All") : ""
+        trailingLabel: app.themesBrowse ? I18n.tr("My themes") : ""
         trailingKey: app.themesBrowse ? "__mine__" : ""
         installableCount: app.themesBrowse ? app.themeInstallable : 0
         busy: Store.busyKey !== ""
         onPicked: filter => {
             if (app.decorBrowse) {
                 app.openRoute(filter);
-                Qt.callLater(function() { productGrid.forceActiveFocus(); });
+                Qt.callLater(function() { app.focusPage(); });
+                return;
+            }
+            if (app.libraryBrowse) {
+                app.libraryFilter = filter;
+                app.reconcileSelection(0);
+                Qt.callLater(function() { app.focusPage(); });
+                return;
+            }
+            if (app.appsBrowse) {
+                app.topicFilter = filter;
+                app.reconcileSelection(0);
+                Qt.callLater(function() { app.focusPage(); });
                 return;
             }
             if (app.pluginsBrowse) {
                 app.pluginFilter = filter;
                 app.reconcileSelection(0);
-                Qt.callLater(function() { productGrid.forceActiveFocus(); });
+                Qt.callLater(function() { app.focusPage(); });
                 return;
             }
             app.providerFilter = filter;
             app.reconcileSelection(0);
-            Qt.callLater(function() { productGrid.forceActiveFocus(); });
+            Qt.callLater(function() { app.focusPage(); });
         }
         onInstallAll: Store.installAll(app.providerItems(app.providerFilter))
-    }
-
-    ShowroomStage {
-        id: stage
-        objectName: "toren-store-stage"
-        anchors { left: parent.left; top: providerTabs.bottom; right: parent.right }
-        height: app.showHero ? Math.round((app.height - header.height) * 0.42) : 0
-        visible: app.showHero
-        enabled: !app.detailOpen
-        item: app.selectedItem
-        previewItem: app.previewItem
-        busyKey: Store.busyKey
-        installStage: Store.installStage
-        installErrorKey: Store.installErrorKey
-        installError: Store.installError
-        positionText: app.positionText
-        offline: Store.offline
-        reducedMotion: app.reducedMotion
-        onInstallRequested: item => Store.install(item)
-        onDetailsRequested: item => app.openSelectedDetail()
-        onSettingsRequested: item => Store.openSettings(item)
-        onRemoveRequested: item => Store.remove(item)
     }
 
     ProductGrid {
         id: productGrid
         objectName: "toren-store-grid"
-        anchors { left: parent.left; top: stage.bottom; right: parent.right; bottom: parent.bottom }
+        anchors { left: sheet.left; top: providerTabs.bottom; topMargin: Tokens.s1; right: sheet.right; bottom: sheet.bottom }
+        visible: !app.showHome
+        list: app.libraryBrowse
         items: app.collection
         selectedKey: app.selectedKey
         reducedMotion: app.reducedMotion
         enabled: !app.detailOpen
-        onPreviewRequested: item => app.previewItem = item
+        mixed: app.searching || app.categoryID === ""
+        busyKey: Store.busyKey
+        installStage: Store.installStage
+        installErrorKey: Store.installErrorKey
+        onInstallRequested: item => Store.install(item)
         onSelectionRequested: item => app.selectKey(StoreLogic.itemKey(item))
         onActivated: item => {
             app.selectKey(StoreLogic.itemKey(item));
@@ -482,18 +598,17 @@ Rectangle {
     // network never reads as "there is nothing here".
     Column {
         id: loadingState
-        anchors.centerIn: productGrid
+        anchors.centerIn: sheet
         spacing: Tokens.s4
         visible: app.catalogLoading
         z: 2
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: I18n.tr("LOADING CATALOGUE")
+            text: I18n.tr("Loading the store")
             color: Tokens.inkDim
-            font.family: Tokens.mono
-            font.pixelSize: Tokens.fSmall
-            font.letterSpacing: Tokens.trackLabel
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fRow
         }
 
         Rectangle {
@@ -522,18 +637,17 @@ Rectangle {
 
     // catalogue source failed with nothing cached to fall back on.
     Column {
-        anchors.centerIn: productGrid
+        anchors.centerIn: sheet
         spacing: Tokens.s3
         visible: app.catalogError
         z: 2
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: I18n.tr("CATALOGUE UNAVAILABLE")
+            text: I18n.tr("The store could not be loaded")
             color: Tokens.ink
-            font.family: Tokens.mono
-            font.pixelSize: Tokens.fSmall
-            font.letterSpacing: Tokens.trackLabel
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fRow
         }
 
         Text {
@@ -562,24 +676,23 @@ Rectangle {
     }
 
     Column {
-        anchors.centerIn: productGrid
+        anchors.centerIn: sheet
         spacing: Tokens.s3
-        visible: app.collection.length === 0 && !app.catalogLoading && !app.catalogError
+        visible: (app.showHome ? app.homeKeys.shelves.length === 0 : app.collection.length === 0) && !app.catalogLoading && !app.catalogError
         z: 2
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: app.view === "library" ? I18n.tr("YOUR LIBRARY IS EMPTY")
-                  : (app.query !== "" ? I18n.tr("NO SEARCH RESULTS") : I18n.tr("NO PRODUCTS AVAILABLE"))
+            text: app.view === "library" ? I18n.tr("Nothing installed from the store yet")
+                  : (app.searching ? (Store.searching ? I18n.tr("Searching…") : I18n.tr("Nothing found for “%1”").arg(app.query.trim())) : I18n.tr("Nothing here yet"))
             color: Tokens.inkDim
-            font.family: Tokens.mono
-            font.pixelSize: Tokens.fSmall
-            font.letterSpacing: Tokens.trackLabel
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fRow
         }
 
         Btn {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: I18n.tr("RETURN TO DISCOVER")
+            text: I18n.tr("Browse the store")
             visible: app.view === "library"
             armed: visible
             onAct: app.openRoute("discover")
@@ -592,7 +705,7 @@ Rectangle {
     ProductDetail {
         id: productDetail
         objectName: "toren-store-detail"
-        anchors { left: parent.left; top: header.bottom; right: parent.right; bottom: parent.bottom }
+        anchors.fill: sheet
         z: 20
         item: app.resolvedDetail
         open: app.detailOpen

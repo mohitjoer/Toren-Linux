@@ -149,6 +149,50 @@ pub struct Item {
     pub metadata: Metadata,
 }
 
+/// Details is what `toren-store details` adds to an Item for its product page:
+/// the long text, pictures, links and sizes. A field the store has nothing for
+/// is left out, and the window keeps showing the Item's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Details {
+    pub id: String,
+    pub category: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub license: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    /// Released is the day of the newest version, YYYY-MM-DD.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub released: String,
+    /// Size is the space it takes once installed, DownloadSize what is fetched;
+    /// both are ready to show.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub size: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub download_size: String,
+    /// Verified: Flathub confirmed that the app comes from its own developer.
+    #[serde(skip_serializing_if = "is_false")]
+    pub verified: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
+}
+
+/// Link is one address of the project. Kind is AppStream's: homepage, help,
+/// vcs-browser, bugtracker, donation, contribute, translate, contact, faq; plus
+/// changelog, from the package.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Link {
+    pub kind: String,
+    pub url: String,
+}
+
 /// SourceState is a provider's fetch outcome: whether it fell back to cached
 /// data (Offline) and the timestamp of that cache (CachedAt). build_catalog
 /// folds it onto the item's Category.

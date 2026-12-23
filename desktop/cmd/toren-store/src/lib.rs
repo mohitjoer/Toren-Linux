@@ -1,10 +1,14 @@
 //! Catalog loading, providers, revisions and the CLI data plane.
 
+pub mod app_notes;
+pub mod appstream;
 pub mod catalog;
 pub mod catalog_revision;
 pub mod catalogdir;
 pub mod context;
 pub mod crashenv;
+pub mod details;
+pub mod flathub_shelf;
 pub mod helpers;
 pub mod model;
 pub mod provider_bars;
@@ -26,7 +30,7 @@ pub use catalogdir::catalog_dir_for;
 pub use context::transaction_context;
 pub use crashenv::scrub_quickshell_crash_env;
 pub use helpers::{emit_stage, have, utc_now_rfc3339, Context};
-pub use model::{Catalog, Category, Item, Metadata, SourceState};
+pub use model::{Catalog, Category, Details, Item, Link, Metadata, SourceState};
 pub use provider_bars::{builtin_bar_styles, read_bar_style_selection, BarProvider};
 pub use provider_flatpak::{
     flatpak_install, flatpak_installed, flatpak_remove, flatpak_search, is_flatpak_id,
@@ -41,7 +45,7 @@ pub use provider_themes::{
 };
 pub use provider_xbps::{
     rank_xbps_search, run_xbps_transaction, xbps_installed, xbps_package_show, xbps_pkg_name,
-    XbpsProvider, SEED_APPS_XBPS,
+    XbpsProvider, APP_TOPICS, SEED_APPS_XBPS,
 };
 pub use routing::{
     clear_store_wrapper, has_settings_section, run_open, run_settings, set_store_wrapper,
@@ -57,8 +61,8 @@ pub use window_manager::{
 // exercise dispatch and the per-command runners directly.
 mod cli;
 pub use cli::{
-    check_window_manager_gate, dispatch, run_catalog, run_check, run_install, run_remove,
-    run_search, search_timeout, usage,
+    check_window_manager_gate, dispatch, run_catalog, run_check, run_details, run_install,
+    run_remove, run_search, search_timeout, usage,
 };
 
 /// Serializes tests that mutate process-wide environment variables or global

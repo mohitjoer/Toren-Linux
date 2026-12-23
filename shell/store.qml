@@ -9,6 +9,9 @@ import "store"
 // Quickshell configuration's root is the directory of its entry file, and the
 // kit under qs.Ui only resolves from there.
 ShellRoot {
+    // The same card look Settings wears, so the two windows read as one system.
+    Binding { target: Tokens; property: "cards"; value: true }
+
     FloatingWindow {
         id: win
         // Literal, not translated: the compositor's float rule matches this title.

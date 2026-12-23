@@ -59,6 +59,7 @@ Themes modify desktop styling and colors:
 ```text
 toren-store catalog [--refresh] [--category ID]    JSON: categories and items
 toren-store check                                  JSON: {"revision","updateAvailable","offline"}
+toren-store details apps ID                        JSON: everything known about one app
 toren-store search QUERY                           JSON: {"items": [...]} from xbps and flatpak
 toren-store install CATEGORY ID                    Streamed progress lines on stdout, status on stderr
 toren-store remove CATEGORY ID                     Streamed progress lines on stdout, status on stderr
@@ -71,6 +72,19 @@ toren-store settings CATEGORY [ID]                 Hub page for that category vi
 - `apps`: Curated desktop applications, native packages and Flatpak ids, with summaries, descriptions, and install status from `xbps-query -l` or `flatpak list`.
 - `plugins`: Toren Linux plugins whose catalogue entries name an upstream repository. The two entries shipped in `desktop/catalog/plugins/` are `media-hud` and `sysmon-glance`.
 - `themes`: Local and curated desktop themes.
+
+### App Details
+
+`details apps ID` is what a product page shows beyond the catalogue row:
+description, developer, licence, newest version and its date, sizes, pictures
+and links. It prints one JSON object at once from what is on disk, and the same
+object again, fuller, when Flathub has answered (the sizes of a flatpak; on a
+computer without Flathub's app list, that list is downloaded first). Flathub apps
+are described by the AppStream file flatpak keeps beside its icons. A Void
+package takes version, licence and sizes from `xbps-query -R --show`, and text
+and pictures from the same app's Flathub entry; command-line tools without one
+are described in `src/app_notes.rs`. Pictures are named by address and loaded by
+the window, which needs Qt's TLS plugin (`qt6-plugin-tls-openssl`).
 
 ## Revisions and Update Checks
 

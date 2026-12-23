@@ -32,9 +32,27 @@ Singleton {
     // Packages matching the typed query anywhere in the archive, beyond the
     // Discover shelf the catalogue carries. App.qml folds them into the search.
     property var found: []
+    // The typed query is still being asked of the archive, so an empty list is
+    // not an answer yet.
+    readonly property bool searching: searchTimer.running || searchProc.running
     property string _searchQuery: ""
     property string _searchOutput: ""
     property string _checkOutput: ""
+    // What `toren-store details` told about the apps opened so far, by itemKey.
+    property var details: ({})
+
+    // The long text, pictures, links and sizes of one app, read when its page is
+    // opened. An answer without a size was cut short, so it is asked again.
+    function loadDetails(item) {
+        if (!item || item.category !== "apps" || (details[itemKey(item)] || {}).size)
+            return;
+        const command = ["toren-store", "details", "apps", String(item.id)];
+        if (detailsProc.running && detailsProc.command[3] === command[3])
+            return;
+        detailsProc.running = false;
+        detailsProc.command = command;
+        detailsProc.running = true;
+    }
 
     function itemKey(item) {
         return item ? String(item.category || "") + ":" + String(item.id || "") : "";
@@ -89,6 +107,7 @@ Singleton {
         installProc.running = false;
         searchProc.running = false;
         checkProc.running = false;
+        detailsProc.running = false;
     }
 
     function install(item, dither, components) {
@@ -171,6 +190,12 @@ Singleton {
             if (src[i] && src[i].installed !== true && src[i].downloadPaused !== true && src[i].unavailable !== true)
                 q.push(src[i]);
         _queue = q;
+        _pumpQueue();
+    }
+    // updateAll walks the waiting updates the same way.
+    function updateAll() {
+        _queue = items.filter(item => item.updateAvailable === true
+                && item.downloadPaused !== true && item.unavailable !== true);
         _pumpQueue();
     }
     function _pumpQueue() {
@@ -288,6 +313,24 @@ Singleton {
                 root.found = JSON.parse(root._searchOutput).items || [];
             } catch (e) {
                 root.found = [];
+            }
+        }
+    }
+
+    // One line at once from what is on disk, a fuller one when Flathub answered.
+    // Each names its app, so a late line never lands on another page.
+    Process {
+        id: detailsProc
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const found = JSON.parse(line);
+                    const next = Object.assign({}, root.details);
+                    next[root.itemKey(found)] = found;
+                    root.details = next;
+                } catch (e) {
+                    // The page keeps what the catalogue says.
+                }
             }
         }
     }

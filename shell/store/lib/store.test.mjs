@@ -203,4 +203,50 @@ eq(
     "category collections sort A to Z"
 );
 
+// Search: closest name first, one row per product, split packages last.
+const hits = ["nvidia-libs", "xvidcore", "vid-devel", "vidcutter", "vid", "vidcutter", "open-vid"].map(id => ({ id, category: "apps", name: id, remoteMatch: true }));
+eq(
+    Store.collection(hits, { view: "discover", query: "vid" }).map(item => item.id),
+    ["vid", "vidcutter", "open-vid", "xvidcore", "vid-devel", "nvidia-libs"],
+    "search ranks by name and drops duplicates"
+);
+
+const signal = { id: "org.signal.Signal", category: "apps", name: "Signal (Flatpak)" };
+eq(Store.displayName(signal), "Signal", "the source is not part of the shown name");
+eq(Store.displayName({ id: "git" }), "git", "a nameless product shows its id");
+eq(Store.sourceLabel(signal), "Flathub", "flatpak source");
+eq(Store.sourceLabel({ id: "git", category: "apps" }), "Void package", "package source");
+eq(Store.sourceLabel({ id: "x", category: "themes", categoryName: "Themes" }), "Themes", "other products name their category");
+
+// Home: new things first, small categories share a row, nothing twice in a row.
+const shelf = [
+    { id: "own", category: "apps", installed: true }, { id: "new", category: "apps" }, { id: "alt", category: "apps", metadata: { topic: "games", rank: 7 } },
+    { id: "bar", category: "barstyles", installed: true }, { id: "dark", category: "themes" }
+];
+const front = Store.home(shelf, 3);
+eq(front.slides.concat(front.tiles).slice().sort(), shelf.map(Store.itemKey).sort(), "five picks, each product once");
+eq(Store.collection(shelf, { view: "discover", categoryID: "apps" }).map(x => x.id), ["alt", "new", "own"], "the Apps page leads with the most popular");
+eq(Store.collection(shelf, { view: "discover", categoryID: "apps", topic: "games" }).map(x => x.id), ["alt"], "one topic of the Apps page");
+eq([Store.topicSymbol(shelf[2]), Store.topicSymbol(shelf[1])], ["sports_esports", ""], "topic symbol");
+assert.ok(!front.slides.includes("apps:own"), "an installed product is not a lead pick while there is something new");
+eq(
+    front.shelves.map(s => [s.title, s.route, s.keys]),
+    [["Most popular", "apps", ["apps:alt", "apps:new"]],
+     ["Games", "apps:games", ["apps:alt"]],
+     ["Make it yours", "", ["barstyles:bar", "themes:dark"]],
+     ["On this computer", "library", ["apps:own"]]],
+    "home shelves"
+);
+eq(Store.home([], 1), { slides: [], tiles: [], shelves: [] }, "an empty catalogue has an empty home");
+
+// Details: they fill the page in, the catalogue keeps the state.
+const row = { id: "a", category: "apps", summary: "S", installed: true, upstream: "https://old" };
+const filled = Store.withDetails(row, { id: "a", description: "Long", version: "2", size: "1 MB", screenshots: ["https://x/1.png"],
+    links: [{ kind: "homepage", url: "https://new" }, { kind: "help", url: "https://h" }, { kind: "odd", url: "https://o" }] });
+eq([filled.description, filled.version, filled.size, filled.upstream, filled.installed, filled.summary], ["Long", "2", "1 MB", "https://new", true, "S"], "details are folded in");
+eq(filled.links.map(l => Store.linkLabel(l.kind)), ["Help"], "only links with a name");
+eq(Store.withDetails({ ...row, version: "3" }, { version: "2" }).version, "3", "the catalogue's version wins");
+eq(Store.withDetails(row, undefined), row, "nothing known yet");
+eq(row.version, undefined, "the catalogue row is left alone");
+
 console.log("TOREN-STORE-HELPERS-PASS");

@@ -43,24 +43,39 @@ FocusScope {
     // bar styles — that single image, so the preview is still expandable.
     readonly property var galleryShots: screenshotCount > 0
             ? screenshots
-            : (String(actionItem.art || "") !== "" ? [String(actionItem.art)] : [])
+            : (String(actionItem.art || "") !== ""
+                ? [String(hasDither && !ditherOn ? actionItem.artRaw : actionItem.art)] : [])
     readonly property int galleryCount: galleryShots.length
     property int galleryIndex: 0
     readonly property var tags: Array.isArray(actionItem.tags) ? actionItem.tags : []
     readonly property color accentColor: actionItem.accent ? Qt.color(actionItem.accent) : Tokens.sun
     readonly property string errorText: installErrorKey === actionKey ? installError : ""
-    readonly property string transitionMode: reducedMotion ? "immediate" : "shared"
-    readonly property string metadataText: [
-        actionItem.author ? I18n.tr("AUTHOR / %1").arg(actionItem.author) : "",
-        actionItem.version ? I18n.tr("VERSION / %1").arg(actionItem.version) : "",
-        actionItem.size ? I18n.tr("SIZE / %1").arg(actionItem.size) : "",
-        actionItem.compatibility ? I18n.tr("COMPATIBILITY / %1").arg(valueText(actionItem.compatibility)) : "",
-        actionItem.contents ? I18n.tr("CONTENTS / %1").arg(valueText(actionItem.contents)) : ""
-    ].filter(Boolean).join("\n")
+    // What is known about the product, as label and value; empty ones are left out.
+    readonly property var facts: [
+        { label: I18n.tr("Version"), value: String(actionItem.version || actionItem.installedVersion || "") },
+        { label: I18n.tr("Installed version"), value: actionItem.version && actionItem.installedVersion !== actionItem.version
+                ? String(actionItem.installedVersion || "") : "" },
+        { label: I18n.tr("Released"), value: releasedText },
+        { label: I18n.tr("Source"), value: String(actionItem.category || "") === "apps" ? I18n.tr(StoreLogic.sourceLabel(actionItem)) : "" },
+        // Names only: an author field often carries a mail address too.
+        { label: I18n.tr("Publisher"), value: actionItem.verified === true ? I18n.tr("Verified on Flathub") : "" },
+        { label: I18n.tr("Author"), value: String(actionItem.author || "").replace(/\s*<[^>]*>/g, "") },
+        { label: I18n.tr("License"), value: String(actionItem.license || "") },
+        { label: I18n.tr("Download size"), value: String(actionItem.downloadSize || "") },
+        { label: String(actionItem.category || "") === "apps" ? I18n.tr("Space on disk") : I18n.tr("Size"), value: String(actionItem.size || "") },
+        { label: I18n.tr("Works with"), value: valueText(actionItem.compatibility) },
+        { label: I18n.tr("Contains"), value: valueText(actionItem.contents) }
+    ].filter(fact => fact.value !== "")
+    readonly property string releasedText: {
+        const day = String(actionItem.released || "").split("-").map(Number);
+        return day.length === 3 ? new Date(day[0], day[1] - 1, day[2]).toLocaleDateString(Qt.locale(), Locale.LongFormat) : "";
+    }
+    readonly property var moreLinks: Array.isArray(actionItem.links) ? actionItem.links : []
     readonly property bool isBundle: String(actionItem.category || "") === "bundles"
     // A plugins-category item the registry did not mark official: the store shows
     // it, but Toren neither reviews nor maintains it. Drives the warning + tag.
     readonly property bool isCommunityPlugin: String(actionItem.category || "") === "plugins"
+            && !(actionItem.metadata && actionItem.metadata.verified === true)
             && !!(actionItem.metadata && actionItem.metadata.community === true)
     readonly property var components: (actionItem.metadata && Array.isArray(actionItem.metadata.items)) ? actionItem.metadata.items : []
     readonly property var coreComponents: components.filter(c => String(c.tier || "core") !== "optional")
@@ -97,28 +112,16 @@ FocusScope {
     property var lastComponents: null
     readonly property var selectedNames: components.filter(c => sel[String(c.name)] === true).map(c => String(c.name))
     readonly property var allNames: components.map(c => String(c.name))
-    onItemChanged: { rebuildSelection(); galleryIndex = 0; }
-    readonly property real targetX: Tokens.s6
-    // A compact cover sits centred beside the text; a page-tall one starts at the top.
-    readonly property real targetY: hasOwnArt ? Tokens.s6 : Math.round((height - targetWidth) / 2)
-    // An art-only product's dossier carries only text, so the hero can take more
-    // of the page; a product with a gallery keeps the hero narrower so the dossier
-    // stays wide enough for the preview beside it.
-    // A product with no art of its own (an app: its icon, or an initials
-    // badge) gets a compact square cover; a page-tall plate around a small
-    // icon was mostly empty space.
-    readonly property bool hasOwnArt: String(actionItem && (actionItem.artRaw || actionItem.art) || "") !== ""
-    readonly property real targetWidth: !hasOwnArt
-            ? Math.round(Math.min(300, width * 0.28))
-            : hasBodyContent
-            ? Math.min(430, width * 0.42)
-            : Math.round(Math.min(width * 0.5, 600))
-    // The body carries a gallery (real screenshots) or a bundle's component list.
-    // An art-only product has neither, so its dossier centres instead of pinning
-    // a foot below a void.
-    readonly property bool hasBodyContent: isBundle || screenshotCount > 0
-    readonly property real fullHeight: Math.max(1, height - Tokens.s6 * 2)
-    readonly property real targetHeight: hasOwnArt ? fullHeight : targetWidth
+    onItemChanged: rebuildSelection()
+    // Not with the item: the same page is filled in twice while it is open.
+    onActionKeyChanged: galleryIndex = 0
+    // The panel that names the product and holds its buttons, under Back.
+    readonly property int panelW: Math.round(Math.min(300, width * 0.32))
+    readonly property real topInset: Tokens.s4 + 34 + Tokens.s4
+    readonly property real targetWidth: 128
+    readonly property real targetHeight: 128
+    readonly property real targetX: Tokens.s5 + (panelW - targetWidth) / 2
+    readonly property real targetY: topInset + Tokens.s5
     readonly property rect effectiveOrigin: originRect.width > 0 && originRect.height > 0
             ? originRect
             : Qt.rect(targetX, targetY, targetWidth, targetHeight)
@@ -215,15 +218,14 @@ FocusScope {
         NumberAnimation { duration: Tokens.swap; easing.type: Tokens.ease }
     }
 
-    // A provenance link as a small icon action: a Nerd Font glyph in a hairline
-    // chip that opens the URL in the user's browser. Hidden when the product
-    // names no such link. Mirrors the header's account-action affordance.
+    // A link out of the store: where it goes, in a hairline chip that opens the
+    // URL in the user's browser. Hidden when the product names no such link.
     component LinkChip: Rectangle {
-        property string glyph: ""
+        property string text: ""
         property string url: ""
         property string label: ""
-        implicitWidth: 30
-        implicitHeight: 26
+        implicitWidth: linkText.implicitWidth + Tokens.s3 * 2
+        implicitHeight: 28
         radius: Tokens.radius
         color: activeFocus || linkHover.hovered ? Tokens.tint10 : "transparent"
         border.width: Tokens.border
@@ -242,18 +244,20 @@ FocusScope {
         }
         Text {
             anchors.centerIn: parent
-            text: glyph
-            color: parent.activeFocus ? Tokens.ink : Tokens.inkDim
-            font.family: Tokens.mono
-            font.pixelSize: Tokens.fBody
+            id: linkText
+            text: parent.text + "  ↗"
+            textFormat: Text.PlainText
+            color: Tokens.ink
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fMicro
         }
         HoverHandler { id: linkHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: openLink() }
     }
 
     // Modal input sink: swallow every pointer event that misses an interactive
-    // child so the browse grid behind the open dossier never reacts to a click,
-    // hover, or scroll. Declared first so the cover and dossier stay on top.
+    // child so the browse grid behind the open page never reacts to a click,
+    // hover, or scroll. Declared first so the page stays on top.
     MouseArea {
         anchors.fill: parent
         enabled: detail.open
@@ -265,62 +269,301 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: detail.actionItem.surface || Tokens.paper
+        color: Tokens.paperLift
+        topLeftRadius: Tokens.radiusCard
         opacity: detail.transitionProgress
     }
 
-    ProductCover {
-        id: cover
-        objectName: "toren-store-detail-cover"
-        x: detail.mix(detail.effectiveOrigin.x, detail.targetX)
-        y: detail.mix(detail.effectiveOrigin.y, detail.targetY)
-        width: detail.mix(detail.effectiveOrigin.width, detail.targetWidth)
-        height: detail.mix(detail.effectiveOrigin.height, detail.targetHeight)
-        item: detail.actionItem
-        // the cover leads with the colour original, so the override is now the bake
-        artOverride: detail.hasDither && detail.ditherOn ? String(detail.actionItem.art || "") : ""
-        mode: "plate"
-        // The cover is the shared-element hero; tapping it opens the preview at
-        // full size, the same lightbox the gallery uses.
-        HoverHandler { enabled: detail.galleryCount > 0; cursorShape: Qt.PointingHandCursor }
-        TapHandler { enabled: detail.galleryCount > 0; onTapped: detail.openLightbox(detail.galleryIndex) }
+    // One titled block of the right-hand side.
+    component Section: Rectangle {
+        id: section
+        property string title: ""
+        default property alias content: inner.data
+        width: parent ? parent.width : 0
+        implicitHeight: inner.implicitHeight + Tokens.s4 * 2
+        height: implicitHeight
+        radius: Tokens.radiusCard
+        color: Tokens.tint5
+        border.width: Tokens.border
+        border.color: Tokens.lineSoft
+        Column {
+            id: inner
+            x: Tokens.s4
+            y: Tokens.s4
+            width: parent.width - Tokens.s4 * 2
+            spacing: Tokens.s3
+            Text {
+                text: section.title
+                color: Tokens.ink
+                font.family: Tokens.display
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+        }
+    }
+    component Prose: Text {
+        width: parent ? parent.width : 0
+        color: Tokens.inkDim
+        font.family: Tokens.ui
+        font.pixelSize: Tokens.fBody
+        lineHeight: 1.25
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
     }
 
-    Item {
-        id: dossier
+    Btn {
+        id: closeButton
+        objectName: "toren-store-detail-close"
+        x: Tokens.s5
+        y: Tokens.s4
+        opacity: detail.transitionProgress
+        focus: detail.open
+        text: "←  " + I18n.tr("Back")
+        Accessible.role: Accessible.Button
+        Accessible.name: I18n.tr("Back")
+        onAct: detail.triggerClose()
+        Accessible.onPressAction: detail.triggerClose()
+    }
+
+    // LEFT: what it is and what can be done with it. Stays put while the right
+    // side scrolls, so Install is always in reach.
+    Rectangle {
+        id: panel
         objectName: "toren-store-detail-dossier"
-        x: detail.targetX + detail.targetWidth + Tokens.s6
-        y: Tokens.s6
-        width: Math.max(1, detail.width - x - Tokens.s6)
-        height: detail.fullHeight
+        x: Tokens.s5
+        y: detail.topInset
+        width: detail.panelW
+        height: panelColumn.y + panelColumn.implicitHeight + Tokens.s5
+        radius: Tokens.radiusCard
+        color: Tokens.tint5
+        border.width: Tokens.border
+        border.color: Tokens.lineSoft
+        opacity: detail.transitionProgress
+
+        Column {
+            id: panelColumn
+            x: Tokens.s4
+            y: Tokens.s5 + detail.targetHeight + Tokens.s4
+            width: parent.width - Tokens.s4 * 2
+            spacing: Tokens.s2
+
+            Text {
+                objectName: "toren-store-detail-title"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: StoreLogic.displayName(detail.actionItem)
+                textFormat: Text.PlainText
+                color: Tokens.ink
+                font.family: Tokens.display
+                font.pixelSize: Tokens.fTitle
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                // Names only: an author field often carries a mail address too.
+                text: String(detail.actionItem.author || "").replace(/\s*<[^>]*>/g, "")
+                        || I18n.tr(StoreLogic.sourceLabel(detail.actionItem))
+                textFormat: Text.PlainText
+                color: Tokens.sun
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
+                elide: Text.ElideRight
+            }
+            Text {
+                objectName: "toren-store-detail-status"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: [detail.isCommunityPlugin ? I18n.tr("Community") : ""]
+                        .concat(StoreLogic.statusLabels(detail.actionItem).filter(label => label !== "AVAILABLE")
+                                .map(label => Tokens.sentence(I18n.tr(label)))).filter(Boolean).join("  ·  ")
+                visible: text !== ""
+                color: Tokens.inkDim
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
+                wrapMode: Text.Wrap
+            }
+            Text {
+                objectName: "toren-store-detail-selected"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                visible: detail.isBundle && detail.components.length > 0
+                text: I18n.tr("%1 of %2 selected").arg(detail.selectedNames.length).arg(detail.components.length)
+                color: Tokens.inkDim
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
+            }
+
+            Item { width: 1; height: Tokens.s1 }
+
+            Column {
+                width: parent.width
+                spacing: Tokens.s2
+
+                Btn {
+                    width: parent.width
+                    implicitHeight: 40
+                    objectName: "toren-store-detail-install-selected"
+                    visible: detail.isBundle
+                    text: detail.busyKey === detail.actionKey && detail.installStage !== ""
+                            ? I18n.tr(detail.installStage)
+                            : I18n.tr("INSTALL SELECTED")
+                    primary: true
+                    armed: detail.item !== null && detail.busyKey === "" && detail.selectedNames.length > 0
+                            && !StoreLogic.isDownloadPaused(detail.actionItem) && !StoreLogic.isUnavailable(detail.actionItem)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.triggerInstallSelected()
+                    Accessible.onPressAction: detail.triggerInstallSelected()
+                }
+                Btn {
+                    width: parent.width
+                    objectName: "toren-store-detail-install-all"
+                    visible: detail.isBundle
+                    text: I18n.tr("INSTALL ALL")
+                    armed: detail.item !== null && detail.busyKey === ""
+                            && !StoreLogic.isDownloadPaused(detail.actionItem) && !StoreLogic.isUnavailable(detail.actionItem)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.triggerInstallAll()
+                    Accessible.onPressAction: detail.triggerInstallAll()
+                }
+                Btn {
+                    width: parent.width
+                    implicitHeight: 40
+                    objectName: "toren-store-detail-install"
+                    // Installed reads once, in the status line above; a greyed-out
+                    // INSTALLED button beside it said the same thing again.
+                    visible: !detail.isBundle && StoreLogic.primaryAction(detail.actionItem) !== "INSTALLED"
+                            && detail.errorText === ""
+                    text: detail.busyKey === detail.actionKey && detail.installStage !== ""
+                            ? I18n.tr(detail.installStage)
+                            : (StoreLogic.competingActionLabel(detail.busyKey, detail.actionKey, detail.installStage) !== ""
+                                ? I18n.tr(StoreLogic.competingActionLabel(detail.busyKey, detail.actionKey, detail.installStage))
+                                : I18n.tr(StoreLogic.primaryAction(detail.actionItem)))
+                    primary: true
+                    armed: detail.item !== null && detail.busyKey === ""
+                            && StoreLogic.primaryAction(detail.actionItem) !== "INSTALLED"
+                            && !StoreLogic.isDownloadPaused(detail.actionItem)
+                            && !StoreLogic.isUnavailable(detail.actionItem)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.triggerInstall()
+                    Accessible.onPressAction: detail.triggerInstall()
+                }
+                Btn {
+                    width: parent.width
+                    implicitHeight: 40
+                    objectName: "toren-store-detail-retry"
+                    primary: true
+                    text: I18n.tr("RETRY")
+                    visible: detail.errorText !== ""
+                    armed: visible && detail.busyKey === ""
+                            && !StoreLogic.isDownloadPaused(detail.actionItem) && !StoreLogic.isUnavailable(detail.actionItem)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.triggerRetry()
+                    Accessible.onPressAction: detail.triggerRetry()
+                }
+                Btn {
+                    width: parent.width
+                    objectName: "toren-store-detail-cancel"
+                    text: I18n.tr("CANCEL")
+                    visible: detail.busyKey !== "" && detail.busyKey === detail.actionKey
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.cancelRequested()
+                    Accessible.onPressAction: detail.cancelRequested()
+                }
+                Btn {
+                    width: parent.width
+                    objectName: "toren-store-detail-settings"
+                    text: I18n.tr("OPEN IN SETTINGS")
+                    visible: StoreLogic.secondaryAction(detail.actionItem) !== ""
+                    armed: visible
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.triggerSettings()
+                    Accessible.onPressAction: detail.triggerSettings()
+                }
+                Btn {
+                    width: parent.width
+                    objectName: "toren-store-detail-remove"
+                    text: I18n.tr("REMOVE")
+                    visible: StoreLogic.isInstalled(detail.actionItem)
+                    armed: visible && detail.busyKey === ""
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.triggerRemove()
+                    Accessible.onPressAction: detail.triggerRemove()
+                }
+                Btn {
+                    width: parent.width
+                    objectName: "toren-store-detail-dither"
+                    visible: detail.hasDither
+                    text: detail.ditherOn ? I18n.tr("DITHER / ON") : I18n.tr("DITHER / OFF")
+                    armed: detail.busyKey === ""
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    onAct: detail.ditherOn = !detail.ditherOn
+                    Accessible.onPressAction: detail.ditherOn = !detail.ditherOn
+                }
+            }
+            ProgressLine {
+                width: parent.width
+                visible: detail.busyKey !== "" && detail.busyKey === detail.actionKey
+                stage: detail.installStage
+                reducedMotion: detail.reducedMotion
+            }
+
+            // Provenance: the project's home, named by its site so the reader
+            // knows where the click leads, and its community when it has one.
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                topPadding: Tokens.s2
+                objectName: "toren-store-detail-links"
+                spacing: Tokens.s2
+                readonly property string upstreamUrl: String(detail.actionItem.upstream || "")
+                readonly property string discordUrl: String(detail.actionItem.discord || "")
+                visible: upstreamUrl !== "" || discordUrl !== ""
+
+                LinkChip {
+                    objectName: "toren-store-detail-upstream"
+                    text: String(parent.upstreamUrl).replace(/^https?:\/\/(www\.)?/, "").split("/")[0]
+                    url: parent.upstreamUrl
+                    visible: url !== ""
+                    label: I18n.tr("Open the project page")
+                }
+
+                LinkChip {
+                    objectName: "toren-store-detail-discord"
+                    text: "Discord"
+                    url: parent.discordUrl
+                    visible: url !== ""
+                    label: I18n.tr("Open the Discord community")
+                }
+            }
+        }
+    }
+
+    // RIGHT: everything there is to read, as one scrolling page of blocks.
+    Flickable {
+        id: reading
+        anchors {
+            left: panel.right; leftMargin: Tokens.s4
+            right: parent.right; rightMargin: Tokens.s5
+            top: panel.top; bottom: parent.bottom
+        }
+        contentHeight: readingColumn.height + Tokens.s5
         opacity: detail.transitionProgress
         clip: true
-
-        // An art-only product's dossier holds only text; centre the head and foot
-        // as one panel so it reads as a framed hero beside balanced info rather
-        // than a top-loaded block above a void. Driven by AnchorChanges, not
-        // ternary anchors, so the sibling anchor rebinds cleanly.
-        states: State {
-            name: "centered"
-            when: !detail.hasBodyContent
-            AnchorChanges {
-                target: dossierHead
-                anchors.top: undefined
-                anchors.verticalCenter: dossier.verticalCenter
-            }
-            PropertyChanges {
-                target: dossierHead
-                anchors.verticalCenterOffset: -(dossierFoot.height + Tokens.s4) / 2
-            }
-            AnchorChanges {
-                target: dossierFoot
-                anchors.bottom: undefined
-                anchors.top: dossierHead.bottom
-            }
-            PropertyChanges {
-                target: dossierFoot
-                anchors.topMargin: Tokens.s4
-            }
+        boundsBehavior: Flickable.StopAtBounds
+        Connections {
+            target: detail
+            function onActionKeyChanged() { reading.contentY = 0; }
         }
 
         // Row delegate for the bundle component list (used by both tier repeaters).
@@ -411,145 +654,235 @@ FocusScope {
             }
         }
 
-        // HEAD: identity, description, tags, metadata (fixed at the top).
         Column {
-            id: dossierHead
-            anchors { top: parent.top; left: parent.left; right: parent.right }
+            id: readingColumn
+            width: reading.width
             spacing: Tokens.s3
 
-            Text {
-                width: parent.width
-                text: String(detail.actionItem.categoryName || detail.actionItem.category || "").toUpperCase()
-                color: Tokens.inkDim
-                font.family: Tokens.mono
-                font.pixelSize: Tokens.fMicro
-                font.letterSpacing: Tokens.trackMark
-                elide: Text.ElideRight
+            Section {
+                visible: detail.errorText !== ""
+                title: I18n.tr("That did not work")
+                border.color: Tokens.alert
+                Prose { objectName: "toren-store-detail-error"; text: detail.errorText; color: Tokens.alert }
+            }
+            Section {
+                objectName: "toren-store-detail-foreign-wm"
+                visible: StoreLogic.isUnavailable(detail.actionItem)
+                title: I18n.tr("Not for this computer")
+                Prose { text: StoreLogic.unavailableReason(detail.actionItem) || Tokens.sentence(I18n.tr(StoreLogic.unavailableLabel(detail.actionItem))) }
+            }
+            Section {
+                objectName: "toren-store-detail-pause"
+                visible: StoreLogic.isDownloadPaused(detail.actionItem)
+                title: I18n.tr("Under construction")
+                Prose { text: StoreLogic.downloadPauseReason(detail.actionItem); visible: text !== "" }
             }
 
-            Row {
+            // A large main preview and, when the
+            // product ships more than one shot, a thumbnail rail beneath it.
+            // Tapping the preview opens the lightbox at full size.
+            Item {
+                id: gallery
+                objectName: "toren-store-detail-screenshots"
                 width: parent.width
-                spacing: Tokens.s3
+                height: Math.round(Math.min(width * 0.56, 400)) + (hasRail ? railHeight + Tokens.s2 : 0)
+                visible: !detail.isBundle && detail.galleryCount > 0
 
-                Text {
-                    id: detailTitle
-                    objectName: "toren-store-detail-title"
-                    width: parent.width - (communityTag.visible ? communityTag.width + parent.spacing : 0)
-                    text: String(detail.actionItem.name || detail.actionItem.id || "")
-                    color: Tokens.ink
-                    font.family: Tokens.display
-                    font.pixelSize: Tokens.fTitle
-                    font.weight: Font.Medium
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
-                }
+                readonly property bool hasRail: detail.galleryCount > 1
+                readonly property int railHeight: hasRail ? 72 : 0
 
-                // Sits where an OFFICIAL mark would: a small, colourless tag that
-                // names an unreviewed community plugin next to its title.
-                Rectangle {
-                    id: communityTag
-                    objectName: "toren-store-detail-community-tag"
-                    visible: detail.isCommunityPlugin
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: communityTagLabel.implicitWidth + Tokens.s3 * 2
-                    height: communityTagLabel.implicitHeight + Tokens.s2
-                    radius: Tokens.radius
-                    color: "transparent"
-                    border.width: Tokens.border
-                    border.color: Tokens.line
+                ProductMedia {
+                    id: mainPreview
+                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    height: parent.height - gallery.railHeight - (gallery.hasRail ? Tokens.s2 : 0)
+                    source: detail.galleryShots[detail.galleryIndex] || ""
+                    mode: "plate"
+                    surface: detail.actionItem.surface || Tokens.paper
+                    active: detail.open
+
+                    HoverHandler { id: previewHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: detail.openLightbox(detail.galleryIndex) }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: I18n.tr("Preview %1 of %2, expand").arg(detail.galleryIndex + 1).arg(detail.galleryCount)
+                    Accessible.onPressAction: detail.openLightbox(detail.galleryIndex)
 
                     Text {
-                        id: communityTagLabel
                         anchors.centerIn: parent
-                        text: I18n.tr("COMMUNITY")
+                        visible: mainPreview.front.status === Image.Error
+                        text: I18n.tr("This picture could not be loaded")
                         color: Tokens.inkDim
-                        font.family: Tokens.mono
-                        font.pixelSize: Tokens.fMicro
-                        font.letterSpacing: Tokens.trackLabel
+                        font.family: Tokens.ui
+                        font.pixelSize: Tokens.fSmall
                     }
-                }
-            }
 
-            Text {
-                objectName: "toren-store-detail-description"
-                width: parent.width
-                text: String(detail.actionItem.description || detail.actionItem.summary || "")
-                visible: text !== ""
-                color: Tokens.inkDim
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.fBody
-                wrapMode: Text.Wrap
-                maximumLineCount: detail.isBundle ? 2 : 4
-                elide: Text.ElideRight
-            }
-
-            Flow {
-                objectName: "toren-store-detail-tags"
-                width: parent.width
-                spacing: Tokens.s2
-                visible: detail.tags.length > 0
-
-                Repeater {
-                    model: detail.tags
-
-                    delegate: Rectangle {
-                        required property string modelData
-                        width: tagLabel.implicitWidth + Tokens.s3 * 2
-                        height: tagLabel.implicitHeight + Tokens.s2
+                    // An expand mark that brightens on hover, so the preview reads
+                    // as tappable rather than a flat picture.
+                    Rectangle {
+                        anchors { top: parent.top; right: parent.right; margins: Tokens.s3 }
+                        width: expandMark.implicitWidth + Tokens.s2 * 2
+                        height: expandMark.implicitHeight + Tokens.s1 * 2
                         radius: Tokens.radius
-                        color: Qt.rgba(detail.accentColor.r, detail.accentColor.g, detail.accentColor.b, 0.12)
+                        color: "#8c000000"
                         border.width: Tokens.border
-                        border.color: Qt.rgba(detail.accentColor.r, detail.accentColor.g, detail.accentColor.b, 0.4)
-
+                        border.color: previewHover.hovered
+                                ? Qt.rgba(detail.accentColor.r, detail.accentColor.g, detail.accentColor.b, 0.9)
+                                : "#33ffffff"
                         Text {
-                            id: tagLabel
+                            id: expandMark
                             anchors.centerIn: parent
-                            text: parent.modelData.toUpperCase()
-                            color: Tokens.ink
+                            text: "\uf065"
+                            color: "#e8ffffff"
                             font.family: Tokens.mono
                             font.pixelSize: Tokens.fMicro
-                            font.letterSpacing: Tokens.trackLabel
+                        }
+                    }
+                }
+
+                Flickable {
+                    id: rail
+                    visible: gallery.hasRail
+                    anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+                    height: gallery.railHeight
+                    contentWidth: railRow.width
+                    contentHeight: height
+                    clip: true
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: railRow
+                        height: parent.height
+                        spacing: Tokens.s2
+
+                        Repeater {
+                            model: detail.galleryCount
+
+                            delegate: Item {
+                                id: thumb
+                                required property int index
+                                readonly property bool current: detail.galleryIndex === thumb.index
+                                width: Math.round(rail.height * 16 / 9)
+                                height: rail.height
+                                Accessible.role: Accessible.Button
+                                Accessible.name: I18n.tr("Show preview %1 of %2").arg(index + 1).arg(detail.galleryCount)
+                                Accessible.onPressAction: detail.galleryIndex = thumb.index
+
+                                ProductMedia {
+                                    anchors.fill: parent
+                                    source: detail.galleryShots[thumb.index] || ""
+                                    mode: "cover"
+                                    active: detail.open
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: "transparent"
+                                    border.width: (thumb.current || thumbHover.hovered) ? Tokens.border * 2 : Tokens.border
+                                    border.color: thumb.current
+                                            ? Qt.rgba(detail.accentColor.r, detail.accentColor.g, detail.accentColor.b, 0.9)
+                                            : (thumbHover.hovered ? "#66ffffff" : "#28ffffff")
+                                }
+
+                                HoverHandler { id: thumbHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: detail.galleryIndex = thumb.index }
+                            }
                         }
                     }
                 }
             }
 
-            Text {
-                objectName: "toren-store-detail-metadata"
-                width: parent.width
-                text: detail.metadataText
-                visible: text !== ""
-                color: Tokens.inkDim
-                font.family: Tokens.mono
-                font.pixelSize: Tokens.fMicro
-                font.letterSpacing: Tokens.trackLabel
-                wrapMode: Text.Wrap
+            Section {
+                visible: detail.isBundle && detail.components.length > 0
+                title: I18n.tr("What is inside")
+                Flickable {
+                    id: bundleComponents
+                    objectName: "toren-store-detail-components"
+                    width: parent.width
+                    height: Math.min(contentHeight, 380)
+                    visible: detail.isBundle && detail.components.length > 0
+                    contentWidth: width
+                    contentHeight: bundleCol.implicitHeight
+                    clip: true
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Column {
+                        id: bundleCol
+                        width: bundleComponents.width - Tokens.s3
+                        spacing: Tokens.s2
+
+                        Text {
+                            visible: detail.coreComponents.length > 0
+                            text: I18n.tr("CORE")
+                            color: Tokens.inkDim
+                            font.family: Tokens.mono
+                            font.pixelSize: Tokens.fMicro
+                            font.letterSpacing: Tokens.trackMark
+                        }
+                        Repeater { model: detail.coreGroups; delegate: groupSectionDelegate }
+
+                        Text {
+                            visible: detail.optionalComponents.length > 0
+                            text: I18n.tr("OPTIONAL")
+                            color: Tokens.inkDim
+                            font.family: Tokens.mono
+                            font.pixelSize: Tokens.fMicro
+                            font.letterSpacing: Tokens.trackMark
+                            topPadding: Tokens.s2
+                        }
+                        Repeater { model: detail.optionalGroups; delegate: groupSectionDelegate }
+                    }
+
+                    Rectangle {
+                        id: scrollThumb
+                        width: 3
+                        radius: 1.5
+                        color: bundleComponents.moving ? Tokens.inkDim : Tokens.line
+                        visible: bundleComponents.interactive
+                        x: bundleComponents.width - width
+                        height: Math.max(30, bundleComponents.height * bundleComponents.height / Math.max(1, bundleComponents.contentHeight))
+                        y: bundleComponents.contentY + (bundleComponents.contentHeight > bundleComponents.height
+                            ? (bundleComponents.contentY / (bundleComponents.contentHeight - bundleComponents.height)) * (bundleComponents.height - scrollThumb.height)
+                            : 0)
+                        Behavior on color { ColorAnimation { duration: Tokens.snap } }
+                    }
+                }
             }
 
-            // Provenance: the project's home (a github glyph) and, when it names
-            // one, its community (a discord glyph). Rendered only when present.
-            Row {
-                objectName: "toren-store-detail-links"
-                spacing: Tokens.s2
-                readonly property string upstreamUrl: String(detail.actionItem.upstream || "")
-                readonly property string discordUrl: String(detail.actionItem.discord || "")
-                visible: upstreamUrl !== "" || discordUrl !== ""
-
-                LinkChip {
-                    objectName: "toren-store-detail-upstream"
-                    glyph: "\uf09b"
-                    url: parent.upstreamUrl
-                    visible: url !== ""
-                    label: I18n.tr("Open the project page")
+            Section {
+                visible: descriptionText.text !== ""
+                title: I18n.tr("Description")
+                Prose {
+                    id: descriptionText
+                    objectName: "toren-store-detail-description"
+                    text: String(detail.actionItem.description || detail.actionItem.summary || "")
                 }
+                Flow {
+                    objectName: "toren-store-detail-tags"
+                    width: parent.width
+                    spacing: Tokens.s2
+                    visible: detail.tags.length > 0
 
-                LinkChip {
-                    objectName: "toren-store-detail-discord"
-                    glyph: "\uf1ff"
-                    url: parent.discordUrl
-                    visible: url !== ""
-                    label: I18n.tr("Open the Discord community")
+                    Repeater {
+                        model: detail.tags
+
+                        delegate: Rectangle {
+                            required property string modelData
+                            width: tagLabel.implicitWidth + Tokens.s3 * 2
+                            height: tagLabel.implicitHeight + Tokens.s2
+                            radius: Tokens.radius
+                            color: Tokens.tint5
+
+                            Text {
+                                id: tagLabel
+                                anchors.centerIn: parent
+                                text: parent.modelData
+                                color: Tokens.inkDim
+                                font.family: Tokens.ui
+                                font.pixelSize: Tokens.fMicro
+                            }
+                        }
+                    }
                 }
             }
 
@@ -594,360 +927,57 @@ FocusScope {
                     }
                 }
             }
-        }
 
-        // FOOT: status, error, and the action row, pinned to the bottom so the
-        // buttons never scroll off no matter how long the component list is.
-        Column {
-            id: dossierFoot
-            anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-            spacing: Tokens.s3
-
-            Text {
-                objectName: "toren-store-detail-selected"
-                width: parent.width
-                visible: detail.isBundle && detail.components.length > 0
-                text: I18n.tr("%1 / %2 SELECTED").arg(detail.selectedNames.length).arg(detail.components.length)
-                color: Tokens.inkDim
-                font.family: Tokens.mono
-                font.pixelSize: Tokens.fMicro
-                font.letterSpacing: Tokens.trackLabel
-            }
-
-            StatusReadout {
-                objectName: "toren-store-detail-status"
-                item: detail.actionItem
-                busyKey: detail.busyKey
-                installStage: detail.installStage
-                installErrorKey: detail.installErrorKey
-                installError: detail.installError
-            }
-
-            Text {
-                objectName: "toren-store-detail-foreign-wm"
-                width: parent.width
-                visible: StoreLogic.isUnavailable(detail.actionItem)
-                text: StoreLogic.unavailableReason(detail.actionItem).length > 0
-                    ? StoreLogic.unavailableReason(detail.actionItem)
-                    : StoreLogic.unavailableLabel(detail.actionItem)
-                color: Tokens.inkDim
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.fSmall
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                maximumLineCount: 3
-                elide: Text.ElideRight
-            }
-
-            Text {
-                objectName: "toren-store-detail-pause"
-                width: parent.width
-                visible: StoreLogic.isDownloadPaused(detail.actionItem)
-                text: I18n.tr("Under construction.") + " " + StoreLogic.downloadPauseReason(detail.actionItem)
-                color: Tokens.inkDim
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.fSmall
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-
-            Text {
-                objectName: "toren-store-detail-error"
-                width: parent.width
-                text: detail.errorText
-                visible: text !== ""
-                color: Tokens.alert
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.fSmall
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-
-            Row {
-                spacing: Tokens.s2
-
-                Btn {
-                    objectName: "toren-store-detail-dither"
-                    visible: detail.hasDither
-                    text: detail.ditherOn ? I18n.tr("DITHER / ON") : I18n.tr("DITHER / OFF")
-                    armed: detail.busyKey === ""
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.ditherOn = !detail.ditherOn
-                    Accessible.onPressAction: detail.ditherOn = !detail.ditherOn
-                }
-
-                Btn {
-                    objectName: "toren-store-detail-install-selected"
-                    visible: detail.isBundle
-                    text: detail.busyKey === detail.actionKey && detail.installStage !== ""
-                            ? I18n.tr(detail.installStage)
-                            : I18n.tr("INSTALL SELECTED")
-                    primary: true
-                    armed: detail.item !== null && detail.busyKey === "" && detail.selectedNames.length > 0
-                            && !StoreLogic.isDownloadPaused(detail.actionItem) && !StoreLogic.isUnavailable(detail.actionItem)
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerInstallSelected()
-                    Accessible.onPressAction: detail.triggerInstallSelected()
-                }
-
-                Btn {
-                    objectName: "toren-store-detail-install-all"
-                    visible: detail.isBundle
-                    text: I18n.tr("INSTALL ALL")
-                    armed: detail.item !== null && detail.busyKey === ""
-                            && !StoreLogic.isDownloadPaused(detail.actionItem) && !StoreLogic.isUnavailable(detail.actionItem)
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerInstallAll()
-                    Accessible.onPressAction: detail.triggerInstallAll()
-                }
-
-                Btn {
-                    objectName: "toren-store-detail-install"
-                    // Installed reads once, in the status line above; a greyed-out
-                    // INSTALLED button beside it said the same thing again.
-                    visible: !detail.isBundle && StoreLogic.primaryAction(detail.actionItem) !== "INSTALLED"
-                    text: detail.busyKey === detail.actionKey && detail.installStage !== ""
-                            ? I18n.tr(detail.installStage)
-                            : (StoreLogic.competingActionLabel(detail.busyKey, detail.actionKey, detail.installStage) !== ""
-                                ? I18n.tr(StoreLogic.competingActionLabel(detail.busyKey, detail.actionKey, detail.installStage))
-                                : I18n.tr(StoreLogic.primaryAction(detail.actionItem)))
-                    primary: true
-                    armed: detail.item !== null && detail.busyKey === ""
-                            && StoreLogic.primaryAction(detail.actionItem) !== "INSTALLED"
-                            && !StoreLogic.isDownloadPaused(detail.actionItem)
-                            && !StoreLogic.isUnavailable(detail.actionItem)
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerInstall()
-                    Accessible.onPressAction: detail.triggerInstall()
-                }
-
-                Btn {
-                    objectName: "toren-store-detail-retry"
-                    text: I18n.tr("RETRY")
-                    visible: detail.errorText !== ""
-                    armed: visible && detail.busyKey === ""
-                            && !StoreLogic.isDownloadPaused(detail.actionItem) && !StoreLogic.isUnavailable(detail.actionItem)
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerRetry()
-                    Accessible.onPressAction: detail.triggerRetry()
-                }
-
-                Btn {
-                    objectName: "toren-store-detail-cancel"
-                    text: I18n.tr("CANCEL")
-                    visible: detail.busyKey !== "" && detail.busyKey === detail.actionKey
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.cancelRequested()
-                    Accessible.onPressAction: detail.cancelRequested()
-                }
-
-                Btn {
-                    objectName: "toren-store-detail-remove"
-                    text: I18n.tr("REMOVE")
-                    visible: StoreLogic.isInstalled(detail.actionItem)
-                    armed: visible && detail.busyKey === ""
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerRemove()
-                    Accessible.onPressAction: detail.triggerRemove()
-                }
-                Btn {
-                    objectName: "toren-store-detail-settings"
-                    text: I18n.tr("OPEN IN SETTINGS")
-                    visible: StoreLogic.secondaryAction(detail.actionItem) !== ""
-                    armed: visible
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerSettings()
-                    Accessible.onPressAction: detail.triggerSettings()
-                }
-
-                Btn {
-                    id: closeButton
-                    objectName: "toren-store-detail-close"
-                    focus: detail.open
-                    text: I18n.tr("BACK")
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    onAct: detail.triggerClose()
-                    Accessible.onPressAction: detail.triggerClose()
-                }
-            }
-        }
-
-        // BODY: fills the space between head and foot. Bundles get the scrollable
-        // component list here (as tall as the window allows); everything else gets
-        // the preview gallery, which fills the same space.
-        Item {
-            id: dossierBody
-            anchors {
-                top: dossierHead.bottom
-                topMargin: Tokens.s4
-                bottom: dossierFoot.top
-                bottomMargin: Tokens.s4
-                left: parent.left
-                right: parent.right
-            }
-            clip: true
-
-            Flickable {
-                id: bundleComponents
-                objectName: "toren-store-detail-components"
-                anchors.fill: parent
-                visible: detail.isBundle && detail.components.length > 0
-                contentWidth: width
-                contentHeight: bundleCol.implicitHeight
-                clip: true
-                interactive: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
-
-                Column {
-                    id: bundleCol
-                    width: bundleComponents.width - Tokens.s3
-                    spacing: Tokens.s2
-
-                    Text {
-                        visible: detail.coreComponents.length > 0
-                        text: I18n.tr("CORE")
-                        color: Tokens.inkDim
-                        font.family: Tokens.mono
-                        font.pixelSize: Tokens.fMicro
-                        font.letterSpacing: Tokens.trackMark
-                    }
-                    Repeater { model: detail.coreGroups; delegate: groupSectionDelegate }
-
-                    Text {
-                        visible: detail.optionalComponents.length > 0
-                        text: I18n.tr("OPTIONAL")
-                        color: Tokens.inkDim
-                        font.family: Tokens.mono
-                        font.pixelSize: Tokens.fMicro
-                        font.letterSpacing: Tokens.trackMark
-                        topPadding: Tokens.s2
-                    }
-                    Repeater { model: detail.optionalGroups; delegate: groupSectionDelegate }
-                }
-
-                Rectangle {
-                    id: scrollThumb
-                    width: 3
-                    radius: 1.5
-                    color: bundleComponents.moving ? Tokens.inkDim : Tokens.line
-                    visible: bundleComponents.interactive
-                    x: bundleComponents.width - width
-                    height: Math.max(30, bundleComponents.height * bundleComponents.height / Math.max(1, bundleComponents.contentHeight))
-                    y: bundleComponents.contentY + (bundleComponents.contentHeight > bundleComponents.height
-                        ? (bundleComponents.contentY / (bundleComponents.contentHeight - bundleComponents.height)) * (bundleComponents.height - scrollThumb.height)
-                        : 0)
-                    Behavior on color { ColorAnimation { duration: Tokens.snap } }
-                }
-            }
-
-            // The gallery fills the body: a large main preview and, when the
-            // product ships more than one shot, a thumbnail rail beneath it.
-            // Tapping the preview opens the lightbox at full size.
-            Item {
-                id: gallery
-                objectName: "toren-store-detail-screenshots"
-                anchors.fill: parent
-                visible: !detail.isBundle && detail.screenshotCount > 0
-
-                readonly property bool hasRail: detail.galleryCount > 1
-                readonly property int railHeight: hasRail ? 72 : 0
-
-                ProductMedia {
-                    id: mainPreview
-                    anchors { top: parent.top; left: parent.left; right: parent.right }
-                    height: parent.height - gallery.railHeight - (gallery.hasRail ? Tokens.s2 : 0)
-                    source: detail.galleryShots[detail.galleryIndex] || ""
-                    mode: "plate"
-                    surface: detail.actionItem.surface || Tokens.paper
-                    active: detail.open
-
-                    HoverHandler { id: previewHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: detail.openLightbox(detail.galleryIndex) }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: I18n.tr("Preview %1 of %2, expand").arg(detail.galleryIndex + 1).arg(detail.galleryCount)
-                    Accessible.onPressAction: detail.openLightbox(detail.galleryIndex)
-
-                    // An expand mark that brightens on hover, so the preview reads
-                    // as tappable rather than a flat picture.
-                    Rectangle {
-                        anchors { top: parent.top; right: parent.right; margins: Tokens.s3 }
-                        width: expandMark.implicitWidth + Tokens.s2 * 2
-                        height: expandMark.implicitHeight + Tokens.s1 * 2
-                        radius: Tokens.radius
-                        color: "#8c000000"
-                        border.width: Tokens.border
-                        border.color: previewHover.hovered
-                                ? Qt.rgba(detail.accentColor.r, detail.accentColor.g, detail.accentColor.b, 0.9)
-                                : "#33ffffff"
-                        Text {
-                            id: expandMark
-                            anchors.centerIn: parent
-                            text: "\uf065"
-                            color: "#e8ffffff"
-                            font.family: Tokens.mono
-                            font.pixelSize: Tokens.fMicro
+            Section {
+                visible: detail.facts.length > 0
+                title: I18n.tr("Additional information")
+                Grid {
+                    id: factGrid
+                    objectName: "toren-store-detail-metadata"
+                    width: parent.width
+                    columns: Math.max(1, Math.floor(width / 200))
+                    rowSpacing: Tokens.s4
+                    Repeater {
+                        model: detail.facts
+                        delegate: Column {
+                            id: fact
+                            required property var modelData
+                            width: Math.floor(factGrid.width / factGrid.columns)
+                            spacing: 2
+                            Text {
+                                text: fact.modelData.label
+                                color: Tokens.ink
+                                font.family: Tokens.ui
+                                font.pixelSize: Tokens.fSmall
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                width: parent.width - Tokens.s3
+                                text: fact.modelData.value
+                                textFormat: Text.PlainText
+                                color: Tokens.inkDim
+                                font.family: Tokens.ui
+                                font.pixelSize: Tokens.fSmall
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 3
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
-
-                Flickable {
-                    id: rail
-                    visible: gallery.hasRail
-                    anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-                    height: gallery.railHeight
-                    contentWidth: railRow.width
-                    contentHeight: height
-                    clip: true
-                    flickableDirection: Flickable.HorizontalFlick
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    Row {
-                        id: railRow
-                        height: parent.height
-                        spacing: Tokens.s2
-
-                        Repeater {
-                            model: detail.galleryShots
-
-                            delegate: Item {
-                                id: thumb
-                                required property var modelData
-                                required property int index
-                                readonly property bool current: detail.galleryIndex === thumb.index
-                                width: Math.round(rail.height * 16 / 9)
-                                height: rail.height
-                                Accessible.role: Accessible.Button
-                                Accessible.name: I18n.tr("Show preview %1 of %2").arg(index + 1).arg(detail.galleryCount)
-                                Accessible.onPressAction: detail.galleryIndex = thumb.index
-
-                                ProductMedia {
-                                    anchors.fill: parent
-                                    source: thumb.modelData
-                                    mode: "cover"
-                                    active: detail.open
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: "transparent"
-                                    border.width: (thumb.current || thumbHover.hovered) ? Tokens.border * 2 : Tokens.border
-                                    border.color: thumb.current
-                                            ? Qt.rgba(detail.accentColor.r, detail.accentColor.g, detail.accentColor.b, 0.9)
-                                            : (thumbHover.hovered ? "#66ffffff" : "#28ffffff")
-                                }
-
-                                HoverHandler { id: thumbHover; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { onTapped: detail.galleryIndex = thumb.index }
-                            }
+                Flow {
+                    objectName: "toren-store-detail-more-links"
+                    width: parent.width
+                    topPadding: Tokens.s2
+                    spacing: Tokens.s2
+                    visible: detail.moreLinks.length > 0
+                    Repeater {
+                        model: detail.moreLinks
+                        delegate: LinkChip {
+                            required property var modelData
+                            text: I18n.tr(StoreLogic.linkLabel(modelData.kind))
+                            label: text
+                            url: String(modelData.url)
                         }
                     }
                 }
@@ -955,9 +985,20 @@ FocusScope {
         }
     }
 
-    // Lightbox: a tapped screenshot fills the dossier so it can actually be
+    ProductCover {
+        id: cover
+        objectName: "toren-store-detail-cover"
+        x: detail.mix(detail.effectiveOrigin.x, detail.targetX)
+        y: detail.mix(detail.effectiveOrigin.y, detail.targetY)
+        width: detail.mix(detail.effectiveOrigin.width, detail.targetWidth)
+        height: detail.mix(detail.effectiveOrigin.height, detail.targetHeight)
+        opacity: detail.transitionProgress
+        item: detail.actionItem
+    }
+
+    // Lightbox: a tapped screenshot fills the page so it can actually be
     // read, with a shot counter and prev/next; a tap on the backdrop or Escape
-    // (via the app) closes it. Declared last so it sits above the dossier.
+    // (via the app) closes it. Declared last so it sits above it.
     Item {
         objectName: "toren-store-detail-lightbox"
         anchors.fill: parent

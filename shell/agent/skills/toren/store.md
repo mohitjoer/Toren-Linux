@@ -10,6 +10,7 @@ plugins).
 toren-store --help
 toren-store check                 # which providers (xbps, flatpak) are available
 toren-store catalog               # the catalogue as JSON
+toren-store details apps ID       # one app: description, sizes, licence, links
 toren-store search QUERY          # search the catalogue and the package sources
 toren-store install ID            # install an item
 toren-store remove ID             # remove an item

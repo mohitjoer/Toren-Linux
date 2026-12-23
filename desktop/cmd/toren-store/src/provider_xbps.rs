@@ -1,6 +1,6 @@
 use crate::catalog::Provider;
 use crate::helpers::{emit_stage, have, run_command, scan_lines, trimmed_output, Context};
-use crate::model::{Category, Item, SourceState};
+use crate::model::{Category, Item, Metadata, SourceState};
 use crate::provider_flatpak::{
     flatpak_install, flatpak_installed, flatpak_remove, flatpak_search, is_flatpak_id,
     SEED_APPS_FLATPAK,
@@ -12,135 +12,94 @@ use std::sync::LazyLock;
 pub struct XbpsSeed {
     pub pkg: &'static str,
     pub title: &'static str,
+    /// One line for the card; the package's own is often written for packagers.
+    pub summary: &'static str,
+    /// Which of the window's topics it is listed under (see APP_TOPICS).
+    pub topic: &'static str,
+    /// The same app on Flathub, for its icon, text and pictures; "" for none.
+    pub flathub: &'static str,
+    /// Its place on Flathub's popularity list, 0 when it is not on it.
+    pub rank: u16,
 }
 
-/// seedAppsXbps is the curated Discover shelf for Toren OS.
-pub const SEED_APPS_XBPS: &[XbpsSeed] = &[
-    XbpsSeed {
-        pkg: "vlc",
-        title: "VLC",
-    },
-    XbpsSeed {
-        pkg: "mpv",
-        title: "mpv",
-    },
-    XbpsSeed {
-        pkg: "gimp",
-        title: "GIMP",
-    },
-    XbpsSeed {
-        pkg: "inkscape",
-        title: "Inkscape",
-    },
-    XbpsSeed {
-        pkg: "krita",
-        title: "Krita",
-    },
-    XbpsSeed {
-        pkg: "blender",
-        title: "Blender",
-    },
-    XbpsSeed {
-        pkg: "darktable",
-        title: "darktable",
-    },
-    XbpsSeed {
-        pkg: "obs",
-        title: "OBS Studio",
-    },
-    XbpsSeed {
-        pkg: "kdenlive",
-        title: "Kdenlive",
-    },
-    XbpsSeed {
-        pkg: "audacity",
-        title: "Audacity",
-    },
-    XbpsSeed {
-        pkg: "handbrake",
-        title: "HandBrake",
-    },
-    XbpsSeed {
-        pkg: "easyeffects",
-        title: "EasyEffects",
-    },
-    XbpsSeed {
-        pkg: "pavucontrol",
-        title: "Volume Control",
-    },
-    XbpsSeed {
-        pkg: "libreoffice",
-        title: "LibreOffice",
-    },
-    XbpsSeed {
-        pkg: "keepassxc",
-        title: "KeePassXC",
-    },
-    XbpsSeed {
-        pkg: "syncthing",
-        title: "Syncthing",
-    },
-    XbpsSeed {
-        pkg: "transmission-gtk",
-        title: "Transmission",
-    },
-    XbpsSeed {
-        pkg: "qutebrowser",
-        title: "qutebrowser",
-    },
-    XbpsSeed {
-        pkg: "zed",
-        title: "Zed Editor",
-    },
-    XbpsSeed {
-        pkg: "git",
-        title: "Git",
-    },
-    XbpsSeed {
-        pkg: "lazygit",
-        title: "lazygit",
-    },
-    XbpsSeed {
-        pkg: "tmux",
-        title: "tmux",
-    },
-    XbpsSeed {
-        pkg: "btop",
-        title: "btop",
-    },
-    XbpsSeed {
-        pkg: "htop",
-        title: "htop",
-    },
-    XbpsSeed {
-        pkg: "ripgrep",
-        title: "ripgrep",
-    },
-    XbpsSeed {
-        pkg: "fzf",
-        title: "fzf",
-    },
-    XbpsSeed {
-        pkg: "gparted",
-        title: "GParted",
-    },
-    XbpsSeed {
-        pkg: "steam",
-        title: "Steam",
-    },
-    XbpsSeed {
-        pkg: "lutris",
-        title: "Lutris",
-    },
-    XbpsSeed {
-        pkg: "ghostty",
-        title: "Ghostty Terminal",
-    },
-    XbpsSeed {
-        pkg: "fastfetch",
-        title: "Fastfetch",
-    },
+/// The topics apps are sorted into; the window names and orders them.
+pub const APP_TOPICS: &[&str] = &[
+    "browsers",
+    "social",
+    "games",
+    "media",
+    "design",
+    "work",
+    "development",
+    "tools",
 ];
+
+const fn package(
+    pkg: &'static str,
+    title: &'static str,
+    summary: &'static str,
+    topic: &'static str,
+    flathub: &'static str,
+    rank: u16,
+) -> XbpsSeed {
+    XbpsSeed {
+        pkg,
+        title,
+        summary,
+        topic,
+        flathub,
+        rank,
+    }
+}
+
+/// seedAppsXbps is the native half of the curated shelf for Toren OS.
+#[rustfmt::skip]
+pub const SEED_APPS_XBPS: &[XbpsSeed] = &[
+    package("vlc", "VLC", "Plays almost any video or music file", "media", "org.videolan.VLC", 9),
+    package("mpv", "mpv", "Light, fast video player", "media", "io.mpv.Mpv", 146),
+    package("gimp", "GIMP", "Edit photos and draw", "design", "org.gimp.GIMP", 26),
+    package("inkscape", "Inkscape", "Draw logos, icons and other vector graphics", "design", "org.inkscape.Inkscape", 89),
+    package("krita", "Krita", "Digital painting and illustration", "design", "org.kde.krita", 51),
+    package("blender", "Blender", "3D modelling, animation and rendering", "design", "org.blender.Blender", 62),
+    package("darktable", "darktable", "Develop and organise raw photos", "design", "org.darktable.Darktable", 221),
+    package("obs", "OBS Studio", "Record your screen and stream live", "media", "com.obsproject.Studio", 13),
+    package("kdenlive", "Kdenlive", "Video editor with many tracks and effects", "media", "org.kde.kdenlive", 43),
+    package("audacity", "Audacity", "Record and edit sound", "media", "org.audacityteam.Audacity", 84),
+    package("handbrake", "HandBrake", "Convert videos to other formats", "media", "fr.handbrake.ghb", 73),
+    package("easyeffects", "EasyEffects", "Equaliser and effects for all your sound", "media", "com.github.wwmm.easyeffects", 59),
+    package("pavucontrol", "Volume Control", "Volume and devices for every app", "media", "org.pulseaudio.pavucontrol", 0),
+    package("libreoffice", "LibreOffice", "Documents, spreadsheets and presentations", "work", "org.libreoffice.LibreOffice", 20),
+    package("keepassxc", "KeePassXC", "Keeps your passwords in one locked file", "tools", "org.keepassxc.KeePassXC", 58),
+    package("syncthing", "Syncthing", "Keeps folders the same on all your devices", "tools", "", 0),
+    package("transmission-gtk", "Transmission", "Simple torrent downloads", "tools", "com.transmissionbt.Transmission", 225),
+    package("qutebrowser", "qutebrowser", "Web browser driven from the keyboard", "browsers", "", 0),
+    package("git", "Git", "Keeps the history of your projects", "development", "", 0),
+    package("lazygit", "lazygit", "Git with panels, right in the terminal", "development", "", 0),
+    package("tmux", "tmux", "Several terminals in one, that keep running", "development", "", 0),
+    package("btop", "btop", "Live graphs of processor, memory and network", "tools", "", 0),
+    package("htop", "htop", "See and stop running programs", "tools", "", 0),
+    package("ripgrep", "ripgrep", "Searches the text of whole folders in a blink", "development", "", 0),
+    package("fzf", "fzf", "Find files and commands by typing a few letters", "development", "", 0),
+    package("gparted", "GParted", "Create, resize and format disk partitions", "tools", "", 0),
+    package("steam", "Steam", "Valve's game store and library", "games", "com.valvesoftware.Steam", 11),
+    package("lutris", "Lutris", "All your games from every store in one place", "games", "net.lutris.Lutris", 30),
+    package("ghostty", "Ghostty Terminal", "Fast terminal with tabs and split panes", "development", "", 0),
+    package("fastfetch", "Fastfetch", "Shows your system at a glance", "tools", "", 0),
+];
+
+/// What the window needs to place an app: its topic, its popularity, and the
+/// Flathub id whose icon it wears.
+fn shelf_metadata(topic: &str, rank: u16, flathub: &str) -> Metadata {
+    let mut out = Metadata::new();
+    out.insert("topic".to_string(), topic.into());
+    if rank > 0 {
+        out.insert("rank".to_string(), rank.into());
+    }
+    if !flathub.is_empty() {
+        out.insert("flathub".to_string(), flathub.into());
+    }
+    out
+}
 
 static XBPS_PKG_NAME_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-zA-Z0-9][a-zA-Z0-9+._-]+$").unwrap());
@@ -168,36 +127,16 @@ impl XbpsProvider {
 
         let mut items = Vec::new();
         for line in scan_lines(&out.stdout) {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            let fields: Vec<&str> = line.split_whitespace().collect();
-            if fields.len() < 2 {
-                continue;
-            }
-            // Format: [-] pkgname-version summary
-            let pkg_and_ver = fields[1];
-            let Some(dash_idx) = pkg_and_ver.rfind('-') else {
+            let Some((pkg_name, ver, summary)) = parse_search_line(&line) else {
                 continue;
             };
-            if dash_idx == 0 {
-                continue;
-            }
-            let pkg_name = &pkg_and_ver[..dash_idx];
-            let ver = &pkg_and_ver[dash_idx + 1..];
-            let summary = if fields.len() > 2 {
-                fields[2..].join(" ")
-            } else {
-                String::new()
-            };
-            let inst_ver = installed.get(pkg_name).cloned().unwrap_or_default();
+            let inst_ver = installed.get(&pkg_name).cloned().unwrap_or_default();
             items.push(Item {
-                id: pkg_name.to_string(),
+                id: pkg_name.clone(),
                 category: "apps".to_string(),
-                name: pkg_name.to_string(),
+                name: pkg_name,
                 summary,
-                version: ver.to_string(),
+                version: ver,
                 installed: !inst_ver.is_empty(),
                 installed_version: inst_ver,
                 ..Item::default()
@@ -244,28 +183,34 @@ impl Provider for XbpsProvider {
         };
 
         let mut items = Vec::with_capacity(SEED_APPS_XBPS.len());
+        // -S answers for installed packages only; the rest of the shelf comes
+        // from the repositories, read in one go.
+        let offered = xbps_repository(ctx);
         for seed in SEED_APPS_XBPS {
-            let (info, ok) = xbps_package_show(ctx, seed.pkg);
+            let (mut info, mut ok) = xbps_package_show(ctx, seed.pkg);
+            if !ok {
+                if let Some(version) = offered.get(seed.pkg) {
+                    info.version = version.clone();
+                    ok = true;
+                }
+            }
             let inst_ver = installed.get(seed.pkg).cloned().unwrap_or_default();
             let is_inst = !inst_ver.is_empty();
             if !ok && !is_inst {
                 continue;
             }
             let name = seed.title.to_string();
-            let mut summary = info.summary.clone();
-            if summary.is_empty() && is_inst {
-                summary = "Installed system package".to_string();
-            }
             items.push(Item {
                 id: seed.pkg.to_string(),
                 category: "apps".to_string(),
                 name,
-                summary,
+                summary: seed.summary.to_string(),
                 description: info.desc.clone(),
                 version: info.version.clone(),
                 installed_version: inst_ver,
                 upstream: info.homepage.clone(),
                 installed: is_inst,
+                metadata: shelf_metadata(seed.topic, seed.rank, seed.flathub),
                 ..Item::default()
             });
         }
@@ -276,10 +221,11 @@ impl Provider for XbpsProvider {
                 items.push(Item {
                     id: fp.id.to_string(),
                     category: "apps".to_string(),
-                    name: fp.title.to_string(),
+                    name: format!("{} (Flatpak)", fp.title),
                     summary: fp.summary.to_string(),
                     installed: !inst_ver.is_empty(),
                     installed_version: inst_ver.clone(),
+                    metadata: shelf_metadata(fp.topic, fp.rank, ""),
                     ..Item::default()
                 });
             }
@@ -396,6 +342,36 @@ pub fn xbps_installed(ctx: &Context) -> Result<HashMap<String, String>, String> 
         }
     }
     Ok(res)
+}
+
+/// A line of `xbps-query -Rs`: "[-] name-version_revision  summary".
+fn parse_search_line(line: &str) -> Option<(String, String, String)> {
+    let mut fields = line.split_whitespace();
+    let (_mark, pkg_and_ver) = (fields.next()?, fields.next()?);
+    let (name, version) = pkg_and_ver.rsplit_once('-')?;
+    if name.is_empty() {
+        return None;
+    }
+    Some((
+        name.to_string(),
+        version.to_string(),
+        fields.collect::<Vec<_>>().join(" "),
+    ))
+}
+
+/// xbps_repository maps every package on offer to its version. The
+/// first repository that has a package wins, as it does for xbps itself.
+fn xbps_repository(ctx: &Context) -> HashMap<String, String> {
+    let mut res = HashMap::new();
+    let Ok(out) = run_command(ctx, "xbps-query", &["-Rs", ""], true) else {
+        return res;
+    };
+    for line in scan_lines(&out.stdout) {
+        if let Some((name, version, _)) = parse_search_line(&line) {
+            res.entry(name).or_insert(version);
+        }
+    }
+    res
 }
 
 pub fn xbps_package_show(ctx: &Context, pkg: &str) -> (XbpsPkgInfo, bool) {

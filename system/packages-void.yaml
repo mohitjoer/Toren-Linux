@@ -114,6 +114,7 @@ desktop:
     - qt6-qt5compat
     - qt6-position
     - qt6-shadertools
+    - qt6-plugin-tls-openssl # without it no https:// picture loads in any window
     # Desktop (shell-desktop): app icons through Kirigami, and the
     # syntax highlighting its sidebar uses.
     - kf6-kirigami

@@ -21,7 +21,7 @@ use crate::window_manager::{
     clear_running_window_manager_override, parse_window_manager, product_window_manager_gate,
     running_window_manager, set_running_window_manager_override, window_manager_gate,
 };
-use crate::{dispatch, run_catalog, run_check, run_install, run_search, ENV_LOCK};
+use crate::{dispatch, run_catalog, run_check, run_details, run_install, run_search, ENV_LOCK};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -1393,8 +1393,8 @@ fn flatpak_id_grammar() {
 #[test]
 fn providers_registry_and_seed_counts() {
     let _lock = lock_env();
-    assert_eq!(SEED_APPS_XBPS.len(), 31);
-    assert_eq!(SEED_APPS_FLATPAK.len(), 6);
+    assert_eq!(SEED_APPS_XBPS.len(), 30);
+    assert_eq!(SEED_APPS_FLATPAK.len(), 158);
     let provs = providers();
     let ids: Vec<String> = provs.iter().map(|p| p.category().id).collect();
     assert_eq!(ids, vec!["apps", "barstyles", "plugins", "themes"]);
@@ -1483,7 +1483,7 @@ esac
     let vlc = items.iter().find(|it| it.id == "vlc").unwrap();
     assert!(vlc.installed);
     assert_eq!(vlc.version, "1.0.0_1");
-    assert_eq!(vlc.summary, "Application package for vlc");
+    assert_eq!(vlc.summary, "Plays almost any video or music file");
     assert_eq!(vlc.upstream, "https://example.com/vlc");
     assert_eq!(vlc.description, "");
     // Names are sorted ascending.
@@ -1876,4 +1876,196 @@ fn run_search_requires_query_and_catalog_dir_override() {
         run_search(&["a", "b"]).unwrap_err(),
         "search needs one query"
     );
+}
+
+const APPSTREAM: &str = r#"<?xml version="1.0"?>
+<components>
+  <component type="desktop-application">
+    <id>org.other.Plugin</id>
+    <provides><id>org.example.Paint</id></provides>
+    <name>Paint</name>
+    <url type="homepage">https://elsewhere.net</url>
+  </component>
+  <component type="desktop-application">
+    <id>org.example.Paint</id>
+    <name>Paint</name>
+    <name xml:lang="de">Malen</name>
+    <project_license>MIT</project_license>
+    <description xml:lang="de"><p>Malt.</p></description>
+    <description>
+      <p>Draws &amp; paints,
+      <em>quickly</em>.</p><!-- note -->
+      <p>This flatpak is unofficial.</p>
+      <ul><li>Brushes</li><li xml:lang="de">Pinsel</li><li>Layers</li></ul>
+    </description>
+    <developer><name>Ada</name></developer>
+    <url type="homepage">https://www.paint.example/</url>
+    <url type="help">https://paint.example/help</url>
+    <url type="contact">mailto:ada@paint.example</url>
+    <screenshots>
+      <screenshot><image type="source" width="800">https://x/two.png</image></screenshot>
+      <screenshot type="default">
+        <image type="source" width="3840">https://x/one.png</image>
+        <image type="thumbnail" width="1248">https://x/one-1248.png</image>
+        <image type="thumbnail" width="224">https://x/one-224.png</image>
+      </screenshot>
+    </screenshots>
+    <releases><release timestamp="1797552000" version="2.1"/><release timestamp="1" version="2.0"><description><p>Old</p></description></release></releases>
+    <custom><value key="flathub::verification::verified">true</value></custom>
+  </component>
+</components>
+"#;
+
+#[test]
+fn appstream_reads_one_component() {
+    let entry = crate::appstream::find(APPSTREAM, "org.example.Paint").unwrap();
+    assert_eq!(
+        entry.description,
+        "Draws & paints, quickly.\n\nThis flatpak is unofficial.\n\n•  Brushes\n•  Layers"
+    );
+    assert_eq!(entry.developer, "Ada");
+    assert_eq!(entry.license, "MIT");
+    assert_eq!(
+        (entry.version.as_str(), entry.released),
+        ("2.1", 1797552000)
+    );
+    assert!(entry.verified);
+    assert_eq!(
+        entry.screenshots,
+        vec!["https://x/one-1248.png", "https://x/two.png"]
+    );
+    let kinds: Vec<&str> = entry.links.iter().map(|l| l.kind.as_str()).collect();
+    assert_eq!(kinds, vec!["homepage", "help"], "only web addresses");
+    assert!(crate::appstream::find(APPSTREAM, "org.example.Nope").is_none());
+    assert!(crate::appstream::find("<component ><id>a.b.C</id><p>", "a.b.C").is_none());
+}
+
+#[test]
+fn appstream_matches_a_package_by_name_and_home_page() {
+    let id = |pkg: &str, home: &str| {
+        crate::appstream::find_package(APPSTREAM, pkg, home).map(|entry| entry.id)
+    };
+    assert_eq!(
+        id("paint", "https://paint.example").as_deref(),
+        Some("org.example.Paint")
+    );
+    assert_eq!(id("paint", "https://unrelated.example"), None);
+    assert_eq!(id("paint", ""), None);
+    assert_eq!(id("draw", "https://paint.example"), None);
+}
+
+#[test]
+fn details_join_the_package_with_its_flathub_entry() {
+    let _lock = lock_env();
+    let mut env = EnvGuard::new();
+    let tmp = TempDir::new();
+    let bin = tmp.path().join("bin");
+    let active = tmp.path().join("flatpak/appstream/flathub/x86_64/active");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&active).unwrap();
+    fs::write(active.join("appstream.xml"), APPSTREAM).unwrap();
+    env.set("PATH", &bin);
+    env.set("XDG_DATA_HOME", tmp.path());
+    write_script(
+        &bin,
+        "xbps-query",
+        "#!/bin/sh\necho 'homepage: https://paint.example'\necho 'license: GPL-3.0-only'\necho 'installed_size: 7438KB'\necho 'filename-size: 512B'\necho 'maintainer: Someone <mail@example.org>'\n",
+    );
+
+    let ctx = Context::new();
+    let paint = crate::details::app_details(&ctx, "paint").unwrap();
+    assert_eq!(
+        paint.description, "Draws & paints, quickly.\n\n•  Brushes\n•  Layers",
+        "nothing about the flatpak on the package's page"
+    );
+    assert_eq!(paint.author, "Ada");
+    assert_eq!(paint.license, "GPL-3.0-only", "the package's own licence");
+    assert_eq!(
+        paint.version, "",
+        "the flatpak's version is not the package's"
+    );
+    assert_eq!(
+        (paint.size.as_str(), paint.download_size.as_str()),
+        ("7.3 MB", "512 B")
+    );
+
+    let git = crate::details::app_details(&ctx, "git").unwrap();
+    assert!(git.description.starts_with("Git keeps"));
+    let flat = crate::details::app_details(&ctx, "org.example.Paint").unwrap();
+    assert_eq!(
+        (flat.released.as_str(), flat.verified),
+        ("2026-12-18", true)
+    );
+    assert!(crate::details::app_details(&ctx, "--bad").is_err());
+
+    let mut out = Vec::new();
+    run_details(&mut out, &["apps", "org.example.Paint"]).unwrap();
+    assert_eq!(
+        String::from_utf8(out).unwrap().lines().count(),
+        1,
+        "without flatpak there is no second line"
+    );
+    assert!(run_details(&mut Vec::new(), &["themes", "x"]).is_err());
+    assert!(run_details(&mut Vec::new(), &["apps"]).is_err());
+}
+
+#[test]
+fn every_note_belongs_to_a_shelf_app() {
+    for note in crate::app_notes::APP_NOTES {
+        assert!(
+            SEED_APPS_XBPS.iter().any(|seed| seed.pkg == note.pkg),
+            "{} is not on the shelf",
+            note.pkg
+        );
+        assert!(note.screenshots.iter().all(|s| s.starts_with("https://")));
+    }
+}
+
+#[test]
+fn shelf_lists_packages_that_are_not_installed() {
+    let _lock = lock_env();
+    let mut env = EnvGuard::new();
+    let tmp = TempDir::new();
+    env.set("PATH", tmp.path());
+    write_script(
+        tmp.path(),
+        "xbps-query",
+        "#!/bin/sh\ncase \"$1\" in\n-l) echo 'ii git-2.48.1_1 Git';;\n-S) [ \"$2\" = git ] && { echo 'pkgver: git-2.48.1_1'; exit 0; }; exit 2;;\n-Rs) echo '[-] gimp-3.2.8_3    GNU image editor'; echo '[-] gimp-1.0_1 Older';;\nesac\n",
+    );
+    let (items, _, err) = XbpsProvider::new().load(&Context::new(), false);
+    assert!(err.is_none());
+    let row = |id: &str| items.iter().find(|i| i.id == id).unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(row("gimp").version, "3.2.8_3");
+    assert!(!row("gimp").installed);
+    assert!(row("git").installed);
+}
+
+#[test]
+fn shelf_apps_are_unique_and_in_a_known_topic() {
+    let topics = crate::provider_xbps::APP_TOPICS;
+    let mut ids = std::collections::HashSet::new();
+    for app in SEED_APPS_FLATPAK {
+        assert!(is_flatpak_id(app.id), "{}", app.id);
+        assert!(topics.contains(&app.topic), "{}", app.id);
+        assert!(
+            !app.title.is_empty() && !app.summary.is_empty(),
+            "{}",
+            app.id
+        );
+        assert!(ids.insert(app.id), "{} is listed twice", app.id);
+    }
+    for app in SEED_APPS_XBPS {
+        assert!(topics.contains(&app.topic), "{}", app.pkg);
+        assert!(
+            !ids.contains(app.flathub),
+            "{} is on the shelf as a package and as a flatpak",
+            app.pkg
+        );
+        assert!(
+            !app.flathub.is_empty() || crate::app_notes::note_for(app.pkg).is_some(),
+            "{} has nothing to describe it",
+            app.pkg
+        );
+    }
 }

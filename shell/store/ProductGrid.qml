@@ -3,9 +3,8 @@ import qs.Ui.Singletons
 import "lib/store.js" as StoreLogic
 
 // The browse surface: a scannable, scrolling grid of product tiles. Selection
-// is driven from the app (arrow keys move it in two dimensions, hover previews,
-// a tap opens the detail), so many products are visible at once instead of one
-// hero and a strip.
+// is driven from the app (arrow keys move it in two dimensions, a tap opens the
+// product page) and is only drawn while the keyboard is what moves it.
 FocusScope {
     id: grid
 
@@ -13,18 +12,25 @@ FocusScope {
     property string selectedKey: ""
     property bool reducedMotion: false
 
-    signal previewRequested(var item)
+    property string busyKey: ""
+    property string installStage: ""
+    property string installErrorKey: ""
+    property bool keyboardNav: false
+    property bool list: false           // the library: one full-width row each
+    property bool mixed: true           // products of several categories at once
+
+    signal installRequested(var item)
     signal selectionRequested(var item)
     signal activated(var item)
 
     activeFocusOnTab: true
 
-    // a target tile width near 260px fits four across the store's window and
-    // more on a wide one, with tiles still large enough for an icon and a
-    // title; at least two so a tile is never full width.
-    readonly property int columns: Math.max(2, Math.round(view.width / 260))
-    readonly property real cellW: view.width / grid.columns
-    readonly property real cellH: Math.round(grid.cellW * 0.72)
+    // Three across the store's own window, more on a wide one: a card needs
+    // about 340px for a two-line description to be worth reading.
+    readonly property int columns: grid.list ? 1 : Math.max(1, Math.floor(view.width / 330))
+    readonly property real cellW: Math.floor(view.width / grid.columns)
+    readonly property real cellH: grid.list ? 72 : 134
+    readonly property int gap: grid.list ? Tokens.s1 : Tokens.s3
     property alias contentY: view.contentY
     property bool restoring: false
 
@@ -61,16 +67,18 @@ FocusScope {
         grid.restoring = false;
     }
 
-    // the selected tile's rect in grid-local coordinates, so the detail overlay
-    // can grow from the exact card the user opened.
+    // the selected card's icon in grid-local coordinates, so the product page
+    // can grow from the exact icon the user opened.
     function cellRectFor(key) {
         var index = positionFor(key);
         if (index < 0)
             return Qt.rect(0, 0, 0, 0);
         var row = Math.floor(index / grid.columns);
         var col = index % grid.columns;
-        return Qt.rect(col * grid.cellW, row * grid.cellH - view.contentY,
-                       grid.cellW, grid.cellH);
+        var size = grid.list ? 40 : 52;
+        return Qt.rect(view.x + col * grid.cellW + grid.gap / 2 + Tokens.s4,
+                       row * grid.cellH - view.contentY + (grid.list ? (grid.cellH - size) / 2 : grid.gap / 2 + Tokens.s4),
+                       size, size);
     }
 
     onSelectedKeyChanged: Qt.callLater(grid.scrollToSelected)
@@ -95,26 +103,19 @@ FocusScope {
             grid.moveBy(cols * 3);
         else
             return;
+        grid.keyboardNav = true;
         event.accepted = true;
     }
-
-    // Hover-intent: commit a hero preview only after the pointer rests on a card
-    // briefly, so sweeping across the grid to reach a target never thrashes the
-    // hero and its remote art (no mainstream store drives a distant hero from raw
-    // hover; a short dwell is the standard guard). Deliberately not motion-scaled:
-    // this is intent detection, not an animation, so it holds under reduce-motion.
-    property var pendingPreview: null
-    Timer {
-        id: dwell
-        interval: 150
-        onTriggered: grid.previewRequested(grid.pendingPreview)
-    }
-    onItemsChanged: dwell.stop()
 
     GridView {
         id: view
         objectName: "toren-store-grid-view"
-        anchors.fill: parent
+        anchors {
+            fill: parent
+            leftMargin: Tokens.s5 - grid.gap / 2
+            rightMargin: Tokens.s5 - grid.gap / 2
+        }
+        bottomMargin: Tokens.s4
         clip: true
         model: grid.items
         cellWidth: grid.cellW
@@ -127,24 +128,49 @@ FocusScope {
             enabled: !grid.reducedMotion && !grid.restoring && !view.dragging && !view.flicking
             NumberAnimation { duration: Tokens.move; easing.type: Tokens.ease }
         }
-        // Clear the preview only when the pointer leaves the grid, not on each
-        // card exit: holding the last preview across the inter-card gap is what
-        // keeps the hero from flashing back to the selection mid-sweep.
+        // The pointer takes over only when it really moves: cards sliding under a
+        // resting one report new points too.
         HoverHandler {
-            onHoveredChanged: if (!hovered) { dwell.stop(); grid.previewRequested(null); }
+            property point last: Qt.point(-1, -1)
+            onPointChanged: {
+                const at = point.scenePosition;
+                if (at.x === last.x && at.y === last.y)
+                    return;
+                last = Qt.point(at.x, at.y);
+                grid.keyboardNav = false;
+            }
         }
 
-        delegate: ProductCard {
+        delegate: Item {
+            id: cell
             required property var modelData
             width: grid.cellW
             height: grid.cellH
-            item: modelData
-            selected: StoreLogic.itemKey(modelData) === grid.selectedKey
-            focusVisible: grid.activeFocus
-                    && StoreLogic.itemKey(modelData) === grid.selectedKey
-            reducedMotion: grid.reducedMotion
-            onHoverChanged: hovered => { if (hovered) { grid.pendingPreview = modelData; dwell.restart(); } }
-            onActivated: grid.activated(modelData)
+
+            ProductCard {
+                anchors { fill: parent; margins: grid.gap / 2 }
+                item: cell.modelData
+                layout: grid.list ? "row" : "card"
+                focusVisible: grid.activeFocus && grid.keyboardNav
+                        && StoreLogic.itemKey(cell.modelData) === grid.selectedKey
+                busyKey: grid.busyKey
+                installStage: grid.installStage
+                installErrorKey: grid.installErrorKey
+                reducedMotion: grid.reducedMotion
+                showSource: grid.mixed || cell.modelData.category === "apps"
+                onActivated: grid.activated(cell.modelData)
+                onInstallRequested: grid.installRequested(cell.modelData)
+            }
         }
+    }
+
+    Rectangle {
+        anchors { right: parent.right; rightMargin: Tokens.s2 }
+        width: 4
+        radius: 2
+        color: Tokens.line
+        visible: view.contentHeight > view.height
+        height: Math.max(32, view.height * view.visibleArea.heightRatio)
+        y: (view.height - height) * Math.min(1, view.contentY / Math.max(1, view.contentHeight - view.height))
     }
 }

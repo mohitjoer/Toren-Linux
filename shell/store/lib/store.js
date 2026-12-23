@@ -88,6 +88,7 @@ function searchText(item) {
         item.license,
         item.verificationStatus,
         item.metadata && item.metadata.marketplaceCategory,
+        item.metadata && item.metadata.topic,
         (item.tags || []).join(" "),
         statusLabels(item).join(" ")
     ].filter(Boolean).join(" ").toLowerCase();
@@ -116,6 +117,8 @@ function filter(items, options) {
         if (opts.updatesOnly && !item.updateAvailable)
             return false;
         if (opts.provider && (item.metadata && item.metadata.provider ? item.metadata.provider : "Community") !== opts.provider)
+            return false;
+        if (opts.topic && !(item.metadata && item.metadata.topic === opts.topic))
             return false;
         if (opts.tag && (item.tags || []).indexOf(opts.tag) === -1)
             return false;
@@ -153,14 +156,50 @@ function shuffleSeeded(items, seed) {
     return a;
 }
 
-// eligiblePool: the Discover hero candidates, best tier first (real art and not
-// installed, then any real art, then anything without a source error).
+// The topics the backend sorts apps into, in the order the window lists them.
+function appTopics() {
+    return [
+        { key: "browsers", label: "Browsers", symbol: "language" },
+        { key: "social", label: "Chat and mail", symbol: "chat" },
+        { key: "games", label: "Games", symbol: "sports_esports" },
+        { key: "media", label: "Music and video", symbol: "play_circle" },
+        { key: "design", label: "Photos and design", symbol: "brush" },
+        { key: "work", label: "Office and learning", symbol: "description" },
+        { key: "development", label: "Developer tools", symbol: "terminal" },
+        { key: "tools", label: "Tools", symbol: "build" }
+    ];
+}
+
+function topicSymbol(item) {
+    var key = item && item.metadata && item.metadata.topic;
+    var topic = appTopics().filter(function(entry) { return entry.key === key; })[0];
+    return topic ? topic.symbol : "";
+}
+
+// Its place on Flathub's list of most installed apps; far behind when not on it.
+function popularity(item) {
+    return Number(item && item.metadata && item.metadata.rank) || 9999;
+}
+
+function sortPopular(items) {
+    return (Array.isArray(items) ? items : []).slice().sort(function(a, b) {
+        return popularity(a) - popularity(b)
+                || displayName(a).toLowerCase().localeCompare(displayName(b).toLowerCase())
+                || itemKey(a).localeCompare(itemKey(b));
+    });
+}
+
+// eligiblePool: the Discover hero candidates, best tier first (real art and
+// something new to install, then anything new, then any real art, then the rest).
 function eligiblePool(source) {
-    var withArt = source.filter(function(x) { return !x.sourceError && x.art; });
-    var fresh = withArt.filter(function(x) { return !isInstalled(x); });
+    var ok = source.filter(function(x) { return !x.sourceError; });
+    var withArt = ok.filter(function(x) { return x.art; });
+    var offered = function(x) { return !isInstalled(x) && !isUnavailable(x) && !isDownloadPaused(x); };
+    var fresh = withArt.filter(offered);
     if (fresh.length) return fresh;
-    if (withArt.length) return withArt;
-    return source.filter(function(x) { return !x.sourceError; });
+    fresh = ok.filter(offered);
+    if (fresh.length) return fresh;
+    return withArt.length ? withArt : ok;
 }
 
 // featured: the Discover hero. With no seed it is deterministic (first eligible),
@@ -198,13 +237,16 @@ function collection(items, options) {
         provider: opts.provider || "",
         pluginKind: opts.pluginKind || "",
         tag: opts.tag || "",
+        topic: opts.topic || "",
         query: opts.query || ""
     });
-    // A category page lists A to Z: the shelf order is a catalogue detail,
-    // the browsing order is the user's expectation.
+    // Apps are many, so the best known come first; every other page is short
+    // enough to list A to Z.
     if (opts.categoryID && opts.view !== "library")
-        filtered = sortAlphabetical(filtered);
-    if (opts.view !== "library" && !opts.categoryID && !opts.query) {
+        filtered = opts.categoryID === "apps" ? sortPopular(filtered) : sortAlphabetical(filtered);
+    if (String(opts.query || "").trim() !== "")
+        return rankSearch(filtered, opts.query);
+    if (opts.view !== "library" && !opts.categoryID) {
         var seed = Number(opts.seed) || 0;
         var lead = featured(filtered, seed);
         if (!lead)
@@ -213,6 +255,134 @@ function collection(items, options) {
         return [lead].concat(seed > 0 ? shuffleSeeded(rest, seed) : rest);
     }
     return filtered;
+}
+
+// home: what the landing page shows, as item keys, so the caller can hold the
+// layout still while the products themselves change (an install must not make a
+// tile vanish under the pointer). Picks are something new wherever possible.
+function home(items, seed) {
+    var source = (Array.isArray(items) ? items : []).filter(function(x) { return !x.sourceError; });
+    var keys = function(list) { return list.map(itemKey); };
+    var isApp = function(x) { return x.category === "apps"; };
+    // Among a few hundred apps, only the well known ones are worth the big spots.
+    var picks = shuffleSeeded(eligiblePool(source).filter(function(x) { return !isApp(x) || popularity(x) <= 60; }), seed);
+    picks = picks.concat(shuffleSeeded(source, seed).filter(function(x) { return picks.indexOf(x) < 0; })).slice(0, 5);
+    var counts = {};
+    source.forEach(function(x) { counts[x.category] = (counts[x.category] || 0) + 1; });
+    // No window is wide enough for more than this in one row.
+    var row = function(list) { return keys(list.slice(0, 24)); };
+    var apps = sortPopular(source.filter(isApp));
+    var shelves = [{ title: "Most popular", route: "apps", keys: row(apps.filter(function(x) { return !isInstalled(x); })) }];
+    appTopics().forEach(function(topic) {
+        shelves.push({
+            title: topic.label,
+            route: "apps:" + topic.key,
+            keys: row(apps.filter(function(x) { return x.metadata && x.metadata.topic === topic.key; }))
+        });
+    });
+    // A category too small to fill a row shares one with the others like it.
+    var small = [];
+    Object.keys(counts).forEach(function(category) {
+        if (category === "apps")
+            return;
+        var own = source.filter(function(x) { return x.category === category; });
+        if (own.length < 6)
+            small = small.concat(own);
+        else
+            shelves.push({ title: String(own[0].categoryName || category), route: category, keys: row(own) });
+    });
+    shelves.push({ title: "Make it yours", route: "", keys: keys(small) });
+    shelves.push({ title: "On this computer", route: "library", keys: row(apps.filter(isInstalled)) });
+    return {
+        slides: keys(picks.slice(0, 3)),
+        tiles: keys(picks.slice(3)),
+        shelves: shelves.filter(function(shelf) { return shelf.keys.length > 0; })
+    };
+}
+
+// rankSearch: the closest names first, each product once. A package archive holds
+// the same package in several repositories and splits most into -devel, -32bit
+// and -dbg parts, which would otherwise bury the app the reader typed.
+function rankSearch(items, query) {
+    var q = String(query || "").trim().toLowerCase();
+    var seen = {};
+    return (Array.isArray(items) ? items : []).filter(function(item) {
+        var key = itemKey(item);
+        if (Object.prototype.hasOwnProperty.call(seen, key))
+            return false;
+        seen[key] = true;
+        return true;
+    }).map(function(item, index) {
+        var id = String(item.id || "").toLowerCase();
+        var name = displayName(item).toLowerCase();
+        var score = name === q || id === q ? 0
+                : name.indexOf(q) === 0 || id.indexOf(q) === 0 ? 1
+                : name.split(/[\s._-]+/).some(function(w) { return w.indexOf(q) === 0; }) ? 2
+                : name.indexOf(q) >= 0 || id.indexOf(q) >= 0 ? 3 : 4;
+        if (score > 0 && /-(devel|dbg|32bit|libs|doc|headers|dkms)(-32bit)?$/.test(id))
+            score += 5;
+        return { item: item, index: index, score: score };
+    }).sort(function(a, b) {
+        return a.score - b.score || a.index - b.index;
+    }).map(function(row) { return row.item; });
+}
+
+// A flatpak is named by a reverse-DNS id (org.signal.Signal); a package is not.
+function isFlatpak(item) {
+    return Boolean(item && item.category === "apps" && /^[A-Za-z][\w-]*(\.[\w-]+){2,}$/.test(String(item.id || "")));
+}
+
+// The catalogue writes the source into some names ("Signal (Flatpak)"); the
+// window shows it on its own line instead, see sourceLabel.
+function displayName(item) {
+    var name = String(item && (item.name || item.id) || "");
+    return name.replace(/\s*\(flatpak\)\s*$/i, "") || name;
+}
+
+function sourceLabel(item) {
+    if (!item)
+        return "";
+    if (item.category === "apps")
+        return isFlatpak(item) ? "Flathub" : "Void package";
+    return String(item.categoryName || item.category || "");
+}
+
+// withDetails: the product with what `toren-store details` found out about it.
+// The catalogue row stays in charge of state (installed, updates, version).
+function withDetails(item, details) {
+    if (!item || !details)
+        return item;
+    var out = {};
+    Object.keys(item).forEach(function(key) { out[key] = item[key]; });
+    ["description", "author", "license", "released", "size", "downloadSize", "verified"].forEach(function(key) {
+        if (details[key])
+            out[key] = details[key];
+    });
+    out.version = item.version || details.version || "";
+    if (Array.isArray(details.screenshots) && details.screenshots.length > 0)
+        out.screenshots = details.screenshots;
+    var links = Array.isArray(details.links) ? details.links : [];
+    var home = links.filter(function(link) { return link.kind === "homepage"; })[0];
+    out.upstream = home ? home.url : (item.upstream || "");
+    out.links = links.filter(function(link) { return link.kind !== "homepage" && linkLabel(link.kind) !== ""; });
+    return out;
+}
+
+// What a project link is for, in the reader's words; "" for kinds not shown.
+function linkLabel(kind) {
+    var labels = {
+        "help": "Help", "faq": "Questions and answers", "changelog": "What is new", "vcs-browser": "Source code",
+        "bugtracker": "Report a problem", "contact": "Contact", "donation": "Donate",
+        "translate": "Help translate", "contribute": "Get involved"
+    };
+    return Object.prototype.hasOwnProperty.call(labels, kind) ? labels[kind] : "";
+}
+
+// The Material symbol for a product that is not an app and so has no icon.
+function kindSymbol(item) {
+    var kinds = { plugins: "extension", barstyles: "toolbar", themes: "palette", colorschemes: "palette", rices: "palette", bundles: "package_2" };
+    var category = String(item && item.category || "");
+    return Object.prototype.hasOwnProperty.call(kinds, category) ? kinds[category] : "";
 }
 
 function selectionKey(items, requestedKey, fallbackIndex) {
@@ -294,4 +464,4 @@ function sortCategories(categories) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { statusLabels, statusTag, initials, isInstalled, isDownloadPaused, downloadPauseReason, isUnavailable, unavailableLabel, unavailableReason, pluginKind, searchText, matchesQuery, filter, groupSearch, featured, installed, itemKey, sortAlphabetical, collection, selectionKey, categoryPlates, primaryAction, competingActionLabel, secondaryAction, sortCategories, shuffleSeeded };
+    module.exports = { statusLabels, statusTag, initials, isInstalled, isDownloadPaused, downloadPauseReason, isUnavailable, unavailableLabel, unavailableReason, pluginKind, searchText, matchesQuery, filter, groupSearch, featured, installed, itemKey, sortAlphabetical, collection, home, rankSearch, isFlatpak, displayName, sourceLabel, appTopics, topicSymbol, sortPopular, withDetails, linkLabel, kindSymbol, selectionKey, categoryPlates, primaryAction, competingActionLabel, secondaryAction, sortCategories, shuffleSeeded };
