@@ -304,20 +304,21 @@ if [ "$BUILD" -eq 1 ]; then
 	if command -v cargo >/dev/null 2>&1; then
 		sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
 			warn "toren-prowl did not build; the installed one is unchanged"
-		# toren-yazi (Toren Files, the default file manager) is a separate
-		# repository too. A running system records the commit it installed, so
-		# an update rebuilds it only when it changed.
-		yazi_stamp=""
-		if [ "$ROOT" = "" ]; then
-			yazi_stamp=/var/cache/toren/toren-yazi.commit
-			rm -f "$yazi_stamp.new"
-			if [ ! -x /usr/bin/toren-yazi ] || [ "${TOREN_FORCE_BUILD:-0}" = 1 ]; then
-				rm -f "$yazi_stamp"
-			fi
-		fi
-		TOREN_YAZI_STAMP=$yazi_stamp sh "$REPO/packaging/xbps/build-yazi.sh" "$out" ||
-			warn "toren-yazi did not build; the installed one is unchanged"
 	fi
+	# toren-yazi (Toren Files, the default file manager) is published as a
+	# ready-made binary, so it needs no cargo. A running system records the
+	# commit it installed, so an update downloads it only when it changed.
+	yazi_stamp=""
+	if [ "$ROOT" = "" ]; then
+		yazi_stamp=/var/cache/toren/toren-yazi.commit
+		mkdir -p /var/cache/toren
+		rm -f "$yazi_stamp.new"
+		if [ ! -x /usr/bin/toren-yazi ] || [ "${TOREN_FORCE_BUILD:-0}" = 1 ]; then
+			rm -f "$yazi_stamp"
+		fi
+	fi
+	TOREN_YAZI_STAMP=$yazi_stamp sh "$REPO/packaging/xbps/build-yazi.sh" "$out" ||
+		warn "toren-yazi could not be downloaded or built; the installed one is unchanged"
 	if [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
 		for b in "$out"/*; do
 			# Replace by rename: a running daemon keeps its old binary until it restarts.
