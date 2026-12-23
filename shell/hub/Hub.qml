@@ -178,7 +178,7 @@ Rectangle {
         { name: "OVERVIEW", items: [ { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
         { name: "DEVICES", items: [
             { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" },
-            { key: "input", name: "Input" }, { key: "gpu", name: "Graphics & Power" } ] },
+            { key: "input", name: "Input" }, { key: "printers", name: "Printers" }, { key: "gpu", name: "Graphics & Power" } ] },
         { name: "LOOK", items: [
             { key: "lockscreen", name: "Lock screen" } ] },
         { name: "COMPOSITOR", items: [
@@ -186,6 +186,7 @@ Rectangle {
             { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
             { key: "keybinds", name: "Keybinds" } ] },
         { name: "SYSTEM", items: [
+            { key: "users", name: "Users" }, { key: "firewall", name: "Firewall" },
             { key: "performance", name: "Performance" },
             { key: "fastfetch", name: "Fastfetch" } ] },
         { name: "AGENTS", items: [
@@ -203,6 +204,9 @@ Rectangle {
         "displays": "monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
         "connections": "wifi wi-fi wireless bluetooth network hotspot tether internet ethernet pair pairing device",
         "input": "keyboard mouse touchpad pointer trackpad sensitivity scroll layout dvorak remap capslock repeat gesture",
+        "printers": "printer print printing cups scanner paper test page driver queue job document usb network",
+        "users": "user account person people password passwd picture avatar photo admin administrator family guest login sign in name",
+        "firewall": "firewall security port ports open allow block incoming network file sharing samba localsend ssh game server minecraft steam",
         "keybinds": "shortcuts hotkeys binds keys browser terminal editor files launch super",
         "gpu": "graphics nvidia amd vram passthrough vfio rendering hybrid performance cpu governor epp frequency thermal battery charge ceiling aspm profile",
         "windowmanager": "compositor window manager wm wayland switch change swap session provider window windows rounding corners softness gaps border borders thickness colour tiling layout opacity transparency transparent dim blur shadow float snap resize animation spread offset",
@@ -525,7 +529,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -1170,7 +1174,7 @@ Rectangle {
     readonly property var sectionIcon: ({
         "desktop-shell": "desktop_windows", "global": "tune",
         "updates": "system_update", "displays": "monitor", "connections": "wifi",
-        "input": "mouse", "gpu": "memory", "lockscreen": "lock",
+        "input": "mouse", "printers": "print", "users": "group", "firewall": "shield", "gpu": "memory", "lockscreen": "lock",
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
         "performance": "speed",

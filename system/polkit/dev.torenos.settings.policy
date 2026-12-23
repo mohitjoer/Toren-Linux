@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  What Settings asks for when a page runs `pkexec toren printer|user|firewall`:
+  a message that says what for, and the password once for a few minutes of
+  changes on one page. The allowance ends there: it covers that one command,
+  from that one window. Other toren commands keep pkexec's own prompt.
+-->
+<policyconfig>
+  <vendor>Toren Linux</vendor>
+  <action id="dev.torenos.settings.printer">
+    <description>Change the printers</description>
+    <message>Enter your password to change the printers</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/toren</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">printer</annotate>
+  </action>
+  <action id="dev.torenos.settings.user">
+    <description>Change who can use this computer</description>
+    <message>Enter your password to change who can use this computer</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/toren</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user</annotate>
+  </action>
+  <action id="dev.torenos.settings.firewall">
+    <description>Change the firewall</description>
+    <message>Enter your password to change the firewall</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/toren</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall</annotate>
+  </action>
+</policyconfig>

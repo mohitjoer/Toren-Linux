@@ -51,8 +51,35 @@ Environment variables passed: `TOREN_EVENT`, `TOREN_HOOK_DIR`, `TOREN_USER`.
 ## The firewall
 
 Incoming connections are blocked; everything you start (browsing, updates)
-works. Services you enable that listen for connections (SSH, for example) may
-need a rule in `/etc/nftables.conf`.
+works. To let something in, such as file sharing, LocalSend, SSH or a game
+server, switch it on in Settings > Firewall, or:
+
+```sh
+toren firewall                            # what is allowed
+sudo toren firewall allow localsend
+sudo toren firewall allow 8080/tcp --name "Test site"
+sudo toren firewall block 8080/tcp
+```
+
+Only your own network can connect, unless you add `--anywhere`.
+
+## Printers
+
+Settings > Printers finds and adds printers, prints a test page and removes
+them. Turn on *Find printers on your network* there first, or plug the printer
+in by USB. Most printers made since 2015 need no driver; *Drivers for older
+printers* on the same page installs the rest.
+
+```sh
+sudo toren printer discovery on
+sudo toren printer scan
+sudo toren printer add 192.168.1.50 --name Office
+```
+
+## People
+
+Settings > Users adds someone to this computer, and changes names, pictures,
+passwords and who is an administrator. In a terminal, `toren user --help`.
 
 ## Firmware
 

@@ -23,7 +23,7 @@ if `chronyd`, `nftables`, `cupsd` or `tlp` drops out of either `for svc in` list
 | Inbound firewall         | `nftables`             | `nftables`                  | Loads `/etc/nftables.conf`, Toren's ruleset below                                                                                                                                                                      |
 | Removable media          | `udisks2`              | none (D-Bus activated)      | Lets Toren Files and gvfs mount USB drives and SD cards without root                                                                                                                                                        |
 | Firmware updates         | `fwupd`                | none (D-Bus activated)      | `fwupdmgr refresh && fwupdmgr update` updates BIOS, SSD and dock firmware from LVFS                                                                                                                                    |
-| Printing                 | `cups`, `cups-filters` | `cupsd`                     | Add printers at <http://localhost:631>                                                                                                                                                                                 |
+| Printing                 | `cups`, `cups-filters` | `cupsd`                     | Add printers in Settings > Printers, or `toren printer`                                                                                                                                                                                 |
 | Device power saving      | `tlp`                  | `tlp`                       | USB autosuspend, Wi-Fi power save, SATA and PCIe runtime PM. CPU governor, EPP and platform profile stay with `toren-sysd`; [`system/tlp.d/01-toren-cpu.conf`](../system/tlp.d/01-toren-cpu.conf) disables them in tlp |
 | Privileged control       | (none)                 | `toren-sysd`                | `/usr/bin/toren-sysd`, socket `/run/toren/sysd.sock`. Owns the CPU governor, EPP and platform profile                                                                                                                   |
 | System log               | `socklog-void`         | `socklog-unix`, `nanoklogd` | Kernel and daemon messages under `/var/log/socklog`                                                                                                                                                                    |
@@ -50,9 +50,19 @@ Docker's and Podman's rules alone. **Don't** use `sv restart nftables` for this:
 service's `finish` script runs `nft flush ruleset` when it stops, which also removes the
 container tools' rules until they restart.
 
-`openssh` is installed but `sshd` is not enabled, and the firewall doesn't accept port 22. To
-accept a service from the network, enable it and add an `accept` rule for its port to the input
-chain.
+To accept something from the network, use Settings > Firewall or `sudo toren firewall allow`
+(`toren firewall` lists the known services; any port can be given too). The choices are kept in
+`/etc/toren/firewall.json` and written as rules to `/etc/toren/firewall.d/allowed.nft`, which the
+ruleset includes, so an update that replaces `/etc/nftables.conf` keeps them. Rules of your own can
+go in another `.nft` file in that directory. Unless a service needs otherwise, only private
+addresses (the local network) are accepted.
+
+`openssh` is installed but `sshd` is not enabled, and the firewall doesn't accept port 22:
+`sudo toren enable ssh` and `sudo toren firewall allow ssh`.
+
+`avahi`, `nss-mdns` and `ipp-usb` are installed but off. `sudo toren printer discovery on` (the
+switch in Settings > Printers) links `avahi-daemon` and `ipp-usb` and allows mDNS (UDP 5353) from the
+local network; `off` undoes all three.
 
 The nftables package installs its own `/etc/nftables.conf`. The ISO build copies Toren's
 ruleset over that file after packages land in the rootfs

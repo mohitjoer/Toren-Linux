@@ -21,6 +21,7 @@ pub mod doctor;
 pub mod doctor_checks;
 pub mod doctor_json;
 pub mod fingerprint;
+pub mod firewall;
 pub mod flags;
 pub mod gpu;
 pub mod greeter;
@@ -47,6 +48,7 @@ pub mod passkey;
 pub mod pkg;
 pub mod pkg_catalog;
 pub mod power;
+pub mod printers;
 pub mod plugin;
 pub mod plugin_audit;
 pub mod plugin_builtin;
@@ -75,6 +77,7 @@ pub mod update;
 pub mod updateui;
 pub mod upkeep;
 pub mod usage;
+pub mod users;
 pub mod values;
 pub mod windows;
 pub mod wm;
@@ -149,7 +152,10 @@ pub fn run(args: &[String]) -> i32 {
         "channel" => channel::toren_channel(&args[1..]),
         "doctor" => doctor::toren_doctor(&args[1..]),
         "fingerprint" => fingerprint::toren_fingerprint(&args[1..]),
+        "firewall" => firewall::toren_firewall(&args[1..]),
         "gpu" => gpu::toren_gpu(&args[1..]),
+        "printer" => printers::toren_printer(&args[1..]),
+        "user" => users::toren_user(&args[1..]),
         "greeter" => greeter::toren_greeter(&args[1..]),
         "hardware" => hardware::toren_hardware(&args[1..]),
         "hibernate" => hibernate::toren_hibernate(&args[1..]),
@@ -224,7 +230,10 @@ fn help_text(name: &str) -> Option<&'static str> {
         "bundle" => bundle::BUNDLE_USAGE,
         "channel" => channel::CHANNEL_USAGE,
         "fingerprint" => fingerprint::FINGERPRINT_USAGE,
+        "firewall" => firewall::FIREWALL_USAGE,
         "gpu" => gpu::GPU_USAGE,
+        "printer" => printers::PRINTER_USAGE,
+        "user" => users::USER_USAGE,
         "greeter" => greeter::GREETER_USAGE,
         "hibernate" => hibernate::HIBERNATE_USAGE,
         "hold" => hold::HOLD_USAGE,

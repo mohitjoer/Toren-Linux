@@ -44,6 +44,9 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren hardware ...` | What the machine is and which hardware fixes (quirks) apply. |
 | `toren hibernate status\|setup\|remove` | Hibernation (Btrfs swapfile, resume, GRUB, dracut; snapshot first). |
 | `toren fingerprint status\|enroll\|verify\|enable\|disable` | Fingerprint login. |
+| `toren firewall [--json]`, `sudo toren firewall allow\|block NAME\|PORT[/tcp\|/udp]` | What may connect to this machine. Ask before opening anything; `--anywhere` also opens it to the internet. |
+| `toren printer [--json]`, `sudo toren printer scan\|add\|remove\|resume\|discovery on` | Printers. Also Settings > Printers. |
+| `toren user [--json]`, `sudo toren user add\|admin\|remove NAME` | People who can sign in. Never pass a password as an argument; `remove --delete-files` cannot be undone. |
 | `toren kernel list\|set NAME\|remove NAME` | Void kernel series (`linux`, `linux-lts`, `linux-mainline`). |
 | `toren firmware [update]` | Firmware updates (fwupd). |
 

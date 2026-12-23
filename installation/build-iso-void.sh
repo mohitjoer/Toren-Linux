@@ -641,6 +641,8 @@ cp "$REPO_ROOT/session/turnstile/turnstile.conf" "$INCLUDE_DIR/etc/turnstile/tur
 for f in "$REPO_ROOT/system/polkit"/*.rules; do
 	[ -f "$f" ] && cp "$f" "$INCLUDE_DIR/etc/polkit-1/rules.d/$(basename "$f")"
 done
+mkdir -p "$INCLUDE_DIR/usr/share/polkit-1/actions"
+cp "$REPO_ROOT"/system/polkit/*.policy "$INCLUDE_DIR/usr/share/polkit-1/actions/"
 cp "$REPO_ROOT/system/xbps.d/toren.conf" "$INCLUDE_DIR/etc/xbps.d/toren.conf"
 # Default host firewall (block inbound, allow outbound), loaded by the nftables runit service
 cp "$REPO_ROOT/system/nftables/nftables.conf" "$INCLUDE_DIR/etc/nftables.conf"

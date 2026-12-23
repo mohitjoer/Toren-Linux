@@ -67,6 +67,7 @@ for f in \
 	usr/share/glib-2.0/schemas/org.toren.shell.gschema.xml \
 	usr/bin/toren-session \
 	usr/bin/toren-installer \
+	usr/share/polkit-1/actions/dev.torenos.settings.policy \
 	etc/nftables.conf; do
 	[ -e "$T/root/$f" ] || { echo "apply-repo_test: $f was not installed" >&2; exit 1; }
 done

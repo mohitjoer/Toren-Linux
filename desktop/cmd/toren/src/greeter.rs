@@ -918,7 +918,7 @@ pub struct GreeterAccount {
     pub gid: i32,
 }
 
-fn greeter_accounts() -> Result<Vec<GreeterAccount>, String> {
+pub(crate) fn greeter_accounts() -> Result<Vec<GreeterAccount>, String> {
     let data = fs::read_to_string(greeter_path("/etc/passwd")).map_err(|e| e.to_string())?;
     let mut accounts = Vec::new();
     for line in data.lines() {
@@ -976,7 +976,7 @@ fn greeter_users() -> Result<Vec<GreeterUser>, String> {
         .collect())
 }
 
-fn greeter_face(name: &str) -> String {
+pub(crate) fn greeter_face(name: &str) -> String {
     for path in [
         format!("/var/lib/AccountsService/icons/{name}"),
         format!("/home/{name}/.face"),
