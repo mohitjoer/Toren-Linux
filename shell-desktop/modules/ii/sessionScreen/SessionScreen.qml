@@ -35,7 +35,8 @@ Scope {
         sourceComponent: PanelWindow { // Session menu
             id: sessionRoot
             visible: sessionLoader.active
-            property string subtitle
+            property bool shown: false
+            Component.onCompleted: shown = true
 
             function hide() {
                 GlobalStates.sessionOpen = false;
@@ -45,7 +46,7 @@ Scope {
             WlrLayershell.namespace: "quickshell:session"
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-            color: Qt.rgba(0, 0, 0, 0.42)
+            color: Qt.rgba(0, 0, 0, 0.5)
 
             anchors {
                 top: true
@@ -67,173 +68,161 @@ Scope {
             Rectangle {
                 id: sessionCard
                 anchors.centerIn: parent
-                implicitWidth: contentColumn.implicitWidth + 44
-                implicitHeight: contentColumn.implicitHeight + 40
-                radius: 0
-                color: Qt.rgba(Appearance.colors.colLayer0.r, Appearance.colors.colLayer0.g, Appearance.colors.colLayer0.b, 0.56)
+                implicitWidth: contentColumn.implicitWidth + 24 * 2
+                implicitHeight: contentColumn.implicitHeight + 24 * 2
+                radius: Appearance.rounding.large
+                color: ColorUtils.transparentize(Appearance.colors.colLayer0Base, 0.18)
                 border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.18)
+                border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
 
-                // Glossy top-edge sheen
-                Rectangle {
-                    anchors.fill: parent
-                    color: "transparent"
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.10) }
-                        GradientStop { position: 0.42; color: Qt.rgba(1, 1, 1, 0.02) }
-                        GradientStop { position: 1.0; color: "transparent" }
-                    }
+                opacity: sessionRoot.shown ? 1 : 0
+                scale: sessionRoot.shown ? 1 : 0.96
+                Behavior on opacity {
+                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                }
+                Behavior on scale {
+                    animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
                 }
 
-                MouseArea {
+                MouseArea { // Clicks on the card must not close the menu
                     anchors.fill: parent
-                }
-
-                ColumnLayout { // Content column
-                    id: contentColumn
-                    anchors.centerIn: parent
-                    spacing: 18
-
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
-                        sessionRoot.hide();
-                    }
                 }
 
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 3
-                    StyledText {
-                        Layout.alignment: Qt.AlignHCenter
-                        horizontalAlignment: Text.AlignHCenter
-                        color: Appearance.colors.colOnLayer0
-                        font {
-                            family: Appearance.font.family.main
-                            pixelSize: 16
-                            weight: Font.DemiBold
-                            variableAxes: Appearance.font.variableAxes.main
+                    id: contentColumn
+                    anchors.centerIn: parent
+                    spacing: 22
+
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Escape) {
+                            sessionRoot.hide();
                         }
-                        text: Translation.tr("Session")
                     }
 
-                    StyledText {
-                        Layout.alignment: Qt.AlignHCenter
-                        horizontalAlignment: Text.AlignHCenter
-                        color: Appearance.colors.colSubtext
-                        font.family: Appearance.font.family.main
-                        font.pixelSize: 11
-                        text: Translation.tr("Arrows to navigate · Enter to select · Esc to cancel")
+                    RowLayout { // Header: who and how long, then the time
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        spacing: 16
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            StyledText {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                font.pixelSize: Appearance.font.pixelSize.huge
+                                font.weight: Font.DemiBold
+                                text: SystemInfo.username
+                            }
+                            StyledText {
+                                color: Appearance.colors.colSubtext
+                                font.pixelSize: Appearance.font.pixelSize.smallie
+                                text: Translation.tr("Up %1").arg(DateTime.uptime)
+                            }
+                        }
+
+                        ColumnLayout {
+                            spacing: 2
+                            StyledText {
+                                Layout.alignment: Qt.AlignRight
+                                font.pixelSize: Appearance.font.pixelSize.huge
+                                font.weight: Font.DemiBold
+                                text: DateTime.time
+                            }
+                            StyledText {
+                                Layout.alignment: Qt.AlignRight
+                                color: Appearance.colors.colSubtext
+                                font.pixelSize: Appearance.font.pixelSize.smallie
+                                text: DateTime.collapsedCalendarFormat
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 10
+
+                        SessionActionButton {
+                            id: sessionLock
+                            focus: true
+                            buttonIcon: "lock"
+                            buttonText: Translation.tr("Lock")
+                            onClicked: {
+                                Session.lock();
+                                sessionRoot.hide();
+                            }
+                            KeyNavigation.right: sessionSleep
+                        }
+                        SessionActionButton {
+                            id: sessionSleep
+                            buttonIcon: "dark_mode"
+                            buttonText: Translation.tr("Sleep")
+                            onClicked: {
+                                Session.suspend();
+                                sessionRoot.hide();
+                            }
+                            KeyNavigation.left: sessionLock
+                            KeyNavigation.right: sessionLogout
+                        }
+                        SessionActionButton {
+                            id: sessionLogout
+                            buttonIcon: "logout"
+                            buttonText: Translation.tr("Logout")
+                            onClicked: {
+                                Session.logout();
+                                sessionRoot.hide();
+                            }
+                            KeyNavigation.left: sessionSleep
+                            KeyNavigation.right: sessionReboot
+                        }
+                        Rectangle { // Session | power
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 56
+                            Layout.leftMargin: 6
+                            Layout.rightMargin: 6
+                            color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
+                        }
+                        SessionActionButton {
+                            id: sessionReboot
+                            buttonIcon: "restart_alt"
+                            buttonText: Translation.tr("Reboot")
+                            onClicked: {
+                                Session.reboot();
+                                sessionRoot.hide();
+                            }
+                            KeyNavigation.left: sessionLogout
+                            KeyNavigation.right: sessionFirmwareReboot
+                        }
+                        SessionActionButton {
+                            id: sessionFirmwareReboot
+                            buttonIcon: "settings_applications"
+                            buttonText: Translation.tr("BIOS Setup")
+                            onClicked: {
+                                Session.rebootToFirmware();
+                                sessionRoot.hide();
+                            }
+                            KeyNavigation.left: sessionReboot
+                            KeyNavigation.right: sessionShutdown
+                        }
+                        SessionActionButton {
+                            id: sessionShutdown
+                            destructive: true
+                            buttonIcon: "power_settings_new"
+                            buttonText: Translation.tr("Shutdown")
+                            onClicked: {
+                                Session.poweroff();
+                                sessionRoot.hide();
+                            }
+                            KeyNavigation.left: sessionFirmwareReboot
+                        }
                     }
                 }
-
-                GridLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    columns: 3
-                    columnSpacing: 10
-                    rowSpacing: 10
-
-                    SessionActionButton {
-                        id: sessionLock
-                        focus: sessionRoot.visible
-                        buttonIcon: "lock"
-                        buttonText: Translation.tr("Lock")
-                        onClicked: {
-                            Session.lock();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.right: sessionSleep
-                        KeyNavigation.down: sessionShutdown
-                    }
-                    SessionActionButton {
-                        id: sessionSleep
-                        buttonIcon: "dark_mode"
-                        buttonText: Translation.tr("Sleep")
-                        onClicked: {
-                            Session.suspend();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.left: sessionLock
-                        KeyNavigation.right: sessionLogout
-                        KeyNavigation.down: sessionReboot
-                    }
-                    SessionActionButton {
-                        id: sessionLogout
-                        buttonIcon: "logout"
-                        buttonText: Translation.tr("Logout")
-                        onClicked: {
-                            Session.logout();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.left: sessionSleep
-                        KeyNavigation.down: sessionFirmwareReboot
-                    }
-
-                    SessionActionButton {
-                        id: sessionShutdown
-                        buttonIcon: "power_settings_new"
-                        buttonText: Translation.tr("Shutdown")
-                        onClicked: {
-                            Session.poweroff();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.right: sessionReboot
-                        KeyNavigation.up: sessionLock
-                    }
-                    SessionActionButton {
-                        id: sessionReboot
-                        buttonIcon: "restart_alt"
-                        buttonText: Translation.tr("Reboot")
-                        onClicked: {
-                            Session.reboot();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.left: sessionShutdown
-                        KeyNavigation.right: sessionFirmwareReboot
-                        KeyNavigation.up: sessionLogout
-                    }
-                    SessionActionButton {
-                        id: sessionFirmwareReboot
-                        buttonIcon: "settings_applications"
-                        buttonText: Translation.tr("Firmware")
-                        onClicked: {
-                            Session.rebootToFirmware();
-                            sessionRoot.hide();
-                        }
-                        onFocusChanged: {
-                            if (focus)
-                                sessionRoot.subtitle = buttonText;
-                        }
-                        KeyNavigation.up: sessionLogout
-                        KeyNavigation.left: sessionReboot
-                    }
-                }
-            }
             }
 
             ColumnLayout {
                 anchors {
                     top: sessionCard.bottom
-                    topMargin: 10
+                    topMargin: 14
                     horizontalCenter: sessionCard.horizontalCenter
                 }
                 spacing: 10
@@ -269,7 +258,7 @@ Scope {
         property color textColor: Appearance.colors.colOnTooltip
         color: Appearance.colors.colTooltip
         clip: true
-        radius: 0
+        radius: Appearance.rounding.small
         border.width: 1
         border.color: Appearance.colors.colOutlineVariant
         implicitHeight: descriptionLabelText.implicitHeight + 10 * 2
