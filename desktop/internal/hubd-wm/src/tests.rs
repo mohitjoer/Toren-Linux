@@ -216,7 +216,7 @@ fn everything() -> Overrides {
     o.appearance.animated_border = true;
     o.appearance.border_follows_palette = false;
     o.dwindle.force_split = "left/top".into();
-    o.master.new_status = "master".into();
+    o.master.new_status = "slave".into();
     o.master.orientation = "top".into();
     o.input.accel_profile = "flat".into();
     o.input.kb_layout = "de".into();
@@ -397,7 +397,7 @@ fn generated_settings_are_valid_hyprlang() {
     let file = sb.dir.join("settings.conf");
     fs::write(&file, &got).unwrap();
     for want in [
-        "gaps_in = 13",
+        "gaps_in = 7",
         "tap-to-click",
         "env = FOO,a##b",
         "windowrule {",
