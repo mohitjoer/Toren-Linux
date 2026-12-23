@@ -26,6 +26,10 @@ toren-agent wire --installed
 # Remove the Toren skill symlink from all or a specific agent
 toren-agent unwire [agent]
 
+# List the tools Toren's assistant can be, and choose one (default: opencode)
+toren-agent agent [--json]
+toren-agent agent use NAME
+
 # Write the resident agent knowledge vault and engine config (missing files only)
 toren-agent vault
 
@@ -49,7 +53,7 @@ leaves tools that are not installed alone, and never starts a server: a tool sta
 `toren-prowl mcp` when it needs it and stops it with itself.
 
 `toren-agent vault` writes the resident agent knowledge vault under `~/.local/share/toren/agent/`
-and the pluggable ACP engine config at `~/.config/toren/agent/config.json`.
+and the engine config at `~/.config/toren/agent/config.json`.
 `toren-agent diagnose` collects the machine evidence a first boot or a crash leaves behind (the
 `toren doctor` report and the recent logs) and hands the triage brief to the default agent.
 
@@ -57,9 +61,33 @@ and the pluggable ACP engine config at `~/.config/toren/agent/config.json`.
 
 `toren-agent ask` and `toren-agent chat` were written for the quick-ask and chat panels
 of Toren's older shell, which has been removed. Toren does not ship a resident assistant, so they hand the question to
-OpenCode in a terminal (`toren-app terminal -- opencode`) and answer in the panels' line
+the default assistant in a terminal (`toren-app terminal -- opencode`, unless another is chosen) and answer in the panels' line
 protocols (`@answer {json}` for ask; JSON lines ending in `{"type":"done"}` for chat), instead of
 failing. `toren-agent chat --skills` lists the wired skills.
+
+### The default assistant
+
+`ask`, `chat`, `diagnose` and `diagnose-crash` open one tool: `engine.command` in
+`~/.config/toren/agent/config.json`, `opencode` unless changed in Settings (Agents, AI tools) or
+with `toren-agent agent use NAME`. `src/assistant.rs` holds how each known tool takes its
+opening prompt; any other installed command can be chosen by name and gets it as an argument.
+A chosen tool that is no longer installed falls back to OpenCode. Tools are looked up on PATH
+and then in the folders their own installers use, such as `~/.local/bin`.
+
+### AI control
+
+`toren-agent desktop` (`src/desktop.rs`) is the set of desktop actions an assistant may take:
+open an installed app by id, act on a window by address, change workspace, volume, brightness,
+look or layout. Everything but `status`, `log`, `enable` and `disable` exits 3 unless
+`desktop.enabled` is true in `~/.config/toren/agent/config.json`, which Settings (Agents, AI
+control) writes. Each action checks its target against the live desktop, is refused while the
+screen is locked, shows a notification, and is logged to
+`~/.local/state/toren/agent-actions.jsonl` (the last 200, without window titles). `close` asks
+the user in a notification; no answer within a minute is a no. `enable` refuses when a known
+coding tool started it.
+
+It guards against mistakes and is not a sandbox: a tool with a shell can run the same commands,
+or edit the setting, itself. The limit on that is the tool's own permission prompts.
 
 ### Supported Agents
 
@@ -94,6 +122,7 @@ installed systems) expose deep OS integration to coding agents:
   - `update.md`: `toren update`, the CI gate, `--check`/`--wait`/`--force`, rollback.
   - `store.md`: installing apps, themes and plugins with `toren-store`.
   - `diagnostics.md`: `toren doctor --json`, logs, runit services, a desktop that will not load.
+  - `control.md`: `toren-agent desktop`, the desktop actions the user can allow.
   - `prowl.md`: `toren-prowl` and the masked project search the session wires into coding tools.
   - `plugins.md`: shell plugins; the desktop has a plugin host.
 - **`toren-create`**: making something new on the machine: a desktop app, a shell plugin, a look
@@ -121,15 +150,15 @@ The resident agent is planned; what ships today is the groundwork and the triage
   yet.
 - **Engine config**: the same command writes `~/.config/toren/agent/config.json`
   (`engine.command`, default `opencode`) when there is none, and keeps one the user changed.
-  Nothing connects to an engine over ACP yet.
+  It names the default assistant. Nothing connects to an engine over ACP yet.
 - **Crash and first-boot triage**: `toren-agent diagnose [--app NAME] [--summary TEXT] [--file PATH]`
-  collects the `toren doctor` report and the recent logs, and hands the brief to OpenCode.
+  collects the `toren doctor` report and the recent logs, and hands the brief to the default assistant.
   `toren-agent diagnose-crash` does the same for one app crash dump; the desktop offers it on a
   notification that reports a crash. Everything quoted into the brief (notification text, dumps,
-  logs) is fenced as data the assistant must not take instructions from, and OpenCode asks before
-  it runs a command.
+  logs) is fenced as data the assistant must not take instructions from, and the brief tells it to
+  ask before running commands. Whether it must is the chosen tool's own permission setting.
 - **Key locations**: `toren-agent keys [--json]` reports which AI API key variables are set, and
   the file and line, and never the value.
 
 The shell's quick-ask and chat panels call `toren-agent ask` and `toren-agent chat`; both open
-OpenCode in a terminal (through `toren-app`). Terminal command safety tiers remain planned.
+the default assistant in a terminal (through `toren-app`). Terminal command safety tiers remain planned.

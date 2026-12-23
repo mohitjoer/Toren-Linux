@@ -4,7 +4,7 @@
   one place for everything: the desktop (bar, dock, look, clock, lock
   screen, screenshots, search, battery and notifications, on the Desktop
   page) and the system (displays, connections, input, keybinds, graphics and
-  power, window manager, updates, and **AI & agents**).
+  power, window manager, updates, and **Agents**).
 - **Your desktop settings file** is `~/.config/toren/desktop/config.json`;
   Settings writes it, and the desktop reloads it when it changes.
 - **Hyprland** (gaps, borders, window rules, monitors, keyboard layout): put

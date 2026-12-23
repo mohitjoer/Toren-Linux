@@ -96,6 +96,12 @@ export XDG_SESSION_TYPE=wayland
 # Make mise-installed tools visible to the compositor, launchers, and every
 # process they spawn, including non-interactive app launches.
 export PATH="$HOME/.local/share/mise/shims:$PATH"
+# Programs a user installs for themselves (Claude Code and Antigravity install
+# here), after the system's so they cannot replace a system command.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$PATH:$HOME/.local/bin" ;;
+esac
 
 # Ensure UTF-8 locale environment across desktop and terminal clients
 if [ -z "${LANG:-}" ] || [ "$LANG" = "C" ] || [ "$LANG" = "POSIX" ]; then

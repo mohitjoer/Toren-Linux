@@ -1,3 +1,5 @@
+mod assistant;
+mod desktop;
 mod diagnose;
 mod handoff;
 mod keys;
@@ -14,7 +16,11 @@ Usage:
   toren-agent status [--json]  Report detection in PATH and wiring status of local agents
   toren-agent keys [--json]    Where AI API keys are set (file and line, never the value)
   toren-agent wire --installed Wire every supported agent that is installed (run at login)
-  toren-agent ask QUESTION     Ask Toren's assistant (opens OpenCode in a terminal)
+  toren-agent agent [--json]   List the tools Toren's assistant can be; * marks the chosen one
+  toren-agent agent use NAME   Choose it: opencode (default), claude, agy, or any installed tool
+  toren-agent desktop          Open apps, manage windows, volume, brightness, look and layout for an
+                               AI tool, while the user has it on in Settings (see desktop --help)
+  toren-agent ask QUESTION     Ask Toren's assistant (opens it in a terminal)
   toren-agent chat MESSAGE     The same, for the shell's chat panel (JSON lines)
   toren-agent diagnose         First-boot / crash triage: doctor report + recent logs, to the agent
   toren-agent diagnose-crash  Hand an app crash dump to the default agent for diagnosis
@@ -94,7 +100,8 @@ fn run(args: &[String]) -> i32 {
             }
         }
         "_run-prompt" => handoff::run_prompt_file(&args[1..]),
-        "agent" => 0,
+        "agent" => assistant::agent_main(&args[1..], &mut std::io::stdout()),
+        "desktop" => desktop::desktop_main(&args[1..], &mut std::io::stdout()),
         "-h" | "--help" | "help" => {
             print!("{USAGE}");
             0

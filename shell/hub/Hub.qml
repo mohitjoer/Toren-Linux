@@ -60,7 +60,7 @@ Rectangle {
         if (s === "windows") return "windowmanager";
         if (s === "cursor") return "input";
         if (s === "autostart" || s === "environment") return "session";
-        if (s === "agent") return "addons";
+        if (s === "agent" || s === "agents") return "ai";
         // the Toren page held only the idle timeouts, which Lockscreen edits
         if (s === "toren") return "lockscreen";
         // the older shell's pages are gone: their deep links open the Desktop page
@@ -192,7 +192,9 @@ Rectangle {
             { key: "performance", name: "Performance" }, { key: "session", name: "Session" },
             { key: "fastfetch", name: "Fastfetch" } ] },
         { name: "EXTEND", items: [
-            { key: "addons", name: "Add-ons" }, { key: "ai", name: "AI & agents" } ] },
+            { key: "addons", name: "Add-ons" } ] },
+        { name: "AGENTS", items: [
+            { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
         { name: "", items: [ { key: "about", name: "About" } ] }
     ]
     readonly property var navGroups: UserPages.mergeGroups(hub.groups, hub.userPages)
@@ -219,7 +221,8 @@ Rectangle {
         "performance": "performance battery power saving save lowpower potato lag cpu gpu ram memory idle freeze reduce motion fps",
         "updates": "update upgrade version channel commit behind check origin",
         "about": "about toren os linux version hardware specs distribution system license thanks contributor",
-        "ai": "ai agent agents coding claude codex opencode gemini cursor zed windsurf pi skills prowl search api key keys token machine map llm"
+        "ai": "ai assistant default crash agent agents coding claude codex opencode gemini cursor zed windsurf pi skills prowl search api key keys token machine map llm",
+        "agent-desktop": "ai agent desktop control computer use automation open apps windows allow permission volume brightness"
     })
 
     // ── global search ────────────────────────────────────────────────────
@@ -453,7 +456,7 @@ Rectangle {
     readonly property var framedSet: ({
         "input": true, "global": true, "windowmanager": true,
         "windowrules": true, "appoverrides": true,
-        "session": true, "ai": true
+        "session": true, "ai": true, "agent-desktop": true
     })
     // A section drives the compositor when any of its rows targets the neutral
     // window-manager store (src desktop.json), derived from the schema so it
@@ -531,7 +534,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "session": "SessionPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "addons": "AddonsPage", "about": "AboutPage", "ai": "AiPage" };
+        var map = { "desktop-shell": "DesktopShellPage", "session": "SessionPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "gpu": "GpuPage", "updates": "UpdatesPage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "addons": "AddonsPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -1180,12 +1183,12 @@ Rectangle {
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
         "performance": "speed", "session": "power_settings_new",
-        "fastfetch": "terminal", "addons": "extension", "about": "info", "ai": "smart_toy"
+        "fastfetch": "terminal", "addons": "extension", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
     })
     readonly property var groupIcon: ({
         "DESKTOP": "desktop_windows", "OVERVIEW": "home", "DEVICES": "devices",
         "LOOK": "palette", "COMPOSITOR": "select_window",
-        "SYSTEM": "settings", "EXTEND": "extension", "YOURS": "person"
+        "SYSTEM": "settings", "EXTEND": "extension", "AGENTS": "smart_toy", "YOURS": "person"
     })
     readonly property var tabIcon: ({
         "Bar & dock": "dock_to_bottom", "Look": "palette", "Clock": "schedule",

@@ -421,3 +421,212 @@ fn test_wire_replaces_old_copies_only() {
 }
 
 
+
+fn fake_tool(dir: &Path, name: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
+    fs::set_permissions(dir.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn test_assistant_defaults_to_opencode_and_can_be_changed() {
+    let _serial = support::serial();
+    let home = TempDir::new();
+    let h = home.path().to_string_lossy().into_owned();
+    let _home = EnvGuard::set("HOME", &h);
+    let _path = EnvGuard::set("PATH", home.path().join("bin").as_os_str());
+    assert!(crate::assistant::resolve(&h).unwrap_err().contains("OpenCode is not installed"));
+
+    fake_tool(&home.path().join("bin"), "opencode");
+    assert_eq!(crate::assistant::resolve(&h).unwrap().command, "opencode");
+    assert!(crate::assistant::choose(&h, "claude").unwrap_err().contains("Claude Code is not installed"));
+    for bad in ["", "-x", "../sh", "a b", "/bin/sh"] { assert!(crate::assistant::choose(&h, bad).is_err(), "{bad:?} accepted"); }
+
+    // Installed where its own installer puts it, which the session PATH lacks.
+    fake_tool(&home.path().join(".local/bin"), "claude");
+    let config = crate::vault::acp_config_path(&h);
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    fs::write(&config, "{\"mine\": 1, \"engine\": {\"command\": \"opencode\", \"x\": 2}}").unwrap();
+    crate::assistant::choose(&h, "claude").unwrap();
+    assert_eq!(crate::assistant::resolve(&h).unwrap().path, home.path().join(".local/bin/claude"));
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+    assert_eq!(saved, serde_json::json!({"mine": 1, "engine": {"command": "claude", "x": 2}}));
+
+    // Uninstalled later: OpenCode answers instead.
+    fs::remove_file(home.path().join(".local/bin/claude")).unwrap();
+    assert_eq!(crate::assistant::resolve(&h).unwrap().command, "opencode");
+
+    fs::write(&config, "not json").unwrap();
+    assert!(crate::assistant::choose(&h, "opencode").is_err());
+    assert_eq!(fs::read_to_string(&config).unwrap(), "not json", "a broken config was overwritten");
+}
+
+#[test]
+fn test_assistant_prompt_arguments() {
+    let _serial = support::serial();
+    let home = TempDir::new();
+    let _home = EnvGuard::set("HOME", home.path().as_os_str());
+    let _path = EnvGuard::set("PATH", home.path().join("bin").as_os_str());
+    for (tool, want) in [("opencode", vec!["--prompt", "why"]), ("agy", vec!["-i", "why"]), ("claude", vec!["why"]), ("my-tool", vec!["why"])] {
+        fake_tool(&home.path().join("bin"), tool);
+        let assistant = crate::assistant::installed(tool).unwrap();
+        assert_eq!(assistant.args("why"), want, "{tool}");
+        assert!(assistant.args("").is_empty());
+    }
+    let claude = crate::assistant::installed("claude").unwrap();
+    assert_eq!(claude.args("--dangerously-skip-permissions"), [" --dangerously-skip-permissions"]);
+}
+
+#[test]
+fn test_agent_list_marks_the_chosen_tool() {
+    let _serial = support::serial();
+    let home = TempDir::new();
+    let _home = EnvGuard::set("HOME", home.path().as_os_str());
+    let _path = EnvGuard::set("PATH", home.path().join("bin").as_os_str());
+    fake_tool(&home.path().join("bin"), "opencode");
+    fake_tool(&home.path().join("bin"), "agy");
+    let mut out = Vec::new();
+    assert_eq!(crate::assistant::agent_main(&["use".into(), "agy".into()], &mut out), 0);
+    out.clear();
+    assert_eq!(crate::assistant::agent_main(&["--json".into()], &mut out), 0);
+    let tools: Vec<serde_json::Value> = serde_json::from_slice(&out).unwrap();
+    let current: Vec<_> = tools.iter().filter(|t| t["current"] == true).map(|t| t["id"].as_str().unwrap()).collect();
+    let installed: Vec<_> = tools.iter().filter(|t| t["installed"] == true).map(|t| t["id"].as_str().unwrap()).collect();
+    assert_eq!((current, installed), (vec!["agy"], vec!["opencode", "agy"]));
+}
+
+/// A desktop whose commands only record how they were called.
+struct FakeDesktop { home: TempDir, _env: Vec<EnvGuard> }
+
+impl FakeDesktop {
+    fn new() -> Self {
+        let home = TempDir::new();
+        let bin = home.path().join("bin");
+        let calls = home.path().join("calls");
+        let env = vec![
+            EnvGuard::set("HOME", home.path().as_os_str()),
+            EnvGuard::set("PATH", format!("{}:/usr/bin:/bin", bin.display())),
+            EnvGuard::set("XDG_RUNTIME_DIR", home.path().as_os_str()),
+        ];
+        let desktop = Self { home, _env: env };
+        for (name, body) in [
+            ("hyprctl", "echo '{\"locked\": false}'"),
+            ("wpctl", "echo 'Volume: 0.72'"),
+            ("notify-send", "case \"$*\" in *allow=*) cat \"$HOME/answer\" 2>/dev/null ;; *) echo 7 ;; esac"),
+            ("firefox", ""),
+            ("toren", r#"case "$1 $2" in
+"windows ") echo '[{"address":"0xa1","class":"firefox","title":"<b>Mail</b>","focusHistoryID":0,"workspace":{"name":"1"}}]' ;;
+"apps ") echo '[{"id":"firefox","name":"Firefox","exec":"firefox","args":["--new-window"],"terminal":false}]' ;;
+"brightness get") echo '40%' ;;
+esac"#),
+        ] { desktop.command(name, &format!("echo \"{name} $*\" >> '{}'\n{body}", calls.display())); }
+        desktop
+    }
+    fn command(&self, name: &str, body: &str) {
+        let bin = self.home.path().join("bin");
+        fake_tool(&bin, name);
+        fs::write(bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
+    }
+    fn home(&self) -> String { self.home.path().to_string_lossy().into_owned() }
+    fn turn_on(&self) { crate::assistant::update_config(&self.home(), |c| c["desktop"] = serde_json::json!({"enabled": true})).unwrap(); }
+    fn run(&self, line: &str) -> (i32, String) {
+        let mut out = Vec::new();
+        let args: Vec<String> = line.split(' ').map(String::from).collect();
+        let code = crate::desktop::desktop_main(&args, &mut out);
+        (code, String::from_utf8(out).unwrap())
+    }
+    /// What an action called, leaving out the reads and notifications around it.
+    fn acted(&self, line: &str) -> (i32, Vec<String>) {
+        let _ = fs::remove_file(self.home.path().join("calls"));
+        let code = self.run(line).0;
+        let calls = fs::read_to_string(self.home.path().join("calls")).unwrap_or_default();
+        let quiet = ["hyprctl", "notify-send", "toren windows", "toren apps", "toren brightness get", "wpctl get-volume"];
+        (code, calls.lines().filter(|call| !quiet.iter().any(|q| call.starts_with(q))).map(String::from).collect())
+    }
+}
+
+#[test]
+fn test_desktop_control_is_off_until_turned_on() {
+    let _serial = support::serial();
+    let desktop = FakeDesktop::new();
+    assert_eq!(desktop.run("status --json"), (0, "{\"enabled\":false}\n".to_string()));
+    for line in ["state", "apps", "open firefox", "close 0xa1", "volume 10", "theme ink", "layout tile"] {
+        assert_eq!(desktop.acted(line), (3, vec![]), "{line} ran while off");
+    }
+    desktop.turn_on();
+    assert_eq!(desktop.acted("volume 10").0, 0);
+    assert_eq!(desktop.run("disable").0, 0);
+    assert_eq!(desktop.acted("volume 10"), (3, vec![]));
+}
+
+#[test]
+fn test_desktop_actions_run_torens_commands() {
+    let _serial = support::serial();
+    let desktop = FakeDesktop::new();
+    desktop.turn_on();
+    for (line, call) in [
+        ("focus 0xa1", "toren wm act window.focus 0xa1"),
+        ("float 0xa1", "toren wm act window.float 0xa1"),
+        ("fullscreen 0xa1", "toren wm act window.fullscreen 0xa1"),
+        ("move 0xa1 3", "toren wm act window.moveToWorkspace 0xa1 3"),
+        ("workspace 9", "toren wm act workspace.focus 9"),
+        ("volume 40", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 40%"),
+        ("volume +50", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 100%"),
+        ("volume -5", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 67%"),
+        ("volume mute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ 1"),
+        ("brightness 0", "toren brightness set 5"),
+        ("brightness +10", "toren brightness set 50"),
+        ("theme ink", "toren theme set ink"),
+        ("layout scroll", "toren layout set scroll"),
+    ] { assert_eq!(desktop.acted(line), (0, vec![call.to_string()]), "{line}"); }
+    let log = desktop.run("log").1;
+    assert!(log.contains("Went to workspace 9") && !log.contains("Mail"), "{log}");
+}
+
+#[test]
+fn test_desktop_refuses_what_it_does_not_offer() {
+    let _serial = support::serial();
+    let desktop = FakeDesktop::new();
+    desktop.turn_on();
+    for line in ["volume 101", "volume", "volume +", "volume 1;2", "brightness x", "workspace 0", "workspace 01", "workspace name:x", "theme --help", "theme ../x", "layout x", "shutdown", "open firefox http://x"] {
+        assert_eq!(desktop.acted(line), (2, vec![]), "{line}");
+    }
+    for line in ["focus 0xb2", "focus firefox", "move title:x 2", "open /bin/sh", "open fire"] {
+        assert_eq!(desktop.acted(line), (1, vec![]), "{line}");
+    }
+    for locked in ["echo '{\"locked\": true}'", "exit 1", "echo nonsense"] {
+        desktop.command("hyprctl", locked);
+        assert_eq!(desktop.acted("volume 10"), (1, vec![]), "acted when hyprctl says {locked}");
+    }
+}
+
+#[test]
+fn test_desktop_closes_a_window_only_when_the_user_allows_it() {
+    let _serial = support::serial();
+    let desktop = FakeDesktop::new();
+    desktop.turn_on();
+    let answer = desktop.home.path().join("answer");
+    assert_eq!(desktop.acted("close 0xa1"), (1, vec![]), "closed without an answer");
+    fs::write(&answer, "keep\n").unwrap();
+    assert_eq!(desktop.acted("close 0xa1"), (1, vec![]), "closed after a no");
+    fs::write(&answer, "allow\n").unwrap();
+    assert_eq!(desktop.acted("close 0xa1"), (0, vec!["toren wm act window.close 0xa1".to_string()]));
+    let asked = fs::read_to_string(desktop.home.path().join("calls")).unwrap();
+    assert!(asked.contains("Close firefox?") && asked.contains("&lt;b&gt;Mail"), "{asked}");
+}
+
+#[test]
+fn test_desktop_opens_an_installed_app_as_its_launcher_does() {
+    let _serial = support::serial();
+    let desktop = FakeDesktop::new();
+    desktop.turn_on();
+    assert_eq!(desktop.run("apps fire"), (0, "firefox\tFirefox\n".to_string()));
+    assert_eq!(desktop.run("open firefox"), (0, "Opened Firefox\n".to_string()));
+    let calls = desktop.home.path().join("calls");
+    let opened = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::read_to_string(&calls).unwrap_or_default().contains("firefox --new-window")
+    });
+    assert!(opened, "the application was not started");
+}

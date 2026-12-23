@@ -17,13 +17,18 @@ pub fn look_path(program: &str) -> Option<PathBuf> {
     if path.components().count() > 1 || program.contains(std::path::MAIN_SEPARATOR) {
         return executable(path).then(|| path.to_path_buf());
     }
-    let search = env::var_os("PATH")?;
+    let search = env::var_os("PATH").unwrap_or_default();
     for dir in env::split_paths(&search) {
         let candidate = if dir.as_os_str().is_empty() { PathBuf::from(".").join(program) } else { dir.join(program) };
         if executable(&candidate) { return Some(candidate); }
     }
-    None
+    // Where the coding tools' own installers put them; the login session's PATH
+    // may lack these.
+    let home = PathBuf::from(crate::wire::get_home());
+    USER_BIN_DIRS.iter().map(|dir| home.join(dir).join(program)).find(|candidate| executable(candidate))
 }
+
+const USER_BIN_DIRS: [&str; 5] = [".local/bin", ".opencode/bin", ".bun/bin", ".npm-global/bin", ".cargo/bin"];
 
 fn executable(path: &Path) -> bool {
     let Ok(meta) = fs::metadata(path) else { return false };
@@ -43,32 +48,40 @@ pub fn open_in_assistant(prompt: &str) -> Result<String, String> {
         return override_fn(prompt);
     }
 
-    let opencode = look_path("opencode").ok_or_else(|| "OpenCode is not installed".to_string())?;
-    let toren_app = look_path("toren-app").ok_or_else(|| "toren-app is not installed, so OpenCode cannot open in a terminal; run opencode in a terminal".to_string())?;
-    let mut argv: Vec<OsStringCompat> = Vec::new();
-    if !prompt.is_empty() && opencode_takes_prompt(&opencode) {
-        if let Ok(self_exe) = env::current_exe() {
-            if let Ok(path) = write_prompt_temp(prompt) {
-                argv.push(self_exe.to_string_lossy().into_owned());
-                argv.push("_run-prompt".to_string());
-                argv.push(path.to_string_lossy().into_owned());
-            } else {
-                argv.push(opencode.to_string_lossy().into_owned());
-                argv.push("--prompt".to_string());
-                argv.push(prompt.to_string());
-            }
-        } else {
-            argv.push(opencode.to_string_lossy().into_owned());
-            argv.push("--prompt".to_string());
-            argv.push(prompt.to_string());
+    let assistant = crate::assistant::resolve(&crate::wire::get_home())?;
+    let name = &assistant.name;
+    let toren_app = look_path("toren-app").ok_or_else(|| format!("toren-app is not installed, so {name} cannot open in a terminal; run {} in a terminal", assistant.command))?;
+    let program = assistant.path.to_string_lossy().into_owned();
+    let mut argv = vec![program.clone()];
+    if !prompt.is_empty() && (assistant.command != "opencode" || opencode_takes_prompt(&assistant.path)) {
+        // Through a private file, so the prompt is not in the terminal's arguments.
+        match (env::current_exe(), write_prompt_temp(prompt)) {
+            (Ok(self_exe), Ok(path)) => argv = vec![
+                self_exe.to_string_lossy().into_owned(),
+                "_run-prompt".to_string(),
+                path.to_string_lossy().into_owned(),
+                assistant.command.clone(),
+            ],
+            _ => argv.extend(assistant.args(prompt)),
         }
-    } else {
-        argv.push(opencode.to_string_lossy().into_owned());
     }
 
     let mut cmd = Command::new(&toren_app);
     cmd.arg("terminal").arg("--");
     for arg in argv { cmd.arg(arg); }
+    if let Some(home) = env::var_os("HOME").filter(|home| !home.is_empty()) {
+        cmd.current_dir(home);
+    }
+    spawn_detached(&mut cmd).map_err(|err| err.to_string())?;
+    if prompt.is_empty() {
+        Ok(format!("Opened {name}, Toren's assistant, in a terminal."))
+    } else {
+        Ok(format!("Asked {name}, Toren's assistant, in a terminal window: {prompt}"))
+    }
+}
+
+/// Start a program in its own session, so it outlives this one and its terminal.
+pub fn spawn_detached(cmd: &mut Command) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -80,19 +93,8 @@ pub fn open_in_assistant(prompt: &str) -> Result<String, String> {
             });
         }
     }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Some(home) = env::var_os("HOME").filter(|home| !home.is_empty()) {
-        cmd.current_dir(home);
-    }
-    cmd.spawn().map_err(|err| err.to_string())?;
-    if prompt.is_empty() {
-        Ok("Opened OpenCode, Toren's assistant, in a terminal.".to_string())
-    } else {
-        Ok(format!("Asked OpenCode, Toren's assistant, in a terminal window: {prompt}"))
-    }
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
 }
-
-type OsStringCompat = String;
 
 fn opencode_takes_prompt(opencode: &Path) -> bool {
     Command::new(opencode).arg("--help").output().map(|output| {
@@ -144,25 +146,23 @@ pub fn run_prompt_file(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let Some(opencode) = look_path("opencode") else {
-        eprintln!("OpenCode is not installed");
+    let command = args.get(1).map_or(crate::assistant::DEFAULT, String::as_str);
+    let Some(assistant) = crate::assistant::installed(command) else {
+        eprintln!("{command} is not installed");
         return 1;
     };
+    let mut cmd = Command::new(&assistant.path);
+    cmd.args(assistant.args(&String::from_utf8_lossy(&data)));
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let prompt = String::from_utf8_lossy(&data).into_owned();
-        let err = Command::new(&opencode).arg("--prompt").arg(prompt).exec();
-        eprintln!("toren-agent _run-prompt: {err}");
-        return 1;
+        eprintln!("toren-agent _run-prompt: {}", cmd.exec());
+        1
     }
     #[cfg(not(unix))]
-    {
-        let status = Command::new(opencode).arg("--prompt").arg(String::from_utf8_lossy(&data).as_ref()).status();
-        match status {
-            Ok(status) => status.code().unwrap_or(1),
-            Err(err) => { eprintln!("toren-agent _run-prompt: {err}"); 1 }
-        }
+    match cmd.status() {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(err) => { eprintln!("toren-agent _run-prompt: {err}"); 1 }
     }
 }
 
@@ -190,7 +190,7 @@ pub fn chat(args: &[String], out: &mut dyn Write) -> i32 {
         match first.as_str() {
             "--commands" => { emit(out, json!({"type":"commands", "commands":[]})); return 0; }
             "--skills" => { emit(out, json!({"type":"skills", "skills":skill_list()})); return 0; }
-            "--models" => { emit(out, json!({"type":"models", "models":[], "current":"", "agent":"opencode"})); return 0; }
+            "--models" => { emit(out, json!({"type":"models", "models":[], "current":"", "agent":crate::assistant::chosen(&crate::wire::get_home())})); return 0; }
             "--history" => { emit(out, json!({"type":"history", "messages":[]})); return 0; }
             "--sessions" => { emit(out, json!({"type":"sessions", "sessions":[]})); return 0; }
             "--new" | "--cancel" | "--set-model" | "--perm" | "--load" => return 0,

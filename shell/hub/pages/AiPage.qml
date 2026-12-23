@@ -7,8 +7,10 @@ import Quickshell.Io
 import qs.Ui
 import qs.Ui.Singletons
 
-// AI & coding agents. Three cards, all from commands that already exist, with no
+// AI & coding agents. Four cards, all from commands that already exist, with no
 // server behind them:
+//   Assistant     `toren-agent agent --json`: the installed tool that explains
+//                 crashes and answers questions, OpenCode unless changed;
 //   Coding tools  `toren-agent status --json` (Toren's skills) and
 //                 `toren-prowl status` (project search with secrets masked), one
 //                 switch each, wired and unwired one tool at a time;
@@ -23,6 +25,14 @@ Item {
 
     property var agents: []     // toren-agent status --json
     property var prowl: []      // toren-prowl status
+    property var assistants: [] // toren-agent agent --json
+    readonly property var assistantNames: {
+        var names = {};
+        for (var i = 0; i < pg.assistants.length; i++) names[pg.assistants[i].id] = pg.assistants[i].name;
+        return names;
+    }
+    readonly property var assistantChoices: pg.assistants.filter(function (a) { return a.installed; }).map(function (a) { return a.id; })
+    readonly property var assistant: pg.assistants.filter(function (a) { return a.current; })[0] || null
     property var keys: ({ variables: [], logins: [] })
     property string mapWritten: ""
     property string busy: ""    // the tool id being changed, so its switches wait
@@ -54,6 +64,7 @@ Item {
     readonly property var loginRows: (pg.keys.logins || []).filter(function (l) { return l.present; })
 
     function refresh() {
+        assistantStatus.running = true;
         agentStatus.running = true;
         prowlStatus.running = true;
         keyStatus.running = true;
@@ -70,6 +81,15 @@ Item {
         change.running = true;
     }
 
+    Process {
+        id: assistantStatus
+        command: ["toren-agent", "agent", "--json"]
+        stdout: StdioCollector { onStreamFinished: { try { pg.assistants = JSON.parse(text) || []; } catch (e) { pg.assistants = []; } } }
+    }
+    Process {
+        id: assistantUse
+        onExited: assistantStatus.running = true
+    }
     Process {
         id: agentStatus
         command: ["toren-agent", "status", "--json"]
@@ -106,7 +126,7 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         spacing: Tokens.s3
         Text {
-            text: I18n.tr("AI & coding agents"); color: Tokens.ink
+            text: I18n.tr("AI tools"); color: Tokens.ink
             font.family: Tokens.display; font.pixelSize: Tokens.fTitle
         }
         Text {
@@ -131,6 +151,30 @@ Item {
             id: col
             width: Math.min(flick.width - Tokens.s3, Tokens.px(860))
             spacing: Tokens.s5
+
+            // ── assistant ──
+            SettingCard {
+                width: col.width
+                title: I18n.tr("ASSISTANT")
+                summary: pg.assistant ? pg.assistant.name : ""
+
+                SettingRow {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    label: I18n.tr("Default assistant")
+                    desc: pg.assistant && !pg.assistant.installed
+                        ? I18n.tr("%1 is not installed, so OpenCode is used instead.").arg(pg.assistant.name)
+                        : I18n.tr("Explains crashes and answers questions. Install another coding tool and it appears here.")
+                    controlWidth: Tokens.px(170)
+                    Btn {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: pg.assistant ? pg.assistant.name : I18n.tr("Choose")
+                        armed: pg.assistantChoices.length > 0 && !assistantUse.running
+                        onAct: { assistantStatus.running = true; assistantPick.show(); }
+                    }
+                }
+            }
 
             // ── coding tools ──
             SettingCard {
@@ -278,6 +322,37 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    Item {
+        id: assistantPick
+        anchors.fill: parent
+        visible: false
+        z: 50
+
+        function show() { assistantPick.visible = true; pk.open(); }
+        function hide() { assistantPick.visible = false; }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.paper
+            opacity: 0.55
+            TapHandler { onTapped: assistantPick.hide() }
+        }
+        Picker {
+            id: pk
+            anchors.centerIn: parent
+            title: I18n.tr("Default assistant")
+            options: pg.assistantChoices
+            labels: pg.assistantNames
+            current: pg.assistant ? pg.assistant.id : ""
+            onChose: (k) => {
+                assistantUse.command = ["toren-agent", "agent", "use", k];
+                assistantUse.running = true;
+                assistantPick.hide();
+            }
+            onDismissed: assistantPick.hide()
         }
     }
 }

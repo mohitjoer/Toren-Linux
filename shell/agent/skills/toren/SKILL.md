@@ -62,13 +62,14 @@ changing anything about the bar, dock or panels.
 | [`update.md`](update.md)                                           | `toren update`: how a machine follows dev-unstable, the CI gate, `--check`/`--wait`/`--force`, system packages, refreshing the desktop, rollback. |
 | [`store.md`](store.md)                                             | Installing and removing apps, themes and plugins with `toren-store`.                                                                  |
 | [`diagnostics.md`](diagnostics.md)                                 | Something is broken: `toren doctor` (and `--json`), logs, services, a desktop that will not load.                                                 |
+| [`control.md`](control.md)                                         | Doing something on the desktop for the user: open an app, manage windows, volume, brightness, theme, layout. |
 | [`prowl.md`](prowl.md)                                             | `toren-prowl`: project search for coding agents, with secrets masked, over the CLI and MCP. |
 | [`create-skills.md`](create-skills.md)                             | Making something new (an app, a plugin, a look, an agent skill): points to the `toren-create` and `skill-creator` skills.                        |
 | [`plugins.md`](plugins.md)                                         | Shell plugins (`toren plugin`, Store plugins). The desktop has a plugin host; read its first note.                                           |
 
 ## First look at a machine
 
-Start with the machine map, if the user has written it (Settings → AI & agents, or
+Start with the machine map, if the user has written it (Settings → Agents → AI tools, or
 `toren map`): Markdown files in `~/.local/share/toren/machine/` describing this machine's
 hardware, installed software, services and the Toren files changed on it. Check the date
 in its `README.md`; run `toren map` to refresh it.

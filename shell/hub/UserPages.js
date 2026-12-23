@@ -10,7 +10,7 @@ var BUILTIN_SECTIONS = {
     "lockscreen": true, "toren": true,
     "windowmanager": true, "windows": true, "windowrules": true, "appoverrides": true, "keybinds": true,
     "performance": true, "session": true, "autostart": true, "environment": true, "fastfetch": true,
-    "addons": true, "agent": true, "ai": true, "about": true,
+    "addons": true, "agent": true, "agents": true, "ai": true, "agent-desktop": true, "about": true,
     "bar": true, "frame": true, "bar-studio": true, "widgets": true,
     "launcher": true, "profile": true, "recording": true
 };
