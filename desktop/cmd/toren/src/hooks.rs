@@ -21,9 +21,9 @@ Supported Events:
   post-login      runs upon graphical desktop session login
 
 Environment Variables passed to hooks:
-  ASURA_EVENT     the event name being fired
-  ASURA_HOOK_DIR  the directory holding the executed hooks
-  ASURA_USER      the desktop user name
+  TOREN_EVENT     the event name being fired
+  TOREN_HOOK_DIR  the directory holding the executed hooks
+  TOREN_USER      the desktop user name
 
 Hooks are executed with a 30s timeout and logged to ~/.local/state/toren/hooks.log.
 A failing hook is reported and never aborts Toren's internal workflows.
@@ -171,9 +171,9 @@ pub fn run_user_hooks(event: &str, extra_env: &[(&str, &str)]) {
         } else {
             Command::new(&script)
         };
-        cmd.env("ASURA_EVENT", event)
-            .env("ASURA_HOOK_DIR", &dir)
-            .env("ASURA_USER", &user)
+        cmd.env("TOREN_EVENT", event)
+            .env("TOREN_HOOK_DIR", &dir)
+            .env("TOREN_USER", &user)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         for (k, v) in extra_env {

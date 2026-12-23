@@ -117,11 +117,11 @@ impl Daemon {
                     for (k, v) in actions::with_wayland_display(std::env::vars().collect()) {
                         cmd.env(k, v);
                     }
-                    if std::env::var("ASURA_SCHEMA_DIR").unwrap_or_default().is_empty() {
-                        cmd.env("ASURA_SCHEMA_DIR", "/usr/share/glib-2.0/schemas");
+                    if std::env::var("TOREN_SCHEMA_DIR").unwrap_or_default().is_empty() {
+                        cmd.env("TOREN_SCHEMA_DIR", "/usr/share/glib-2.0/schemas");
                     }
                     if !section.is_empty() {
-                        cmd.env("ASURA_HUB_PAGE", &section);
+                        cmd.env("TOREN_HUB_PAGE", &section);
                     }
                     let mut child = match cmd.spawn() {
                         Ok(c) => c,

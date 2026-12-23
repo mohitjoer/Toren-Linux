@@ -11,9 +11,9 @@ set -eu
 
 REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR=${1:-"$REPO_ROOT/build/iso-void"}
-ARCH=${TOREN_ARCH:-${ASURA_ARCH:-x86_64}}
-MIRROR=${TOREN_MIRROR:-${ASURA_MIRROR:-https://repo-fastly.voidlinux.org/current}}
-TOREN_VERSION=${TOREN_VERSION:-${ASURA_VERSION:-}}
+ARCH=${TOREN_ARCH:-x86_64}
+MIRROR=${TOREN_MIRROR:-https://repo-fastly.voidlinux.org/current}
+TOREN_VERSION=${TOREN_VERSION:-}
 case "$TOREN_VERSION" in
 	*[!0-9A-Za-z.+-]*)
 		echo "build-iso-void: TOREN_VERSION may contain only letters, digits, '.', '+' and '-'" >&2
@@ -291,8 +291,8 @@ cp "$REPO_ROOT/session/runit/toren-user-services" "$INCLUDE_DIR/usr/bin/toren-us
 # Copy session store wrapper, portal configuration, and session CLI scripts
 cp "$REPO_ROOT/session/toren-store" "$INCLUDE_DIR/usr/share/toren/session/toren-store"
 mkdir -p "$INCLUDE_DIR/usr/share/xdg-desktop-portal" "$INCLUDE_DIR/usr/share/toren/session"
-cp "$REPO_ROOT/session/asura-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/asura-portals.conf"
-cp "$REPO_ROOT/session/asura-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/asura-portals.conf"
+cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/toren-portals.conf"
+cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/toren-portals.conf"
 
 # Stage session units into /usr/share/toren/units and systemd user directory
 mkdir -p "$INCLUDE_DIR/usr/share/toren/units" "$INCLUDE_DIR/usr/share/toren/session/units" "$INCLUDE_DIR/usr/lib/systemd/user"
@@ -419,7 +419,7 @@ if [ -f "$REPO_ROOT/shell/assets/toren-installer.svg" ]; then
 fi
 
 # Core desktop application icons
-for icon_name in asura-settings preferences-system preferences-system-network computer utilities-terminal utilities-system-monitor opencode; do
+for icon_name in toren-settings preferences-system preferences-system-network computer utilities-terminal utilities-system-monitor opencode; do
 	if [ -f "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" ]; then
 		cp "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" "$INCLUDE_DIR/usr/share/icons/hicolor/scalable/apps/"
 		cp "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" "$INCLUDE_DIR/usr/share/pixmaps/"
@@ -463,7 +463,6 @@ tar -xzf "$OPENCODE_ARCHIVE" -O package/bin/opencode > "$INCLUDE_DIR/usr/bin/ope
 chmod 755 "$INCLUDE_DIR/usr/bin/opencode"
 if [ -d "$REPO_ROOT/apps/mimeapps" ]; then
 	cp "$REPO_ROOT/apps/mimeapps"/toren-mimeapps.list "$INCLUDE_DIR/usr/share/applications/" 2>/dev/null || true
-	ln -sf toren-mimeapps.list "$INCLUDE_DIR/usr/share/applications/asura-mimeapps.list" 2>/dev/null || true
 fi
 
 # Copy Toren apps (ghostty, starship, zsh configurations)
@@ -472,10 +471,10 @@ if [ -d "$REPO_ROOT/apps" ]; then
 	cp -r "$REPO_ROOT/apps"/* "$INCLUDE_DIR/usr/share/toren/apps/"
 fi
 
-# One-time migrations (asura migrate). A fresh install already starts in the
+# One-time migrations (toren migrate). A fresh install already starts in the
 # state they lead to, so every shipped one is recorded as done: the machine's
 # in /var/lib/toren/migrations, each user's through /etc/skel. Existing
-# machines run them on their next asura update.
+# machines run them on their next toren update.
 if [ -d "$REPO_ROOT/migrations" ]; then
 	mkdir -p "$INCLUDE_DIR/usr/share/toren/migrations"
 	cp -r "$REPO_ROOT/migrations"/. "$INCLUDE_DIR/usr/share/toren/migrations/"
@@ -551,9 +550,8 @@ cp -r "$REPO_ROOT/shell"/* "$INCLUDE_DIR/usr/share/toren/shell/"
 # The desktop shell.
 mkdir -p "$INCLUDE_DIR/usr/share/toren/shell-desktop"
 cp -r "$REPO_ROOT/shell-desktop"/* "$INCLUDE_DIR/usr/share/toren/shell-desktop/"
-ln -sfn toren "$INCLUDE_DIR/usr/share/toren/shell-desktop/asura"
 cp -r "$REPO_ROOT/system/runit/user-services"/* "$INCLUDE_DIR/usr/share/toren/runit/services/"
-# The commit this image is built from: asura update compares it with the
+# The commit this image is built from: toren update compares it with the
 # branch, so a fresh install knows whether there is anything newer.
 git -c safe.directory='*' -C "$REPO_ROOT" rev-parse HEAD >"$INCLUDE_DIR/usr/share/toren/applied-commit" 2>/dev/null ||
 	rm -f "$INCLUDE_DIR/usr/share/toren/applied-commit"
@@ -575,7 +573,7 @@ fi
 # signs with Toren's key (system/xbps-keys). Toren's own repository is listed
 # after it: it carried the stack before the stack had its own repository.
 TOREN_STACK_URL="${TOREN_STACK_URL:-https://toren-linux.github.io/void-packages/current}"
-TOREN_REPO_URL="${TOREN_REPO_URL:-${ASURA_REPO_URL:-https://mohitjoer.github.io/Toren-Linux/current}}"
+TOREN_REPO_URL="${TOREN_REPO_URL:-https://mohitjoer.github.io/Toren-Linux/current}"
 HYPR_REPOS=""
 for url in "$TOREN_STACK_URL" "$TOREN_REPO_URL"; do
 	if [ -f "$url/$ARCH-repodata" ] || curl -fsSI "$url/$ARCH-repodata" >/dev/null 2>&1; then
@@ -599,7 +597,7 @@ ln -sf libelogind.so.0 "$INCLUDE_DIR/usr/lib/libsystemd.so"
 rm -f "$INCLUDE_DIR/usr/lib/libseat.so"*
 rm -rf "$INCLUDE_DIR/usr/lib/plymouth"
 
-# Pre-trust ASURA repository keys if provided in system/xbps.d or keys directory
+# Pre-trust Toren repository keys if provided in system/xbps.d or keys directory
 mkdir -p "$INCLUDE_DIR/var/db/xbps/keys"
 for keydir in "$REPO_ROOT/system/xbps-keys" "$REPO_ROOT/system/xbps.d/keys" "$REPO_ROOT/system/keys"; do
 	if [ -d "$keydir" ]; then
@@ -670,7 +668,7 @@ echo "build-iso-void: building Toren control binaries..."
 	# Build Toren Store as Rust, prioritizing the standalone repository
 	# (https://github.com/Toren-Linux/toren-store); otherwise use the in-tree
 	# mirror crate under desktop/cmd/toren-store.
-	STORE_SRC="${TOREN_STORE_SRC:-${ASURA_STORE_SRC:-}}"
+	STORE_SRC="${TOREN_STORE_SRC:-}"
 	if [ -z "$STORE_SRC" ] && [ -d "$REPO_ROOT/../toren-store" ]; then
 		STORE_SRC="$REPO_ROOT/../toren-store"
 	fi
@@ -1097,7 +1095,7 @@ if [ -f "$MKLIVE_DIR/lib.sh" ]; then
 	sed -i "s|https://repo-default.voidlinux.org/current|$MIRROR|g" "$MKLIVE_DIR/lib.sh"
 fi
 
-# Patch dracut vmklive module to use asura-os hostname, asura user, and include _seatd/input/toren-hw groups
+# Patch dracut vmklive module to use toren-os hostname, toren user, and include _seatd/input/toren-hw groups
 if [ -f "$MKLIVE_DIR/dracut/vmklive/adduser.sh" ]; then
 	sed -i 's/echo void-live >/echo toren-linux >/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
 	sed -i 's/-G audio,video,wheel/-G audio,video,wheel,_seatd,input,tty,storage,network,toren-hw/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
@@ -1109,7 +1107,7 @@ if [ -f "$MKLIVE_DIR/dracut/vmklive/adduser.sh" ]; then
 	sed -i 's/chroot ${NEWROOT} useradd/chroot ${NEWROOT} id "$USERNAME" >\/dev\/null 2>\&1 || chroot ${NEWROOT} useradd/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
 fi
 
-# Replace cluttered multi-option isolinux menu with a clean, streamlined Asura OS boot menu
+# Replace cluttered multi-option isolinux menu with a clean, streamlined Toren Linux boot menu
 if [ -d "$MKLIVE_DIR/isolinux" ]; then
 	cat >"$MKLIVE_DIR/isolinux/isolinux.cfg.in" <<'BOOTCFG'
 UI vesamenu.c32
@@ -1176,7 +1174,6 @@ cat >"$POSTSETUP_SCRIPT" <<EOF
 #!/bin/sh
 ROOTFS="\$1"
 TOREN_VERSION="$TOREN_VERSION"
-ASURA_VERSION="$TOREN_VERSION"
 REPO_ROOT="$REPO_ROOT"
 INCLUDE_DIR="$INCLUDE_DIR"
 BUILD_DIR="$BUILD_DIR"
@@ -1222,7 +1219,7 @@ if [ -f "$ROOTFS/etc/pam.d/system-login" ] && ! grep -q 'pam_turnstile.so' "$ROO
 fi
 
 # Hook elogind into PAM session stack if present (registers the session with
-# login1 so polkit sees a valid subject and asurad can spawn its agent)
+# login1 so polkit sees a valid subject and torend can spawn its agent)
 if [ -f "$ROOTFS/etc/pam.d/system-login" ] && ! grep -q 'pam_elogind.so' "$ROOTFS/etc/pam.d/system-login"; then
 	echo "session optional pam_elogind.so" >> "$ROOTFS/etc/pam.d/system-login"
 fi
@@ -1452,7 +1449,7 @@ if [ -n "$TOREN_VERSION" ]; then
 	printf 'IMAGE_VERSION=%s\n' "$TOREN_VERSION" >>"$ROOTFS/etc/os-release"
 fi
 
-# Branding replacement: Change Welcome to Void! to Welcome to Asura OS! in the boot sequence
+# Branding replacement: Change Welcome to Void! to Welcome to Toren Linux! in the boot sequence
 for runit_file in "$ROOTFS/etc/runit/1" "$ROOTFS/etc/runit/2" "$ROOTFS/etc/runit/3" "$ROOTFS/etc/rc.local"; do
 	if [ -f "$runit_file" ]; then
 		sed -i 's/Welcome to Void!/Welcome to Toren Linux!/g' "$runit_file"
@@ -1501,7 +1498,7 @@ if [ -f "$ROOTFS/etc/hosts" ]; then
 	sed -i 's/void-live/toren-linux/g' "$ROOTFS/etc/hosts"
 fi
 
-# Update all TTY greeting messages (/etc/issue, /etc/issue.net, /etc/motd) to show Asura OS wordmark and logo
+# Update all TTY greeting messages (/etc/issue, /etc/issue.net, /etc/motd) to show Toren Linux wordmark and logo
 cat >"$ROOTFS/etc/issue" <<'ISSUE'
        #                    #         Toren Linux Beta 001 (\m)
      %##                    ##%       Kernel \r on an \m (\l)
@@ -1572,7 +1569,7 @@ cat >"$ROOTFS/etc/motd" <<'MOTD'
 MOTD
 
 
-# Auto-start Asura Wayland desktop on tty1 login (with safe fallback if compositor exits)
+# Auto-start Toren Wayland desktop on tty1 login (with safe fallback if compositor exits)
 mkdir -p "$ROOTFS/etc/profile.d"
 cat >"$ROOTFS/etc/profile.d/toren-autologin.sh" <<'PROFILE'
 if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
@@ -1707,7 +1704,7 @@ FINAL_ISO="$BUILD_DIR/$ISO_NAME.iso"
 #   -r URL         the Hyprland stack repositories (HYPR_REPOS), then the
 #                  Void mirror
 #   -p PACKAGES    package list from system/packages-void.yaml
-#   -I INCLUDE_DIR overlay rootfs (ASURA's files laid over the base)
+#   -I INCLUDE_DIR overlay rootfs (Toren's files laid over the base)
 #   -i gzip        initramfs compression
 #   -s zstd        ISO squashfs compression
 #   -S "..."       runit services enabled in the live image

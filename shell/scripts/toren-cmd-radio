@@ -13,12 +13,12 @@
 set -euo pipefail
 
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
-state_file="${ASURA_RADIO_STATE_FILE:-$runtime_dir/toren-radio.json}"
-aside_file="${ASURA_RADIO_ASIDE_FILE:-$runtime_dir/toren-radio-aside.json}"
-lock_file="${ASURA_RADIO_LOCK_FILE:-$runtime_dir/toren-radio.lock}"
-mpv_bin="${ASURA_RADIO_MPV:-mpv}"
-ytdlp_bin="${ASURA_RADIO_YTDLP:-yt-dlp}"
-resolve_timeout="${ASURA_RADIO_RESOLVE_TIMEOUT:-25}"
+state_file="${TOREN_RADIO_STATE_FILE:-$runtime_dir/toren-radio.json}"
+aside_file="${TOREN_RADIO_ASIDE_FILE:-$runtime_dir/toren-radio-aside.json}"
+lock_file="${TOREN_RADIO_LOCK_FILE:-$runtime_dir/toren-radio.lock}"
+mpv_bin="${TOREN_RADIO_MPV:-mpv}"
+ytdlp_bin="${TOREN_RADIO_YTDLP:-yt-dlp}"
+resolve_timeout="${TOREN_RADIO_RESOLVE_TIMEOUT:-25}"
 
 # id|label|kind|source|fallback-id|art — kind is youtube (resolve at play
 # time; art is the stream's own thumbnail, fetched alongside the URL) or

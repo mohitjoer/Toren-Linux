@@ -5,7 +5,7 @@ area of the desktop) for the settings the GSettings schemas declare. `session/to
 runs `quickshell -p /usr/share/toren/shell/hub.qml`; the
 window is titled exactly `Toren Settings` (its Wayland class is `org.quickshell`), which is what
 the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `keybinds`, `desktop-shell`)
-and reaches the window as `ASURA_HUB_PAGE`. A running Hub is steered with
+and reaches the window as `TOREN_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
 
 The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lock screen page; the old

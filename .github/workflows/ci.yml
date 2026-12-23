@@ -408,7 +408,7 @@ jobs:
           retention-days: 7
 
   # ==========================================================================
-  # LAST: publish ASURA's package repository (dev-unstable pushes only)
+  # LAST: publish Toren's package repository (dev-unstable pushes only)
   # ==========================================================================
   # Runs only when every required job above passed, so a commit is published
   # exactly when toren update would take it. The installer end-to-end test is

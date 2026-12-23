@@ -81,7 +81,7 @@ def is_brand(s):
 # name, a key's engraving, and a unit or column head whose "translation" would
 # be wrong in every locale. Kept in step with sync.py's VERBATIM, which stops
 # the same strings reaching the catalog from Go and shell.
-VERBATIM = {"ASURA", "Toren", "toren", "Super", "SUPER", "Shift", "Ctrl", "Alt",
+VERBATIM = {"Toren", "toren", "Super", "SUPER", "Shift", "Ctrl", "Alt",
             "Meta", "Hyper", "Enter", "Esc", "Tab", "Fn", "AM", "PM",
             "GB", "MB", "KB", "TB", "KiB", "MiB", "GiB", "Hz", "kHz", "MHz",
             "GHz", "ms", "px", "dpi", "fps", "W", "mW", "V", "mV",

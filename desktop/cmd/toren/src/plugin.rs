@@ -424,7 +424,7 @@ pub fn plugin_find_row(id: &str) -> Option<PluginRow> {
     plugin_list_rows().into_iter().find(|row| row.id == id)
 }
 
-const PLUGIN_LIST_USAGE: &str = "Usage: toren plugin list [flags]\n\nLists the plugins on this machine: the ones installed under\n~/.local/share/toren/plugins and any in ASURA_PLUGINS_DIR, with whether each\nis on and where.\n\n  --json   machine-readable, with each plugin's declared capabilities\n";
+const PLUGIN_LIST_USAGE: &str = "Usage: toren plugin list [flags]\n\nLists the plugins on this machine: the ones installed under\n~/.local/share/toren/plugins and any in TOREN_PLUGINS_DIR, with whether each\nis on and where.\n\n  --json   machine-readable, with each plugin's declared capabilities\n";
 
 fn plugin_cmd_list(args: &[String], pio: &mut PluginIo) -> i32 {
     let mut set = FlagSet::new();

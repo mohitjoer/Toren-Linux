@@ -686,7 +686,7 @@ mod tests {
         let _state = crate::TestEnv::set("XDG_STATE_HOME", root.join("state"));
         let _config = crate::TestEnv::set("XDG_CONFIG_HOME", root.join("config"));
         let _cache = crate::TestEnv::set("XDG_CACHE_HOME", root.join("cache"));
-        let _headless = crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS", "1");
+        let _headless = crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS", "1");
         crate::image_codec::write_png(
             &crate::image_codec::RgbaImage::new(4, 4),
             &walls.join("a.png"),

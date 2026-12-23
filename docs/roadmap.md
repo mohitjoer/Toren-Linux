@@ -126,7 +126,7 @@ _Status: complete in `dev-unstable`. The Void Linux Live ISO builder (`installat
 - [x] Hyprland version: the ISO and machines install Hyprland 0.57 from Toren's stack repository (`Toren-Linux/void-packages`, published after it parses Toren's `hyprland.lua`), with the Lua configuration; the third-party 0.49 packages are gone ([`docs/package-repo.md`](package-repo.md#two-repositories))
 - [ ] Secure Boot — not supported yet; the ISO and installed systems boot only with Secure Boot disabled (see [`docs/system-services.md`](system-services.md#secure-boot))
 
-Exit criterion: an Toren ISO boots on a clean machine into the live Wayland desktop session with functional display, audio, and network, and the guided installer can partition a drive and lay down a bootable system image.
+Exit criterion: a Toren ISO boots on a clean machine into the live Wayland desktop session with functional display, audio, and network, and the guided installer can partition a drive and lay down a bootable system image.
 
 ## M5 — Session and portals
 
@@ -142,10 +142,10 @@ Before any shell work, because it validates the base-layer bet.
 
 - [x] `toren-session` — a `/bin/sh` entry point that sets the session
       environment, imports it into dbus activation, and `exec`s Hyprland
-- [x] `toren.desktop` — the session registration, with `DesktopNames=ASURA` so
+- [x] `toren.desktop` — the session registration, with `DesktopNames=Toren` so
       the portal dispatcher derives the right configuration file name
-- [x] `asura-portals.conf` (`session/asura-portals.conf`, packaged to
-      `/usr/share/xdg-desktop-portal/asura-portals.conf`) — the backend preference,
+- [x] `toren-portals.conf` (`session/toren-portals.conf`, packaged to
+      `/usr/share/xdg-desktop-portal/toren-portals.conf`) — the backend preference,
       with `GlobalShortcuts` deliberately absent and `Secret` served by
       `xdg-desktop-portal-lxqt`
 - [x] The Secret portal, which was the worst gap in the project: every Flatpak
@@ -200,7 +200,7 @@ M6 owns the shell. The `quickshell` runit service reads
 **The portal assertion is the point of this milestone.** `xdg-desktop-portal`
 derives its per-desktop configuration file name from `XDG_CURRENT_DESKTOP`,
 lower-cased. A session that does not declare itself correctly finds no
-`asura-portals.conf`, falls back to the system `portals.conf`, and quietly uses
+`toren-portals.conf`, falls back to the system `portals.conf`, and quietly uses
 whatever that names — on a machine adopted from GNOME, a dispatcher activating a
 backend that is not installed. Nothing is printed and nothing fails. The symptom
 is a file chooser that is wrong, reported as "Toren's file chooser is broken"
@@ -209,11 +209,11 @@ rather than as a session identity problem, and `toren doctor` now names it.
 Two details in that resolution are pinned by tests because both look like
 non-issues and neither is:
 
-- **`XDG_CURRENT_DESKTOP=ASURA` and `XDG_SESSION_DESKTOP=toren` are different
+- **`XDG_CURRENT_DESKTOP=Toren` and `XDG_SESSION_DESKTOP=toren` are different
   strings.** The dispatcher lower-cases the first to derive the file name, so the
   capitalisation is load-bearing. A session that swaps them still resolves a
   filename — just the wrong one.
-- **Lower-casing means `asura` finds the same file `ASURA` does.** The
+- **Lower-casing means `toren` finds the same file `Toren` does.** The
   configuration is read either way, and the identity is still wrong. The report
   says so rather than passing on the strength of the file being found. (A value
   of `toren` would derive `toren-portals.conf`, which is not shipped at all.)

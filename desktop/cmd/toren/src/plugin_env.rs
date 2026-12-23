@@ -127,7 +127,7 @@ pub fn plugin_config_file() -> String {
 }
 
 pub fn plugin_dev_dirs() -> Vec<String> {
-    env::var("ASURA_PLUGINS_DIR")
+    env::var("TOREN_PLUGINS_DIR")
         .unwrap_or_default()
         .split(':')
         .filter(|d| !d.is_empty())
@@ -215,12 +215,12 @@ pub fn plugin_first_symlink(dir: &str) -> Result<String, String> {
 }
 
 pub fn plugin_place_tool() -> Result<String, String> {
-    if let Ok(path) = env::var("ASURA_PLUGINS_PLACE") {
+    if let Ok(path) = env::var("TOREN_PLUGINS_PLACE") {
         if !path.is_empty() {
             return Ok(path);
         }
     }
-    if let Ok(dir) = env::var("ASURA_SHELL_DIR") {
+    if let Ok(dir) = env::var("TOREN_SHELL_DIR") {
         if !dir.is_empty() {
             let path = Path::new(&dir).join("scripts/toren-plugins-place");
             if plugin_exists(&path.to_string_lossy()) {

@@ -125,7 +125,7 @@ fn test_chat_speaks_the_panel_protocol() {
     let types: Vec<String> = lines.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["type"].as_str().unwrap().to_string()).collect();
     assert_eq!(types, ["delta", "done"]);
 
-    let (_home, _root, _env) = support::setup_test_env(false);
+    let (_home, _root, _env) = support::setup_test_env();
     for flag in ["--commands", "--skills"] {
         let mut out = Vec::new();
         crate::handoff::chat(&strings(&[flag]), &mut out);
@@ -158,7 +158,7 @@ fn test_chat_options_never_open_the_assistant() {
         crate::handoff::chat(&args, &mut out);
         assert_eq!(support::last_prompt(), "", "chat {:?} opened the assistant", args);
     }
-    let (_home, root, _env) = support::setup_test_env(false);
+    let (_home, root, _env) = support::setup_test_env();
     support::clear_last_prompt();
     let mut out = Vec::new();
     crate::handoff::chat(&strings(&["--skills"]), &mut out);
@@ -284,7 +284,7 @@ fn test_generate_resident_keeps_what_is_there() {
 #[test]
 fn test_wire_all_agents() {
     let _serial = support::serial();
-    let (home, root, _env) = support::setup_test_env(false);
+    let (home, root, _env) = support::setup_test_env();
     assert_eq!(crate::wire::wire("").unwrap(), 4);
     assert_all_skills_wired(&home.path().join(".config/opencode/skills"), root.path());
     assert_all_skills_wired(&home.path().join(".pi/agent/skills"), root.path());
@@ -297,7 +297,7 @@ fn test_wire_all_agents() {
 #[test]
 fn test_wire_single_agent() {
     let _serial = support::serial();
-    let (home, root, _env) = support::setup_test_env(false);
+    let (home, root, _env) = support::setup_test_env();
     assert_eq!(crate::wire::wire("claude").unwrap(), 1);
     assert_all_skills_wired(&home.path().join(".claude/skills"), root.path());
     for name in crate::wire::SKILL_NAMES {
@@ -308,7 +308,7 @@ fn test_wire_single_agent() {
 #[test]
 fn test_unwire_agents() {
     let _serial = support::serial();
-    let (home, _root, _env) = support::setup_test_env(false);
+    let (home, _root, _env) = support::setup_test_env();
     crate::wire::wire("").unwrap();
     assert_eq!(crate::wire::unwire("opencode").unwrap(), 1);
     for name in crate::wire::SKILL_NAMES {
@@ -328,7 +328,7 @@ fn test_unwire_agents() {
 #[test]
 fn test_symlink_safety_with_foreign_link() {
     let _serial = support::serial();
-    let (home, root, _env) = support::setup_test_env(false);
+    let (home, root, _env) = support::setup_test_env();
     let foreign = TempDir::new();
     let link = home.path().join(".claude/skills/toren");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
@@ -343,7 +343,7 @@ fn test_symlink_safety_with_foreign_link() {
 #[test]
 fn test_symlink_safety_with_real_dir() {
     let _serial = support::serial();
-    let (home, _root, _env) = support::setup_test_env(false);
+    let (home, _root, _env) = support::setup_test_env();
     let skill = home.path().join(".claude/skills/toren");
     fs::create_dir_all(&skill).unwrap();
     assert!(crate::wire::wire("claude").is_err(), "expected an error for real directory");
@@ -352,7 +352,7 @@ fn test_symlink_safety_with_real_dir() {
 #[test]
 fn test_detect_agents() {
     let _serial = support::serial();
-    let (home, root, _env) = support::setup_test_env(false);
+    let (home, root, _env) = support::setup_test_env();
     let agents = crate::wire::detect_agents();
     assert_eq!(agents.len(), 4);
     for agent in &agents { assert!(!agent.wired, "{} is wired initially", agent.id); }
@@ -367,7 +367,7 @@ fn test_detect_agents() {
 #[test]
 fn test_wire_skips_blocked_skill_and_wires_the_rest() {
     let _serial = support::serial();
-    let (home, root, _env) = support::setup_test_env(false);
+    let (home, root, _env) = support::setup_test_env();
     fs::create_dir_all(home.path().join(".claude/skills/toren")).unwrap();
     assert!(crate::wire::wire("").is_err(), "blocked skill should be reported");
     assert_symlink(&home.path().join(".claude/skills/toren-create"), &root.path().join("toren-create"));
@@ -377,7 +377,7 @@ fn test_wire_skips_blocked_skill_and_wires_the_rest() {
 #[test]
 fn test_unwire_removes_stale_links() {
     let _serial = support::serial();
-    let (home, _root, _env) = support::setup_test_env(false);
+    let (home, _root, _env) = support::setup_test_env();
     let gone_parent = TempDir::new();
     let gone = gone_parent.path().join("share/agent/skills/toren");
     let link = home.path().join(".claude/skills/toren");
@@ -391,14 +391,14 @@ fn test_unwire_removes_stale_links() {
 #[test]
 fn test_skill_list_names_every_wired_skill() {
     let _serial = support::serial();
-    let (_home, _root, _env) = support::setup_test_env(true);
+    let (_home, _root, _env) = support::setup_test_env();
     assert_eq!(crate::handoff::skill_list().len(), crate::wire::SKILL_NAMES.len());
 }
 
 #[test]
 fn test_wire_replaces_old_copies_only() {
     let _serial = support::serial();
-    let (home, root, _env) = support::setup_test_env(false);
+    let (home, root, _env) = support::setup_test_env();
     let copy = home.path().join(".config/opencode/skills/toren");
     fs::create_dir_all(&copy).unwrap();
     let body = fs::read(root.path().join("toren/SKILL.md")).unwrap();

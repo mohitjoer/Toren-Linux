@@ -17,7 +17,7 @@ RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
 # The session has one polkit agent: the desktop's own (modules/ii/polkit),
 # so the daemon never registers one.
-export ASURA_POLKIT_AGENT=0
+export TOREN_POLKIT_AGENT=0
 
 # The daemon spawns graphical tools (hyprlock) and talks to the compositor
 # (hyprctl). Services under turnstile's runsvdir start with a minimal

@@ -25,7 +25,7 @@ pub struct BrightnessEnv {
 impl BrightnessEnv {
     pub fn live() -> Self {
         let mut sys = system();
-        if let Ok(root) = env::var("ASURA_SYSFS_ROOT") {
+        if let Ok(root) = env::var("TOREN_SYSFS_ROOT") {
             if !root.is_empty() {
                 sys = Sysfs { root };
             }

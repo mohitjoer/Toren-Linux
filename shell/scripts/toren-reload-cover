@@ -36,12 +36,12 @@ lock="$runtime/toren-reload-cover.lock"
 errlog="$runtime/toren-reload-cover.log"
 
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
-root="${ASURA_SHELL_DIR:-$(dirname "$here")}"
+root="${TOREN_SHELL_DIR:-$(dirname "$here")}"
 # A copy of this script outside the shell's tree (in /usr/bin, say) has no
 # tree beside it; the packaged one is where the entry is then.
 [[ -f $root/reload-cover.qml ]] || root=/usr/share/toren/shell
 entry="$root/reload-cover.qml"
-qs_bin="${ASURA_QUICKSHELL:-quickshell}"
+qs_bin="${TOREN_QUICKSHELL:-quickshell}"
 
 # Long enough for a cold Quickshell to map a window on every output and for the
 # iris to close; short enough that a broken cover cannot hold a reload for long.
@@ -214,10 +214,10 @@ begin() {
     # The caller is the daemon's reload and may be killed on its own deadline;
     # the cover must outlive it.
     if command -v setsid >/dev/null 2>&1; then
-        setsid env ASURA_RELOAD_COVER_TOKEN="$token" "$qs_bin" -p "$entry" \
+        setsid env TOREN_RELOAD_COVER_TOKEN="$token" "$qs_bin" -p "$entry" \
             >/dev/null 2>"$errlog" </dev/null 9>&- &
     else
-        env ASURA_RELOAD_COVER_TOKEN="$token" "$qs_bin" -p "$entry" \
+        env TOREN_RELOAD_COVER_TOKEN="$token" "$qs_bin" -p "$entry" \
             >/dev/null 2>"$errlog" </dev/null 9>&- &
     fi
     pid=$!

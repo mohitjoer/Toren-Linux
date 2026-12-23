@@ -245,7 +245,7 @@ hl.bind("SUPER + SHIFT + KP_Insert", hl.dsp.exec_cmd("toren-workspace movesilent
 -- emits.
 hl.bind("Print", hl.dsp.exec_cmd("toren-shot"))
 hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("toren-shot"))
-hl.bind("SHIFT + Print", hl.dsp.exec_cmd("env ASURA_SHOT_MODE=monitor toren-shot"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("env TOREN_SHOT_MODE=monitor toren-shot"))
 hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("toren-cmd-color-picker"))
 -- Super+Shift+T draws a rectangle or a circle and copies the text inside it
 -- to the clipboard: the shell's region selector reads the region with

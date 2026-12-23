@@ -23,13 +23,13 @@ pub fn settings_catalogue(root: &str) -> Result<Catalogue, String> {
     if let Ok(catalogue) = load(&dir) {
         return Ok(catalogue);
     }
-    let override_dir = env::var("ASURA_SCHEMA_DIR").unwrap_or_default();
+    let override_dir = env::var("TOREN_SCHEMA_DIR").unwrap_or_default();
     if override_dir.is_empty() {
         return Err(format!(
-            "Toren's schemas are not installed in {dir}; install the toren package, or set ASURA_SCHEMA_DIR to a directory of org.toren.*.gschema.xml"
+            "Toren's schemas are not installed in {dir}; install the toren package, or set TOREN_SCHEMA_DIR to a directory of org.toren.*.gschema.xml"
         ));
     }
-    load(&override_dir).map_err(|e| format!("ASURA_SCHEMA_DIR={override_dir}: {e}"))
+    load(&override_dir).map_err(|e| format!("TOREN_SCHEMA_DIR={override_dir}: {e}"))
 }
 
 pub fn toren_config(args: &[String]) -> i32 {

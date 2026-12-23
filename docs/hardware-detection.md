@@ -73,7 +73,7 @@ Four rules apply to every probe, and they are what keeps the subsystem maintaina
 - **Read sysfs directly.** Detection walks `/sys` itself rather than shelling out to `lspci`,
   `lsusb`, `acpidump` and `edid-decode`. A shell-out costs a process spawn and a `pci.ids` parse
   to obtain data that is two `read()` calls away — `lspci -Dnn` and `lspci -tv` measured 70–200 ms
-  on the reference machine against a sysfs walk that is not measurable beside them — and it
+  on the reference machine against a sysfs walk that is not metorenble beside them — and it
   makes detection depend on four packages being present. Detection must assume none of them is:
   the ISO's package set is a reviewed artefact that can change without warning, and a subprocess
   design has four ways to return nothing that a sysfs walk does not. The report is rendered

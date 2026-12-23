@@ -12,7 +12,7 @@ import Quickshell.Io
 // custom XDG_VIDEOS_DIR and the writer and the list parted company.
 //
 // Resolution order, matching toren-cmd-screenrecord's recordings_dir():
-// the ASURA_SHELL_RECORDINGS_DIR env override, then the Hub's own setting in
+// the TOREN_SHELL_RECORDINGS_DIR env override, then the Hub's own setting in
 // recording.json, then ${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings.
 Singleton {
     id: paths
@@ -26,7 +26,7 @@ Singleton {
 
     // The one directory every recording lands in and every list reads.
     readonly property string recordingsDir: {
-        const env = Quickshell.env("ASURA_SHELL_RECORDINGS_DIR");
+        const env = Quickshell.env("TOREN_SHELL_RECORDINGS_DIR");
         if (env && env.length > 0)
             return env;
         if (paths.configuredDir.length > 0)

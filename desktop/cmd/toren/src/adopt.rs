@@ -1,4 +1,4 @@
-//! `toren adopt` — adopt ASURA on an existing Void Linux glibc machine.
+//! `toren adopt` — adopt Toren on an existing Void Linux glibc machine.
 
 use std::env;
 use std::fs;
@@ -12,13 +12,13 @@ use crate::helpers::{look_path, write_file, EXIT_FAIL, EXIT_OK, VERSION};
 
 pub const ADOPT_USAGE: &str = r#"Usage: toren adopt [options]
 
-Adopt ASURA shell onto an existing Void Linux (glibc x86_64) machine.
-Installs the ASURA desktop session, portal graph, and shell services
+Adopt Toren shell onto an existing Void Linux (glibc x86_64) machine.
+Installs the Toren desktop session, portal graph, and shell services
 in-place while preserving the existing distribution, kernel, and data.
 
 Commands & Flags:
   --check, --plan  verify preflight requirements without changing anything
-  --verify         verify deployed ASURA session registrations and files
+  --verify         verify deployed Toren session registrations and files
   --undo           revert adoption byte-for-byte using the generated restore script
   --prune          inspect and clean up conflicting display manager or desktop configs
   --json           output preflight report or status in JSON format
@@ -162,7 +162,7 @@ pub fn run_adopt_preflight(root: &str, json_out: bool) -> i32 {
         }
         return if rep.passed { EXIT_OK } else { EXIT_FAIL };
     }
-    println!("ASURA Adoption Preflight Check");
+    println!("Toren Adoption Preflight Check");
     println!("  Target Root:      {root}");
     println!("  Distribution:     {}", rep.os);
     println!("  Architecture:     {}", rep.arch);
@@ -175,7 +175,7 @@ pub fn run_adopt_preflight(root: &str, json_out: bool) -> i32 {
         return EXIT_FAIL;
     }
     println!();
-    println!("✓ Preflight check PASSED. Host is ready for ASURA adoption.");
+    println!("✓ Preflight check PASSED. Host is ready for Toren adoption.");
     EXIT_OK
 }
 
@@ -221,7 +221,7 @@ pub fn run_adopt_execute(root: &str) -> i32 {
         "/etc/issue",
         "/etc/motd",
         "/usr/share/wayland-sessions/toren.desktop",
-        "/usr/share/xdg-desktop-portal/asura-portals.conf",
+        "/usr/share/xdg-desktop-portal/toren-portals.conf",
     ];
     println!("Creating atomic backup of existing configurations...");
     for target in target_files {
@@ -261,7 +261,7 @@ pub fn run_adopt_execute(root: &str) -> i32 {
     let session_dir = Path::new(root).join("usr/share/wayland-sessions");
     let _ = fs::create_dir_all(&session_dir);
     let session_desktop_path = session_dir.join("toren.desktop");
-    let session_desktop = "[Desktop Entry]\nName=Toren\nComment=Kinetic, ultra-responsive Wayland desktop shell\nExec=/usr/share/toren/session/toren-session\nType=Application\nDesktopNames=ASURA:Hyprland\nKeywords=wayland;hyprland;desktop;toren;toren;\n";
+    let session_desktop = "[Desktop Entry]\nName=Toren\nComment=Kinetic, ultra-responsive Wayland desktop shell\nExec=/usr/share/toren/session/toren-session\nType=Application\nDesktopNames=Toren:Hyprland\nKeywords=wayland;hyprland;desktop;toren;toren;\n";
     if let Err(err) = write_file(&session_desktop_path, session_desktop.as_bytes(), 0o644) {
         eprintln!("toren adopt: failed to write {}: {err}", session_desktop_path.display());
         return EXIT_FAIL;
@@ -269,19 +269,19 @@ pub fn run_adopt_execute(root: &str) -> i32 {
     state.created_files.push("/usr/share/wayland-sessions/toren.desktop".into());
     let portal_dir = Path::new(root).join("usr/share/xdg-desktop-portal");
     let _ = fs::create_dir_all(&portal_dir);
-    let portal_conf_path = portal_dir.join("asura-portals.conf");
+    let portal_conf_path = portal_dir.join("toren-portals.conf");
     let portal_conf = "[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.Screenshot=hyprland\norg.freedesktop.impl.portal.ScreenCast=hyprland\n";
     if let Err(err) = write_file(&portal_conf_path, portal_conf.as_bytes(), 0o644) {
         eprintln!("toren adopt: failed to write {}: {err}", portal_conf_path.display());
         return EXIT_FAIL;
     }
-    state.created_files.push("/usr/share/xdg-desktop-portal/asura-portals.conf".into());
+    state.created_files.push("/usr/share/xdg-desktop-portal/toren-portals.conf".into());
     let mut apply = Path::new(root).join("usr/share/toren/installation/apply-repo.sh");
     if !apply.exists() {
         apply = Path::new("installation/apply-repo.sh").to_path_buf();
     }
     if apply.exists() {
-        println!("Applying ASURA system configurations...");
+        println!("Applying Toren system configurations...");
         let _ = Command::new("/bin/sh")
             .arg(&apply)
             .stdout(std::process::Stdio::inherit())
@@ -298,14 +298,14 @@ pub fn run_adopt_execute(root: &str) -> i32 {
         return EXIT_FAIL;
     }
     println!();
-    println!("✓ ASURA adoption completed successfully.");
+    println!("✓ Toren adoption completed successfully.");
     println!("  State record:   {}", state_path.display());
     println!("  Backup folder:  {}", backup_dir.display());
     println!(
         "  Rollback:       'sudo toren adopt --undo' or '{}'",
         restore_script_path.display()
     );
-    println!("  Next step:      Select 'ASURA' session from your login greeter.");
+    println!("  Next step:      Select 'Toren' session from your login greeter.");
     EXIT_OK
 }
 
@@ -342,7 +342,7 @@ pub fn run_adopt_verify(root: &str, json_out: bool) -> i32 {
         println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
         return if missing.is_empty() { EXIT_OK } else { EXIT_FAIL };
     }
-    println!("ASURA Adoption Verification");
+    println!("Toren Adoption Verification");
     println!("  Adopted at:   {}", state.timestamp);
     println!("  User:         {}", state.user);
     println!("  Backup path:  {}", state.backup_dir);
@@ -377,7 +377,7 @@ pub fn run_adopt_undo(root: &str) -> i32 {
             return EXIT_FAIL;
         }
     };
-    println!("Rolling back ASURA adoption...");
+    println!("Rolling back Toren adoption...");
     for f in &state.created_files {
         let p = Path::new(root).join(f.trim_start_matches('/'));
         if fs::remove_file(&p).is_ok() {
@@ -395,12 +395,12 @@ pub fn run_adopt_undo(root: &str) -> i32 {
         }
     }
     let _ = fs::remove_file(&state_path);
-    println!("✓ ASURA adoption successfully reverted byte-for-byte.");
+    println!("✓ Toren adoption successfully reverted byte-for-byte.");
     EXIT_OK
 }
 
 pub fn run_adopt_prune(root: &str) -> i32 {
-    println!("ASURA Adoption Prune Inspection");
+    println!("Toren Adoption Prune Inspection");
     let mut conflicts = Vec::new();
     for c in ["/etc/gdm", "/etc/lightdm", "/usr/share/xsessions"] {
         if Path::new(root).join(c.trim_start_matches('/')).exists() {
@@ -422,13 +422,13 @@ pub fn run_adopt_prune(root: &str) -> i32 {
 fn generate_restore_script(backed_up: &[String]) -> String {
     let mut b = String::new();
     b.push_str("#!/bin/sh\n");
-    b.push_str("# Self-contained ASURA adoption rollback script\n");
+    b.push_str("# Self-contained Toren adoption rollback script\n");
     b.push_str("set -eu\n\n");
     b.push_str("SCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\n\n");
-    b.push_str("echo \"Reverting ASURA adoption...\"\n\n");
-    b.push_str("# 1. Remove ASURA session registrations\n");
+    b.push_str("echo \"Reverting Toren adoption...\"\n\n");
+    b.push_str("# 1. Remove Toren session registrations\n");
     b.push_str("rm -f /usr/share/wayland-sessions/toren.desktop\n");
-    b.push_str("rm -f /usr/share/xdg-desktop-portal/asura-portals.conf\n\n");
+    b.push_str("rm -f /usr/share/xdg-desktop-portal/toren-portals.conf\n\n");
     b.push_str("# 2. Restore original files\n");
     for f in backed_up {
         let rel = f.trim_start_matches('/');
@@ -438,7 +438,7 @@ fn generate_restore_script(backed_up: &[String]) -> String {
         b.push_str("fi\n");
     }
     b.push_str("\nrm -f /etc/toren/adopt/state.json 2>/dev/null || true\n");
-    b.push_str("echo \"ASURA adoption reverted successfully.\"\n");
+    b.push_str("echo \"Toren adoption reverted successfully.\"\n");
     b
 }
 

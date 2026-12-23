@@ -406,7 +406,7 @@ alias ll 'ls -la'
         let mut env = TestEnv::new();
         let catalogue = env.root.join("binds.json");
         must_write(&catalogue, FX_BINDS);
-        env.set("ASURA_BINDS_JSON", catalogue.to_str().unwrap());
+        env.set("TOREN_BINDS_JSON", catalogue.to_str().unwrap());
         env.unset("HYPRLAND_INSTANCE_SIGNATURE");
         must_write(
             config_home().join("toren").join("hyprland").join("user.conf"),

@@ -8,7 +8,7 @@ import qs.Ui.Singletons
 // floating window (not a layer-shell surface); the Hyprland window rule floats
 // and centres it. The file is at the shell root because a Quickshell
 // configuration's root is the directory of its entry file, and `qs.*` only
-// resolves from there. `session/toren-hub` starts it; `ASURA_HUB_PAGE` names
+// resolves from there. `session/toren-hub` starts it; `TOREN_HUB_PAGE` names
 // the page to open on.
 ShellRoot {
     FloatingWindow {
@@ -149,7 +149,7 @@ ShellRoot {
     // `toren-hub PAGE` hands the page over in the environment: Quickshell takes
     // no arguments of its own for a configuration.
     Component.onCompleted: {
-        const page = Quickshell.env("ASURA_HUB_PAGE");
+        const page = Quickshell.env("TOREN_HUB_PAGE");
         if (page) hubItem.navigate(page);
     }
 

@@ -12,7 +12,7 @@ var rows = [
         "label": "Graphics mode",
         "desc": "Which GPU renders the desktop; next login",
         "ctl": "seg",
-        "src": "gpu.lua (override path via $ASURA_GPU_CONF; base honours $XDG_CONFIG_HOME)",
+        "src": "gpu.lua (override path via $TOREN_GPU_CONF; base honours $XDG_CONFIG_HOME)",
         "opts": [
             "hybrid",
             "performance"

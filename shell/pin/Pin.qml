@@ -82,7 +82,7 @@ PanelWindow {
     }
 
     function editShot() {
-        Spawn.run(["sh", "-c", "ASURA_SHOT_OPEN=$1 exec toren-shot", "sh", entry.path]);
+        Spawn.run(["sh", "-c", "TOREN_SHOT_OPEN=$1 exec toren-shot", "sh", entry.path]);
         pin.closeSelf();
     }
     function copyShot() { Quickshell.execDetached(["toren-shell", "clip-copy", "image/png", entry.path]); }

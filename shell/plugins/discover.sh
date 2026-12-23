@@ -3,7 +3,7 @@
 # a manifest.json with the user's placement from plugins.json:
 #   { "id", "dir", "version", "manifest": {...}, "placement": {...} }
 # sources, first wins on duplicate id:
-#   $ASURA_PLUGINS_DIR (dev override, colon-separated)
+#   $TOREN_PLUGINS_DIR (dev override, colon-separated)
 #   ~/.local/share/toren/plugins
 # placement + per-plugin settings live in ~/.config/toren/plugins.json:
 #   { "<id>": { "enabled": bool, "host": "...", "<host>": {...}, "key": "...",
@@ -34,8 +34,8 @@ shopt -s nullglob
 manifest_files=()
 manifest_dirs=()
 dirs=()
-if [ -n "${ASURA_PLUGINS_DIR:-}" ]; then
-	IFS=':' read -r -a extra <<<"$ASURA_PLUGINS_DIR"
+if [ -n "${TOREN_PLUGINS_DIR:-}" ]; then
+	IFS=':' read -r -a extra <<<"$TOREN_PLUGINS_DIR"
 	dirs+=("${extra[@]}")
 fi
 dirs+=("$installed_root")

@@ -384,11 +384,11 @@ pub fn theme_set(args: &[String]) -> i32 {
     run_user_hooks(
         "post-theme",
         &[
-            ("ASURA_THEME_NAME", &chosen.name),
-            ("ASURA_THEME_WALLPAPER", &chosen.wallpaper),
-            ("ASURA_THEME_MODE", &chosen.mode),
-            ("ASURA_THEME_SCHEME", &chosen.scheme),
-            ("ASURA_THEME_ACCENT", &chosen.accent),
+            ("TOREN_THEME_NAME", &chosen.name),
+            ("TOREN_THEME_WALLPAPER", &chosen.wallpaper),
+            ("TOREN_THEME_MODE", &chosen.mode),
+            ("TOREN_THEME_SCHEME", &chosen.scheme),
+            ("TOREN_THEME_ACCENT", &chosen.accent),
         ],
     );
     EXIT_OK

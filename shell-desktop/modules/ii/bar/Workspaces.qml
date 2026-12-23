@@ -77,7 +77,7 @@ ButtonMouseArea {
         rowSpacing: 0
         columnSpacing: 0
 
-        // ASURA Logo Button
+        // Toren Logo Button
         Rectangle {
             id: torenLogoBtn
             readonly property bool hovered: logoMouse.containsMouse

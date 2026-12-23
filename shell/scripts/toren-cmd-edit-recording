@@ -10,7 +10,7 @@
 
 set -uo pipefail
 
-state="${ASURA_STATE_PATH:-$HOME/.local/state/toren}"
+state="${TOREN_STATE_PATH:-$HOME/.local/state/toren}"
 
 notify() {
   command -v notify-send >/dev/null 2>&1 && notify-send -a toren-cli "$@" >/dev/null 2>&1 || true

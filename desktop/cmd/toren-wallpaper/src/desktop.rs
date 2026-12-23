@@ -125,7 +125,7 @@ mod tests {
             crate::TestEnv::set("XDG_STATE_HOME", root.join("state")),
             crate::TestEnv::set("XDG_CONFIG_HOME", root.join("config")),
             crate::TestEnv::set("XDG_CACHE_HOME", root.join("cache")),
-            crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS", ""),
+            crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS", ""),
         ]
     }
 
@@ -169,7 +169,7 @@ mod tests {
         let _lock = crate::TEST_ENV_LOCK.lock().unwrap();
         let _hooks = Hooks;
         test_hooks::clear();
-        let _env = crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS", "1");
+        let _env = crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS", "1");
         assert_eq!(call_desktop_ipc("wallpaperSelector", "random"), "ok");
     }
 
@@ -182,7 +182,7 @@ mod tests {
             return;
         }
         assert!(!is_desktop_shell());
-        let _env = crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS", "1");
+        let _env = crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS", "1");
         apply_desktop_wallpaper("/tmp/does-not-matter.png");
     }
 

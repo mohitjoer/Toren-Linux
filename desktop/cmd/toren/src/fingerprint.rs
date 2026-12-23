@@ -23,9 +23,13 @@ Manages optional fingerprint authentication.
   disable   remove fingerprint from PAM (restores byte-for-byte) and stop service
 "#;
 
-const FPRINT_BLOCK_BEGIN: &str = "# BEGIN ASURA FINGERPRINT";
+const FPRINT_BLOCK_BEGIN: &str = "# BEGIN TOREN FINGERPRINT";
 const FPRINT_BLOCK_LINE: &str = "auth sufficient pam_fprintd.so";
-const FPRINT_BLOCK_END: &str = "# END ASURA FINGERPRINT";
+const FPRINT_BLOCK_END: &str = "# END TOREN FINGERPRINT";
+/// The markers written before the project was renamed. A block that has them is
+/// still found and removed, so nobody is left with one that Toren cannot undo.
+const OLD_BLOCK_BEGIN: &str = "# BEGIN ASURA FINGERPRINT";
+const OLD_BLOCK_END: &str = "# END ASURA FINGERPRINT";
 
 static PAM_SUDO: Mutex<String> = Mutex::new(String::new());
 static PAM_HYPRLOCK: Mutex<String> = Mutex::new(String::new());
@@ -208,29 +212,30 @@ impl PamBlock {
     }
 }
 
-fn fprint_pam_block() -> PamBlock {
+fn fprint_pam_block(content: &str) -> PamBlock {
+    let old = content.contains(OLD_BLOCK_BEGIN);
     PamBlock {
-        begin: FPRINT_BLOCK_BEGIN,
-        end: FPRINT_BLOCK_END,
+        begin: if old { OLD_BLOCK_BEGIN } else { FPRINT_BLOCK_BEGIN },
+        end: if old { OLD_BLOCK_END } else { FPRINT_BLOCK_END },
         lines: &[FPRINT_BLOCK_LINE],
         backup_suffix: ".toren-fprint-bak",
     }
 }
 
 pub fn inject_pam_block(content: &str) -> String {
-    fprint_pam_block().inject(content)
+    fprint_pam_block(content).inject(content)
 }
 
 pub fn remove_pam_block(content: &str) -> String {
-    fprint_pam_block().remove(content)
+    fprint_pam_block(content).remove(content)
 }
 
 pub fn apply_pam_to_target(path: &str) -> Result<(), String> {
-    fprint_pam_block().apply(path)
+    fprint_pam_block(&fs::read_to_string(path).unwrap_or_default()).apply(path)
 }
 
 pub fn revert_pam_from_target(path: &str) -> Result<(), String> {
-    fprint_pam_block().revert(path)
+    fprint_pam_block(&fs::read_to_string(path).unwrap_or_default()).revert(path)
 }
 
 pub fn target_pam_files() -> Vec<String> {
@@ -332,7 +337,7 @@ fn is_fingerprint_enrolled(user: &str) -> bool {
 fn is_pam_configured() -> bool {
     target_pam_files().iter().any(|target| {
         fs::read_to_string(target)
-            .map(|d| d.contains(FPRINT_BLOCK_BEGIN))
+            .map(|d| d.contains(FPRINT_BLOCK_BEGIN) || d.contains(OLD_BLOCK_BEGIN))
             .unwrap_or(false)
     })
 }

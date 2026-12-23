@@ -16,12 +16,12 @@
 
 set -uo pipefail
 
-target_mb="${ASURA_DISCORD_TARGET_MB:-10}"
-audio_kbps="${ASURA_DISCORD_AUDIO_KBPS:-128}"
-preset="${ASURA_DISCORD_PRESET:-veryfast}"
+target_mb="${TOREN_DISCORD_TARGET_MB:-10}"
+audio_kbps="${TOREN_DISCORD_AUDIO_KBPS:-128}"
+preset="${TOREN_DISCORD_PRESET:-veryfast}"
 # budget = limit * safety, to leave room for container overhead and muxing.
-safety="${ASURA_DISCORD_SAFETY:-0.92}"
-state="${ASURA_STATE_PATH:-$HOME/.local/state/toren}"
+safety="${TOREN_DISCORD_SAFETY:-0.92}"
+state="${TOREN_STATE_PATH:-$HOME/.local/state/toren}"
 
 notify() {
   command -v notify-send >/dev/null 2>&1 && notify-send -a toren-cli "$@" >/dev/null 2>&1 || true

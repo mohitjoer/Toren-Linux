@@ -50,7 +50,7 @@ Item {
     // grim renders the same output the compositor would hand screencopy, so the
     // fallback frame lines up pixel for pixel with the layer surface above it.
     readonly property bool forceFallback: CaptureBackend.shouldUseGrim(
-        Quickshell.env("ASURA_SHOT_FORCE_FALLBACK"))
+        Quickshell.env("TOREN_SHOT_FORCE_FALLBACK"))
     property bool fallbackActive: false
     // Scratch files in the user's runtime directory (0700), not /tmp.
     readonly property string scratch: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/toren-shot-"

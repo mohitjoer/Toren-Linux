@@ -16,7 +16,7 @@ Chooses the Void mirror packages download from.
   list      the known mirrors, and the one in use (the default)
   fastest   time each mirror and use the quickest
   set       use a mirror by name (see list) or by its https:// URL
-  reset     back to ASURA's default (worldwide CDN)
+  reset     back to Toren's default (worldwide CDN)
 
 The choice is /etc/xbps.d/00-toren-mirror.conf; updates keep it.
 "#;
@@ -48,13 +48,13 @@ const MIRROR_REPOS: &[&str] = &[
 ];
 
 static MIRROR_CONF: Mutex<String> = Mutex::new(String::new());
-static MIRROR_ASURA: Mutex<String> = Mutex::new(String::new());
+static MIRROR_TOREN: Mutex<String> = Mutex::new(String::new());
 static WRITE: Mutex<Option<fn(&str, &str) -> Result<(), String>>> = Mutex::new(None);
 static PROBE: Mutex<Option<fn(&str) -> Result<Duration, String>>> = Mutex::new(None);
 
-pub fn set_mirror_paths(conf: &str, asura: &str) {
+pub fn set_mirror_paths(conf: &str, toren: &str) {
     *MIRROR_CONF.lock().unwrap_or_else(|e| e.into_inner()) = conf.to_string();
-    *MIRROR_ASURA.lock().unwrap_or_else(|e| e.into_inner()) = asura.to_string();
+    *MIRROR_TOREN.lock().unwrap_or_else(|e| e.into_inner()) = toren.to_string();
 }
 
 pub fn set_mirror_write(f: Option<fn(&str, &str) -> Result<(), String>>) {
@@ -74,8 +74,8 @@ fn mirror_conf() -> String {
     }
 }
 
-fn mirror_asura_conf() -> String {
-    let v = MIRROR_ASURA.lock().unwrap_or_else(|e| e.into_inner()).clone();
+fn mirror_toren_conf() -> String {
+    let v = MIRROR_TOREN.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if v.is_empty() {
         "/etc/xbps.d/toren.conf".into()
     } else {
@@ -149,7 +149,7 @@ pub fn mirror_config(url: &str, toren_conf: &[String]) -> String {
 }
 
 pub fn current_mirror() -> String {
-    for file in [mirror_conf(), mirror_asura_conf()] {
+    for file in [mirror_conf(), mirror_toren_conf()] {
         for line in read_lines(&file) {
             if let Some(v) = line.trim().strip_prefix("repository=") {
                 if let Some(base) = v.strip_suffix("/current") {
@@ -162,7 +162,7 @@ pub fn current_mirror() -> String {
 }
 
 fn use_mirror(url: &str) -> i32 {
-    if let Err(err) = write_file_privileged(&mirror_conf(), &mirror_config(url, &read_lines(&mirror_asura_conf())))
+    if let Err(err) = write_file_privileged(&mirror_conf(), &mirror_config(url, &read_lines(&mirror_toren_conf())))
     {
         eprintln!("toren mirror: {err}");
         return EXIT_FAIL;
@@ -247,7 +247,7 @@ pub fn toren_mirror(args: &[String]) -> i32 {
                 eprintln!("toren mirror: {err}");
                 return EXIT_FAIL;
             }
-            println!("mirror: back to ASURA's default (worldwide CDN)");
+            println!("mirror: back to Toren's default (worldwide CDN)");
             EXIT_OK
         }
         "set" => {

@@ -578,7 +578,7 @@ fn state_created_by_root_goes_to_the_sudo_user() {
 
 #[test]
 fn prune_skips_a_revision_it_cannot_remove() {
-    let state = std::env::var("ASURA_TEST_PRUNE_STATE").unwrap_or_default();
+    let state = std::env::var("TOREN_TEST_PRUNE_STATE").unwrap_or_default();
     if state.is_empty() || geteuid() == 0 {
         return;
     }

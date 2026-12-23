@@ -206,7 +206,7 @@ pub fn publish_greeter_primary(layout: &[OutputLayout]) {
 }
 
 fn greeter_primary_path() -> PathBuf {
-    if let Ok(p) = std::env::var("ASURA_GREETER_PRIMARY_FILE") {
+    if let Ok(p) = std::env::var("TOREN_GREETER_PRIMARY_FILE") {
         if !p.is_empty() {
             return PathBuf::from(p);
         }
@@ -346,7 +346,7 @@ mod tests {
     fn test_publish_greeter_primary() {
         let mut env = TestEnv::new();
         let file = env.root.join("greeter-primary");
-        env.set("ASURA_GREETER_PRIMARY_FILE", file.to_str().unwrap());
+        env.set("TOREN_GREETER_PRIMARY_FILE", file.to_str().unwrap());
         let read = || {
             fs::read_to_string(&file)
                 .map(|s| s.trim().to_string())
@@ -434,7 +434,7 @@ mod tests {
     fn test_outputs_user_conf_and_revert() {
         let mut env = TestEnv::new();
         let greeter = env.root.join("greeter-primary");
-        env.set("ASURA_GREETER_PRIMARY_FILE", greeter.to_str().unwrap());
+        env.set("TOREN_GREETER_PRIMARY_FILE", greeter.to_str().unwrap());
         let conf_path = monitors_user_conf_path();
         let initial = b"# Pre-existing user monitor config\nmonitor = eDP-1, 1920x1080@60, 0x0, 1.0\n";
         fs::create_dir_all(conf_path.parent().unwrap()).unwrap();

@@ -817,7 +817,7 @@ mod tests {
     fn test_apply_knob_fake_sysfs() {
         let mut env = TestEnv::new();
         let root = env.root.join("sysroot");
-        env.set("ASURA_SYSFS_ROOT", root.to_str().unwrap());
+        env.set("TOREN_SYSFS_ROOT", root.to_str().unwrap());
         let dev = root.join("sys/class/drm/card0/device");
         let hw = dev.join("hwmon/hwmon3");
         fs::create_dir_all(&hw).unwrap();

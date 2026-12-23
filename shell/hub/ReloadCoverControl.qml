@@ -15,7 +15,7 @@ Item {
     property bool busy: false
     readonly property var media: ReloadCoverModel.normalize(descriptor)
     readonly property url rendererSource: ReloadCoverModel.rendererSource(
-        Quickshell.env("ASURA_SHELL_DIR"),
+        Quickshell.env("TOREN_SHELL_DIR"),
         Quickshell.env("XDG_CONFIG_HOME"),
         Quickshell.env("HOME"))
 

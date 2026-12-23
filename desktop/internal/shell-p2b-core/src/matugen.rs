@@ -3344,7 +3344,7 @@ esac"#,
         let _g = lock();
         let mut env = isolated_env();
         let packaged = temp_dir().join("packaged");
-        env.set("ASURA_SHELL_DIR", &packaged);
+        env.set("TOREN_SHELL_DIR", &packaged);
         assert_eq!(
             matugen_template_dir(),
             packaged.join("matugen")
@@ -3357,7 +3357,7 @@ esac"#,
 
     #[test]
     fn test_theme_round_trip_with_real_cli() {
-        let Ok(bin) = std::env::var("ASURA_BIN") else {
+        let Ok(bin) = std::env::var("TOREN_BIN") else {
             return;
         };
         if bin.is_empty() {

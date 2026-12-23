@@ -12,9 +12,9 @@ QtObject {
     function _resolve(path) { return path ? path.replace("~", homeDir) : "" }
 
     readonly property string homeDir: Quickshell.env("HOME")
-    readonly property string configDir: Quickshell.env("ASURA_WALLPAPER_WALL_CONFIG")
+    readonly property string configDir: Quickshell.env("TOREN_WALLPAPER_WALL_CONFIG")
         || (Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")) + "/toren-wallpaper-wall"
-    readonly property string installDir: Quickshell.env("ASURA_WALLPAPER_WALL_INSTALL")
+    readonly property string installDir: Quickshell.env("TOREN_WALLPAPER_WALL_INSTALL")
         || configDir
 
     property var _data: ({})
@@ -89,7 +89,7 @@ QtObject {
     readonly property string scriptsDir: _resolve(_data.paths?.scripts) || (installDir + "/scripts")
     readonly property string templateDir: _resolve(_data.paths?.templates) || (installDir + "/data/matugen/templates")
     readonly property string cacheDir: _resolve(_data.paths?.cache)
-        || Quickshell.env("ASURA_WALLPAPER_WALL_CACHE")
+        || Quickshell.env("TOREN_WALLPAPER_WALL_CACHE")
         || (Quickshell.env("XDG_CACHE_HOME") || (homeDir + "/.cache")) + "/toren-wallpaper-wall"
     readonly property string wallpaperDir: _resolve(_data.paths?.wallpaper)
         || ((Quickshell.env("XDG_PICTURES_DIR") || (homeDir + "/Pictures")) + "/Wallpapers")

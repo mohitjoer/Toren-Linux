@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tells the desktop when an ASURA update is available or a reboot would
+# Tells the desktop when a Toren update is available or a reboot would
 # finish one (toren notify-updates), once per new update or kernel. Checks 10
 # minutes after login, then every 6 hours. It only reads: nothing is installed
 # until the user runs toren update.

@@ -1,12 +1,12 @@
-# ASURA's matugen config for the desktop (an overlay: upstream's is
+# Toren's matugen config for the desktop (an overlay: upstream's is
 # dots/.config/matugen/config.toml). The quickshell service copies it to
 # ~/.config/matugen/config.toml on the first desktop login when there is none, and
 # never overwrites a user's.
 #
 # Kept from upstream: the shell's palette, the wallpaper path, GTK 3 and 4.
-# Left out: hyprland/colors.lua (Lua config; ASURA's Hyprland 0.49 reads
-# hyprlang), hyprlock colours and fuzzel (not used by ASURA), and KDE (needs
-# kde-material-you-colors, which ASURA does not ship).
+# Left out: hyprland/colors.lua (Lua config; Toren's Hyprland 0.49 reads
+# hyprlang), hyprlock colours and fuzzel (not used by Toren), and KDE (needs
+# kde-material-you-colors, which Toren does not ship).
 #
 # Templates are read from the installed shell, so an `toren update` that brings
 # new templates applies them without touching this file.

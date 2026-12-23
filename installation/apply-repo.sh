@@ -1,5 +1,5 @@
 #!/bin/sh
-# Apply an ASURA OS checkout to a running system: everything the ISO build
+# Apply a Toren Linux checkout to a running system: everything the ISO build
 # installs from the repository, installed the same way, so a change merged into
 # dev-unstable reaches an installed machine through `toren update`.
 #
@@ -51,8 +51,8 @@ put() {
 # put_mirror SRC DEST-DIR: put, then delete the files under DEST-DIR that SRC
 # no longer has, so a file removed from the repository (the desktop's old
 # Settings app, say) does not stay on an updated system and keep running.
-# Only regular files are removed (a symlink the ISO adds, like
-# shell-desktop/asura, stays), then the directories left empty.
+# Only regular files are removed (a symlink an older image
+# added stays), then the directories left empty.
 put_mirror() {
 	put "$1" "$2"
 	_src="$REPO/$1"
@@ -112,8 +112,8 @@ put_as session/runit/toren-user-services /usr/share/toren/session/toren-user-ser
 put_as session/toren-graphics-env /usr/share/toren/session/toren-graphics-env
 put_bin session/runit/toren-user-services /usr/bin/toren-user-services
 put_as session/toren-store /usr/share/toren/session/toren-store
-put_as session/asura-portals.conf /usr/share/xdg-desktop-portal/asura-portals.conf
-put_as session/asura-portals.conf /usr/share/toren/session/asura-portals.conf
+put_as session/toren-portals.conf /usr/share/xdg-desktop-portal/toren-portals.conf
+put_as session/toren-portals.conf /usr/share/toren/session/toren-portals.conf
 put session/units /usr/share/toren/units
 put session/units /usr/share/toren/session/units
 put session/units /usr/lib/systemd/user

@@ -371,7 +371,7 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let _env = crate::TestEnv::set("ASURA_WALLPAPER_WALL_CONFIG", &wall_cfg);
+        let _env = crate::TestEnv::set("TOREN_WALLPAPER_WALL_CONFIG", &wall_cfg);
         let cfg = day_night_from_wall();
         assert!(cfg.enabled);
         assert_eq!(cfg.day_dir, "~/day");

@@ -583,7 +583,7 @@ pub fn report_desktop_shell(root: &str, run: &dyn Runner) -> i32 {
     ] {
         if fs::metadata(join_root(root, dir).join(f)).is_err() {
             problems += 1;
-            println!("  {:<18} {dir}/{f} is missing (toren update reinstalls it)", "ASURA bridge");
+            println!("  {:<18} {dir}/{f} is missing (toren update reinstalls it)", "Toren bridge");
         }
     }
     if look_path("matugen").is_none() && root.is_empty() {
@@ -2008,14 +2008,14 @@ pub fn report_bare_metal_readiness(root: &str) -> i32 {
 
 fn migration_dirs(kind: &str) -> (String, String) {
     let mut tree = "/usr/share/toren/migrations".to_string();
-    if let Ok(env) = env::var("ASURA_MIGRATIONS_DIR") {
+    if let Ok(env) = env::var("TOREN_MIGRATIONS_DIR") {
         if !env.is_empty() {
             tree = env;
         }
     }
     let mut state = "/var/lib/toren/migrations".to_string();
     if kind == "system" {
-        if let Ok(env) = env::var("ASURA_MIGRATION_STATE") {
+        if let Ok(env) = env::var("TOREN_MIGRATION_STATE") {
             if !env.is_empty() {
                 state = env;
             }

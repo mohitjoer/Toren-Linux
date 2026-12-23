@@ -327,7 +327,7 @@ fn app_python_template(id: &str, name: &str) -> String {
 
 fn app_qml_launcher_script(id: &str) -> String {
     format!(
-        "#!/bin/sh\nset -eu\nSHELL_DIR=${{ASURA_SHELL_DIR:-/usr/share/toren/shell}}\nDATA_HOME=${{XDG_DATA_HOME:-\"$HOME/.local/share\"}}\nAPPS_ROOT=\"$DATA_HOME/toren/apps\"\nAPP_QML=\"$APPS_ROOT/{id}/shell.qml\"\n\n# Expose Toren's qs.Ui and qs.Ui.Singletons (Tokens) without touching /usr/share/toren.\nif [ -d \"$SHELL_DIR\" ]; then\n    mkdir -p \"$APPS_ROOT\"\n    ln -sfn \"$SHELL_DIR\" \"$APPS_ROOT/qs\"\n    export QML_IMPORT_PATH=\"$APPS_ROOT${{QML_IMPORT_PATH:+:$QML_IMPORT_PATH}}\"\nfi\n\nexec \"${{ASURA_QUICKSHELL:-quickshell}}\" -p \"$APP_QML\" \"$@\"\n"
+        "#!/bin/sh\nset -eu\nSHELL_DIR=${{TOREN_SHELL_DIR:-/usr/share/toren/shell}}\nDATA_HOME=${{XDG_DATA_HOME:-\"$HOME/.local/share\"}}\nAPPS_ROOT=\"$DATA_HOME/toren/apps\"\nAPP_QML=\"$APPS_ROOT/{id}/shell.qml\"\n\n# Expose Toren's qs.Ui and qs.Ui.Singletons (Tokens) without touching /usr/share/toren.\nif [ -d \"$SHELL_DIR\" ]; then\n    mkdir -p \"$APPS_ROOT\"\n    ln -sfn \"$SHELL_DIR\" \"$APPS_ROOT/qs\"\n    export QML_IMPORT_PATH=\"$APPS_ROOT${{QML_IMPORT_PATH:+:$QML_IMPORT_PATH}}\"\nfi\n\nexec \"${{TOREN_QUICKSHELL:-quickshell}}\" -p \"$APP_QML\" \"$@\"\n"
     )
 }
 

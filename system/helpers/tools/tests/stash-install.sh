@@ -99,11 +99,11 @@ else
 fi
 check "$(cat "$work/pkexec.log")" "" "flatpak never escalated"
 
-# case 4: ASURA_STASH_KEEP=1 keeps the source after a successful install.
+# case 4: TOREN_STASH_KEEP=1 keeps the source after a successful install.
 s4="$work/stash4"; mkdir -p "$s4"
 mkdeb "$s4/keep.deb" keep
-ASURA_STASH_KEEP=1 STASH_DIR="$s4" run_stash
-present "$s4/keep.deb" "ASURA_STASH_KEEP=1 keeps the source in the stash"
+TOREN_STASH_KEEP=1 STASH_DIR="$s4" run_stash
+present "$s4/keep.deb" "TOREN_STASH_KEEP=1 keeps the source in the stash"
 
 # case 5: a failed install (polkit denied, apt error) leaves the source in place.
 s5="$work/stash5"; mkdir -p "$s5"

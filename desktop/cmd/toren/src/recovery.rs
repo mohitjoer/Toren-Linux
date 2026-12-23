@@ -95,7 +95,7 @@ pub fn print_recent_logs<W: Write>(out: &mut W) {
         }
     }
     if !found {
-        let _ = writeln!(out, "No recent ASURA log files found in ~/.local/state/toren/");
+        let _ = writeln!(out, "No recent Toren log files found in ~/.local/state/toren/");
     }
 }
 
@@ -114,11 +114,11 @@ pub fn run_recovery_menu<R: BufRead, W: Write>(r: &mut RecoveryRunner<R, W>) -> 
     loop {
         let _ = writeln!(r.out);
         let _ = writeln!(r.out, "============================================================");
-        let _ = writeln!(r.out, "                ASURA System Recovery                       ");
+        let _ = writeln!(r.out, "                Toren System Recovery                       ");
         let _ = writeln!(r.out, "============================================================");
         let _ = writeln!(r.out, "1) Run Doctor (system diagnostics & configuration drift)");
         let _ = writeln!(r.out, "2) Reset Desktop (restore defaults, back up current files)");
-        let _ = writeln!(r.out, "3) Reinstall ASURA (re-apply files for installed commit)");
+        let _ = writeln!(r.out, "3) Reinstall Toren (re-apply files for installed commit)");
         let _ = writeln!(r.out, "4) System Snapshots (list & restore Btrfs root snapshots)");
         let _ = writeln!(r.out, "5) Safe-Mode Session (start minimal recovery desktop)");
         let _ = writeln!(r.out, "6) Show Logs (inspect recent session and shell error logs)");
@@ -155,7 +155,7 @@ pub fn run_recovery_menu<R: BufRead, W: Write>(r: &mut RecoveryRunner<R, W>) -> 
                     r.out,
                     "Hyprland overrides, shell state) into a dated backup folder under"
                 );
-                let _ = writeln!(r.out, "~/.local/state/toren/backups/ and restores clean ASURA defaults.");
+                let _ = writeln!(r.out, "~/.local/state/toren/backups/ and restores clean Toren defaults.");
                 let _ = writeln!(r.out, "Nothing outside your desktop configuration is touched.");
                 if confirm(
                     &mut r.reader,
@@ -166,7 +166,7 @@ pub fn run_recovery_menu<R: BufRead, W: Write>(r: &mut RecoveryRunner<R, W>) -> 
                 }
             }
             "3" => {
-                let _ = writeln!(r.out, "\n[Option 3: Reinstall Shipped ASURA Files]");
+                let _ = writeln!(r.out, "\n[Option 3: Reinstall Shipped Toren Files]");
                 let _ = writeln!(
                     r.out,
                     "This re-applies repository files for the exact commit currently installed"
@@ -175,7 +175,7 @@ pub fn run_recovery_menu<R: BufRead, W: Write>(r: &mut RecoveryRunner<R, W>) -> 
                     r.out,
                     "to repair deleted or damaged system files, without updating newer code."
                 );
-                if confirm(&mut r.reader, &mut r.out, "Reinstall ASURA files now? [y/N]: ") {
+                if confirm(&mut r.reader, &mut r.out, "Reinstall Toren files now? [y/N]: ") {
                     (r.reinstall)();
                 }
             }

@@ -68,19 +68,19 @@ pub(crate) const OVERLAY_FILES: &[(&str, &str)] = &[
     ),
     (
         "modules/ii/overview/SearchItem.qml",
-        "renders search item subtitle and application classification with ASURA styling",
+        "renders search item subtitle and application classification with Toren styling",
     ),
     (
         "modules/ii/overview/SearchWidget.qml",
-        "configures search bar and results sizing and visual hierarchy for ASURA overview",
+        "configures search bar and results sizing and visual hierarchy for Toren overview",
     ),
     (
         "modules/ii/sidebarRight/quickToggles/androidStyle/AndroidQuickToggleButton.qml",
-        "styles quick toggle buttons with ASURA fonts and chevron indicators",
+        "styles quick toggle buttons with Toren fonts and chevron indicators",
     ),
     (
         "services/AppSearch.qml",
-        "deduplicates applications, filters removed packages, and maps ASURA desktop icon substitutions",
+        "deduplicates applications, filters removed packages, and maps Toren desktop icon substitutions",
     ),
 ];
 

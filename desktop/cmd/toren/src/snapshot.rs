@@ -13,7 +13,7 @@ pub const SNAPSHOT_USAGE: &str = r#"Usage: toren snapshot [list | create [--reas
 System snapshots: read-only Btrfs snapshots of / in /.snapshots.
 
   list                  every snapshot, newest first, with its date, why it
-                        was taken, and the ASURA commit it holds (the default)
+                        was taken, and the Toren commit it holds (the default)
   create                take one now (as root, through sudo); --reason names
                         it (default manual). The automatic kinds keep their
                         newest five; manual ones are never removed.
@@ -156,7 +156,7 @@ pub fn describe_snapshot(dir: &str, name: &str) -> String {
     let commit = applied_commit(&Path::new(dir).join(name).to_string_lossy());
     if !commit.is_empty() {
         let short = if commit.len() > 8 { &commit[..8] } else { &commit };
-        line.push_str(&format!(" (ASURA {short})"));
+        line.push_str(&format!(" (Toren {short})"));
     }
     line
 }

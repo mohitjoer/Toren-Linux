@@ -1,4 +1,4 @@
-//! `toren manual` — read the ASURA user manual.
+//! `toren manual` — read the Toren user manual.
 
 use std::fs;
 use std::io::{self, BufRead, Write};

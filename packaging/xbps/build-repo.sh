@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build ASURA's XBPS package and repository.
+# Build Toren's XBPS package and repository.
 #
 # Usage: packaging/xbps/build-repo.sh OUT_DIR STAGE_DIR
 #
@@ -10,7 +10,7 @@
 # when XBPS_SIGNING_KEY names a private key (PEM) file.
 #
 # The version is 0.1.<commits on the branch>_1, so every newer commit is a
-# newer package and xbps upgrades to it; ASURA_PKG_VERSION overrides it.
+# newer package and xbps upgrades to it; TOREN_PKG_VERSION overrides it.
 set -eu
 
 OUT_DIR=${1:?usage: build-repo.sh OUT_DIR STAGE_DIR}
@@ -19,15 +19,15 @@ STAGE=$(CDPATH='' cd -- "$STAGE" && pwd)
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 ARCH=x86_64
 
-if [ -n "${ASURA_PKG_VERSION:-}" ]; then
-	VERSION=$ASURA_PKG_VERSION
+if [ -n "${TOREN_PKG_VERSION:-}" ]; then
+	VERSION=$TOREN_PKG_VERSION
 else
 	count=$(git -C "$REPO_ROOT" rev-list --count HEAD 2>/dev/null || echo 0)
 	VERSION="0.1.$count"
 fi
 PKGVER="toren-${VERSION}_1"
 
-# The package must hold what makes a machine ASURA: refuse a stage that is
+# The package must hold what makes a machine Toren: refuse a stage that is
 # missing any of these (an apply-repo run that failed part way).
 for f in \
 	usr/bin/toren \
@@ -50,14 +50,14 @@ for f in usr/bin/toren usr/bin/toren-session usr/bin/toren-prowl usr/bin/toren-y
 done
 
 # Files another Void package owns cannot be in this one (xbps refuses the
-# install); apply-repo.sh keeps installing ASURA's copies of them.
+# install); apply-repo.sh keeps installing Toren's copies of them.
 for f in etc/nftables.conf etc/turnstile/turnstile.conf usr/bin/hyprland-dialog; do
 	rm -f "$STAGE/$f"
 done
 
 # Files under /etc are the machine's: xbps keeps a locally edited one and
 # installs the new copy beside it, instead of overwriting the edit. Service
-# scripts (/etc/sv) are ASURA's code, not configuration, and always update.
+# scripts (/etc/sv) are Toren's code, not configuration, and always update.
 conf_files=$(cd "$STAGE" && find etc -type f ! -path 'etc/sv/*' 2>/dev/null | sed 's#^#/#' | sort | tr '\n' ' ')
 
 mkdir -p "$OUT_DIR"

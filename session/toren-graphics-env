@@ -12,11 +12,11 @@
 # A value the user set wins: LIBGL_ALWAYS_SOFTWARE=0 keeps hardware rendering
 # even in a VM, and TOREN_IS_VM=1 forces the fallback.
 if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
-	if [ -n "${TOREN_IS_VM:-${ASURA_IS_VM:-}}" ] ||
+	if [ -n "${TOREN_IS_VM:-}" ] ||
 		grep -qa 'VirtualBox\|VMware\|QEMU\|KVM' /sys/class/dmi/id/product_name 2>/dev/null ||
 		grep -qa 'VirtualBox\|VMware\|QEMU\|KVM\|innotek' /sys/class/dmi/id/sys_vendor 2>/dev/null ||
 		lspci 2>/dev/null | grep -qi 'VMware\|VirtualBox\|QEMU'; then
 		export LIBGL_ALWAYS_SOFTWARE=1
-		export TOREN_IS_VM=1 ASURA_IS_VM=1
+		export TOREN_IS_VM=1
 	fi
 fi

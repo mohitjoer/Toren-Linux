@@ -688,7 +688,7 @@ done
                     }
                 }
 
-                // ── ASURA RENDERS ON ──
+                // ── Toren RENDERS ON ──
                 SettingCard {
                     width: gfxCol.colWidth
                     title: I18n.tr("TOREN RENDERS ON")

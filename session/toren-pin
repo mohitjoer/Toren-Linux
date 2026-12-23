@@ -8,7 +8,7 @@
 # A wrapper for the same reason toren-hub is one.
 set -eu
 
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 ENTRY=/usr/share/toren/shell/pin.qml
 
 if [ ! -x "$QUICKSHELL_BIN" ]; then

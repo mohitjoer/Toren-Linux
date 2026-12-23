@@ -857,7 +857,7 @@ pub fn apply_repo(repo_dir: &str, root: &str) -> Result<(), String> {
 }
 
 pub fn find_or_clone_repo(branch: &str) -> Result<String, String> {
-    if let Ok(env) = env::var("ASURA_SRC_DIR") {
+    if let Ok(env) = env::var("TOREN_SRC_DIR") {
         if !env.is_empty() && is_toren_repo(&env) {
             return Ok(env);
         }

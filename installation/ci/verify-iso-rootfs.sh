@@ -31,7 +31,7 @@ if [ -f "$SQUASH_MNT/LiveOS/rootfs.img" ]; then
 	TARGET_ROOT="$ROOTFS_MNT"
 fi
 
-echo "== Checking Hyprland, Quickshell, and ASURA binaries in rootfs ($TARGET_ROOT) =="
+echo "== Checking Hyprland, Quickshell, and Toren binaries in rootfs ($TARGET_ROOT) =="
 failed=0
 check_binary() {
 	bin="$1"

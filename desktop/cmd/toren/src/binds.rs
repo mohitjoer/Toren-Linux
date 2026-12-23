@@ -65,13 +65,13 @@ pub fn binds_catalogue(root: &str) -> Result<Catalogue, String> {
     if let Ok(catalogue) = load_catalogue(&path) {
         return Ok(catalogue);
     }
-    let override_path = std::env::var("ASURA_BINDS").unwrap_or_default();
+    let override_path = std::env::var("TOREN_BINDS").unwrap_or_default();
     if override_path.is_empty() {
         return Err(format!(
-            "the keybinding catalogue is not installed in {path}; install the toren package, or set ASURA_BINDS to the catalogue's path"
+            "the keybinding catalogue is not installed in {path}; install the toren package, or set TOREN_BINDS to the catalogue's path"
         ));
     }
-    load_catalogue(&override_path).map_err(|e| format!("ASURA_BINDS={override_path}: {e}"))
+    load_catalogue(&override_path).map_err(|e| format!("TOREN_BINDS={override_path}: {e}"))
 }
 
 pub fn toren_binds(args: &[String]) -> i32 {

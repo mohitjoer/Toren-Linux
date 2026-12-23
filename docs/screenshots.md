@@ -10,7 +10,7 @@ while the overlay is open does nothing.
 | Key                  | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
 | Print, Super+Shift+S | Start on a region, or the window under the pointer                                               |
-| Shift+Print          | Start on a whole monitor (`ASURA_SHOT_MODE=monitor`)                                             |
+| Shift+Print          | Start on a whole monitor (`TOREN_SHOT_MODE=monitor`)                                             |
 | Space, Ctrl+A        | While choosing: switch the target between region and monitor; take the monitor under the pointer |
 | Enter                | Copy and save                                                                                    |
 | Ctrl+C, Ctrl+S       | Copy only, save only                                                                             |

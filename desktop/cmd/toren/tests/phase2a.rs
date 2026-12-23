@@ -183,13 +183,13 @@ fn adopt_lifecycle_execute_verify_undo() {
     assert!(state_path.exists(), "expected state.json");
     let session_path = tmp.join("usr/share/wayland-sessions/toren.desktop");
     assert!(session_path.exists(), "expected toren.desktop");
-    let portal_path = tmp.join("usr/share/xdg-desktop-portal/asura-portals.conf");
-    assert!(portal_path.exists(), "expected asura-portals.conf");
+    let portal_path = tmp.join("usr/share/xdg-desktop-portal/toren-portals.conf");
+    assert!(portal_path.exists(), "expected toren-portals.conf");
 
     assert_eq!(run_adopt_verify(tmp.to_str().unwrap(), false), 0);
     assert_eq!(run_adopt_undo(tmp.to_str().unwrap()), 0);
     assert!(!session_path.exists(), "expected toren.desktop to be removed after undo");
-    assert!(!portal_path.exists(), "expected asura-portals.conf to be removed after undo");
+    assert!(!portal_path.exists(), "expected toren-portals.conf to be removed after undo");
     assert_eq!(fs::read_to_string(etc.join("sddm.conf")).unwrap(), orig_sddm);
     assert_eq!(fs::read_to_string(etc.join("environment")).unwrap(), orig_env);
     assert!(!state_path.exists(), "expected state.json to be removed after undo");
@@ -1111,7 +1111,7 @@ fn doctor_json_is_one_object() {
         ("XDG_DATA_HOME", home.join(".local/share").to_str().unwrap()),
         ("XDG_STATE_HOME", home.join(".local/state").to_str().unwrap()),
         ("XDG_CACHE_HOME", home.join(".cache").to_str().unwrap()),
-        ("ASURA_PLUGINS_DIR", home.join("dev").to_str().unwrap()),
+        ("TOREN_PLUGINS_DIR", home.join("dev").to_str().unwrap()),
     ]);
     let mut out = Vec::new();
     let code = doctor_json(root.to_str().unwrap(), false, &mut out);
@@ -1398,7 +1398,7 @@ fn plugin_test_env() -> (String, String) {
         ("XDG_CONFIG_HOME", root.join("config").to_str().unwrap()),
         ("XDG_STATE_HOME", root.join("state").to_str().unwrap()),
         ("XDG_CACHE_HOME", root.join("cache").to_str().unwrap()),
-        ("ASURA_PLUGINS_DIR", dev.to_str().unwrap()),
+        ("TOREN_PLUGINS_DIR", dev.to_str().unwrap()),
     ]);
     (plugin_data_root(), dev.to_string_lossy().into_owned())
 }
@@ -1495,7 +1495,7 @@ fn report_plugins_duplicate_id() {
     plugin_test_write_folder(dev1.to_str().unwrap(), "dup", PLUGIN_TEST_DESKTOP_WIDGET_MANIFEST);
     plugin_test_write_folder(dev2.to_str().unwrap(), "dup", PLUGIN_TEST_DESKTOP_WIDGET_MANIFEST);
     std::env::set_var(
-        "ASURA_PLUGINS_DIR",
+        "TOREN_PLUGINS_DIR",
         format!("{}:{}", dev1.display(), dev2.display()),
     );
     let (out, code) = capture_stdout(|| report_plugins("", false));
@@ -1541,6 +1541,16 @@ fn failing_user_services_are_named() {
 }
 
 // --- fingerprint ---
+
+#[test]
+fn a_fingerprint_block_from_before_the_rename_is_still_removed() {
+    let original = "#%PAM-1.0\nauth include system-auth\n";
+    let new = inject_pam_block(original);
+    let old = new.replace("TOREN FINGERPRINT", "ASURA FINGERPRINT");
+    assert_ne!(old, new);
+    assert_eq!(inject_pam_block(&old), old, "a second block was added");
+    assert_eq!(remove_pam_block(&old), remove_pam_block(&new));
+}
 
 #[test]
 fn inject_and_remove_pam_block() {
@@ -1864,13 +1874,13 @@ fn run_user_hooks_writes_marker_and_log() {
     write_mode(
         &hook_dir.join("01-test-hook.sh"),
         &format!(
-            "#!/bin/sh\necho \"EVENT=$ASURA_EVENT THEME=$ASURA_THEME_NAME USER=$ASURA_USER\" >> \"{}\"\n",
+            "#!/bin/sh\necho \"EVENT=$TOREN_EVENT THEME=$TOREN_THEME_NAME USER=$TOREN_USER\" >> \"{}\"\n",
             marker.display()
         ),
         0o755,
     );
     write_mode(&hook_dir.join("02-failing.sh"), "#!/bin/sh\nexit 42\n", 0o755);
-    run_user_hooks("post-theme", &[("ASURA_THEME_NAME", "cyberpunk")]);
+    run_user_hooks("post-theme", &[("TOREN_THEME_NAME", "cyberpunk")]);
     let out = fs::read_to_string(&marker).expect("hook did not write marker file");
     assert!(out.contains("EVENT=post-theme") && out.contains("THEME=cyberpunk"), "{out}");
     let log = fs::read_to_string(hooks_log_path()).expect("hooks.log not created");

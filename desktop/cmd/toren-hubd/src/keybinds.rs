@@ -191,7 +191,7 @@ mod tests {
     fn stub_catalogue(env: &mut TestEnv, catalogue: &str, store: &str) {
         let path = env.root.join("binds.json");
         fs::write(&path, catalogue).unwrap();
-        env.set("ASURA_BINDS_JSON", path.to_str().unwrap());
+        env.set("TOREN_BINDS_JSON", path.to_str().unwrap());
         let runtime = env.root.to_string_lossy().into_owned();
         env.set("XDG_RUNTIME_DIR", &runtime);
         env.unset("HYPRLAND_INSTANCE_SIGNATURE");
@@ -257,7 +257,7 @@ mod tests {
     fn test_keybinds_empty_without_catalogue() {
         let mut env = TestEnv::new();
         let missing = env.root.join("missing.json");
-        env.set("ASURA_BINDS_JSON", missing.to_str().unwrap());
+        env.set("TOREN_BINDS_JSON", missing.to_str().unwrap());
         let l = keybinds();
         assert!(l.categories.is_empty());
         let raw = serde_json::to_string(&l).unwrap();

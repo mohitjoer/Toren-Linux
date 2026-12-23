@@ -80,7 +80,7 @@ fn generated_name(name: &str) -> bool {
 
 /// The hyprland.conf the session loads.
 pub fn packaged_config_path() -> PathBuf {
-    if let Ok(p) = std::env::var("ASURA_HYPRLAND_CONFIG") {
+    if let Ok(p) = std::env::var("TOREN_HYPRLAND_CONFIG") {
         if !p.is_empty() {
             return PathBuf::from(p);
         }

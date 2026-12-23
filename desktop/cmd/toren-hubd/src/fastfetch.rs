@@ -1459,7 +1459,7 @@ mod tests {
   "modules": [
     "break",
     { "type": "title", "format": "{user-name}@{host-name}" },
-    { "type": "custom", "format": "\u001b[38;2;226;52;42m■\u001b[0m \u001b[38;2;143;135;112mASURA · A · a hand-built Arch desktop\u001b[0m" },
+    { "type": "custom", "format": "\u001b[38;2;226;52;42m■\u001b[0m \u001b[38;2;143;135;112mToren · A · a hand-built Arch desktop\u001b[0m" },
     "break",
     { "type": "custom", "format": "\u001b[38;2;226;52;42m──\u001b[0m \u001b[1;38;2;243;237;225mVITALS\u001b[0m \u001b[38;2;58;46;36m──────────\u001b[0m" },
     { "type": "cpu", "key": "CPU" },
@@ -1498,7 +1498,7 @@ mod tests {
         assert_eq!(m.logo.padding, 3);
         assert_eq!(m.accent, "226;52;42");
         let tag = row_by_kind(&m.rows, "tagline").unwrap();
-        assert_eq!(tag.text, "ASURA · A · a hand-built Arch desktop");
+        assert_eq!(tag.text, "Toren · A · a hand-built Arch desktop");
         let header = row_by_kind(&m.rows, "header").unwrap();
         assert_eq!(header.text, "VITALS");
         let cpu = row_by_kind(&m.rows, "module").unwrap();
@@ -1516,7 +1516,7 @@ mod tests {
         assert_eq!(m2.rows.len(), m.rows.len());
         assert_eq!(
             row_by_kind(&m2.rows, "tagline").unwrap().text,
-            "ASURA · A · a hand-built Arch desktop"
+            "Toren · A · a hand-built Arch desktop"
         );
         assert_eq!(row_by_kind(&m2.rows, "header").unwrap().text, "VITALS");
         let s = String::from_utf8(b).unwrap();
@@ -1526,8 +1526,8 @@ mod tests {
 
     #[test]
     fn test_build_tagline_format_matches_shipped() {
-        let got = ff_tagline_format("226;52;42", "ASURA · A · a hand-built Arch desktop");
-        let want = "\u{1b}[38;2;226;52;42m■\u{1b}[0m \u{1b}[38;2;143;135;112mASURA · A · a hand-built Arch desktop\u{1b}[0m";
+        let got = ff_tagline_format("226;52;42", "Toren · A · a hand-built Arch desktop");
+        let want = "\u{1b}[38;2;226;52;42m■\u{1b}[0m \u{1b}[38;2;143;135;112mToren · A · a hand-built Arch desktop\u{1b}[0m";
         assert_eq!(got, want);
     }
 

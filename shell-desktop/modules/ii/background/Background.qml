@@ -114,7 +114,7 @@ Variants {
             }
         }
 
-        // ASURA widgets persistence (reads widgets.json configured from Hub Settings > Widgets)
+        // Toren widgets persistence (reads widgets.json configured from Hub Settings > Widgets)
         FileView {
             id: torenWidgetsFile
             path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/widgets.json"
@@ -310,7 +310,7 @@ Variants {
                     }
                 }
 
-                // ASURA Desktop HUD Clock: Default Wallpaper Widget
+                // Toren Desktop HUD Clock: Default Wallpaper Widget
                 FadeLoader {
                     id: torenClockLoader
                     shown: torenWidgetsAdapter.clockEnabled && DisplayPrefs.showsWidgets(bgRoot.screen.name) && (!GlobalStates.screenLocked || Config.options.lock.centerClock === false)

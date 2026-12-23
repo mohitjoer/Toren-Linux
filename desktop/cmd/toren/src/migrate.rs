@@ -15,7 +15,7 @@ use crate::sys::{euid, self_path};
 pub const MIGRATE_USAGE: &str = r#"Usage: toren migrate [--system | --user] [--pending | --list | --mark-done]
 
 Runs the one-time fixes this machine has not run yet: system migrations as
-root (through sudo), then the user's. toren update runs it after applying ASURA.
+root (through sudo), then the user's. toren update runs it after applying Toren.
 
   --system     only the machine's migrations (as root)
   --user       only this user's migrations
@@ -40,14 +40,14 @@ pub struct Migration {
 
 pub fn migration_dirs(kind: &str) -> (String, String) {
     let mut tree = MIGRATIONS_DIR.to_string();
-    if let Ok(env) = env::var("ASURA_MIGRATIONS_DIR") {
+    if let Ok(env) = env::var("TOREN_MIGRATIONS_DIR") {
         if !env.is_empty() {
             tree = env;
         }
     }
     let mut state = SYSTEM_MIGRATION_STATE.to_string();
     if kind == "system" {
-        if let Ok(env) = env::var("ASURA_MIGRATION_STATE") {
+        if let Ok(env) = env::var("TOREN_MIGRATION_STATE") {
             if !env.is_empty() {
                 state = env;
             }

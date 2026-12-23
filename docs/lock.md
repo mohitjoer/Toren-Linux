@@ -80,7 +80,7 @@ shipped still.
 
 `org.toren.desktop` holds `idle-dim-seconds`, `idle-blank-seconds` and
 `idle-lock-seconds`; 0 means never. hypridle cannot read GSettings, so `toren-idle`
-reads them and exports `ASURA_IDLE_DIM`, `ASURA_IDLE_BLANK` and `ASURA_IDLE_LOCK`,
+reads them and exports `TOREN_IDLE_DIM`, `TOREN_IDLE_BLANK` and `TOREN_IDLE_LOCK`,
 leaving a variable unset for a 0. `hypridle.conf` wraps the dim, lock and
 screen-off listeners in `# hyprlang if VAR`, so an unset variable drops that stage.
 A fourth listener is not gated: at 300 seconds it runs `toren-cmd-screensaver`.

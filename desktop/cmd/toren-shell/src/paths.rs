@@ -38,7 +38,7 @@ pub fn cache_home() -> PathBuf {
 }
 
 pub fn shell_root() -> String {
-    if let Ok(d) = std::env::var("ASURA_SHELL_DIR") {
+    if let Ok(d) = std::env::var("TOREN_SHELL_DIR") {
         if !d.is_empty() {
             return d;
         }
@@ -47,7 +47,7 @@ pub fn shell_root() -> String {
 }
 
 pub fn desktop_shell_root() -> String {
-    if let Ok(d) = std::env::var("ASURA_DESKTOP_SHELL_DIR") {
+    if let Ok(d) = std::env::var("TOREN_DESKTOP_SHELL_DIR") {
         if !d.is_empty() {
             return d;
         }

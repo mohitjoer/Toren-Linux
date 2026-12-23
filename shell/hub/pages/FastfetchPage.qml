@@ -215,7 +215,7 @@ Item {
     readonly property var readyArt: pg.shippedArt.concat(pg.installedArt)
 
     readonly property var brandFiles: [
-        { "name": "ASURA", "file": "fastfetch-emblem.png" },
+        { "name": "Toren", "file": "fastfetch-emblem.png" },
         { "name": "MARK", "file": "logo-mark.png" }
     ]
     Process {

@@ -556,8 +556,6 @@ if [ "$ENCRYPT_DISK" -eq 1 ]; then
 		LUKS_PASS=$(head -n 1 "$CFG_LUKS_PASS_FILE" | tr -d '\r\n')
 	elif [ -n "${TOREN_LUKS_PASSPHRASE_FILE:-}" ] && [ -f "$TOREN_LUKS_PASSPHRASE_FILE" ]; then
 		LUKS_PASS=$(head -n 1 "$TOREN_LUKS_PASSPHRASE_FILE" | tr -d '\r\n')
-	elif [ -n "${ASURA_LUKS_PASSPHRASE_FILE:-}" ] && [ -f "$ASURA_LUKS_PASSPHRASE_FILE" ]; then
-		LUKS_PASS=$(head -n 1 "$ASURA_LUKS_PASSPHRASE_FILE" | tr -d '\r\n')
 	fi
 
 	if [ -z "$LUKS_PASS" ]; then

@@ -627,7 +627,7 @@ pub fn start_polkit(d: &Daemon) {
     let publish: toren_shell_p2b_dbus::PublishFn = Arc::new(move |f| topic.publish(f));
     let agent = Arc::new(pk::PolkitAgent::new(Some(publish), Arc::new(pk::PasswdLookup)));
     let plan = pk::start_polkit(
-        std::env::var("ASURA_POLKIT_AGENT").ok().as_deref(),
+        std::env::var("TOREN_POLKIT_AGENT").ok().as_deref(),
         Path::new(pk::DEFAULT_HELPER_PATH).exists(),
     );
     if plan.register_agent {

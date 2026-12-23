@@ -223,8 +223,8 @@ sudo toren install --config /path/to/toren-answer.yaml
 
 `toren adopt` (`desktop/cmd/toren/adopt.go`) turns an existing Void Linux glibc x86_64 system
 into a Toren session in place. It does not repartition and it does not replace the kernel.
-It writes `/usr/share/wayland-sessions/toren.desktop` (`Name=Toren`, `DesktopNames=ASURA:Hyprland`)
-and `/usr/share/xdg-desktop-portal/asura-portals.conf`, then runs `apply-repo.sh` when that
+It writes `/usr/share/wayland-sessions/toren.desktop` (`Name=Toren`, `DesktopNames=Toren:Hyprland`)
+and `/usr/share/xdg-desktop-portal/toren-portals.conf`, then runs `apply-repo.sh` when that
 script is at `/usr/share/toren/installation/apply-repo.sh` or at `installation/apply-repo.sh`
 in the current directory.
 
@@ -260,7 +260,7 @@ sudo toren adopt --undo
   `restore.sh` there before it creates the session files. `/etc/toren/adopt/state.json` is written
   when adoption finishes. `sudo toren adopt --undo` removes the files it created
   (`/usr/share/wayland-sessions/toren.desktop` and
-  `/usr/share/xdg-desktop-portal/asura-portals.conf`), copies the backed-up files back, and
+  `/usr/share/xdg-desktop-portal/toren-portals.conf`), copies the backed-up files back, and
   deletes `state.json`. `restore.sh` in that backup directory does the same rollback without
   the `toren` binary. `--prune` only prints whichever of `/etc/gdm`, `/etc/lightdm`, and
   `/usr/share/xsessions` exist.

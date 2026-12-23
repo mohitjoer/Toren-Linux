@@ -25,7 +25,7 @@ RippleButton {
             anchors.centerIn: parent
             spacing: 8
 
-            // ASURA OS Desktop Preview
+            // Toren Linux Desktop Preview
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
                 implicitWidth: 260

@@ -69,7 +69,7 @@ fi
 
 # Keep a readable log of the current greeter attempt so diagnostics do not
 # require root access to /var/log/socklog/.
-GREETER_LOG="${ASURA_GREETER_LOG:-}"
+GREETER_LOG="${TOREN_GREETER_LOG:-}"
 if [ -z "$GREETER_LOG" ]; then
     if [ -d /var/lib/_greeter ] && [ -w /var/lib/_greeter ]; then
         GREETER_LOG=/var/lib/_greeter/greeter.log
@@ -110,9 +110,9 @@ glog() {
 # directory and both name /usr/share/toren/session explicitly for that reason.
 PREFIX=/usr/share/toren
 SHELL_DIR="$PREFIX/greeter"
-SHELL_ENTRY=${ASURA_GREETER_ENTRY:-$SHELL_DIR/shell.qml}
-WESTON_BIN=${ASURA_WESTON:-weston}
-MODETEST=${ASURA_MODETEST:-modetest}
+SHELL_ENTRY=${TOREN_GREETER_ENTRY:-$SHELL_DIR/shell.qml}
+WESTON_BIN=${TOREN_WESTON:-weston}
+MODETEST=${TOREN_MODETEST:-modetest}
 # The surface asks this tool for the accounts, the sessions and the greetd
 # bridge. Name it absolutely: the greeter's PATH is PAM's, not a user's.
 TOREN_BIN=${TOREN_BIN:-/usr/bin/toren}
@@ -124,8 +124,8 @@ export TOREN_BIN
 # install that did not, leaves the seatd socket unwritable; fall back to
 # logind, where greetd's PAM session is registered, so Weston can still open
 # DRM.
-SEATD_SOCK=${ASURA_SEATD_SOCK:-/run/seatd.sock}
-ELOGIND_DIR=${ASURA_ELOGIND_DIR:-/run/elogind}
+SEATD_SOCK=${TOREN_SEATD_SOCK:-/run/seatd.sock}
+ELOGIND_DIR=${TOREN_ELOGIND_DIR:-/run/elogind}
 # runit starts greetd and seatd together, so the socket can be a moment late.
 # Waiting is cheaper than a login screen that cannot open DRM.
 if [ ! -S "$SEATD_SOCK" ] && [ -d /etc/sv/seatd ]; then
@@ -147,7 +147,7 @@ fi
 # Wait briefly for DRM devices to finish probing and prefer the integrated GPU
 # on hybrid-GPU systems so Weston does not pick simpledrm or an unconfigured
 # discrete NVIDIA node.
-DRM_SYSFS=${ASURA_DRM_SYSFS:-}
+DRM_SYSFS=${TOREN_DRM_SYSFS:-}
 if [ -z "$DRM_SYSFS" ]; then
     case "$WESTON_BIN" in
         weston|/usr/bin/weston) [ -d /sys/class/drm ] && DRM_SYSFS=/sys/class/drm ;;
@@ -206,7 +206,7 @@ fi
 
 # Match toren-session in VMs so Weston does not stall on broken VM 3D acceleration.
 if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
-    if [ -n "${ASURA_IS_VM:-}" ] || \
+    if [ -n "${TOREN_IS_VM:-}" ] || \
        grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
        grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
        lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
@@ -222,7 +222,7 @@ fi
 # signals it, which an unprivileged user may not do, so ping reports "not
 # running" and the splash is left on the framebuffer. /run/plymouth/pid is
 # world-readable while the daemon runs, so gate on that and pgrep instead.
-PLYMOUTH_PID=${ASURA_PLYMOUTH_PID:-/run/plymouth/pid}
+PLYMOUTH_PID=${TOREN_PLYMOUTH_PID:-/run/plymouth/pid}
 if command -v plymouth >/dev/null 2>&1 && { [ -s "$PLYMOUTH_PID" ] || pgrep -x plymouthd >/dev/null 2>&1; }; then
     sudo -n plymouth deactivate 2>/dev/null || true
     # Leave the logo up until Weston draws, rather than dropping to the console.
@@ -267,7 +267,7 @@ EOF
 # Weston's built-in US map and a password with a non-US key cannot be typed.
 # Ubuntu records the layout in /etc/default/keyboard. A missing file or an empty
 # layout leaves Weston on its default, which still logs in.
-KEYBOARD=${ASURA_KEYBOARD:-/etc/default/keyboard}
+KEYBOARD=${TOREN_KEYBOARD:-/etc/default/keyboard}
 xkb() { sed -n "s/^XKB$1=\"\(.*\)\"/\1/p" "$KEYBOARD" 2>/dev/null | head -n 1; }
 layout=$(xkb LAYOUT)
 if [ -n "$layout" ]; then
@@ -359,7 +359,7 @@ fi
 # The path is written unconditionally: a missing quickshell is the package's
 # problem, and Weston still starts, so the greeter comes up as a visible kiosk
 # with nothing in it rather than as a machine that will not boot.
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 
 # By default the login wallpaper follows the desktop wallpaper of the last
 # account used. `follow` is one of the exact commands sudoers grants _greeter
@@ -447,7 +447,7 @@ if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ]; then
     fi
 fi
 
-AGREETY_BIN=${ASURA_AGREETY:-}
+AGREETY_BIN=${TOREN_AGREETY:-}
 if [ -z "$AGREETY_BIN" ]; then
     case "$WESTON_BIN" in
         weston|/usr/bin/weston)

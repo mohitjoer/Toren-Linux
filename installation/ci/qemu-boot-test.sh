@@ -8,12 +8,12 @@
 #
 # Without /dev/kvm the boot runs in software emulation and can be too slow to
 # reach the markers in time, so a missed boot is only a notice. Set
-# ASURA_BOOT_STRICT=1 (release.yml does) to fail in that case too.
+# TOREN_BOOT_STRICT=1 (release.yml does) to fail in that case too.
 set -eu
 
 iso=${1:?usage: qemu-boot-test.sh ISO OUTDIR}
 OUT=${2:?usage: qemu-boot-test.sh ISO OUTDIR}
-STRICT=${ASURA_BOOT_STRICT:-0}
+STRICT=${TOREN_BOOT_STRICT:-0}
 
 mkdir -p "$OUT"
 SERIAL_LOG="$OUT/serial.log"
@@ -103,5 +103,5 @@ if [ "$BOOT_DETECTED" -eq 0 ]; then
 		echo "::error::QEMU boot test did not detect a boot sequence within the timeout" >&2
 		exit 1
 	fi
-	echo "Notice: no boot sequence detected in software emulation without /dev/kvm; not failing (ASURA_BOOT_STRICT=0)."
+	echo "Notice: no boot sequence detected in software emulation without /dev/kvm; not failing (TOREN_BOOT_STRICT=0)."
 fi

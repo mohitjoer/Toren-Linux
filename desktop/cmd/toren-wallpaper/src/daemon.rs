@@ -146,7 +146,7 @@ fn run_refuses_while_daemon_live(){
     let _config=crate::TestEnv::set("XDG_CONFIG_HOME",root.join("config"));
     let _cache=crate::TestEnv::set("XDG_CACHE_HOME",root.join("cache"));
     let _state=crate::TestEnv::set("XDG_STATE_HOME",root.join("state"));
-    let _headless=crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","1");
+    let _headless=crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","1");
     let sock=config::socket_path();
     let listener=UnixListener::bind(&sock).unwrap();
     let mut c=Config::default();
@@ -177,8 +177,8 @@ fn rotation_rpcs_emit_events_and_track_services(){
         crate::TestEnv::set("XDG_STATE_HOME",root.join("state")),
         crate::TestEnv::set("XDG_CONFIG_HOME",root.join("config")),
         crate::TestEnv::set("XDG_CACHE_HOME",root.join("cache")),
-        crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","1"),
-        crate::TestEnv::set("ASURA_WALLPAPER_WALL_CONFIG",&wall_cfg),
+        crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","1"),
+        crate::TestEnv::set("TOREN_WALLPAPER_WALL_CONFIG",&wall_cfg),
     ];
     let mut cfg=Config::default();
     cfg.paths.cache=root.join("cache").display().to_string();
@@ -239,7 +239,7 @@ fn playlist_rpcs_broadcast_changed_and_stop_timers(){
         crate::TestEnv::set("XDG_STATE_HOME",root.join("state")),
         crate::TestEnv::set("XDG_CONFIG_HOME",root.join("config")),
         crate::TestEnv::set("XDG_CACHE_HOME",root.join("cache")),
-        crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","1"),
+        crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","1"),
     ];
     let mut cfg=Config::default();
     cfg.paths.cache=root.join("cache").display().to_string();

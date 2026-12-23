@@ -658,7 +658,7 @@ pub fn hold_daemon_lock(path: &Path) -> Result<File, String> {
 }
 
 pub fn reload_cover_path() -> PathBuf {
-    let dir = std::env::var("ASURA_SHELL_DIR").unwrap_or_default();
+    let dir = std::env::var("TOREN_SHELL_DIR").unwrap_or_default();
     if !dir.is_empty() {
         return PathBuf::from(dir).join("scripts").join("toren-reload-cover");
     }

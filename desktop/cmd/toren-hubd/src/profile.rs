@@ -144,7 +144,7 @@ mod tests {
     use crate::testutil::TestEnv;
     use std::fs;
 
-    const SAMPLE_PROFILE: &str = r#"{"preset":"full","heroSide":"right","hero":{"kind":"custom","source":"hero.png","focalX":0.5,"focalY":0.4,"zoom":1,"invert":false},"text":{"name":"Nero","tagline":"ASURA"},"vitals":["core","gpu"]}"#;
+    const SAMPLE_PROFILE: &str = r#"{"preset":"full","heroSide":"right","hero":{"kind":"custom","source":"hero.png","focalX":0.5,"focalY":0.4,"zoom":1,"invert":false},"text":{"name":"Nero","tagline":"Toren"},"vitals":["core","gpu"]}"#;
     const SAMPLE_HERO: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02, 0xff, 0xfe];
 
     #[test]

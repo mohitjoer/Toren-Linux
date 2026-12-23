@@ -56,11 +56,6 @@ pub fn plugin_builtin_root() -> String {
             return dir;
         }
     }
-    if let Ok(dir) = env::var("ASURA_BUILTIN_PLUGINS_DIR") {
-        if !dir.is_empty() {
-            return dir;
-        }
-    }
     if Path::new("/usr/share/toren/shell-desktop/plugins").is_dir() {
         return "/usr/share/toren/shell-desktop/plugins".into();
     }

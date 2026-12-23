@@ -1,11 +1,11 @@
-//! `toren menu` — open the ASURA "do everything" menu.
+//! `toren menu` — open the Toren "do everything" menu.
 
 use crate::helpers::{EXIT_OK, EXIT_USAGE};
 use crate::ipc::toren_ipc;
 
 pub const MENU_USAGE: &str = r#"Usage: toren menu
 
-Opens the ASURA "do everything" menu in the desktop shell over IPC.
+Opens the Toren "do everything" menu in the desktop shell over IPC.
 "#;
 
 pub fn toren_menu(args: &[String]) -> i32 {

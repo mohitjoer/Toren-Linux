@@ -127,12 +127,12 @@ mod tests {
     #[test]
     fn snapshot_lines_split_into_date_and_reason() {
         let s = parse_snapshot(
-            "  pre-update-20261223-130055       2026-12-23 13:00 before a system update (ASURA 7a4dc19c)",
+            "  pre-update-20261223-130055       2026-12-23 13:00 before a system update (Toren 7a4dc19c)",
         )
         .unwrap();
         assert_eq!(s.id, "pre-update-20261223-130055");
         assert_eq!(s.date, "2026-12-23 13:00");
-        assert_eq!(s.reason, "before a system update (ASURA 7a4dc19c)");
+        assert_eq!(s.reason, "before a system update (Toren 7a4dc19c)");
         assert_eq!(parse_snapshot("manual 2026-12-16 15:57").unwrap().reason, "");
         assert!(parse_snapshot("No snapshots yet.").is_none());
         assert!(parse_snapshot("").is_none());

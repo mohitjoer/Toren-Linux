@@ -221,12 +221,12 @@ pub struct PowerProfilesPaths {
 
 impl PowerProfilesPaths {
     pub fn from_env() -> Self {
-        let game_mode_file = std::env::var("ASURA_GAMEMODE_PROFILE_FILE")
+        let game_mode_file = std::env::var("TOREN_GAMEMODE_PROFILE_FILE")
             .ok()
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| {
-                std::env::var("ASURA_STATE_PATH")
+                std::env::var("TOREN_STATE_PATH")
                     .ok()
                     .filter(|v| !v.is_empty())
                     .map(|d| PathBuf::from(d).join("game-mode.profile"))
@@ -293,12 +293,12 @@ pub fn power_config_path() -> Option<PathBuf> {
 }
 
 pub fn game_mode_profile_path() -> PathBuf {
-    if let Ok(f) = std::env::var("ASURA_GAMEMODE_PROFILE_FILE") {
+    if let Ok(f) = std::env::var("TOREN_GAMEMODE_PROFILE_FILE") {
         if !f.is_empty() {
             return PathBuf::from(f);
         }
     }
-    match std::env::var("ASURA_STATE_PATH") {
+    match std::env::var("TOREN_STATE_PATH") {
         Ok(dir) if !dir.is_empty() => PathBuf::from(dir).join("game-mode.profile"),
         _ => state_dir().join("toren").join("game-mode.profile"),
     }

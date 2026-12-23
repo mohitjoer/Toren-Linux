@@ -76,7 +76,7 @@ ShellRoot {
 
     property var overlays: []
 
-    readonly property string mode: Quickshell.env("ASURA_SHOT_MODE") === "monitor" ? "monitor" : "region"
+    readonly property string mode: Quickshell.env("TOREN_SHOT_MODE") === "monitor" ? "monitor" : "region"
     // The hover target starts from the launch mode and Space cycles it, so one
     // keybind reaches a region or a whole monitor; over a region it also snaps to
     // the window under the pointer wherever the compositor reports window geometry

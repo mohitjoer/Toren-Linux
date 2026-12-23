@@ -82,7 +82,7 @@ pub mod wm;
 use crate::helpers::{applied_commit, or_unknown, EXIT_FAIL, EXIT_OK, EXIT_USAGE, VERSION};
 
 const EXTRA_COMMANDS: &[(&str, &str)] = &[
-    ("adopt", "adopt ASURA shell on existing Void Linux glibc installation"),
+    ("adopt", "adopt Toren shell on existing Void Linux glibc installation"),
     ("app", "scaffold and remove user desktop apps"),
     ("brightness", "screen and keyboard backlight, with no group to join"),
     ("bundle", "install a curated set of apps: gaming, dev, editors, apps, creative, office"),

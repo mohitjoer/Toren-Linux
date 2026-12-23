@@ -233,8 +233,8 @@ fn pamblock_usage() {
 fn migration_sandbox() -> (PathBuf, PathBuf, PathBuf, PathBuf) {
     let base = tempdir();
     let tree = base.join("migrations");
-    std::env::set_var("ASURA_MIGRATIONS_DIR", &tree);
-    std::env::set_var("ASURA_MIGRATION_STATE", base.join("var/migrations"));
+    std::env::set_var("TOREN_MIGRATIONS_DIR", &tree);
+    std::env::set_var("TOREN_MIGRATION_STATE", base.join("var/migrations"));
     std::env::set_var("XDG_STATE_HOME", base.join("state"));
     for k in ["system", "user"] {
         fs::create_dir_all(tree.join(k)).unwrap();
@@ -466,10 +466,10 @@ fn mirror_set_writes_the_file_and_reset_removes_it() {
     reset_seams();
     let dir = tempdir();
     let conf = dir.join("00-toren-mirror.conf");
-    let asura = dir.join("toren.conf");
-    set_mirror_paths(conf.to_str().unwrap(), asura.to_str().unwrap());
+    let toren = dir.join("toren.conf");
+    set_mirror_paths(conf.to_str().unwrap(), toren.to_str().unwrap());
     set_mirror_write(Some(mirror_write_file));
-    fs::write(&asura, "repository=https://repo-fastly.voidlinux.org/current\n").unwrap();
+    fs::write(&toren, "repository=https://repo-fastly.voidlinux.org/current\n").unwrap();
     assert_eq!(current_mirror(), "https://repo-fastly.voidlinux.org");
     assert_eq!(toren_mirror(&s(&["set", "de"])), EXIT_OK);
     assert_eq!(current_mirror(), "https://repo-de.voidlinux.org");
@@ -1069,7 +1069,7 @@ fn recovery_menu_choices() {
         ("1\ny\n7\n", "doctor", "[Option 1: System Doctor]"),
         ("1\nn\n7\n", "", "[Option 1: System Doctor]"),
         ("2\ny\n7\n", "reset", "[Option 2: Reset Desktop Configuration]"),
-        ("3\ny\n7\n", "reinstall", "[Option 3: Reinstall Shipped ASURA Files]"),
+        ("3\ny\n7\n", "reinstall", "[Option 3: Reinstall Shipped Toren Files]"),
         ("4\ny\n7\n", "rollback", "[Option 4: System Snapshots]"),
         ("5\ny\n7\n", "safemode", "[Option 5: Safe-Mode Session]"),
         ("6\ny\n7\n", "logs", "[Option 6: View System & Session Logs]"),
@@ -1653,7 +1653,7 @@ fn snapshots_list_newest_first_across_kinds() {
 }
 
 #[test]
-fn describe_snapshot_says_when_why_and_which_asura() {
+fn describe_snapshot_says_when_why_and_which_toren() {
     let dir = tempdir();
     let name = "pre-install-20261115-090000";
     let commit_file = dir.join(name).join("usr/share/toren/applied-commit");
@@ -1663,7 +1663,7 @@ fn describe_snapshot_says_when_why_and_which_asura() {
         name,
         "2026-11-15 09:00",
         "before installing or removing packages",
-        "(ASURA 01234567)",
+        "(Toren 01234567)",
     ] {
         assert!(line.contains(want), "{line:?} lacks {want:?}");
     }
@@ -1717,10 +1717,10 @@ fn find_or_clone_repo_from_env() {
     let tmp = tempdir();
     fs::create_dir(tmp.join(".git")).unwrap();
     fs::create_dir_all(tmp.join("shell/hub")).unwrap();
-    std::env::set_var("ASURA_SRC_DIR", &tmp);
+    std::env::set_var("TOREN_SRC_DIR", &tmp);
     let repo = find_or_clone_repo("main").unwrap();
     assert_eq!(repo, tmp.to_string_lossy());
-    std::env::remove_var("ASURA_SRC_DIR");
+    std::env::remove_var("TOREN_SRC_DIR");
 }
 
 #[test]

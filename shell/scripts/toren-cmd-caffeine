@@ -12,10 +12,10 @@
 
 set -euo pipefail
 
-state_dir="${ASURA_STATE_PATH:-${XDG_STATE_HOME:-$HOME/.local/state}/toren}"
-state_file="${ASURA_CAFFEINE_STATE_FILE:-$state_dir/caffeine.enabled}"
-lock_file="${ASURA_CAFFEINE_LOCK_FILE:-${XDG_RUNTIME_DIR:-/tmp}/toren-caffeine.lock}"
-unit_name="${ASURA_CAFFEINE_UNIT_NAME:-toren-caffeine-inhibit}"
+state_dir="${TOREN_STATE_PATH:-${XDG_STATE_HOME:-$HOME/.local/state}/toren}"
+state_file="${TOREN_CAFFEINE_STATE_FILE:-$state_dir/caffeine.enabled}"
+lock_file="${TOREN_CAFFEINE_LOCK_FILE:-${XDG_RUNTIME_DIR:-/tmp}/toren-caffeine.lock}"
+unit_name="${TOREN_CAFFEINE_UNIT_NAME:-toren-caffeine-inhibit}"
 
 inhibit_pattern="[z]enith-caffeine-inhibit"
 desired_inhibit_pattern="(^|/)systemd-inhibit --what=idle:sleep --who=Toren .*Toren caffeine mode"

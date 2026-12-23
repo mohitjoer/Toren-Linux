@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 
 // Toren: One resource readout,
-// in the professional style of the ASURA bar: a short label ("CPU"), the
+// in the professional style of the Toren bar: a short label ("CPU"), the
 // percentage in tabular figures, and a thin usage bar under them that turns
 // the error colour past the warning threshold. Same properties as the original
 // (iconName, percentage, warningThreshold, shown), so the vertical bar keeps

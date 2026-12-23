@@ -25,7 +25,7 @@ OUT_ENCRYPT="$TMP_DIR/out_encrypt.txt"
 PASS_FILE="$TMP_DIR/passphrase.txt"
 printf "testpassphrase123\n" > "$PASS_FILE"
 
-TOREN_LUKS_PASSPHRASE_FILE="$PASS_FILE" ASURA_LUKS_PASSPHRASE_FILE="$PASS_FILE" sh "$INSTALLER" --dry-run --encrypt /dev/sda <<'EOF' > "$OUT_ENCRYPT" 2>&1
+TOREN_LUKS_PASSPHRASE_FILE="$PASS_FILE" sh "$INSTALLER" --dry-run --encrypt /dev/sda <<'EOF' > "$OUT_ENCRYPT" 2>&1
 1
 test-host
 test-user

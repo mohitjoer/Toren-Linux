@@ -73,8 +73,7 @@ fn has_skill_dir(root: &Path, name: &str) -> bool {
 }
 
 pub fn resolve_skills_root() -> Result<PathBuf, String> {
-    for key in ["TOREN_SKILLS_DIR", "ASURA_SKILLS_DIR"] {
-        let Some(value) = env::var_os(key).filter(|value| !value.is_empty()) else { continue };
+    if let Some(value) = env::var_os("TOREN_SKILLS_DIR").filter(|value| !value.is_empty()) {
         let root = PathBuf::from(value);
         if has_skill_dir(&root, "toren") {
             return Ok(root);

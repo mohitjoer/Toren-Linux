@@ -8,11 +8,11 @@
 # cover on `reload-cover.qml` at that tree's root and finds the entry from its
 # own location; copying it into /usr/bin would leave it with no tree beside it.
 #
-# ASURA_SHELL_DIR names a checkout's `shell/` directory, for running the
+# TOREN_SHELL_DIR names a checkout's `shell/` directory, for running the
 # desktop from source. Unset, the packaged tree is the one.
 set -eu
 
-SHELL_DIR="${ASURA_SHELL_DIR:-/usr/share/toren/shell}"
+SHELL_DIR="${TOREN_SHELL_DIR:-/usr/share/toren/shell}"
 SCRIPT="$SHELL_DIR/scripts/toren-reload-cover"
 
 if [ ! -x "$SCRIPT" ]; then

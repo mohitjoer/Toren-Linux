@@ -62,7 +62,7 @@ Singleton {
         );
     }
 
-    // ASURA: the grab is armed a moment after something opens, once its
+    // Toren: the grab is armed a moment after something opens, once its
     // window is on screen. Armed in the same instant the window was made
     // visible, Hyprland 0.49 can clear the grab at once, and the original then closed
     // the panel it had just opened (the sidebars, the wallpaper picker). A

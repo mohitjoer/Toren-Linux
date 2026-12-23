@@ -335,7 +335,7 @@ pub fn load_catalog(path: &Path) -> Result<Vec<CatalogWidget>, String> {
 }
 
 fn plugins_place_tool() -> String {
-    if let Ok(d) = std::env::var("ASURA_SHELL_DIR") {
+    if let Ok(d) = std::env::var("TOREN_SHELL_DIR") {
         if !d.is_empty() {
             return PathBuf::from(d)
                 .join("plugins")
@@ -349,7 +349,7 @@ fn plugins_place_tool() -> String {
 
 pub fn load_installed_plugins() -> Vec<PluginInfo> {
     let mut dirs = Vec::new();
-    if let Ok(pd) = std::env::var("ASURA_PLUGINS_DIR") {
+    if let Ok(pd) = std::env::var("TOREN_PLUGINS_DIR") {
         for d in pd.split(':') {
             if !d.is_empty() {
                 dirs.push(PathBuf::from(d));
@@ -1628,10 +1628,10 @@ mod tests {
     fn bar_test_daemon() -> (Daemon, EnvGuard, PathBuf) {
         let root = temp_dir();
         let mut env = EnvGuard::new();
-        env.set("ASURA_SHELL_DIR", &root);
+        env.set("TOREN_SHELL_DIR", &root);
         env.set("XDG_CONFIG_HOME", root.join("config"));
         env.set("XDG_DATA_HOME", root.join("data"));
-        env.set("ASURA_PLUGINS_DIR", "");
+        env.set("TOREN_PLUGINS_DIR", "");
         let cat = root.join("modules/bar/barstyles/qsbar/core/widgets.json");
         fs::create_dir_all(cat.parent().unwrap()).unwrap();
         fs::write(&cat, CATALOGUE_FIXTURE).unwrap();
@@ -1722,7 +1722,7 @@ mod tests {
 			"options":[{"value":"red","label":"Red"},{"value":"blue","label":"Blue"}],"default":"red"}]}}"#,
         )
         .unwrap();
-        env.set("ASURA_PLUGINS_DIR", &plugins_dir);
+        env.set("TOREN_PLUGINS_DIR", &plugins_dir);
         let pj = root.join("config").join("toren");
         fs::create_dir_all(&pj).unwrap();
         fs::write(

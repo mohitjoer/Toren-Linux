@@ -19,7 +19,7 @@ URL="http://localhost:${PORT}/"
 
 emit() { printf '%s\t%s\n' "$1" "${2:-}"; }
 
-HELPER="${ASURA_DOCKER_HELPER:-toren-docker}"
+HELPER="${TOREN_DOCKER_HELPER:-toren-docker}"
 
 # Two ways to reach docker. Directly, when this session already has access (the
 # user is in the docker group and the daemon is up), or through toren-docker,

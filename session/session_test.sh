@@ -97,8 +97,8 @@ run_session() {
         XDG_STATE_HOME="$WORK/state" \
         XDG_CONFIG_HOME="$WORK/config" \
         XDG_SESSION_ID="test-session" \
-        ASURA_COMPOSITOR="$WORK/compositor" \
-        ASURA_PLYMOUTH_PID="$WORK/plymouth.pid" \
+        TOREN_COMPOSITOR="$WORK/compositor" \
+        TOREN_PLYMOUTH_PID="$WORK/plymouth.pid" \
         PLYMOUTH_MARKER="$WORK/plymouth-running" \
         PLYMOUTH_LOG="$WORK/plymouth.log" \
         SUDO_LOG="$WORK/sudo.log" \
@@ -137,8 +137,8 @@ check "the user's compositor configuration is created" $?
 
 # The session identity is shared by the desktop entry, environment, and portal
 # preference filename. Keep the exact value in one assertion chain.
-grep -qx 'XDG_CURRENT_DESKTOP=ASURA' "$WORK/seen.env"
-check "XDG_CURRENT_DESKTOP is ASURA" $?
+grep -qx 'XDG_CURRENT_DESKTOP=Toren' "$WORK/seen.env"
+check "XDG_CURRENT_DESKTOP is Toren" $?
 
 grep -qx 'XDG_SESSION_DESKTOP=toren' "$WORK/seen.env"
 check "XDG_SESSION_DESKTOP is toren, lower-case" $?
@@ -151,8 +151,8 @@ check "XDG_SESSION_TYPE is wayland" $?
 
 # End-to-end portal parity: the login entry, session environment, preference
 # file, and image packages must describe the same backend graph.
-grep -qx 'DesktopNames=ASURA' "$REPO_ROOT/session/toren.desktop"
-check "the desktop entry advertises ASURA" $?
+grep -qx 'DesktopNames=Toren' "$REPO_ROOT/session/toren.desktop"
+check "the desktop entry advertises Toren" $?
 
 for mapping in \
     'org.freedesktop.impl.portal.ScreenCast=hyprland;' \
@@ -160,7 +160,7 @@ for mapping in \
     'org.freedesktop.impl.portal.FileChooser=gtk;' \
     'org.freedesktop.impl.portal.Access=gtk;' \
     'org.freedesktop.impl.portal.Secret=gnome-keyring;'; do
-    grep -qx "$mapping" "$REPO_ROOT/session/asura-portals.conf"
+    grep -qx "$mapping" "$REPO_ROOT/session/toren-portals.conf"
     check "portal mapping $mapping" $?
 done
 
@@ -199,11 +199,11 @@ fi
 # ------------------------------------------------ the overlay is actually read
 echo "--- checking that the overlay is sourced when it exists"
 mkdir -p "$WORK/config/toren/session"
-printf 'export ASURA_OVERLAY_WAS_READ=yes\n' \
+printf 'export TOREN_OVERLAY_WAS_READ=yes\n' \
     > "$WORK/config/toren/session/toren-session.env"
 rm -f "$WORK/seen.env"
 run_session
-grep -qx 'ASURA_OVERLAY_WAS_READ=yes' "$WORK/seen.env"
+grep -qx 'TOREN_OVERLAY_WAS_READ=yes' "$WORK/seen.env"
 check "the user's session overlay is sourced" $?
 
 # An overlay that fails must fail loudly rather than being swallowed.
@@ -264,8 +264,8 @@ env -i \
     XDG_CONFIG_HOME="$WORK/config" \
     XDG_RUNTIME_DIR="$WORK/rt" \
     XDG_SESSION_ID="test-session" \
-    ASURA_COMPOSITOR="$WORK/compositor" \
-    ASURA_PLYMOUTH_PID="$WORK/plymouth.pid" \
+    TOREN_COMPOSITOR="$WORK/compositor" \
+    TOREN_PLYMOUTH_PID="$WORK/plymouth.pid" \
     PLYMOUTH_MARKER="$WORK/plymouth-running" \
     PLYMOUTH_LOG="$WORK/plymouth.log" \
     SUDO_LOG="$WORK/sudo.log" \
@@ -444,14 +444,14 @@ fi
 # ------------------------------------------------------------- the settings app
 #
 # toren-hub lives in this directory and has no test of its own, and the one
-# thing it exists to do is export ASURA_SCHEMA_DIR — which settingsCatalogue
+# thing it exists to do is export TOREN_SCHEMA_DIR — which settingsCatalogue
 # reads. It pointed at $PREFIX/schemas, a directory the package never creates,
 # so the wrapper set an override onto a path that resolves nowhere, and the Hub
 # started against an empty settings catalogue.
 #
 # The two paths are written in two places, which is exactly how they came
 # apart, so they are compared rather than trusted.
-hub_schema=$(grep -o 'ASURA_SCHEMA_DIR:-[^}]*' "$REPO_ROOT/session/toren-hub" |
+hub_schema=$(grep -o 'TOREN_SCHEMA_DIR:-[^}]*' "$REPO_ROOT/session/toren-hub" |
     sed 's/.*:-//')
 tool_schema=$(grep -o 'const SETTINGS_DIR: &str = "[^"]*"' "$REPO_ROOT/desktop/cmd/toren/src/config.rs" | sed 's/.*"\(.*\)"/\1/')
 rc=0

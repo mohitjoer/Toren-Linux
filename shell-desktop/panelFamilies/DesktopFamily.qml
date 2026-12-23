@@ -1,5 +1,5 @@
 // Toren: The desktop's panels without
-// the left sidebar (its AI chat and anime browser are not part of ASURA).
+// the left sidebar (its AI chat and anime browser are not part of Toren).
 import QtQuick
 import Quickshell
 

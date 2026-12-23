@@ -2,7 +2,7 @@
 # Toren Linux interactive GUI installer launcher.
 set -eu
 
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 ENTRY=/usr/share/toren/shell/installer.qml
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/toren-installer-ui.lock"
 

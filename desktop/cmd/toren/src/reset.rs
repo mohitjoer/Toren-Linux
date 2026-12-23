@@ -136,7 +136,7 @@ fn reset_desktop_config(root: &str, paths: &Paths) -> i32 {
         eprintln!("toren reset: {err}");
     }
     println!("desktop configuration backed up to {}", backup_dir.display());
-    println!("desktop configuration reset to ASURA defaults");
+    println!("desktop configuration reset to Toren defaults");
     EXIT_OK
 }
 

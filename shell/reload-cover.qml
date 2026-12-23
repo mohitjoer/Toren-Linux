@@ -33,7 +33,7 @@ import "reload-cover"
 ShellRoot {
     id: root
 
-    readonly property string token: Quickshell.env("ASURA_RELOAD_COVER_TOKEN") || ""
+    readonly property string token: Quickshell.env("TOREN_RELOAD_COVER_TOKEN") || ""
     property string phase: "closing"
     property bool startClose: false
     property bool finishQueued: false

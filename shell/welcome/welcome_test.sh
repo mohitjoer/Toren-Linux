@@ -7,7 +7,7 @@ WRAPPER="$(cd "$(dirname "$0")/../.." && pwd)/session/toren-welcome"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export XDG_STATE_HOME="$T/state" XDG_RUNTIME_DIR="$T/run"; mkdir -p "$XDG_RUNTIME_DIR"
 printf '#!/bin/sh\necho ran >> "%s/ran"\nexit "${FAKE_EXIT:-0}"\n' "$T" > "$T/qs"; chmod +x "$T/qs"
-export ASURA_QUICKSHELL="$T/qs"
+export TOREN_QUICKSHELL="$T/qs"
 M="$XDG_STATE_HOME/toren/welcome-done"
 fail=0; ok() { [ "$1" = 0 ] || { echo "FAIL: $2"; fail=1; }; }
 

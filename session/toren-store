@@ -12,7 +12,7 @@
 # first.
 set -eu
 
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 ENTRY=/usr/share/toren/shell/store.qml
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/toren-store.lock"
 

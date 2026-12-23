@@ -192,10 +192,10 @@ fn camera_is_not_a_backend_interface() {
 #[test]
 fn config_file_derivation() {
     let tests = [
-        ("ASURA", "asura-portals.conf"),
-        ("asura", "asura-portals.conf"),
-        ("ASURA", "asura-portals.conf"),
-        (" ASURA ", "asura-portals.conf"),
+        ("Toren", "toren-portals.conf"),
+        ("toren", "toren-portals.conf"),
+        ("Toren", "toren-portals.conf"),
+        (" Toren ", "toren-portals.conf"),
         ("GNOME", "gnome-portals.conf"),
         ("", "-portals.conf"),
     ];
@@ -251,7 +251,7 @@ fn wrong_desktop_identity_is_the_root_cause() {
 fn lowercase_identity_finds_the_file_but_is_still_wrong() {
     let mut m = Machine::new();
     m.write_user(GOOD_CONFIG);
-    m.desktop = "asura".to_string();
+    m.desktop = "toren".to_string();
     let resolution = resolve(&m.env());
     assert_eq!(resolution.source, SOURCE_USER_CONFIG);
     assert!(
@@ -404,7 +404,7 @@ fn configuration_locations() {
             name: "the file the package ships",
             write: |m| {
                 m.write_at(
-                    "root/usr/share/xdg-desktop-portal/asura-portals.conf",
+                    "root/usr/share/xdg-desktop-portal/toren-portals.conf",
                     GOOD_CONFIG,
                 )
             },
@@ -463,13 +463,13 @@ fn configuration_locations() {
 
 #[test]
 fn shipped_portal_config_satisfies_the_check() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../session/asura-portals.conf");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../session/toren-portals.conf");
     let body = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let config = parse(&body).unwrap();
     let problems = check_backends(&config);
     assert!(
         problems.is_empty(),
-        "session/asura-portals.conf fails doctor: {problems:?}"
+        "session/toren-portals.conf fails doctor: {problems:?}"
     );
 }
 
@@ -489,7 +489,7 @@ fn preferred_group_is_read() {
 fn every_registration_is_sanctioned() {
     let allowed = [
         "/usr/share/wayland-sessions/toren.desktop",
-        "/usr/share/xdg-desktop-portal/asura-portals.conf",
+        "/usr/share/xdg-desktop-portal/toren-portals.conf",
         "/usr/share/glib-2.0/schemas/org.toren.shell.gschema.xml",
         "/usr/share/glib-2.0/schemas/org.toren.desktop.gschema.xml",
     ];
@@ -541,10 +541,10 @@ fn missing_registration_is_named() {
 #[test]
 fn registration_with_missing_target_is_named() {
     let (_tmp, env) = installed_tree();
-    fs::remove_file(Path::new(&env.root).join("usr/share/toren/session/asura-portals.conf")).unwrap();
+    fs::remove_file(Path::new(&env.root).join("usr/share/toren/session/toren-portals.conf")).unwrap();
     let findings = check_registrations(&env);
     let found = findings.iter().any(|finding| {
-        if finding.path == "/usr/share/xdg-desktop-portal/asura-portals.conf" {
+        if finding.path == "/usr/share/xdg-desktop-portal/toren-portals.conf" {
             assert!(
                 finding.installed,
                 "a registration whose target is missing was reported as not installed"

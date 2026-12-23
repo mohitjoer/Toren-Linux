@@ -16,10 +16,10 @@ if command -v toren >/dev/null 2>&1; then
 fi
 
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=ASURA
+export XDG_CURRENT_DESKTOP=Toren
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
-export ASURA_SAFE_MODE=1
+export TOREN_SAFE_MODE=1
 
 if [ -z "${LANG:-}" ] || [ "$LANG" = "C" ] || [ "$LANG" = "POSIX" ]; then
     export LANG="en_US.UTF-8"
@@ -31,7 +31,7 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
 fi
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
-COMPOSITOR="${ASURA_COMPOSITOR:-}"
+COMPOSITOR="${TOREN_COMPOSITOR:-}"
 if [ -z "$COMPOSITOR" ]; then
     if command -v Hyprland >/dev/null 2>&1; then
         COMPOSITOR="Hyprland"
@@ -55,8 +55,8 @@ hyprland_reads_lua() {
     echo "$hv" | awk -F. '{ exit !($1 > 0 || ($1 == 0 && $2 >= 57)) }'
 }
 if [ -f "/usr/share/toren/safe-mode/hyprland.lua" ] && hyprland_reads_lua; then
-    SAFE_CONF="${ASURA_SAFE_HYPRLAND_CONFIG:-/usr/share/toren/safe-mode/hyprland.lua}"
+    SAFE_CONF="${TOREN_SAFE_HYPRLAND_CONFIG:-/usr/share/toren/safe-mode/hyprland.lua}"
 else
-    SAFE_CONF="${ASURA_SAFE_HYPRLAND_CONFIG:-/usr/share/toren/safe-mode/hyprland.conf}"
+    SAFE_CONF="${TOREN_SAFE_HYPRLAND_CONFIG:-/usr/share/toren/safe-mode/hyprland.conf}"
 fi
 exec "$COMPOSITOR" -c "$SAFE_CONF" "$@"

@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const EXPECTED_DESKTOP: &str = "ASURA";
+pub const EXPECTED_DESKTOP: &str = "Toren";
 pub const SOURCE_USER_CONFIG: &str = "user config";
 pub const SOURCE_SYSTEM: &str = "system default";
 pub const SOURCE_NONE: &str = "none";
@@ -287,8 +287,8 @@ const REGISTRATIONS: &[RegistrationStatic] = &[
     },
     RegistrationStatic {
         name: "portal preference",
-        path: "/usr/share/xdg-desktop-portal/asura-portals.conf",
-        target: "/usr/share/toren/session/asura-portals.conf",
+        path: "/usr/share/xdg-desktop-portal/toren-portals.conf",
+        target: "/usr/share/toren/session/toren-portals.conf",
         sanctioned: true,
     },
     RegistrationStatic {

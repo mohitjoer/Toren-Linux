@@ -15,11 +15,11 @@
 # (two autostarts, or the Hub's button while the tour is up) to one window.
 set -eu
 
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 ENTRY=/usr/share/toren/shell/welcome.qml
 MARKER="${XDG_STATE_HOME:-$HOME/.local/state}/toren/welcome-done"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/toren-welcome.lock"
-LIVE_FLAG=${ASURA_LIVE_FLAG:-/etc/toren-live}
+LIVE_FLAG=${TOREN_LIVE_FLAG:-/etc/toren-live}
 
 
 if [ "${1:-}" = "--if-first-run" ]; then

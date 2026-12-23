@@ -14,8 +14,8 @@ status is 0 when the check passes and 1 when it does not. It does not need root.
 `sudo toren adopt` copies any of these that already exist into
 `/etc/toren/adopt/backup/<timestamp>/`: `/etc/sddm.conf`, `/etc/pam.d/sddm`, `/etc/environment`,
 `/etc/issue`, `/etc/motd`, `/usr/share/wayland-sessions/toren.desktop`, and
-`/usr/share/xdg-desktop-portal/asura-portals.conf`. It writes `restore.sh` in that directory,
-then installs a session file named Toren (`DesktopNames=ASURA:Hyprland`,
+`/usr/share/xdg-desktop-portal/toren-portals.conf`. It writes `restore.sh` in that directory,
+then installs a session file named Toren (`DesktopNames=Toren:Hyprland`,
 `Exec=/usr/share/toren/session/toren-session`) and the portal file above. If
 `/usr/share/toren/installation/apply-repo.sh` or `./installation/apply-repo.sh` is present, it
 runs that script. It records `/etc/toren/adopt/state.json`.
@@ -57,7 +57,7 @@ What they get is the Toren shell:
 - Ghostty, zsh, Zed, and the rest of Toren's runtime stack
 
 The distribution's base layer is unchanged. Toren's packages are installed on top of it,
-exactly as they are on an Toren Linux install, and they obey the same rule they obey everywhere else:
+exactly as they are on a Toren Linux install, and they obey the same rule they obey everywhere else:
 
 > **Toren's packages write only to `/usr/share/toren/` and `/etc/toren/`. Never to another package's
 > files.**
@@ -70,7 +70,7 @@ by a binary that is not Toren's, and there is nowhere else to put them.
 ## What adoption is not
 
 This is the distinction the whole feature rests on, so it is stated plainly and not hedged:
-**adoption gives you the Toren shell, not an Toren Linux installation.**
+**adoption gives you the Toren shell, not a Toren Linux installation.**
 
 Adoption is a funnel. It exists so a person who is curious about Toren can run it on the laptop
 already on their desk, at the cost of one command and one reboot, and can undo it in the time
@@ -80,7 +80,7 @@ that can possibly work, and the machine is never in a state that cannot be recov
 
 | Adoption does not give you                                       | Why                                                                                                                            | Where you get it                                                                              |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| An Toren Linux installation                                      | Adoption is a session, not an image.                                                                                           | Install Toren Linux.                                                                          |
+| A Toren Linux installation                                      | Adoption is a session, not an image.                                                                                           | Install Toren Linux.                                                                          |
 | Toren's pinned kernel fleet                                      | The kernel is the user's and stays the user's. Adoption never writes `/boot`, an initramfs or a kernel cmdline.                | Install Toren Linux.                                                                          |
 | Toren's GRUB EFI boot chain                                      | Boot-chain surgery is how a distribution gets bricked. Adoption has no such operation at all.                                  | Install Toren Linux.                                                                          |
 | The curated package set — no GNOME, no snapd, no software centre | That is a property of the image, decided at build time.                                                                        | Install Toren Linux.                                                                          |
@@ -90,7 +90,7 @@ that can possibly work, and the machine is never in a state that cannot be recov
 | A display manager change                                         | GDM works perfectly well as a chooser. Touching the display manager is opt-in and comes last.                                  | `toren adopt --display-manager sddm`.                                                         |
 
 An adopted machine that needs a kernel cmdline change, a firmware blob or a bootloader edit is
-outside the funnel. `--check` says so and points at an Toren Linux install, because the whole value
+outside the funnel. `--check` says so and points at a Toren Linux install, because the whole value
 proposition of adoption is that the user's system was not modified.
 
 ---
@@ -188,7 +188,7 @@ Two display managers are in scope, and they are not interchangeable.
 | Greeter                  | Runs its own `gnome-shell` in `gdm` session mode                                             | Independent of any desktop        |
 | Lists foreign sessions   | Yes — every `.desktop` in `/usr/share/wayland-sessions/`                                     | Yes                               |
 | Depends on `gnome-shell` | **Yes**, the package `gdm3` depends on `gnome-shell` and `gnome-session-bin` for its greeter | No                                |
-| In an Toren Linux image  | No                                                                                           | Yes — it is Toren's login manager |
+| In a Toren Linux image  | No                                                                                           | Yes — it is Toren's login manager |
 | Blocks pruning GNOME     | Yes                                                                                          | No                                |
 
 **Adoption does not change the display manager.** GDM is coupled to GNOME — not philosophically,
@@ -226,7 +226,7 @@ user likes.
 | Check                     | Reads                                                                                        | Fail condition                                                                                   |
 | ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Base release              | `/etc/os-release`                                                                            | Not Ubuntu (this table is the unimplemented design; the shipped check requires Void)             |
-| Desktop session           | `$XDG_CURRENT_DESKTOP`                                                                       | Not GNOME — a non-GNOME session is already an Toren session or something else entirely           |
+| Desktop session           | `$XDG_CURRENT_DESKTOP`                                                                       | Not GNOME — a non-GNOME session is already a Toren session or something else entirely           |
 | Display manager           | `/etc/X11/default-display-manager`                                                           | Neither `gdm3` nor `sddm`                                                                        |
 | GNOME version             | `dpkg-query -W gnome-shell`                                                                  | Not installed; there is nothing to switch away from                                              |
 | GPU and driver            | `lspci -nnk`, `/sys/class/drm/card*/device/driver`                                           | Report only. Warns loudly on NVIDIA discrete, hybrid mux and PRIME.                              |
@@ -482,7 +482,7 @@ echo "because GNOME Shell scans the extension directory once at session start an
 echo "never re-scans — enable against a freshly linked directory writes nothing."
 echo
 echo "Then log out and log back in to GNOME."
-echo "The archived ASURA session and shell remain under /usr/share/toren/."
+echo "The archived Toren session and shell remain under /usr/share/toren/."
 ```
 
 Two properties are worth calling out, because they are the difference between a rollback that
@@ -581,7 +581,7 @@ $ toren adopt --prune
   Both are required for GDM's own greeter session. Nothing else in the
   removal set is blocked.
 
-  Either stop here — the ASURA session works fine under GDM — or run:
+  Either stop here — the Toren session works fine under GDM — or run:
       sudo toren adopt --display-manager sddm
       sudo toren adopt --prune --apply
 
@@ -672,7 +672,7 @@ promise.
 
 ### What becomes inert
 
-None of these is deleted; they simply have no reader in an Toren session.
+None of these is deleted; they simply have no reader in a Toren session.
 
 | Schema and key                                             | Why it is inert                                                                                             |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -806,17 +806,17 @@ The packaged base lives at `/usr/share/toren/session/toren.desktop` and is mater
 ```ini
 [Desktop Entry]
 Type=Application
-Name=ASURA
-Comment=ASURA desktop
+Name=Toren
+Comment=Toren desktop
 TryExec=/usr/share/toren/session/toren-session
 Exec=/usr/share/toren/session/toren-session
-DesktopNames=ASURA
+DesktopNames=Toren
 Keywords=Hyprland;Quickshell;
 ```
 
-`Type=Application` and `DesktopNames=ASURA`, not `GNOME`. `DesktopNames` is what GDM and SDDM use
+`Type=Application` and `DesktopNames=Toren`, not `GNOME`. `DesktopNames` is what GDM and SDDM use
 to group and label the session; setting it to `GNOME` is what would make a display manager treat
-an Toren session as one of its own. If a menu-driven picker fails to notice the new file,
+a Toren session as one of its own. If a menu-driven picker fails to notice the new file,
 `sudo update-desktop-database` is the fallback.
 
 `/etc/toren/session/toren.desktop` overrides the packaged base, and `~/.config/toren/session/` — via
@@ -841,7 +841,7 @@ exec >>"$LOG" 2>&1
 echo "--- toren-session $(date -Is) ${XDG_SESSION_ID:-no-session-id}"
 
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=ASURA
+export XDG_CURRENT_DESKTOP=Toren
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
 
@@ -894,7 +894,7 @@ target is the ordering anchor for everything that needs a live compositor:
 ```ini
 # /usr/lib/systemd/user/toren-session.target
 [Unit]
-Description=ASURA session
+Description=Toren session
 BindsTo=graphical-session.target
 After=graphical-session.target
 Wants=toren-portal.service toren-shell.service
@@ -933,7 +933,7 @@ fails and the shell refuses to start.
 ```ini
 # /usr/lib/systemd/user/toren-shell.service
 [Unit]
-Description=ASURA shell (Quickshell)
+Description=Toren shell (Quickshell)
 Documentation=man:toren-shell(1)
 PartOf=graphical-session.target
 After=toren-session.target toren-portal.service wireplumber.service
@@ -955,7 +955,7 @@ WantedBy=toren-session.target
 ```ini
 # /usr/lib/systemd/user/toren-portal.service
 [Unit]
-Description=ASURA portal dispatcher
+Description=Toren portal dispatcher
 PartOf=graphical-session.target
 After=toren-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
@@ -999,7 +999,7 @@ the tray loses it at prune, not at adoption, because `gnome-shell-extension-appi
 installed until then. Under GDM with GNOME still present, the extension keeps working. It is
 still the row most likely to surprise somebody, which is why it is in the checklist.
 
-`XDG_CURRENT_DESKTOP=ASURA` is a value some libraries branch on. Applications that special-case
+`XDG_CURRENT_DESKTOP=Toren` is a value some libraries branch on. Applications that special-case
 `GNOME` may take a different path — usually a benign one — which is why "my existing
 applications still run" is a checklist row and not a formality.
 
@@ -1011,7 +1011,7 @@ applications still run" is a checklist row and not a formality.
 
 On a GNOME session, `xdg-desktop-portal` reads its backend preference from
 `~/.config/xdg-desktop-portal/portals.conf`, which says `use=gnome;`, and D-Bus-activates
-`xdg-desktop-portal-gnome.service`. On an Toren session it must say `use=hyprland;` and activate
+`xdg-desktop-portal-gnome.service`. On a Toren session it must say `use=hyprland;` and activate
 the Hyprland and GTK backends instead.
 
 `toren adopt` step 4 archives the existing file and writes this one. It is the **user** file
@@ -1059,11 +1059,11 @@ directly; see [`architecture.md`](architecture.md#the-portal-seam).
 The single most common way this goes wrong is a stale preference. If anything at
 `~/.config/xdg-desktop-portal/portals.conf` still says `use=gnome;` — left over from the
 session the user came from, or written by an app that has opinions — the dispatcher never loads
-the Hyprland backends, and every failure looks like an Toren bug: file choosers hang, screen
+the Hyprland backends, and every failure looks like a Toren bug: file choosers hang, screen
 sharing says "no available source", and the print dialog never appears.
 
 ```bash
-# Exactly what the dispatcher will load, in a live ASURA session.
+# Exactly what the dispatcher will load, in a live Toren session.
 $ busctl --user introspect org.freedesktop.portal.Desktop \
       /org/freedesktop/portal/desktop org.freedesktop.portal.DBus \
   | grep -o 'org\.freedesktop\.portal\.[A-Za-z]*' | sort -u
@@ -1127,7 +1127,7 @@ nothing; it needs no root. It runs inside the Toren session, and it is the gate 
 ```
 $ toren adopt --verify
 
-  session identity        PASS   XDG_CURRENT_DESKTOP=ASURA, XDG_SESSION_TYPE=wayland
+  session identity        PASS   XDG_CURRENT_DESKTOP=Toren, XDG_SESSION_TYPE=wayland
   session type            PASS   loginctl Type=wayland Desktop=toren
   compositor              PASS   hyprland 0.51.1, 3 monitors
   shell                   PASS   toren-shell.service active (running), 41s uptime
@@ -1158,7 +1158,7 @@ with the tool can run them by hand.
 
 ```bash
 # Session identity and type
-printf '%s %s\n' "$XDG_CURRENT_DESKTOP" "$XDG_SESSION_TYPE"      # ASURA wayland
+printf '%s %s\n' "$XDG_CURRENT_DESKTOP" "$XDG_SESSION_TYPE"      # Toren wayland
 loginctl show-session "$XDG_SESSION_ID" -p Type -p Desktop
 #   Type=wayland
 #   Desktop=toren
@@ -1213,7 +1213,7 @@ fails is worth stopping at.
 | Screen sharing                  | Share a screen from the browser                                         | A source is pickable and the share is smooth                                                    |
 | Printing                        | Print a test page                                                       | It comes out                                                                                    |
 | Display scaling                 | Compare text crispness against the GNOME session                        | Crisp on the internal panel at 2.0, native on an external 1.0 monitor                           |
-| Notifications                   | `notify-send 'probe' 'ASURA adoption verification'`                     | A banner appears with the app icon                                                              |
+| Notifications                   | `notify-send 'probe' 'Toren adoption verification'`                     | A banner appears with the app icon                                                              |
 | Keyboard shortcuts              | Trigger the launcher, the terminal, the screenshot key                  | All three work                                                                                  |
 | Tray icons                      | Look for an app with a tray icon                                        | Its icon is in the shell                                                                        |
 | Night light                     | Toggle it in quick settings                                             | The screen warms and the compositor reports it                                                  |
@@ -1243,7 +1243,7 @@ Three commands, in order of how much they assume is working:
 #    if adoption stopped after step one, which is the common case.
 
 # 2. From a TTY (Ctrl+Alt+F3, or Fn+Ctrl+Alt+F3 on Fn-gated layouts):
-sudo rm -f /usr/share/wayland-sessions/toren.desktop    # ASURA session gone, GNOME intact
+sudo rm -f /usr/share/wayland-sessions/toren.desktop    # Toren session gone, GNOME intact
 
 # 3. The full thing, from a TTY:
 sudo bash /etc/toren/adopt/undo.sh                      # or: sudo toren adopt --undo
@@ -1314,10 +1314,10 @@ variation, `--help` is the reference, and nothing writes a setting another comma
 | `toren adopt --check`                | Report what would change. Changes nothing.                                                                                                                         | No                      | Nothing to reverse                                     |
 | `toren adopt --check --json`         | The same report, machine-readable.                                                                                                                                 | No                      | Nothing to reverse                                     |
 | `toren adopt --apply`                | The default. Present for symmetry with `--prune`.                                                                                                                  | Yes                     | Yes                                                    |
-| `toren adopt --verify`               | Post-login verification inside an Toren session. Read-only.                                                                                                        | No                      | Nothing to reverse                                     |
+| `toren adopt --verify`               | Post-login verification inside a Toren session. Read-only.                                                                                                        | No                      | Nothing to reverse                                     |
 | `toren adopt --verify --json`        | The same results, machine-readable.                                                                                                                                | No                      | Nothing to reverse                                     |
 | `toren adopt --undo`                 | Reinstall what prune removed, remove every registration, restore every file and dconf value adoption wrote, restore the archived extensions and portal preference. | Yes                     | Yes — it is the thing everything else is reversible by |
-| `toren adopt --undo --force`         | The same, while an Toren session is running.                                                                                                                       | Yes                     | Yes                                                    |
+| `toren adopt --undo --force`         | The same, while a Toren session is running.                                                                                                                       | Yes                     | Yes                                                    |
 | `toren adopt --prune`                | **Dry run by default.** Lists every package it would remove and why each is safe.                                                                                  | No                      | Nothing to reverse                                     |
 | `toren adopt --prune --apply`        | Remove them. Simulates first; refuses if APT wants to remove anything unclassified.                                                                                | Yes                     | Yes — `toren adopt --undo` reinstalls the recorded set |
 | `toren adopt --prune --purge`        | Also remove conffiles. Rarely wanted.                                                                                                                              | Yes                     | **No.** Outside the reversibility promise, by design   |
@@ -1429,7 +1429,7 @@ sudo apt update && sudo apt install --no-install-recommends \
 | Question                                                                  | Why it matters here                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Whether `toren adopt` is offered at all, or only as a standalone download | A machine on stock Ubuntu has no Toren packages and no reason to add a repository until the user chooses to. The first-run experience decides this more than the code does.                                                                                                                        |
-| Whether adoption contributes hardware profiles                            | A community-confirmed profile from an adopted machine is worth as much as one from an Toren Linux install. The difference is that an Toren Linux install already ran the installer against `system/hardware/profiles/`, and an adopted machine did not — so the report has less context to attach. |
+| Whether adoption contributes hardware profiles                            | A community-confirmed profile from an adopted machine is worth as much as one from a Toren Linux install. The difference is that a Toren Linux install already ran the installer against `system/hardware/profiles/`, and an adopted machine did not — so the report has less context to attach. |
 | NVIDIA screen capture under `xdg-desktop-portal-hyprland`                 | Already listed as open in [`architecture.md`](architecture.md#open-questions) for portal coverage. Adoption sharpens it: an adopted machine keeps whatever driver its user already had, so it will hit this sooner than a curated Toren image.                                                     |
 | Whether prune should also handle `snapd`                                  | Toren Linux does not. Adoption deliberately does not either, because snapd may hold the user's applications. Whether an _opt-in_ `toren adopt --prune --snaps` is ever worth having is undecided.                                                                                                  |
 | The `Settings` portal                                                     | No backend implements it on a non-GNOME stack. The mitigation is GSettings, and whether that is sufficient for real applications has not been measured.                                                                                                                                            |

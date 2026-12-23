@@ -144,7 +144,7 @@ ShellRoot {
             cmd: s.argv,
             env: [
                 "XDG_SESSION_TYPE=wayland",
-                "XDG_CURRENT_DESKTOP=ASURA",
+                "XDG_CURRENT_DESKTOP=Toren",
                 "XDG_SESSION_DESKTOP=toren",
                 "DESKTOP_SESSION=toren"
             ]

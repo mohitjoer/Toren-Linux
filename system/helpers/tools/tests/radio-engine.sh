@@ -17,12 +17,12 @@ work="$(mktemp -d)"
 # stub player for its full 600s nap whenever a case aborts mid-broadcast.
 trap '"$radio" stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
-export ASURA_RADIO_STATE_FILE="$work/state.json"
-export ASURA_RADIO_ASIDE_FILE="$work/aside.json"
-export ASURA_RADIO_LOCK_FILE="$work/lock"
-export ASURA_RADIO_MPV="$work/bin/mpv"
-export ASURA_RADIO_YTDLP="$work/bin/yt-dlp"
-export ASURA_RADIO_RESOLVE_TIMEOUT=5
+export TOREN_RADIO_STATE_FILE="$work/state.json"
+export TOREN_RADIO_ASIDE_FILE="$work/aside.json"
+export TOREN_RADIO_LOCK_FILE="$work/lock"
+export TOREN_RADIO_MPV="$work/bin/mpv"
+export TOREN_RADIO_YTDLP="$work/bin/yt-dlp"
+export TOREN_RADIO_RESOLVE_TIMEOUT=5
 
 mkdir -p "$work/bin"
 cat >"$work/bin/mpv" <<EOF

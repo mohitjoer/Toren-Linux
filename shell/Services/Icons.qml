@@ -23,8 +23,8 @@ Singleton {
     property int rev: 0
 
     // Resolve the binary the way the shell does elsewhere: a checkout runs it out
-    // of ASURA_SHELL_DIR/ipc, a deployed box finds it on PATH.
-    readonly property string _shellDir: Quickshell.env("ASURA_SHELL_DIR")
+    // of TOREN_SHELL_DIR/ipc, a deployed box finds it on PATH.
+    readonly property string _shellDir: Quickshell.env("TOREN_SHELL_DIR")
     readonly property string _bin: (root._shellDir && root._shellDir.length > 0)
         ? root._shellDir + "/ipc/toren-shell"
         : "toren-shell"

@@ -30,7 +30,7 @@ safe="$tmp/safe"; mkdir -p "$safe"
 for t in sh bash env jq cat sed awk grep tr cut head tail date mkdir dirname readlink basename md5sum pgrep wc sort stat rm mktemp printf seq sleep; do
 	p="$(command -v "$t" 2>/dev/null || true)"; [ -n "$p" ] && ln -s "$p" "$safe/$t"
 done
-export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/cfg" ASURA_STATE_PATH="$tmp/state"
+export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/cfg" TOREN_STATE_PATH="$tmp/state"
 mkdir -p "$HOME"
 export PATH="$bin:$safe"
 
@@ -57,12 +57,12 @@ echo '{"desktop":{"apps":{"editor":"ghostty --class=notes -e nvim"}}}' >"$XDG_CO
 [ "$(last)" = "ghostty --class=notes -e nvim a file.txt" ] || fail "stored editor -- FILE: got '$(last)'"
 
 # --info: wf-recorder present
-export ASURA_SCREENRECORD_RECORDER="$tmp/no-gsr" ASURA_SCREENRECORD_WF="$bin/wf-recorder"
+export TOREN_SCREENRECORD_RECORDER="$tmp/no-gsr" TOREN_SCREENRECORD_WF="$bin/wf-recorder"
 info="$("$scripts/toren-cmd-screenrecord" --info)"
 jq -e '.backend == "wf" and (.encoder | length > 0)' <<<"$info" >/dev/null || fail "--info with wf-recorder: $info"
 
 # --info: nothing installed
-export ASURA_SCREENRECORD_WF="$tmp/no-wf"
+export TOREN_SCREENRECORD_WF="$tmp/no-wf"
 info="$("$scripts/toren-cmd-screenrecord" --info)"
 jq -e '.backend == "" and .encoder == ""' <<<"$info" >/dev/null || fail "--info with no recorder: $info"
 [ "$(wc -l <<<"$info")" -eq 1 ] || fail "--info is not a single line: $info"

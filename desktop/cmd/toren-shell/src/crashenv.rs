@@ -30,7 +30,7 @@ mod tests {
         for name in crash_vars {
             std::env::set_var(name, "42");
         }
-        std::env::set_var("ASURA_CRASHENV_KEEP", "keep-me");
+        std::env::set_var("TOREN_CRASHENV_KEEP", "keep-me");
         scrub_quickshell_crash_env();
         let out = Command::new("env").output().expect("env");
         let child = String::from_utf8_lossy(&out.stdout);
@@ -47,7 +47,7 @@ mod tests {
                 map.get(name)
             );
         }
-        assert_eq!(map.get("ASURA_CRASHENV_KEEP").map(String::as_str), Some("keep-me"));
-        std::env::remove_var("ASURA_CRASHENV_KEEP");
+        assert_eq!(map.get("TOREN_CRASHENV_KEEP").map(String::as_str), Some("keep-me"));
+        std::env::remove_var("TOREN_CRASHENV_KEEP");
     }
 }

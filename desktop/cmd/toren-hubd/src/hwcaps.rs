@@ -115,7 +115,7 @@ pub fn set_gpu_detect_timeout(d: Duration) {
 }
 
 pub fn sysfs_root() -> String {
-    match std::env::var("ASURA_SYSFS_ROOT") {
+    match std::env::var("TOREN_SYSFS_ROOT") {
         Ok(r) if !r.is_empty() => r,
         _ => "/".into(),
     }
@@ -542,7 +542,7 @@ fn user_in_group(name: &str) -> bool {
 }
 
 pub fn gpu_records_from_tool() -> Result<Vec<GpuRecord>> {
-    let bin = std::env::var("ASURA_GPU_BIN").unwrap_or_else(|_| "toren-gpu".into());
+    let bin = std::env::var("TOREN_GPU_BIN").unwrap_or_else(|_| "toren-gpu".into());
     let timeout = gpu_detect_timeout();
     let mut cmd = Command::new(&bin);
     cmd.args(["detect", "--json"])
@@ -971,7 +971,7 @@ mod tests {
         let bin = env.root.join("toren-gpu");
         fs::write(&bin, "#!/bin/sh\nsleep 30\n").unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-        env.set("ASURA_GPU_BIN", bin.to_str().unwrap());
+        env.set("TOREN_GPU_BIN", bin.to_str().unwrap());
         let old = gpu_detect_timeout();
         set_gpu_detect_timeout(Duration::from_millis(150));
         let start = Instant::now();
@@ -986,7 +986,7 @@ mod tests {
         let bin = env.root.join("toren-gpu");
         fs::write(&bin, "#!/bin/sh\necho 'CARD    PCI    CLASS'\n").unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-        env.set("ASURA_GPU_BIN", bin.to_str().unwrap());
+        env.set("TOREN_GPU_BIN", bin.to_str().unwrap());
         let err = gpu_records_from_tool().unwrap_err().to_string();
         assert!(err.contains("did not return JSON"), "{err}");
     }

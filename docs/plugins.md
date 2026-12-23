@@ -234,7 +234,7 @@ bolted-on instead of native.
 - **Shipped examples** live in the repo at `plugins/media-hud/` and
   `plugins/sysmon-glance/` (both `topbarGlyph` + `desktopWidget`, `official: false`,
   panel width 320) — read their `manifest.json` and `content/` for working shapes.
-- **For local dev**, point `ASURA_PLUGINS_DIR` at a folder of plugins (colon-
+- **For local dev**, point `TOREN_PLUGINS_DIR` at a folder of plugins (colon-
   separated for several): they shadow installed ones of the same id, and the
   shell discovers them live.
 
@@ -677,7 +677,7 @@ each one with the fix:
 | `import <prior>.PluginKit.Singletons`                                                 | `import qs.PluginKit.Singletons`              |
 | `<prior>-shell`, `<prior>-plugins-place`, `<prior>`                                   | `toren-shell`, `toren-plugins-place`, `toren` |
 | `~/.config/<prior>`, `~/.local/share/<prior>`, `$XDG_STATE_HOME/<prior>/plugins/<id>` | the same paths with `toren`                   |
-| `<PRIOR>_*`, `<PRIOR_STORE>_PLUGINS_DIR`                                              | `ASURA_*`, `ASURA_PLUGINS_DIR`                |
+| `<PRIOR>_*`, `<PRIOR_STORE>_PLUGINS_DIR`                                              | `TOREN_*`, `TOREN_PLUGINS_DIR`                |
 
 The kit keeps every token name it had (`Theme.verm`, `Theme.flameInk` ...) so the
 plugin still loads, but the values are greys: the design system has no accent

@@ -9,12 +9,12 @@
 # started on, and `qs.*` imports resolve only from the shell root.
 set -eu
 
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
-ENTRY=${ASURA_WALLPAPER_QML:-/usr/share/toren/shell/wallpaper-ui.qml}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
+ENTRY=${TOREN_WALLPAPER_QML:-/usr/share/toren/shell/wallpaper-ui.qml}
 
 if [ ! -x "$QUICKSHELL_BIN" ]; then
     echo "toren-wallpaper-ui: $QUICKSHELL_BIN is not installed." >&2
     exit 1
 fi
 
-ASURA_WALLPAPER_START_VISIBLE=1 exec "$QUICKSHELL_BIN" -p "$ENTRY"
+TOREN_WALLPAPER_START_VISIBLE=1 exec "$QUICKSHELL_BIN" -p "$ENTRY"

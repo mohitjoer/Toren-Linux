@@ -8,12 +8,12 @@
 set -euo pipefail
 
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
-root="${ASURA_SHELL_DIR:-$(dirname "$here")}"
+root="${TOREN_SHELL_DIR:-$(dirname "$here")}"
 if [[ ! -f $root/screensaver.qml ]]; then
 	root=/usr/share/toren/shell
 fi
 entry="$root/screensaver.qml"
-qs="${ASURA_QUICKSHELL:-quickshell}"
+qs="${TOREN_QUICKSHELL:-quickshell}"
 runtime="${XDG_RUNTIME_DIR:-/tmp}"
 
 if ! command -v "$qs" >/dev/null 2>&1; then

@@ -77,7 +77,7 @@ start_services() {
 		dbus-update-activation-environment --all 2>/dev/null || \
 		dbus-update-activation-environment \
 			XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP DESKTOP_SESSION \
-			XDG_SESSION_TYPE WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR LIBGL_ALWAYS_SOFTWARE ASURA_IS_VM 2>/dev/null || true
+			XDG_SESSION_TYPE WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR LIBGL_ALWAYS_SOFTWARE TOREN_IS_VM 2>/dev/null || true
 	fi
 
 	# One supervisor per service directory. turnstile's runit backend already

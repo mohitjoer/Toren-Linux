@@ -13,7 +13,7 @@ import Quickshell.Io
 //
 // The language is a global shell setting (shell.json "language"), set from the
 // Hub's Global page and watched here, so changing it retranslates every open
-// surface live -- no relogin. A dev checkout points ASURA_I18N_DIR at
+// surface live -- no relogin. A dev checkout points TOREN_I18N_DIR at
 // shell/i18n/data. Brand marks (A, seals) are never wrapped, so they stay
 // put.
 Singleton {
@@ -98,7 +98,7 @@ Singleton {
     // failed load steps to the next candidate rather than needing a stat call
     // QML cannot make.
     readonly property var catalogDirs: [
-        Quickshell.env("ASURA_I18N_DIR") || "",
+        Quickshell.env("TOREN_I18N_DIR") || "",
         "/usr/share/toren/i18n"
     ].filter((d) => d !== "")
     property int dirIndex: 0

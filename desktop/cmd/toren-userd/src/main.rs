@@ -21,7 +21,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 const SYS_SOCKET_PATH: &str = "/run/toren/sysd.sock";
-const USAGE: &str = "Usage: toren-userd\n\nASURA's per-user settings daemon, run by the session's runit service\n(~/.config/service/toren-userd). It listens on $XDG_RUNTIME_DIR/toren-user.sock.\nIt takes no arguments.";
+const USAGE: &str = "Usage: toren-userd\n\nToren's per-user settings daemon, run by the session's runit service\n(~/.config/service/toren-userd). It listens on $XDG_RUNTIME_DIR/toren-user.sock.\nIt takes no arguments.";
 
 static SIGNAL_RECEIVED: AtomicBool = AtomicBool::new(false);
 static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);

@@ -64,14 +64,14 @@ net="$tmp/net"; mkdir -p "$net/wlan0/wireless" "$net/eth0"
 nonet="$tmp/nonet"; mkdir -p "$nonet/eth0"
 
 export PATH="$bin:$PATH"
-export ASURA_STATE_PATH="$tmp/state"
-export ASURA_GAMEMODE_STATE_FILE="$tmp/state/game-mode.enabled"
-export ASURA_GAMEMODE_PROFILE_FILE="$tmp/state/game-mode.profile"
-export ASURA_NET_SYSFS="$net"
-export ASURA_POWER_SYSFS="$power"
-export ASURA_WIFI_POWERSAVE_BIN="$bin/toren-wifi-powersave"
-export ASURA_GAME_TUNE_BIN="$bin/toren-game-tune"
-state="$ASURA_GAMEMODE_STATE_FILE"
+export TOREN_STATE_PATH="$tmp/state"
+export TOREN_GAMEMODE_STATE_FILE="$tmp/state/game-mode.enabled"
+export TOREN_GAMEMODE_PROFILE_FILE="$tmp/state/game-mode.profile"
+export TOREN_NET_SYSFS="$net"
+export TOREN_POWER_SYSFS="$power"
+export TOREN_WIFI_POWERSAVE_BIN="$bin/toren-wifi-powersave"
+export TOREN_GAME_TUNE_BIN="$bin/toren-game-tune"
+state="$TOREN_GAMEMODE_STATE_FILE"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 on() { [[ -f $state ]]; }
@@ -134,25 +134,25 @@ echo balanced >"$profile"
 echo Charging >"$power/BAT0/status"
 
 # --- no battery at all (a desktop): treated as AC --------------------------
-ASURA_POWER_SYSFS="$nopower" "$gm" start
+TOREN_POWER_SYSFS="$nopower" "$gm" start
 on || fail "refused to start on a machine with no battery"
-ASURA_POWER_SYSFS="$nopower" "$gm" stop
+TOREN_POWER_SYSFS="$nopower" "$gm" stop
 
 # --- no wifi device: compositor still applies, wifi is a clean no-op -------
 : >"$calls"
-ASURA_NET_SYSFS="$nonet" "$gm" start
+TOREN_NET_SYSFS="$nonet" "$gm" start
 on || fail "start failed on a no-WiFi host"
 grep -qF 'hyprctl eval' "$calls" || fail "compositor did not apply on a no-WiFi host"
 grep -qF 'toren-wifi-powersave' "$calls" && fail "touched WiFi on a host with no WiFi device"
-ASURA_NET_SYSFS="$nonet" "$gm" stop
+TOREN_NET_SYSFS="$nonet" "$gm" stop
 
 # --- helpers absent: the rest still applies --------------------------------
 : >"$calls"
-ASURA_WIFI_POWERSAVE_BIN="$tmp/nope" ASURA_GAME_TUNE_BIN="$tmp/nope" "$gm" start
+TOREN_WIFI_POWERSAVE_BIN="$tmp/nope" TOREN_GAME_TUNE_BIN="$tmp/nope" "$gm" start
 grep -qF 'hyprctl eval' "$calls" || fail "compositor did not apply when helpers absent"
 grep -qF 'toren-wifi-powersave' "$calls" && fail "tried to call an absent WiFi helper"
 grep -qF 'toren-game-tune' "$calls" && fail "tried to call an absent tune helper"
-ASURA_WIFI_POWERSAVE_BIN="$tmp/nope" ASURA_GAME_TUNE_BIN="$tmp/nope" "$gm" stop
+TOREN_WIFI_POWERSAVE_BIN="$tmp/nope" TOREN_GAME_TUNE_BIN="$tmp/nope" "$gm" stop
 
 # --- a compositor that rejects the batch: power still boosts, and the
 #     notification does not claim a strip that never happened -----------------

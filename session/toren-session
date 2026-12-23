@@ -61,7 +61,7 @@ fi
 # before Hyprland starts. `plymouth --ping` reports "not running" for an
 # unprivileged user because plymouthd is root, so gate on its world-readable
 # pid file and poll the process table instead.
-PLYMOUTH_PID=${ASURA_PLYMOUTH_PID:-/run/plymouth/pid}
+PLYMOUTH_PID=${TOREN_PLYMOUTH_PID:-/run/plymouth/pid}
 if command -v plymouth >/dev/null 2>&1 && { [ -s "$PLYMOUTH_PID" ] || pgrep -x plymouthd >/dev/null 2>&1; }; then
     sudo -n plymouth deactivate 2>/dev/null || plymouth deactivate 2>/dev/null || true
     sudo -n plymouth --quit --retain-splash --wait 2>/dev/null || plymouth --quit --retain-splash --wait 2>/dev/null || sudo -n plymouth --quit --wait 2>/dev/null || plymouth --quit --wait 2>/dev/null || sudo -n plymouth --quit 2>/dev/null || plymouth --quit 2>/dev/null || true
@@ -86,10 +86,10 @@ fi
 
 # The two desktop names are different strings and both are deliberate.
 # XDG_CURRENT_DESKTOP is what the portal dispatcher lower-cases to derive its
-# per-desktop configuration file name, so "ASURA" finds "asura-portals.conf".
+# per-desktop configuration file name, so "Toren" finds "toren-portals.conf".
 # XDG_SESSION_DESKTOP is the lower-case name the login manager records.
 export XDG_SESSION_DESKTOP=toren
-export XDG_CURRENT_DESKTOP=ASURA
+export XDG_CURRENT_DESKTOP=Toren
 export DESKTOP_SESSION=toren
 export XDG_SESSION_TYPE=wayland
 
@@ -110,12 +110,12 @@ fi
 export LC_ALL="${LC_ALL:-$LANG}"
 
 # Detect virtualized GPU environment for desktop apps & Qt clients
-if [ -n "${ASURA_IS_VM:-}" ] || \
+if [ -n "${TOREN_IS_VM:-}" ] || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
    lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
 	export LIBGL_ALWAYS_SOFTWARE=1
-	export ASURA_IS_VM=1
+	export TOREN_IS_VM=1
 fi
 
 # Seat management backend for Hyprland without root privileges:
@@ -418,7 +418,7 @@ if grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/de
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
    lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
     echo "toren-session: VM hypervisor detected, applying high-performance VM defaults"
-    export ASURA_IS_VM=1
+    export TOREN_IS_VM=1
     export WLR_RENDERER_ALLOW_SOFTWARE=1
     export AQ_NO_MODIFIERS=1
     export WLR_NO_HARDWARE_CURSORS=1
@@ -465,7 +465,7 @@ fi
 
 # Detect compositor executable: on Void Linux, prefer start-hyprland (the
 # official Hyprland 0.57 launcher) and fall back to Hyprland directly.
-COMPOSITOR="${ASURA_COMPOSITOR:-}"
+COMPOSITOR="${TOREN_COMPOSITOR:-}"
 if [ -z "$COMPOSITOR" ]; then
     if command -v start-hyprland >/dev/null 2>&1; then
         COMPOSITOR="start-hyprland"
@@ -496,9 +496,9 @@ hyprland_reads_lua() {
     echo "$hv" | awk -F. '{ exit !($1 > 0 || ($1 == 0 && $2 >= 57)) }'
 }
 if [ -f "/usr/share/toren/hyprland/hyprland.lua" ] && hyprland_reads_lua; then
-    HYPR_CONF="${ASURA_HYPRLAND_CONFIG:-/usr/share/toren/hyprland/hyprland.lua}"
+    HYPR_CONF="${TOREN_HYPRLAND_CONFIG:-/usr/share/toren/hyprland/hyprland.lua}"
 else
-    HYPR_CONF="${ASURA_HYPRLAND_CONFIG:-/usr/share/toren/hyprland/hyprland.conf}"
+    HYPR_CONF="${TOREN_HYPRLAND_CONFIG:-/usr/share/toren/hyprland/hyprland.conf}"
 fi
 
 echo "toren-session: Hyprland $(Hyprland --version 2>/dev/null | sed -n '1s/^Hyprland \([0-9][0-9.]*\).*/\1/p'), config $HYPR_CONF"
@@ -513,9 +513,9 @@ RC=${RC:-0}
 
 if [ "$RC" -ne 0 ]; then
     echo "toren-session: compositor exited ($RC)" >&2
-    if [ -z "${ASURA_RETRY_DONE:-}" ]; then
+    if [ -z "${TOREN_RETRY_DONE:-}" ]; then
         echo "toren-session: compositor exited with error; attempting software llvmpipe fallback..." >&2
-        export ASURA_RETRY_DONE=1
+        export TOREN_RETRY_DONE=1
         export LIBGL_ALWAYS_SOFTWARE=1
         export WLR_RENDERER_ALLOW_SOFTWARE=1
         export AQ_NO_MODIFIERS=1

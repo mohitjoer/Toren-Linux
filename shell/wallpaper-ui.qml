@@ -88,8 +88,8 @@ ShellRoot {
     // MB) is built on show and torn down once the hide animation is over. A
     // rebuild costs about a quarter of a second; holding it costs that memory
     // all day. A crashed instance relaunched by the verb starts visible
-    // (ASURA_WALLPAPER_START_VISIBLE).
-    property bool _startVisible: Quickshell.env("ASURA_WALLPAPER_START_VISIBLE") === "1"
+    // (TOREN_WALLPAPER_START_VISIBLE).
+    property bool _startVisible: Quickshell.env("TOREN_WALLPAPER_START_VISIBLE") === "1"
     property bool _pendingShow: false
 
     function _load() {

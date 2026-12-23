@@ -43,7 +43,7 @@ pub fn run_gpu_mux(args: &[String]) -> Result<()> {
 
 pub fn mux_set_command(bin: &str, mode: &str) -> (String, Vec<String>) {
     let args = vec!["mux".into(), "set".into(), mode.to_string()];
-    if unsafe { libc::geteuid() } == 0 || std::env::var("ASURA_GPU_BIN").map(|s| !s.is_empty()).unwrap_or(false)
+    if unsafe { libc::geteuid() } == 0 || std::env::var("TOREN_GPU_BIN").map(|s| !s.is_empty()).unwrap_or(false)
     {
         return (bin.to_string(), args);
     }
@@ -86,7 +86,7 @@ mod tests {
         )
         .unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-        env.set("ASURA_GPU_BIN", bin.to_str().unwrap());
+        env.set("TOREN_GPU_BIN", bin.to_str().unwrap());
         let path = format!("{}:{}", env.root.display(), std::env::var("PATH").unwrap_or_default());
         env.set("PATH", &path);
         run_gpu_mux(&["get".into()]).unwrap();
@@ -105,15 +105,15 @@ mod tests {
         }
         let path = env.root.to_string_lossy().into_owned();
         env.set("PATH", &path);
-        env.set("ASURA_GPU_BIN", "");
-        env.unset("ASURA_GPU_BIN");
+        env.set("TOREN_GPU_BIN", "");
+        env.unset("TOREN_GPU_BIN");
         let (prog, args) = mux_set_command("toren-gpu", "discrete");
         let want_prog = env.root.join("pkexec");
         assert_eq!(PathBuf::from(&prog), want_prog);
         assert_eq!(args[0], env.root.join("toren-gpu").to_string_lossy());
         assert_eq!(&args[1..], ["mux", "set", "discrete"]);
 
-        env.set("ASURA_GPU_BIN", env.root.join("toren-gpu").to_str().unwrap());
+        env.set("TOREN_GPU_BIN", env.root.join("toren-gpu").to_str().unwrap());
         let (prog, _) = mux_set_command(env.root.join("toren-gpu").to_str().unwrap(), "hybrid");
         assert_eq!(prog, env.root.join("toren-gpu").to_string_lossy());
     }

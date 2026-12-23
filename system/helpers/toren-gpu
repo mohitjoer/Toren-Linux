@@ -113,7 +113,7 @@ def classify(cards):
         c["class"] = "discrete" if discrete else "integrated"
 
 def get_gpu_conf_path():
-    p = os.environ.get("ASURA_GPU_CONF")
+    p = os.environ.get("TOREN_GPU_CONF")
     if p:
         return p
     base = os.environ.get("XDG_CONFIG_HOME")
@@ -163,7 +163,7 @@ def set_mode(mode):
     print(f"toren-gpu: mode set to {mode}")
 
 def get_mux_node():
-    sysfs = os.environ.get("ASURA_SYSFS_ROOT", "")
+    sysfs = os.environ.get("TOREN_SYSFS_ROOT", "")
     candidates = [
         sysfs + "/sys/devices/platform/asus-nb-wmi/gpu_mux_mode",
         sysfs + "/sys/bus/platform/devices/asus-nb-wmi/gpu_mux_mode",
@@ -177,8 +177,8 @@ def get_mux_node():
     if os.path.exists(vgaswitch):
         return {"type": "vgaswitcheroo", "path": vgaswitch}
 
-    if os.environ.get("ASURA_MOCK_MUX"):
-        mock_mode = os.environ.get("ASURA_MOCK_MUX_MODE", "hybrid")
+    if os.environ.get("TOREN_MOCK_MUX"):
+        mock_mode = os.environ.get("TOREN_MOCK_MUX_MODE", "hybrid")
         return {"type": "mock", "path": "/tmp/.toren_mock_mux", "mode": mock_mode}
 
     return None

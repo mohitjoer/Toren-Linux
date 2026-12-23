@@ -19,7 +19,7 @@ use crate::sys::{euid, self_path};
 pub const REFRESH_USAGE: &str = r#"Usage: toren refresh
 
 Applies installed desktop changes to the running session: re-syncs the user
-services, reloads Hyprland, restarts the desktop shell and ASURA's daemons.
+services, reloads Hyprland, restarts the desktop shell and Toren's daemons.
 Run as root (sudo toren update), it refreshes the session of the user who ran
 sudo.
 "#;

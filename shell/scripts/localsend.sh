@@ -105,7 +105,7 @@ receive)
   # Run a LocalSend v2 receiver: announce over multicast so other LocalSend apps
   # list us, then hold each incoming transfer at prepare-upload until the shell
   # sends back a verdict on stdin (ACCEPT<tab>sid / DECLINE<tab>sid; auto-declines
-  # after ASURA_LS_ACCEPT_TIMEOUT seconds, default 60). Accepted files save into
+  # after TOREN_LS_ACCEPT_TIMEOUT seconds, default 60). Accepted files save into
   # the stash. Status lines the shell parses (READY/OFFER/SAVED/DECLINED/ERROR)
   # stream out tab-separated and flushed.
   ALIAS="${2:-Toren Stash}"
@@ -183,7 +183,7 @@ class H(http.server.BaseHTTPRequestHandler):
             # fileId without a token, so declined bytes never cross the wire.
             ev=threading.Event(); pending[sid]=ev; verdict[sid]=False
             out("OFFER", "%s\t%d\t%s" % (alias, len(files), sid))
-            accepted = ev.wait(float(os.environ.get("ASURA_LS_ACCEPT_TIMEOUT","60"))) and verdict.get(sid, False)
+            accepted = ev.wait(float(os.environ.get("TOREN_LS_ACCEPT_TIMEOUT","60"))) and verdict.get(sid, False)
             pending.pop(sid, None); verdict.pop(sid, None)
             if not accepted:
                 out("DECLINED", sid); self._send(403); return

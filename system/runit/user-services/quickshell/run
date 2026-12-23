@@ -17,7 +17,7 @@ fi
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
 export QT_QPA_PLATFORM=wayland
-export XDG_CURRENT_DESKTOP=ASURA
+export XDG_CURRENT_DESKTOP=Toren
 export XDG_SESSION_DESKTOP=toren
 export DESKTOP_SESSION=toren
 export GDK_BACKEND=wayland
@@ -118,7 +118,7 @@ if [ -n "$LOG_DIR" ]; then
 fi
 
 DEFAULT_DIR=/usr/share/toren/shell-desktop
-SHELL_DIR="${TOREN_SHELL_DIR:-${ASURA_SHELL_DIR:-$DEFAULT_DIR}}"
+SHELL_DIR="${TOREN_SHELL_DIR:-$DEFAULT_DIR}"
 if [ ! -f "$SHELL_DIR/shell.qml" ]; then
 	echo "quickshell: $SHELL_DIR/shell.qml is missing; reinstall with: toren update --force" >&2
 	sleep 10

@@ -16,8 +16,8 @@ import qs.Ui.Singletons
 Singleton {
     id: root
 
-    readonly property string bin: (Quickshell.env("ASURA_SHELL_DIR") || "").length > 0
-        ? Quickshell.env("ASURA_SHELL_DIR") + "/scripts/toren-eq"
+    readonly property string bin: (Quickshell.env("TOREN_SHELL_DIR") || "").length > 0
+        ? Quickshell.env("TOREN_SHELL_DIR") + "/scripts/toren-eq"
         : "toren-eq"
 
     readonly property int bandCount: 10

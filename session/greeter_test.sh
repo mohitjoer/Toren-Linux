@@ -110,11 +110,11 @@ run_greeter() {
     WORK_LIBSEAT="$WORK/libseat" WORK_WALLPAPER="$WORK/wallpaper" \
     WORK_RUNTIME="$WORK/runtime" \
     WESTON_ARGS="$WORK/args" WESTON_CONFIG="$WORK/weston.ini" \
-    ASURA_WESTON="$WORK/weston" ASURA_MODETEST="$WORK/modetest" \
-    ASURA_QUICKSHELL="${ASURA_QUICKSHELL:-$WORK/quickshell}" \
-    ASURA_GREETER_ENTRY="${ASURA_GREETER_ENTRY:-$WORK/shell.qml}" \
-    ASURA_PLYMOUTH_PID="${ASURA_PLYMOUTH_PID:-$WORK/plymouth.pid}" \
-    ASURA_KEYBOARD="${KEYBOARD_CONF:-$WORK/no-keyboard-file}" \
+    TOREN_WESTON="$WORK/weston" TOREN_MODETEST="$WORK/modetest" \
+    TOREN_QUICKSHELL="${TOREN_QUICKSHELL:-$WORK/quickshell}" \
+    TOREN_GREETER_ENTRY="${TOREN_GREETER_ENTRY:-$WORK/shell.qml}" \
+    TOREN_PLYMOUTH_PID="${TOREN_PLYMOUTH_PID:-$WORK/plymouth.pid}" \
+    TOREN_KEYBOARD="${KEYBOARD_CONF:-$WORK/no-keyboard-file}" \
         "$GREETER" >"$WORK/out" 2>&1 || echo "exit=$?" >> "$WORK/out"
     cat "$WORK/out"
 }
@@ -139,7 +139,7 @@ rc=0; PATH="$WORK/bin:$PATH" \
     WORK_LIBSEAT="$WORK/libseat" WORK_WALLPAPER="$WORK/wallpaper" \
     WORK_RUNTIME="$WORK/runtime" \
     WESTON_ARGS="$WORK/args" WESTON_CONFIG="$WORK/weston.ini" \
-    ASURA_WESTON="$WORK/weston" ASURA_MODETEST="$WORK/does-not-exist" \
+    TOREN_WESTON="$WORK/weston" TOREN_MODETEST="$WORK/does-not-exist" \
     "$GREETER" >/dev/null 2>&1 || rc=$?
 check "it runs when modetest is not installed" $rc
 
@@ -212,9 +212,9 @@ check "the locker is not turned on by anything" $rc
 # Without the surface binary Weston still runs on its own, so greetd shows a
 # compositor rather than a crash loop.
 rm -f "$WORK/args"
-export ASURA_QUICKSHELL="$WORK/no-quickshell"
+export TOREN_QUICKSHELL="$WORK/no-quickshell"
 run_greeter >/dev/null
-unset ASURA_QUICKSHELL
+unset TOREN_QUICKSHELL
 rc=0
 grep -q -- '--config=' "$WORK/args" &&
     ! grep -q -- 'quickshell' "$WORK/args" || rc=1
@@ -301,10 +301,10 @@ echo "checking that earlier greeter logs are kept"
 
 rm -f "$WORK/hist.log" "$WORK/hist.log".*
 for i in 1 2 3 4 5 6 7; do
-    ASURA_GREETER_LOG="$WORK/hist.log" run_greeter >/dev/null
+    TOREN_GREETER_LOG="$WORK/hist.log" run_greeter >/dev/null
     printf 'attempt %s\n' "$i" >> "$WORK/hist.log"
 done
-ASURA_GREETER_LOG="$WORK/hist.log" run_greeter >/dev/null
+TOREN_GREETER_LOG="$WORK/hist.log" run_greeter >/dev/null
 rc=0; grep -q '^attempt 7$' "$WORK/hist.log.1" && grep -q '^attempt 3$' "$WORK/hist.log.5" || rc=1
 check "a new start keeps the last attempts as greeter.log.1 to .5" $rc
 rc=0; [ ! -e "$WORK/hist.log.6" ] && ! grep -q '^attempt' "$WORK/hist.log" || rc=1
@@ -343,7 +343,7 @@ check "the login screen starts with Num Lock on" $rc
 # the machine where that group membership is missing: when elogind is present
 # the wrapper must switch to logind rather than leave Weston without a seat.
 mkdir -p "$WORK/elogind"
-LIBSEAT_BACKEND=seatd ASURA_SEATD_SOCK="$WORK/no-seatd.sock" ASURA_ELOGIND_DIR="$WORK/elogind" \
+LIBSEAT_BACKEND=seatd TOREN_SEATD_SOCK="$WORK/no-seatd.sock" TOREN_ELOGIND_DIR="$WORK/elogind" \
     run_greeter >/dev/null
 rc=0; grep -qx 'logind' "$WORK/libseat" || rc=$?
 check "it overrides LIBSEAT_BACKEND=seatd to logind when seatd socket is unwritable" $rc
@@ -477,7 +477,7 @@ mkdir -p "$WORK/drm/card0/device" "$WORK/drm/card1/device" "$WORK/drv/nvidia" "$
 ln -sfn "$WORK/drv/nvidia" "$WORK/drm/card0/device/driver"
 ln -sfn "$WORK/drv/i915" "$WORK/drm/card1/device/driver"
 rm -f "$WORK/args"
-ASURA_DRM_SYSFS="$WORK/drm" run_greeter >/dev/null
+TOREN_DRM_SYSFS="$WORK/drm" run_greeter >/dev/null
 rc=0; grep -q -- '--drm-device=card1' "$WORK/args" || rc=$?
 check "it pins Weston to the integrated GPU on multi-GPU systems" $rc
 
@@ -496,13 +496,13 @@ exit 1
 STUB
 chmod +x "$WORK/weston-crash-hw"
 rm -f "$WORK/args" "$WORK/sw"
-ASURA_WESTON="$WORK/weston-crash-hw" ASURA_GREETER_LOG="$WORK/greeter.log" \
+TOREN_WESTON="$WORK/weston-crash-hw" TOREN_GREETER_LOG="$WORK/greeter.log" \
     WORK_SW="$WORK/sw" WESTON_ARGS="$WORK/args" \
     PATH="$WORK/bin:$PATH" WORK_LIBSEAT="$WORK/libseat" WORK_WALLPAPER="$WORK/wallpaper" \
     WORK_RUNTIME="$WORK/runtime" WESTON_CONFIG="$WORK/weston.ini" \
-    ASURA_MODETEST="$WORK/modetest" ASURA_QUICKSHELL="$WORK/quickshell" \
-    ASURA_GREETER_ENTRY="$WORK/shell.qml" ASURA_PLYMOUTH_PID="$WORK/no-plymouth.pid" \
-    ASURA_KEYBOARD="$WORK/no-keyboard-file" \
+    TOREN_MODETEST="$WORK/modetest" TOREN_QUICKSHELL="$WORK/quickshell" \
+    TOREN_GREETER_ENTRY="$WORK/shell.qml" TOREN_PLYMOUTH_PID="$WORK/no-plymouth.pid" \
+    TOREN_KEYBOARD="$WORK/no-keyboard-file" \
     "$GREETER" >"$WORK/out" 2>&1
 rc=0
 grep -q -- '--use-pixman' "$WORK/args" &&

@@ -118,7 +118,7 @@ pub fn decode_catalogue(raw: &[u8]) -> Result<Vec<CatalogBind>, String> {
 
 /// Where the packaged catalogue is read from.
 pub fn catalogue_path() -> PathBuf {
-    if let Ok(p) = std::env::var("ASURA_BINDS_JSON") {
+    if let Ok(p) = std::env::var("TOREN_BINDS_JSON") {
         if !p.is_empty() {
             return PathBuf::from(p);
         }

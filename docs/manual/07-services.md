@@ -46,7 +46,7 @@ Supported events:
 
 Hooks run in alphabetical order as your user with a 30s timeout, logged to `~/.local/state/toren/hooks.log`.
 A failing hook is reported but never aborts Toren's own operations.
-Environment variables passed: `ASURA_EVENT`, `ASURA_HOOK_DIR`, `ASURA_USER`.
+Environment variables passed: `TOREN_EVENT`, `TOREN_HOOK_DIR`, `TOREN_USER`.
 
 ## The firewall
 

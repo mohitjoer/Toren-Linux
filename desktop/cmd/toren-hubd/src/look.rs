@@ -63,7 +63,7 @@ pub fn list_looks() -> Result<()> {
         PathBuf::from("/usr/share/toren/shell-desktop/toren/themes.json"),
         PathBuf::from(&home).join("code/toren/Toren-Linux/shell-desktop/toren/themes.json"),
     ];
-    if let Ok(p) = std::env::var("ASURA_THEMES_JSON") {
+    if let Ok(p) = std::env::var("TOREN_THEMES_JSON") {
         if !p.is_empty() {
             candidates = vec![PathBuf::from(p)];
         }
@@ -245,7 +245,7 @@ mod tests {
         fs::create_dir_all(&state).unwrap();
         env.set("XDG_STATE_HOME", state.to_str().unwrap());
         let missing_themes = env.root.join("missing-themes.json");
-        env.set("ASURA_THEMES_JSON", missing_themes.to_str().unwrap());
+        env.set("TOREN_THEMES_JSON", missing_themes.to_str().unwrap());
         assert_eq!(current_mode(), "dark");
         set_mode("light").unwrap();
         assert_eq!(current_mode(), "light");

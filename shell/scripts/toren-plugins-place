@@ -41,7 +41,7 @@ id="${1:?id required}"; field="${2:?field required}"; shift 2
 manifest_for() {
 	local pid="$1" d
 	local -a dirs=()
-	local pdir="${ASURA_PLUGINS_DIR:-}"
+	local pdir="${TOREN_PLUGINS_DIR:-}"
 	[ -n "$pdir" ] && IFS=':' read -r -a dirs <<<"$pdir"
 	dirs+=("$data_home/toren/plugins")
 	for d in "${dirs[@]}"; do

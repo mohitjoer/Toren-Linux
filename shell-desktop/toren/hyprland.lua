@@ -1,4 +1,4 @@
--- The desktop's look, for Hyprland 0.57. An ASURA file, not vendored.
+-- The desktop's look, for Hyprland 0.57. A Toren file, not vendored.
 
 hl.config({
     general = {

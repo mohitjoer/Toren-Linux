@@ -1,5 +1,5 @@
 #!/bin/sh
-# End-to-end installer test: install ASURA from a built ISO onto a disk image,
+# End-to-end installer test: install Toren from a built ISO onto a disk image,
 # then check the result.
 #
 # Usage: installation/ci/installer-e2e.sh ISO MODE OUTDIR
@@ -92,7 +92,7 @@ log "target disk $LOOP ($MODE)"
 
 if [ "$MODE" = luks ]; then
 	ENC_FLAG=--encrypt
-	ENC_ENV="ASURA_LUKS_PASSPHRASE_FILE=/tmp/luks-passphrase"
+	ENC_ENV="TOREN_LUKS_PASSPHRASE_FILE=/tmp/luks-passphrase"
 else
 	ENC_FLAG=--no-encrypt
 	ENC_ENV=""

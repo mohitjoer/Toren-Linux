@@ -675,7 +675,7 @@
       "chord": "SHIFT + Print",
       "kind": "app",
       "action": "env",
-      "argument": "ASURA_SHOT_MODE=monitor toren-shot"
+      "argument": "TOREN_SHOT_MODE=monitor toren-shot"
     },
     {
       "id": "color-picker",

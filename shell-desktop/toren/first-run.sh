@@ -6,7 +6,7 @@
 # 1. ~/.config/matugen/config.toml, the config switchwall.sh runs
 #    matugen with (the shell's palette comes from it).
 # 2. The wallpaper and its palette: switchwall.sh on the user's
-#    ASURA wallpaper, or a colourful ASURA background when that is the near-
+#    Toren wallpaper, or a colourful Toren background when that is the near-
 #    black default, so the desktop starts in vivid colours, not grey.
 set -u
 
@@ -27,8 +27,8 @@ fi
 
 # The palette and the wallpaper, once per user (a marker), or again whenever
 # no palette exists. The desktop takes all its colours from the wallpaper, so a near-
-# black one (ASURA's default galaxy) gives a grey desktop: unless the user chose
-# another wallpaper, the desktop starts on a colourful one of ASURA's.
+# black one (Toren's default galaxy) gives a grey desktop: unless the user chose
+# another wallpaper, the desktop starts on a colourful one of Toren's.
 LOOK_MARK="$STATE/toren/desktop-look-2"
 VIVID=/usr/share/toren/backgrounds/wallhaven-jeeq.png
 if [ ! -e "$LOOK_MARK" ] || [ ! -s "$STATE/quickshell/user/generated/colors.json" ]; then

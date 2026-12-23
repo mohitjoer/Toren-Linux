@@ -21,7 +21,7 @@ var rows = [
         "label": "Enabled",
         "desc": "Off turns the display dark; takes effect only when you Apply",
         "ctl": "sw",
-        "src": "<name>.json (ASURA_MONITORS_DIR) on Save"
+        "src": "<name>.json (TOREN_MONITORS_DIR) on Save"
     },
     {
         "tab": "",
@@ -152,7 +152,7 @@ var rows = [
         "label": "Profile name",
         "desc": "Name for the new profile; Enter saves it",
         "ctl": "text",
-        "src": "<name>.json (ASURA_MONITORS_DIR)"
+        "src": "<name>.json (TOREN_MONITORS_DIR)"
     },
     {
         "tab": "",

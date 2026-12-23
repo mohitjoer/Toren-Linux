@@ -17,13 +17,13 @@ cat >"$T/fake-qs" <<EOF
 sleep 1
 EOF
 chmod +x "$T/fake-qs"
-ASURA_QUICKSHELL="$T/fake-qs" "$ROOT/session/toren-shot" &
+TOREN_QUICKSHELL="$T/fake-qs" "$ROOT/session/toren-shot" &
 n=0; while [ ! -e "$T/up" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
-rc=0; ASURA_QUICKSHELL="$T/fake-qs" "$ROOT/session/toren-shot" || rc=$?
+rc=0; TOREN_QUICKSHELL="$T/fake-qs" "$ROOT/session/toren-shot" || rc=$?
 wait
 [ "$rc" -ne 0 ] && check "a second toren-shot while one is open does not start" ok \
                 || check "a second toren-shot while one is open does not start" no
-rc=0; ASURA_QUICKSHELL="$T/none" "$ROOT/session/toren-shot" 2>/dev/null || rc=$?
+rc=0; TOREN_QUICKSHELL="$T/none" "$ROOT/session/toren-shot" 2>/dev/null || rc=$?
 [ "$rc" -ne 0 ] && check "a missing quickshell is an error, not a silent exit" ok \
                 || check "a missing quickshell is an error, not a silent exit" no
 

@@ -858,7 +858,7 @@ Rectangle {
 
     Component.onCompleted: {
         rebase();
-        var envPage = Quickshell.env("ASURA_HUB_PAGE");
+        var envPage = Quickshell.env("TOREN_HUB_PAGE");
         if (envPage && envPage.length > 0) hub.navigate(envPage);
     }
     Process {

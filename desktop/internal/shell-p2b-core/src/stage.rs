@@ -295,10 +295,10 @@ pub fn stage_quality_for(tier: &str) -> StageQuality {
 // --- engine ----------------------------------------------------------------
 
 pub fn stage_engine_bin() -> String {
-    if let Some(bin) = util::env_nonempty("ASURA_STAGE_ENGINE") {
+    if let Some(bin) = util::env_nonempty("TOREN_STAGE_ENGINE") {
         return bin;
     }
-    if let Some(dir) = util::env_nonempty("ASURA_SHELL_DIR") {
+    if let Some(dir) = util::env_nonempty("TOREN_SHELL_DIR") {
         let p = Path::new(&dir).join("scripts").join("toren-stage");
         if is_file_path(&p) {
             return p.to_string_lossy().into_owned();
@@ -1850,7 +1850,7 @@ exit 0
         fs::create_dir_all(&dir).unwrap();
         fs::write(&bin, SCRIPT).unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-        env.set("ASURA_STAGE_ENGINE", &bin);
+        env.set("TOREN_STAGE_ENGINE", &bin);
         env.set("STAGE_STUB_LOG", &logf);
         logf
     }
@@ -2099,11 +2099,11 @@ exit 0
     #[test]
     fn test_stage_engine_bin_seam() {
         let _g = lock();
-        let mut env = crate::testutil::EnvGuard::new(&["ASURA_STAGE_ENGINE", "ASURA_SHELL_DIR"]);
-        env.set("ASURA_STAGE_ENGINE", "/opt/toren-stage");
+        let mut env = crate::testutil::EnvGuard::new(&["TOREN_STAGE_ENGINE", "TOREN_SHELL_DIR"]);
+        env.set("TOREN_STAGE_ENGINE", "/opt/toren-stage");
         assert_eq!(stage_engine_bin(), "/opt/toren-stage");
-        env.remove("ASURA_STAGE_ENGINE");
-        env.set("ASURA_SHELL_DIR", "/dev/null");
+        env.remove("TOREN_STAGE_ENGINE");
+        env.set("TOREN_SHELL_DIR", "/dev/null");
         assert_eq!(stage_engine_bin(), "toren-stage");
     }
 

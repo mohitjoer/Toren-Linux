@@ -18,7 +18,7 @@ sh -n "$APPLY"
 # - mklive's boot splash data and build tooling: the live ISO's.
 # - ../toren-store: the ISO may build toren-store from
 #   its standalone repository; apply-repo.sh builds it with cargo from
-#   ASURA's own copy (desktop/cmd/toren-store), which store-sync keeps
+#   Toren's own copy (desktop/cmd/toren-store), which store-sync keeps
 #   byte-identical.
 LIVE_ONLY="
 public/branding/boot-splash.png
@@ -50,7 +50,7 @@ trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/root/usr/share/toren/shell-desktop/modules/settings"
 echo old >"$T/root/usr/share/toren/shell-desktop/settings.qml"
 echo old >"$T/root/usr/share/toren/shell-desktop/modules/settings/BarConfig.qml"
-ln -s toren "$T/root/usr/share/toren/shell-desktop/asura"
+ln -s toren "$T/root/usr/share/toren/shell-desktop/old-link"
 sh "$APPLY" --no-packages --no-build "$REPO_ROOT" "$T/root" >"$T/log" 2>&1 || { cat "$T/log"; exit 1; }
 for f in \
 	usr/share/toren/shell/hub.qml \
@@ -70,7 +70,7 @@ done
 for f in shell-desktop/settings.qml shell-desktop/modules/settings; do
 	[ ! -e "$T/root/usr/share/toren/$f" ] || { echo "apply-repo_test: the removed $f is still installed" >&2; exit 1; }
 done
-[ -L "$T/root/usr/share/toren/shell-desktop/asura" ] || { echo "apply-repo_test: the ISO's asura symlink was removed" >&2; exit 1; }
+[ -L "$T/root/usr/share/toren/shell-desktop/old-link" ] || { echo "apply-repo_test: an older image's symlink was removed" >&2; exit 1; }
 [ -x "$T/root/usr/bin/toren-session" ] || { echo "apply-repo_test: toren-session is not executable" >&2; exit 1; }
 grep -qx 'preserve=/usr/lib/os-release' "$T/root/etc/xbps.d/toren.conf" || { echo "apply-repo_test: a base-files update would rename the system to Void" >&2; exit 1; }
 echo "apply-repo_test: ok"

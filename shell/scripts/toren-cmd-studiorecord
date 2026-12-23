@@ -11,7 +11,7 @@
 # clip, writes the cursor sidecar, and opens the editor).
 set -uo pipefail
 
-state_dir="${ASURA_STATE_PATH:-$HOME/.local/state/toren}"
+state_dir="${TOREN_STATE_PATH:-$HOME/.local/state/toren}"
 last_rec="$state_dir/last-recording"
 here="$(dirname "$(readlink -f "$0")")"
 # toren-cmd-screenrecord is a sibling in the install bin dir; fall back to PATH
@@ -24,7 +24,7 @@ done=0
 
 # The window manager is reached only through the seam, asked by capability and
 # never by name.
-toren_bin="${ASURA_BIN-$(command -v toren || true)}"
+toren_bin="${TOREN_BIN-$(command -v toren || true)}"
 
 wm_can() {  # capability -> 0 when the live compositor honours it
   [[ -n $toren_bin && -x $toren_bin ]] || return 1

@@ -28,17 +28,17 @@ check() {
 # gsettings answers from a KEY=VALUE file and fails for a key the file lacks.
 cat > "$WORK/bin/gsettings" <<'STUB'
 #!/bin/sh
-grep "^$3=" "$ASURA_TEST_VALUES" | cut -d= -f2 | grep .
+grep "^$3=" "$TOREN_TEST_VALUES" | cut -d= -f2 | grep .
 STUB
 # hypridle records what it was started with, and that its default search path
 # holds a config (the 0.1.7 abort).
 cat > "$WORK/bin/hypridle" <<'STUB'
 #!/bin/sh
-{ echo "args $*"; env | grep '^ASURA_IDLE_' | sort; ls "${XDG_CONFIG_DIRS%%:*}/hypr/hypridle.conf"; } > "$ASURA_TEST_OUT"
+{ echo "args $*"; env | grep '^TOREN_IDLE_' | sort; ls "${XDG_CONFIG_DIRS%%:*}/hypr/hypridle.conf"; } > "$TOREN_TEST_OUT"
 STUB
 cat > "$WORK/bin/systemctl" <<'STUB'
 #!/bin/sh
-echo "$*" >> "$ASURA_TEST_CALLS"
+echo "$*" >> "$TOREN_TEST_CALLS"
 STUB
 chmod +x "$WORK/bin/gsettings" "$WORK/bin/hypridle" "$WORK/bin/systemctl"
 
@@ -49,24 +49,24 @@ idle() {
     : > "$WORK/values"
     for kv in "$@"; do echo "$kv" >> "$WORK/values"; done
     env -i PATH="$WORK/bin:/usr/bin:/bin" HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" \
-        ASURA_TEST_VALUES="$WORK/values" ASURA_TEST_OUT="$WORK/out" \
-        ASURA_TEST_CALLS="$WORK/calls" "$REPO_ROOT/session/toren-idle" "$cmd"
+        TOREN_TEST_VALUES="$WORK/values" TOREN_TEST_OUT="$WORK/out" \
+        TOREN_TEST_CALLS="$WORK/calls" "$REPO_ROOT/session/toren-idle" "$cmd"
 }
 
 echo "checking toren-idle"
 
 rc=0; idle start || rc=$?
 check "it starts hypridle with the schema defaults when gsettings answers nothing" $rc
-rc=0; [ "$(grep '^ASURA_IDLE_' "$WORK/out" | tr '\n' ' ')" = "ASURA_IDLE_LOCK=300 ASURA_IDLE_SAVER=300 " ] || rc=$?
+rc=0; [ "$(grep '^TOREN_IDLE_' "$WORK/out" | tr '\n' ' ')" = "TOREN_IDLE_LOCK=300 TOREN_IDLE_SAVER=300 " ] || rc=$?
 check "the defaults are a five minute screensaver and lock, and no dim, blank or suspend" $rc
 
 rc=0; idle start idle-dim-seconds=120 idle-blank-seconds=300 idle-lock-seconds=600 idle-screensaver-seconds=240 idle-suspend-seconds=1800 || rc=$?
-rc2=0; [ "$(grep -c '^ASURA_IDLE_' "$WORK/out")" = 5 ] && grep -q '^ASURA_IDLE_DIM=120$' "$WORK/out" \
-    && grep -q '^ASURA_IDLE_SAVER=240$' "$WORK/out" && grep -q '^ASURA_IDLE_SUSPEND=1800$' "$WORK/out" || rc2=$?
+rc2=0; [ "$(grep -c '^TOREN_IDLE_' "$WORK/out")" = 5 ] && grep -q '^TOREN_IDLE_DIM=120$' "$WORK/out" \
+    && grep -q '^TOREN_IDLE_SAVER=240$' "$WORK/out" && grep -q '^TOREN_IDLE_SUSPEND=1800$' "$WORK/out" || rc2=$?
 check "each timeout becomes its variable" $((rc + rc2))
 
 rc=0; idle start idle-dim-seconds=0 idle-blank-seconds=0 idle-lock-seconds=0 idle-screensaver-seconds=0 idle-suspend-seconds=0 || rc=$?
-rc2=0; ! grep -q '^ASURA_IDLE_' "$WORK/out" || rc2=$?
+rc2=0; ! grep -q '^TOREN_IDLE_' "$WORK/out" || rc2=$?
 check "a timeout of 0 (never) leaves its variable unset" $((rc + rc2))
 
 rc=0; grep -q "^args -c /usr/share/toren/hyprland/hypridle.conf$" "$WORK/out" || rc=$?

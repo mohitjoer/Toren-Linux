@@ -115,7 +115,7 @@ pub fn read_aq_value(path: impl AsRef<std::path::Path>) -> String {
 }
 
 pub fn gpu_conf_path() -> PathBuf {
-    if let Ok(p) = std::env::var("ASURA_GPU_CONF") {
+    if let Ok(p) = std::env::var("TOREN_GPU_CONF") {
         if !p.is_empty() {
             return PathBuf::from(p);
         }
@@ -124,7 +124,7 @@ pub fn gpu_conf_path() -> PathBuf {
 }
 
 pub fn toren_gpu_bin() -> String {
-    match std::env::var("ASURA_GPU_BIN") {
+    match std::env::var("TOREN_GPU_BIN") {
         Ok(b) if !b.is_empty() => b,
         _ => "toren-gpu".into(),
     }

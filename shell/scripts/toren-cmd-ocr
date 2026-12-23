@@ -2,7 +2,7 @@
 # Select a screen region, OCR it with tesseract, and copy the recognized text to
 # the clipboard. Self-contained: grim + slurp + tesseract + wl-copy. Optional
 # --file IMAGE skips the region grab and recognizes an existing image.
-# ASURA_OCR_LANG picks the tesseract language(s), e.g. eng+deu; the default is
+# TOREN_OCR_LANG picks the tesseract language(s), e.g. eng+deu; the default is
 # whatever tesseract itself defaults to (eng).
 set -euo pipefail
 
@@ -59,7 +59,7 @@ fi
 # stdout, which would otherwise read as "no text in the region" and send the user
 # looking at the screenshot instead of at the package.
 lang_args=()
-[[ -z ${ASURA_OCR_LANG:-} ]] || lang_args=(-l "$ASURA_OCR_LANG")
+[[ -z ${TOREN_OCR_LANG:-} ]] || lang_args=(-l "$TOREN_OCR_LANG")
 err="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/toren-ocr-err.XXXXXX")"
 # Command substitution trims trailing newlines.
 if ! text="$(tesseract "$tmp" - "${lang_args[@]}" 2>"$err")"; then

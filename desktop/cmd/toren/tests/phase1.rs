@@ -321,7 +321,7 @@ fn wm_with_no_provider() {
         assert_eq!(wm_main(&args, &none, &mut out, &mut err), 2);
     }
     let _g = lock();
-    std::env::set_var("ASURA_WM_CALL_TIMEOUT", "soon");
+    std::env::set_var("TOREN_WM_CALL_TIMEOUT", "soon");
     out.clear();
     err.clear();
     assert_eq!(
@@ -333,7 +333,7 @@ fn wm_with_no_provider() {
         ),
         2
     );
-    std::env::remove_var("ASURA_WM_CALL_TIMEOUT");
+    std::env::remove_var("TOREN_WM_CALL_TIMEOUT");
 }
 
 #[test]
@@ -773,7 +773,7 @@ fn plugin_list_and_new_and_audit() {
     let root = sandbox();
     let data = plugin_data_root();
     let dev = root.join("dev");
-    std::env::set_var("ASURA_PLUGINS_DIR", &dev);
+    std::env::set_var("TOREN_PLUGINS_DIR", &dev);
     write_file(
         &Path::new(&data).join("weathercard/manifest.json"),
         GOOD_MANIFEST,
@@ -1099,7 +1099,7 @@ fn plugin_hosts_catalog_clone_enable() {
     assert_eq!(man["official"], false);
 
     let place = checkout_root().join("shell/scripts/toren-plugins-place");
-    std::env::set_var("ASURA_PLUGINS_PLACE", &place);
+    std::env::set_var("TOREN_PLUGINS_PLACE", &place);
     let (mut io, out, err) = pio();
     let code = plugin_dispatch(
         &[
@@ -1185,7 +1185,7 @@ fn plugin_new_with_page_install_and_remove_link() {
     assert!(body.contains("pluginApi.saveSetting"));
 
     let data = plugin_data_root();
-    std::env::set_var("ASURA_PLUGINS_PLACE", "/bin/true");
+    std::env::set_var("TOREN_PLUGINS_PLACE", "/bin/true");
     let checkout = tempdir();
     write_file(
         &checkout.join("manifest.json"),
@@ -1309,8 +1309,8 @@ fn plugin_runtime_round_trip() {
     }
     let _g = lock();
     let _root = sandbox();
-    std::env::set_var("ASURA_PLUGINS_DIR", "");
-    std::env::set_var("ASURA_PLUGINS_PLACE", &place);
+    std::env::set_var("TOREN_PLUGINS_DIR", "");
+    std::env::set_var("TOREN_PLUGINS_PLACE", &place);
     std::env::set_var("GIT_AUTHOR_NAME", "t");
     std::env::set_var("GIT_AUTHOR_EMAIL", "t@example.com");
     let source = tempdir().join("demo");
@@ -1778,7 +1778,7 @@ fn config_values_json_shape() {
         .args(["config", "values"])
         .env("HOME", root.join("home"))
         .env("XDG_CONFIG_HOME", root.join("config"))
-        .env("ASURA_SCHEMA_DIR", &schemas)
+        .env("TOREN_SCHEMA_DIR", &schemas)
         .output()
         .unwrap();
     if !out.status.success() {

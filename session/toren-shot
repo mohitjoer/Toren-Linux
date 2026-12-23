@@ -7,10 +7,10 @@
 # key while the overlay is up does nothing instead of stacking a second overlay.
 #
 #	toren-shot                          region, or the window under the pointer
-#	ASURA_SHOT_MODE=monitor toren-shot  a whole monitor
+#	TOREN_SHOT_MODE=monitor toren-shot  a whole monitor
 set -eu
 
-QUICKSHELL_BIN=${ASURA_QUICKSHELL:-/usr/bin/quickshell}
+QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 ENTRY=/usr/share/toren/shell/shot.qml
 
 # Software rendering in a virtual machine (one shared check):

@@ -23,7 +23,7 @@ ShellRoot {
     // Stuff for every panel family
     ReloadPopup {}
 
-    // ASURA: answers `toren ipc call toren ...`, the calls ASURA's keybindings
+    // Toren: answers `toren ipc call toren ...`, the calls Toren's keybindings
     // make, by driving this desktop's surfaces. The only change from upstream's
     // shell.qml.
     TorenBridge {}

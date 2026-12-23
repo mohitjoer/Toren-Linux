@@ -19,7 +19,7 @@ pub const CLIP_MAX_ENTRIES: usize = 100;
 pub const CLIP_MAX_ENTRY_BYTES: usize = 10 << 20;
 pub const CLIP_TEXT_PREVIEW_LEN: usize = 200;
 pub const CLIP_THUMBNAIL_SIZE: i32 = 512;
-pub const CLIP_PERSIST_ENV: &str = "ASURA_CLIP_PERSIST";
+pub const CLIP_PERSIST_ENV: &str = "TOREN_CLIP_PERSIST";
 pub const CLIP_PRUNE_EVERY: Duration = Duration::from_secs(7 * 24 * 3600);
 const CLIP_PERSIST_BIN: &str = "wl-clip-persist";
 

@@ -88,7 +88,7 @@ pub fn reset_assistant() {
     LAST_PROMPT.lock().unwrap_or_else(|err| err.into_inner()).clear();
 }
 
-pub fn setup_test_env(legacy: bool) -> (TempDir, TempDir, Vec<EnvGuard>) {
+pub fn setup_test_env() -> (TempDir, TempDir, Vec<EnvGuard>) {
     let home = TempDir::new();
     let skills_root = TempDir::new();
     let home_str = home.path().to_string_lossy().into_owned();
@@ -97,13 +97,7 @@ pub fn setup_test_env(legacy: bool) -> (TempDir, TempDir, Vec<EnvGuard>) {
         EnvGuard::set("HOME", &home_str),
         EnvGuard::set("XDG_CONFIG_HOME", home.path().join(".config").as_os_str()),
     ];
-    if legacy {
-        guards.push(EnvGuard::set("TOREN_SKILLS_DIR", ""));
-        guards.push(EnvGuard::set("ASURA_SKILLS_DIR", &root_str));
-    } else {
-        guards.push(EnvGuard::set("TOREN_SKILLS_DIR", &root_str));
-        guards.push(EnvGuard::set("ASURA_SKILLS_DIR", ""));
-    }
+    guards.push(EnvGuard::set("TOREN_SKILLS_DIR", &root_str));
     for name in crate::wire::SKILL_NAMES {
         let dir = skills_root.path().join(name);
         fs::create_dir_all(&dir).expect("create skill test directory");

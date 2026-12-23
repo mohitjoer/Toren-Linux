@@ -26,15 +26,15 @@
 # be read, reads as AC, so an odd machine is permitted rather than locked out.
 set -u
 
-state_dir="${ASURA_STATE_PATH:-${XDG_STATE_HOME:-$HOME/.local/state}/toren}"
-state_file="${ASURA_GAMEMODE_STATE_FILE:-$state_dir/game-mode.enabled}"
-profile_file="${ASURA_GAMEMODE_PROFILE_FILE:-$state_dir/game-mode.profile}"
+state_dir="${TOREN_STATE_PATH:-${XDG_STATE_HOME:-$HOME/.local/state}/toren}"
+state_file="${TOREN_GAMEMODE_STATE_FILE:-$state_dir/game-mode.enabled}"
+profile_file="${TOREN_GAMEMODE_PROFILE_FILE:-$state_dir/game-mode.profile}"
 
 # Helpers are resolved once, through an explicit seam. `command -v` alone would
 # find a deployed copy in /usr/bin even when a caller means "pretend this is
 # absent", which is exactly the case a test needs to cover.
-wifi_helper="${ASURA_WIFI_POWERSAVE_BIN-$(command -v toren-wifi-powersave || true)}"
-tune_helper="${ASURA_GAME_TUNE_BIN-$(command -v toren-game-tune || true)}"
+wifi_helper="${TOREN_WIFI_POWERSAVE_BIN-$(command -v toren-wifi-powersave || true)}"
+tune_helper="${TOREN_GAME_TUNE_BIN-$(command -v toren-game-tune || true)}"
 
 stripped=0
 
@@ -45,10 +45,10 @@ notify() {
 }
 
 # ── power source ──────────────────────────────────────────────────────────────
-# Discharging only when a battery says so. ASURA_POWER_SYSFS is the test seam.
+# Discharging only when a battery says so. TOREN_POWER_SYSFS is the test seam.
 on_battery() {
   local b
-  for b in "${ASURA_POWER_SYSFS:-/sys/class/power_supply}"/BAT*/status; do
+  for b in "${TOREN_POWER_SYSFS:-/sys/class/power_supply}"/BAT*/status; do
     [[ -r $b && $(<"$b") == Discharging ]] && return 0
   done
   return 1
@@ -120,7 +120,7 @@ tune() {  # apply | restore
 # no helper = no-op.
 has_wifi() {
   local w
-  for w in "${ASURA_NET_SYSFS:-/sys/class/net}"/*/wireless; do [[ -e $w ]] && return 0; done
+  for w in "${TOREN_NET_SYSFS:-/sys/class/net}"/*/wireless; do [[ -e $w ]] && return 0; done
   return 1
 }
 

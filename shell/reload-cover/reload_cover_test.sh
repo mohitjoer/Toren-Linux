@@ -77,7 +77,7 @@ fi
 # started as the cover: `-p ENTRY`
 [[ ${FAKE_MODE:-normal} == crash ]] && { echo "module \"qs.Ui\" is not installed" >&2; exit 3; }
 echo $$ >"$d/pid"
-printf '%s' "${ASURA_RELOAD_COVER_TOKEN:-}" >"$d/token"
+printf '%s' "${TOREN_RELOAD_COVER_TOKEN:-}" >"$d/token"
 echo closing >"$d/phase"
 echo "$*" >"$d/argv"
 if [[ ${FAKE_MODE:-normal} == stuck ]]; then sleep 30; exit 0; fi
@@ -93,8 +93,8 @@ chmod +x "$TMP/bin/quickshell"
 
 # One run of the launcher in its own runtime directory and its own fake.
 export WAYLAND_DISPLAY=wayland-test
-export ASURA_SHELL_DIR="$REPO_ROOT/shell"
-export ASURA_QUICKSHELL="$TMP/bin/quickshell"
+export TOREN_SHELL_DIR="$REPO_ROOT/shell"
+export TOREN_QUICKSHELL="$TMP/bin/quickshell"
 
 fresh() {
     n=${n:-0}; n=$((n + 1))
@@ -207,7 +207,7 @@ check "...prints no token" test ! -s "$TMP/c.out"
 check "...and leaves no state behind" test ! -e "$(statefile)"
 
 fresh
-ASURA_QUICKSHELL=/nonexistent/quickshell "$SCRIPT" begin >"$TMP/d.out" 2>"$TMP/d.err"
+TOREN_QUICKSHELL=/nonexistent/quickshell "$SCRIPT" begin >"$TMP/d.out" 2>"$TMP/d.err"
 check "begin fails when Quickshell is missing" test $? -ne 0
 check "...and says which program" grep -q "nonexistent/quickshell" "$TMP/d.err"
 
@@ -217,7 +217,7 @@ check "begin fails with no display, rather than waiting" test $? -ne 0
 check "...and says there is no display" grep -q "no Wayland display" "$TMP/e.err"
 
 fresh
-ASURA_SHELL_DIR="$TMP/empty" "$SCRIPT" begin >"$TMP/f.out" 2>"$TMP/f.err"
+TOREN_SHELL_DIR="$TMP/empty" "$SCRIPT" begin >"$TMP/f.out" 2>"$TMP/f.err"
 check "begin fails when the entry file is missing" test $? -ne 0
 
 # A cover that never reaches the curtain stage is stopped, after the deadline.

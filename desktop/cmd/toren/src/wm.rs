@@ -89,14 +89,14 @@ fn wm_caps(client: &Client, out: &mut dyn Write, err_out: &mut dyn Write) -> i32
 }
 
 fn wm_call_context() -> Result<Context, String> {
-    let raw = std::env::var("ASURA_WM_CALL_TIMEOUT").unwrap_or_default();
+    let raw = std::env::var("TOREN_WM_CALL_TIMEOUT").unwrap_or_default();
     let raw = raw.trim();
     if raw.is_empty() {
         return Ok(Context::background());
     }
     match parse_go_duration(raw) {
         Some(limit) if !limit.is_zero() => Ok(Context::with_timeout(limit).0),
-        _ => Err(format!("invalid ASURA_WM_CALL_TIMEOUT {raw:?}")),
+        _ => Err(format!("invalid TOREN_WM_CALL_TIMEOUT {raw:?}")),
     }
 }
 

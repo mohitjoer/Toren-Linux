@@ -18,27 +18,27 @@ set -euo pipefail
 
 # the drop-in hyprland.conf sources (hyprlang has no optional source, so it is read
 # under `noerror`). always rewritten in full, never skip-if-exists.
-monitors_conf="${ASURA_MONITORS_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/hyprland/monitors-auto.conf}"
+monitors_conf="${TOREN_MONITORS_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/hyprland/monitors-auto.conf}"
 
 # Named monitor profiles (Toren Settings). keyed by hardware identity, not the
 # connector, so the layout follows the physical displays across reshuffles.
-monitors_dir="${ASURA_MONITORS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/monitors}"
+monitors_dir="${TOREN_MONITORS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/monitors}"
 
 # manual overrides. ~/.config/toren/hyprland/monitors-user.conf is hand-written and
 # sourced after the generated monitors-auto.conf, so anything in there wins.
 # autoscale skips any output named there: a fake / generic EDID that needs a
 # forced mode or modeline, or a layout you want kept, never fights detection.
-monitors_user="${ASURA_MONITORS_USER:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/hyprland/monitors-user.conf}"
+monitors_user="${TOREN_MONITORS_USER:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/hyprland/monitors-user.conf}"
 
 # autoscale at login is opt-in; this marker is the switch (`autoscale on|off|status`).
-autoscale_flag="${ASURA_MONITOR_AUTOSCALE_FLAG:-${XDG_STATE_HOME:-$HOME/.local/state}/toren/autoscale}"
+autoscale_flag="${TOREN_MONITOR_AUTOSCALE_FLAG:-${XDG_STATE_HOME:-$HOME/.local/state}/toren/autoscale}"
 
 # last layout from Toren Settings (Apply, not a named profile). autoscale
 # recalls it for the connected display set so an explicit choice (hand-set
 # scale above all) survives a relogin instead of being recomputed from DPI.
 # hardware-keyed like a profile but implicit + singular (latest Apply); a
 # forced DPI pass wipes it.
-applied_layout="${ASURA_MONITORS_APPLIED:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/monitors-applied.json}"
+applied_layout="${TOREN_MONITORS_APPLIED:-${XDG_CONFIG_HOME:-$HOME/.config}/toren/monitors-applied.json}"
 
 # jq prelude for every scale-touching path. Hyprland only accepts a scale that
 # is a 1/120 multiple AND divides the mode's pixel width and height into whole
@@ -147,7 +147,7 @@ known_output_names() {
 
 require_hyprctl() {
   # fixtures (tests) skip the live compositor.
-  [[ -n ${ASURA_MONITOR_JSON:-} ]] && return 0
+  [[ -n ${TOREN_MONITOR_JSON:-} ]] && return 0
   command -v hyprctl >/dev/null 2>&1 || {
     echo "toren-monitor: hyprctl not found" >&2
     exit 1
@@ -161,7 +161,7 @@ require_jq() {
   }
 }
 
-# live monitor state as JSON. ASURA_MONITOR_JSON points at a fixture file for
+# live monitor state as JSON. TOREN_MONITOR_JSON points at a fixture file for
 # tests (and skips the live hyprctl side effects below).
 #
 # Hyprland's "disabled" flag is not trustworthy across versions: hyprland-git
@@ -175,8 +175,8 @@ require_jq() {
 # (DPMS-off) panel, which keeps its mode, enabled.
 monitors_json() {
   local raw
-  if [[ -n ${ASURA_MONITOR_JSON:-} ]]; then
-    raw="$(cat "$ASURA_MONITOR_JSON")"
+  if [[ -n ${TOREN_MONITOR_JSON:-} ]]; then
+    raw="$(cat "$TOREN_MONITOR_JSON")"
   else
     raw="$(hyprctl monitors all -j)"
   fi
@@ -188,9 +188,9 @@ monitors_json() {
 # and the DPI buckets below land on nonsense scales (the host window does the
 # real scaling anyway). force the 1x bucket for every output of a VM guest,
 # and for Virtual-* connectors on bare metal (same fabricated-EDID case).
-# ASURA_MONITOR_VM=0/1 overrides detection for fixture tests.
+# TOREN_MONITOR_VM=0/1 overrides detection for fixture tests.
 is_vm_guest() {
-  case "${ASURA_MONITOR_VM:-}" in
+  case "${TOREN_MONITOR_VM:-}" in
     1) return 0 ;;
     0) return 1 ;;
   esac
@@ -241,7 +241,7 @@ sync_gdk_scale() {
   local gdk
   gdk="$(monitors_json | gdk_scale_value 2>/dev/null)"
   [[ $gdk =~ ^[0-9]+$ ]] || gdk=1
-  if [[ -z ${ASURA_MONITOR_JSON:-} ]]; then
+  if [[ -z ${TOREN_MONITOR_JSON:-} ]]; then
     hyprctl eval "hl.env(\"GDK_SCALE\", \"$gdk\")" >/dev/null 2>&1 || true
   fi
   printf '%s\n' "$gdk"
@@ -287,7 +287,7 @@ write_monitors_conf() {
 # apply one rule live. $1 is a whole hyprlang rule, "name,mode,position,scale[,...]";
 # a rule replaces the output's old one, so every caller passes all four fields.
 apply_monitor() {
-  [[ -n ${ASURA_MONITOR_JSON:-} ]] && return 0
+  [[ -n ${TOREN_MONITOR_JSON:-} ]] && return 0
   local spec="$1"
   local o_name o_mode o_pos o_scale
   IFS=',' read -r o_name o_mode o_pos o_scale _ <<<"$spec"
@@ -362,7 +362,7 @@ settle_modes() {
   intent="$(intended_modes_json)"
   pinned_json="$(pinned_outputs | jq -R . | jq -s .)"
   # a fixture never changes between reads and never applies, so single pass.
-  [[ -n ${ASURA_MONITOR_JSON:-} ]] && max_tries=1
+  [[ -n ${TOREN_MONITOR_JSON:-} ]] && max_tries=1
   while ((tries < max_tries)); do
     drift="$(monitors_json | drift_specs "$intent" "$pinned_json" 2>/dev/null || true)"
     [[ -n $drift ]] || return 0
@@ -371,7 +371,7 @@ settle_modes() {
       [[ -n $rule ]] || continue
       apply_monitor "$rule" || true
     done <<<"$drift"
-    [[ -n ${ASURA_MONITOR_JSON:-} ]] && return 0
+    [[ -n ${TOREN_MONITOR_JSON:-} ]] && return 0
     sleep 2
     tries=$((tries + 1))
   done
@@ -594,12 +594,12 @@ sanitize_layout() {
 # xorg-xwayland) and swap it in, which Hyprland accepts as a forced timing.
 # Advertised modes, and modeline/highrr/preferred entries, pass through
 # untouched. Runs AFTER sanitize_layout, so the scale was already snapped against
-# the WxH form. JSON layout on stdin -> stdout. ASURA_MONITOR_CVT points cvt at a
+# the WxH form. JSON layout on stdin -> stdout. TOREN_MONITOR_CVT points cvt at a
 # stub for tests.
 expand_custom_modes() {
   local layout cvt_bin live needs out w h r ml
   layout="$(cat)"
-  cvt_bin="${ASURA_MONITOR_CVT:-cvt}"
+  cvt_bin="${TOREN_MONITOR_CVT:-cvt}"
   command -v "$cvt_bin" >/dev/null 2>&1 || { printf '%s' "$layout"; return; }
   live="$(monitors_json)"
   needs="$(jq -r --argjson live "$live" '
@@ -637,7 +637,7 @@ write_monitors_explicit() {
        and ($s[0] == ($s[0] | floor)) and $s[0] >= 2
     then ($s[0] | floor) else 1 end')"
   [[ $gdk =~ ^[0-9]+$ ]] || gdk=1
-  if [[ -z ${ASURA_MONITOR_JSON:-} ]]; then
+  if [[ -z ${TOREN_MONITOR_JSON:-} ]]; then
     hyprctl eval "hl.env(\"GDK_SCALE\", \"$gdk\")" >/dev/null 2>&1 || true
   fi
   mkdir -p "$(dirname "$monitors_conf")"

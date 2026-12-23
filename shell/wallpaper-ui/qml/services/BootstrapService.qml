@@ -11,7 +11,7 @@ QtObject {
 
     readonly property string _configDir: Config.configDir
     readonly property string _configFile: _configDir + "/config.json"
-    // The daemon hands the install dir through ASURA_WALLPAPER_WALL_INSTALL, so this is
+    // The daemon hands the install dir through TOREN_WALLPAPER_WALL_INSTALL, so this is
     // /usr/share/toren-wallpaper/data/config.json.example on a packaged box.
     readonly property string _exampleFile: Config.installDir + "/data/config.json.example"
 

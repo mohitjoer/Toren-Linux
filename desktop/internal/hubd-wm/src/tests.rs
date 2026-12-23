@@ -47,8 +47,8 @@ impl Sandbox {
         let old_config = std::env::var_os("XDG_CONFIG_HOME");
         let old_runtime = std::env::var_os("XDG_RUNTIME_DIR");
         let old_sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE");
-        let old_binds = std::env::var_os("ASURA_BINDS_JSON");
-        let old_hypr = std::env::var_os("ASURA_HYPRLAND_CONFIG");
+        let old_binds = std::env::var_os("TOREN_BINDS_JSON");
+        let old_hypr = std::env::var_os("TOREN_HYPRLAND_CONFIG");
         unsafe {
             std::env::set_var("XDG_CONFIG_HOME", &dir);
             std::env::set_var("XDG_RUNTIME_DIR", &dir);
@@ -73,8 +73,8 @@ impl Drop for Sandbox {
         restore("XDG_CONFIG_HOME", self.old_config.take());
         restore("XDG_RUNTIME_DIR", self.old_runtime.take());
         restore("HYPRLAND_INSTANCE_SIGNATURE", self.old_sig.take());
-        restore("ASURA_BINDS_JSON", self.old_binds.take());
-        restore("ASURA_HYPRLAND_CONFIG", self.old_hypr.take());
+        restore("TOREN_BINDS_JSON", self.old_binds.take());
+        restore("TOREN_HYPRLAND_CONFIG", self.old_hypr.take());
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
@@ -451,8 +451,8 @@ fn rebinds_unbind_and_rebind() {
 	 {"id":"ws","category":"w","label":"Workspace","chord":"SUPER + {n}","kind":"wm","action":"workspace"}]}"#;
     fs::write(&cat, catalogue).unwrap();
     unsafe {
-        std::env::set_var("ASURA_BINDS_JSON", &cat);
-        std::env::set_var("ASURA_HYPRLAND_CONFIG", &base);
+        std::env::set_var("TOREN_BINDS_JSON", &cat);
+        std::env::set_var("TOREN_HYPRLAND_CONFIG", &base);
     }
 
     let mut o = crate::store::default_overrides();

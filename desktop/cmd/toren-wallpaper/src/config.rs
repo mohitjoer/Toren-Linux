@@ -32,7 +32,7 @@ pub fn config_path() -> PathBuf { toren_config_dir().join("toren-wallpaper.json"
 pub fn cache_home() -> PathBuf { env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")) }
 pub fn socket_path() -> PathBuf { env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp")).join("toren-wallpaper.sock") }
 pub fn wall_config_dir() -> PathBuf {
-    env::var_os("ASURA_WALLPAPER_WALL_CONFIG").map(PathBuf::from)
+    env::var_os("TOREN_WALLPAPER_WALL_CONFIG").map(PathBuf::from)
         .unwrap_or_else(|| env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".config")).join("toren-wallpaper-wall"))
 }
 pub fn resolve_path(p: &str) -> PathBuf {

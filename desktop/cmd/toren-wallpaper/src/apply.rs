@@ -84,7 +84,7 @@ pub fn set_audio(d:&Daemon,mute:Option<bool>,volume:Option<i32>,outputs:&[String
 
 use crate::scan;
 #[cfg(test)]mod tests{use super::*;use crate::config::Config;use crate::store::Entry;use std::time::{SystemTime,UNIX_EPOCH};fn temp()->PathBuf{let p=std::env::temp_dir().join(format!("toren-apply-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(&p).unwrap();p}
-#[test]fn state_sync_restore_and_default_selection(){let _lock=crate::TEST_ENV_LOCK.lock().unwrap();let root=temp();let _home=crate::TestEnv::set("HOME",&root);let _state=crate::TestEnv::set("XDG_STATE_HOME",root.join("state"));let _config=crate::TestEnv::set("XDG_CONFIG_HOME",root.join("config"));let _cache=crate::TestEnv::set("XDG_CACHE_HOME",root.join("cache"));let _headless=crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","1");let mut c=Config::default();c.paths.cache=root.join("cache").display().to_string();c.paths.wallpaper=root.join("walls").display().to_string();fs::create_dir_all(&c.wallpaper_dir()).unwrap();let pic=c.wallpaper_dir().join("b.png");crate::image_codec::write_png(&crate::image_codec::RgbaImage::new(2,2),&pic).unwrap();fs::write(c.wallpaper_dir().join("0.gif"),b"x").unwrap();let d=Daemon::new(c);assert_eq!(default_wallpaper(&d),pic);apply_wallpaper(&d,"static",pic.to_str().unwrap(),"init",&[],&HashMap::new(),&HashMap::new()).unwrap();assert_eq!(fs::read_to_string(root.join("state/toren-wallpaper")).unwrap().trim(),pic.to_str().unwrap());assert_eq!(restore_outputs(&d),(1,1));let _=fs::remove_dir_all(root);}
+#[test]fn state_sync_restore_and_default_selection(){let _lock=crate::TEST_ENV_LOCK.lock().unwrap();let root=temp();let _home=crate::TestEnv::set("HOME",&root);let _state=crate::TestEnv::set("XDG_STATE_HOME",root.join("state"));let _config=crate::TestEnv::set("XDG_CONFIG_HOME",root.join("config"));let _cache=crate::TestEnv::set("XDG_CACHE_HOME",root.join("cache"));let _headless=crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","1");let mut c=Config::default();c.paths.cache=root.join("cache").display().to_string();c.paths.wallpaper=root.join("walls").display().to_string();fs::create_dir_all(&c.wallpaper_dir()).unwrap();let pic=c.wallpaper_dir().join("b.png");crate::image_codec::write_png(&crate::image_codec::RgbaImage::new(2,2),&pic).unwrap();fs::write(c.wallpaper_dir().join("0.gif"),b"x").unwrap();let d=Daemon::new(c);assert_eq!(default_wallpaper(&d),pic);apply_wallpaper(&d,"static",pic.to_str().unwrap(),"init",&[],&HashMap::new(),&HashMap::new()).unwrap();assert_eq!(fs::read_to_string(root.join("state/toren-wallpaper")).unwrap().trim(),pic.to_str().unwrap());assert_eq!(restore_outputs(&d),(1,1));let _=fs::remove_dir_all(root);}
 fn isolated()->(PathBuf,Vec<crate::TestEnv>){
     let root=temp();
     let envs=vec![
@@ -92,7 +92,7 @@ fn isolated()->(PathBuf,Vec<crate::TestEnv>){
         crate::TestEnv::set("XDG_STATE_HOME",root.join("state")),
         crate::TestEnv::set("XDG_CONFIG_HOME",root.join("config")),
         crate::TestEnv::set("XDG_CACHE_HOME",root.join("cache")),
-        crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","1"),
+        crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","1"),
     ];
     (root,envs)
 }
@@ -224,7 +224,7 @@ fn apply_default_wallpaper_paints_and_persists(){
 fn settings_wallpaper_prefers_scheme_and_ignores_missing(){
     let _lock=crate::TEST_ENV_LOCK.lock().unwrap();
     let(root,envs)=isolated();
-    let _non_headless=crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","");
+    let _non_headless=crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","");
     let dark=png_at_path(&root,"dark one.png");
     let light=png_at_path(&root,"light.jpg");
     let mut vals:HashMap<&str,String>=HashMap::new();
@@ -238,7 +238,7 @@ fn settings_wallpaper_prefers_scheme_and_ignores_missing(){
     vals.insert("wallpaper-path-dark","'file:///nonexistent.png'".into());
     assert_eq!(settings_wallpaper_with(|_s,key|vals.get(key).cloned().unwrap_or_default()),String::new());
     drop(envs);
-    let _headless=crate::TestEnv::set("ASURA_WALLPAPER_HEADLESS","1");
+    let _headless=crate::TestEnv::set("TOREN_WALLPAPER_HEADLESS","1");
     assert_eq!(settings_wallpaper(),String::new());
     let _=fs::remove_dir_all(root);
 }

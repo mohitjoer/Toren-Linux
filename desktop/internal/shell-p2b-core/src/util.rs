@@ -54,7 +54,7 @@ pub fn toren_config_dir() -> PathBuf {
 }
 
 pub fn shell_root() -> String {
-    env_nonempty("ASURA_SHELL_DIR").unwrap_or_else(|| "/usr/share/toren/shell".into())
+    env_nonempty("TOREN_SHELL_DIR").unwrap_or_else(|| "/usr/share/toren/shell".into())
 }
 
 pub fn is_file(path: &Path) -> bool {
