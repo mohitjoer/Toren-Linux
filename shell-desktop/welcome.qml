@@ -30,8 +30,8 @@ ShellRoot {
     readonly property color accent: Appearance.m3colors.m3primary
     readonly property color onAccent: Appearance.m3colors.m3onPrimary
     readonly property color paper: Appearance.m3colors.m3background
-    readonly property color glass: Qt.alpha(Appearance.m3colors.m3surfaceContainer, 0.66)
-    readonly property color glassLit: Qt.alpha(Appearance.m3colors.m3surfaceContainerHighest, 0.86)
+    readonly property color glass: Qt.alpha(Appearance.m3colors.m3surfaceContainerLowest, 0.6)
+    readonly property color glassLit: Qt.alpha(Appearance.m3colors.m3surfaceContainerHigh, 0.8)
     readonly property string wallpaper: Config.options.background.wallpaperPath ? "file://" + Config.options.background.wallpaperPath : ""
 
     // Where the pointer is, -1 to 1 both ways; near things follow it, far ones do not.
@@ -61,6 +61,25 @@ ShellRoot {
         wrapMode: Text.WordWrap
     }
 
+    // The four corner marks of whatever is chosen or pointed at
+    component Corners: Item {
+        id: corners
+        property int arm: 12
+        anchors.fill: parent
+        Repeater {
+            model: 4
+            Item {
+                required property int index
+                x: index % 2 ? corners.width - width : 0
+                y: index > 1 ? corners.height - height : 0
+                width: corners.arm
+                height: corners.arm
+                Rectangle { width: parent.width; height: 2; y: parent.index > 1 ? parent.height - 2 : 0; color: root.accent }
+                Rectangle { width: 2; height: parent.height; x: parent.index % 2 ? parent.width - 2 : 0; color: root.accent }
+            }
+        }
+    }
+
     // A pane of glass. The panes of a step rise in one after the other.
     component Glass: Rectangle {
         id: pane
@@ -75,10 +94,11 @@ ShellRoot {
             rise.restart();
         }
 
-        radius: 22
+        radius: 2
         color: lit ? root.glassLit : root.glass
         border.width: 1
-        border.color: lit ? Qt.alpha(root.accent, 0.9) : Qt.alpha(root.ink, 0.10)
+        border.color: lit ? Qt.alpha(root.accent, 0.45) : Qt.alpha(root.ink, 0.16)
+        Corners { visible: pane.lit }
         transform: Translate { id: shift }
         Behavior on color { ColorAnimation { duration: 160 } }
         Behavior on border.color { ColorAnimation { duration: 160 } }
@@ -115,11 +135,11 @@ ShellRoot {
 
         implicitWidth: pillRow.implicitWidth + (big ? 56 : 36)
         implicitHeight: big ? 54 : 42
-        radius: height / 2
+        radius: 2
         color: primary ? root.accent : (pillArea.containsMouse ? root.glassLit : root.glass)
         border.width: activeFocus ? 2 : (primary ? 0 : 1)
-        border.color: activeFocus ? root.ink : Qt.alpha(root.ink, 0.12)
-        scale: pillArea.pressed ? 0.96 : (pillArea.containsMouse ? 1.04 : 1)
+        border.color: activeFocus ? root.ink : pillArea.containsMouse ? Qt.alpha(root.accent, 0.6) : Qt.alpha(root.ink, 0.16)
+        scale: pillArea.pressed ? 0.98 : 1
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: text
@@ -167,7 +187,7 @@ ShellRoot {
 
         Layout.fillWidth: true
         implicitHeight: 48
-        radius: height / 2
+        radius: 2
 
         Rectangle {
             visible: choice.index >= 0
@@ -175,9 +195,10 @@ ShellRoot {
             y: 5
             width: choice.cell
             height: parent.height - 10
-            radius: height / 2
-            color: root.accent
-            Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
+            radius: 2
+            color: Qt.alpha(root.accent, 0.12)
+            Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Corners { arm: 8 }
         }
         Row {
             x: 5
@@ -207,7 +228,7 @@ ShellRoot {
                             anchors.verticalCenter: parent.verticalCenter
                             text: option.modelData.label
                             font.weight: option.on ? Font.DemiBold : Font.Normal
-                            color: option.on ? root.onAccent : (optionArea.containsMouse ? root.ink : root.dim)
+                            color: option.on ? root.accent : (optionArea.containsMouse ? root.ink : root.dim)
                         }
                     }
                     MouseArea {
@@ -238,7 +259,7 @@ ShellRoot {
         Layout.maximumHeight: 190
         implicitHeight: 160
         lit: tileArea.containsMouse || activeFocus
-        scale: tileArea.pressed ? 0.97 : (tileArea.containsMouse ? 1.03 : 1)
+        scale: tileArea.pressed ? 0.99 : 1
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: title + ". " + line
@@ -255,7 +276,7 @@ ShellRoot {
                 Rectangle {
                     visible: tile.appIconPath === ""
                     anchors.fill: parent
-                    radius: 17
+                    radius: 2
                     color: Appearance.m3colors.m3primaryContainer
                     MaterialSymbol {
                         anchors.centerIn: parent
@@ -311,20 +332,23 @@ ShellRoot {
         implicitHeight: 40
         Rectangle {
             anchors.fill: parent
-            radius: 10
-            color: Qt.darker(Appearance.m3colors.m3primaryContainer, 1.5)
+            radius: 2
+            color: Qt.alpha(root.accent, 0.35)
         }
         Rectangle {
             width: parent.width
-            height: parent.height - 5
-            radius: 10
-            color: Appearance.m3colors.m3primaryContainer
+            height: parent.height - 2
+            radius: 2
+            color: root.paper
+            border.width: 1
+            border.color: Qt.alpha(root.accent, 0.35)
             StyledText {
                 id: keyText
                 anchors.centerIn: parent
                 text: key.shown
-                font.weight: Font.Bold
-                color: Appearance.m3colors.m3onPrimaryContainer
+                font.family: Appearance.font.family.monospace
+                font.pixelSize: 14
+                color: root.accent
             }
         }
     }
@@ -619,14 +643,14 @@ ShellRoot {
         readonly property int gap: style === 1 ? 8 : 0
         readonly property int thick: 20
 
-        radius: 26
+        radius: 2
         color: Qt.alpha(root.paper, 0.85)
 
         ClippingRectangle {
             id: screen
             anchors.fill: parent
             anchors.margins: 10
-            radius: 18
+            radius: 2
             color: root.paper
 
             Image {
@@ -653,7 +677,7 @@ ShellRoot {
                     y: topRoom
                     width: half
                     height: screen.height - topRoom - bottomRoom
-                    radius: 12
+                    radius: 2
                     color: Qt.alpha(Appearance.m3colors.m3surfaceContainer, 0.88)
                     border.width: index === 0 ? 2 : 1
                     border.color: index === 0 ? root.accent : Qt.alpha(root.ink, 0.15)
@@ -685,7 +709,7 @@ ShellRoot {
                 y: !mini.vertical && mini.farSide ? screen.height - height - mini.gap : mini.gap
                 width: mini.vertical ? mini.thick : screen.width - mini.gap * 2
                 height: mini.vertical ? screen.height - mini.gap * 2 : mini.thick
-                radius: mini.style === 1 ? 10 : 0
+                radius: mini.style === 1 ? 4 : 0
                 color: root.paper
                 Behavior on x { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
                 Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
@@ -792,7 +816,7 @@ ShellRoot {
             y: handset.y + 46 + (pc.y + 18 - handset.y - 46) * scene.way - Math.sin(scene.way * Math.PI) * 26
             width: 84 + 40 * scene.way
             height: 40
-            radius: 12
+            radius: 2
             color: root.accent
             Row {
                 anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
@@ -816,7 +840,7 @@ ShellRoot {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         implicitHeight: 62
-        radius: 18
+        radius: 2
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 16
@@ -854,7 +878,7 @@ ShellRoot {
             anchors.verticalCenter: parent.verticalCenter
             width: 59
             height: 59
-            radius: 30
+            radius: 2
             color: stop.end ? root.accent : Appearance.m3colors.m3primaryContainer
             MaterialSymbol {
                 anchors.centerIn: parent
@@ -897,7 +921,7 @@ ShellRoot {
                     required property int index
                     width: termColumn.width
                     height: 38
-                    radius: 11
+                    radius: 2
                     color: cmdArea.containsMouse || activeFocus ? root.glassLit : "transparent"
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
