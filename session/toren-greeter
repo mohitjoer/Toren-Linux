@@ -118,6 +118,16 @@ MODETEST=${TOREN_MODETEST:-modetest}
 TOREN_BIN=${TOREN_BIN:-/usr/bin/toren}
 export TOREN_BIN
 
+# Only the logo on this VT whenever no compositor has it. A service that prints to
+# the console writes on the VT in front, which is this one, and the text would come
+# back between Weston's exit and the desktop. Blanking alone does not stop that.
+logo() {
+    [ "$LOG_ONLY" -eq 1 ] || return 0
+    printf '\033[2J\033[3J\033[H\033[?25l' 2>/dev/null >/dev/tty || true
+    "$TOREN_BIN" login-splash 2>/dev/null || true
+}
+logo
+
 # greetd opens a PAM session for _greeter before exec'ing this script, and the
 # image's /etc/environment sets LIBSEAT_BACKEND=seatd globally. The installer
 # adds _greeter to _seatd, but a machine that predates that, or a package
@@ -209,7 +219,7 @@ if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
     if [ -n "${TOREN_IS_VM:-}" ] || \
        grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
        grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
-       lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
+       grep -qsE '^0x(15ad|80ee|1b36|1234)$' /sys/bus/pci/devices/*/vendor; then
         export LIBGL_ALWAYS_SOFTWARE=1
     fi
 fi
@@ -238,6 +248,7 @@ if command -v plymouth >/dev/null 2>&1 && { [ -s "$PLYMOUTH_PID" ] || pgrep -x p
         sudo -n pkill -9 -x plymouthd 2>/dev/null || true
         sleep 0.2
     fi
+    logo
 fi
 
 CONFIG=$(mktemp -d)
@@ -422,6 +433,7 @@ RC=0
 run_weston --config="$INI" ${DRM_OPT:+"$DRM_OPT"} --socket="$SOCKET" -- \
     "$QUICKSHELL_BIN" -p "$SHELL_ENTRY" || RC=$?
 if [ "$RC" -eq 0 ] || [ "$GREETER_SIGNALED" -eq 1 ]; then
+    logo
     exit 0
 fi
 
@@ -433,12 +445,15 @@ RC=0
 run_weston --config="$INI" ${DRM_OPT:+"$DRM_OPT"} --use-pixman --socket="$SOCKET" -- \
     "$QUICKSHELL_BIN" -p "$SHELL_ENTRY" || RC=$?
 if [ "$RC" -eq 0 ] || [ "$GREETER_SIGNALED" -eq 1 ]; then
+    logo
     exit 0
 fi
 
 glog "toren-greeter: software-rendered quickshell also exited ($RC); falling back"
 if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ]; then
     if [ "$LOG_ONLY" -eq 1 ]; then
+        # Text again: in graphics mode the text login below would be invisible.
+        "$TOREN_BIN" login-splash --off 2>/dev/null || true
         # stderr is the log itself; stdout is still the VT the user is looking at.
         printf '\033[?25h'
         tail -n 30 "$GREETER_LOG" 2>/dev/null || true

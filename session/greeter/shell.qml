@@ -126,6 +126,10 @@ ShellRoot {
         // Survives this process: the greeter exits the moment the session
         // starts, so the account is remembered by a detached helper.
         Quickshell.execDetached([root.torenBin, "greeter", "remember", user])
+        // The desktop opens every graphics card as it starts, and a sleeping NVIDIA card
+        // takes about a second to wake. Opening it wakes it now, while the password is
+        // checked.
+        Quickshell.execDetached(["sh", "-c", "for d in /dev/dri/renderD*; do (: <\"$d\") 2>/dev/null; done"])
         send({ type: "create_session", username: user })
     }
 
@@ -207,6 +211,10 @@ ShellRoot {
             }
             if (phase === "auth")
                 startSession()
+            else if (phase === "starting")
+                // greetd starts the desktop when this greeter is gone, and kills it
+                // only after waiting five seconds.
+                Qt.quit()
             return
         }
 

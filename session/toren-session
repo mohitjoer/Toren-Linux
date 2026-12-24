@@ -110,10 +110,12 @@ fi
 export LC_ALL="${LC_ALL:-$LANG}"
 
 # Detect virtualized GPU environment for desktop apps & Qt clients
+# The PCI vendors (VMware, VirtualBox, QEMU) come from sysfs: lspci wakes a sleeping
+# NVIDIA card, which held every login for over a second.
 if [ -n "${TOREN_IS_VM:-}" ] || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
-   lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
+   grep -qsE '^0x(15ad|80ee|1b36|1234)$' /sys/bus/pci/devices/*/vendor; then
 	export LIBGL_ALWAYS_SOFTWARE=1
 	export TOREN_IS_VM=1
 fi
@@ -416,7 +418,7 @@ echo "toren-session: env ok, starting Hyprland"
 # Auto-detect virtual machine hypervisors and configure safe DRM/EGL defaults
 if grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
-   lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
+   grep -qsE '^0x(15ad|80ee|1b36|1234)$' /sys/bus/pci/devices/*/vendor; then
     echo "toren-session: VM hypervisor detected, applying high-performance VM defaults"
     export TOREN_IS_VM=1
     export WLR_RENDERER_ALLOW_SOFTWARE=1

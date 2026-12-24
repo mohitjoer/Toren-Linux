@@ -9,13 +9,16 @@
 # torend starts, the wallpaper picker, the lock screen) sources this file
 # instead of keeping its own copy of the check.
 #
+# The PCI vendors (VMware, VirtualBox, QEMU) come from sysfs: lspci wakes a sleeping
+# NVIDIA card, which held every login for over a second.
+#
 # A value the user set wins: LIBGL_ALWAYS_SOFTWARE=0 keeps hardware rendering
 # even in a VM, and TOREN_IS_VM=1 forces the fallback.
 if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
 	if [ -n "${TOREN_IS_VM:-}" ] ||
 		grep -qa 'VirtualBox\|VMware\|QEMU\|KVM' /sys/class/dmi/id/product_name 2>/dev/null ||
 		grep -qa 'VirtualBox\|VMware\|QEMU\|KVM\|innotek' /sys/class/dmi/id/sys_vendor 2>/dev/null ||
-		lspci 2>/dev/null | grep -qi 'VMware\|VirtualBox\|QEMU'; then
+		grep -qsE '^0x(15ad|80ee|1b36|1234)$' /sys/bus/pci/devices/*/vendor; then
 		export LIBGL_ALWAYS_SOFTWARE=1
 		export TOREN_IS_VM=1
 	fi

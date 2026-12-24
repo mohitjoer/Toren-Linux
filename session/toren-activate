@@ -25,7 +25,7 @@ set -eu
 if [ -n "${TOREN_IS_VM:-}" ] || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM" /sys/class/dmi/id/product_name 2>/dev/null || \
    grep -qa "VirtualBox\|VMware\|QEMU\|KVM\|innotek" /sys/class/dmi/id/sys_vendor 2>/dev/null || \
-   lspci 2>/dev/null | grep -qi "VMware\|VirtualBox\|QEMU"; then
+   grep -qsE '^0x(15ad|80ee|1b36|1234)$' /sys/bus/pci/devices/*/vendor; then
 	export LIBGL_ALWAYS_SOFTWARE=1
 	export TOREN_IS_VM=1
 	if command -v hyprctl >/dev/null 2>&1; then

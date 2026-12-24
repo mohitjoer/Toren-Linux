@@ -115,7 +115,7 @@ run_greeter() {
     TOREN_GREETER_ENTRY="${TOREN_GREETER_ENTRY:-$WORK/shell.qml}" \
     TOREN_PLYMOUTH_PID="${TOREN_PLYMOUTH_PID:-$WORK/plymouth.pid}" \
     TOREN_KEYBOARD="${KEYBOARD_CONF:-$WORK/no-keyboard-file}" \
-        "$GREETER" >"$WORK/out" 2>&1 || echo "exit=$?" >> "$WORK/out"
+        ${ON_VT:+script -qec} "$GREETER" ${ON_VT:+/dev/null} >"$WORK/out" 2>&1 || echo "exit=$?" >> "$WORK/out"
     cat "$WORK/out"
 }
 
@@ -243,6 +243,32 @@ rm -f "$WORK/plymouth.pid"
 run_greeter >/dev/null
 rc=0; grep -q 'plymouth' "$WORK/sudo" && rc=1 || rc=0
 check "with no plymouthd running the greeter asks sudo for no plymouth command" $rc
+
+# On the login VT the logo has to cover the console before Weston starts and again
+# after it ends, or what services printed there shows between login and desktop.
+if command -v script >/dev/null 2>&1; then
+    cat > "$WORK/bin/toren-splash" <<STUB
+#!/bin/sh
+[ "\$1" = login-splash ] || exit 0
+[ -f "$WORK/args" ] && when=after || when=before
+echo "\$when \$*" >> "$WORK/splash.log"
+STUB
+    chmod +x "$WORK/bin/toren-splash"
+    rm -f "$WORK/args" "$WORK/splash.log"
+    export TOREN_BIN="$WORK/bin/toren-splash"
+    ON_VT=1 run_greeter >/dev/null
+    unset TOREN_BIN
+    rc=0
+    [ "$(cat "$WORK/splash.log" 2>/dev/null)" = "before login-splash
+after login-splash" ] || rc=1
+    check "the logo covers the login console before and after weston" $rc
+fi
+
+# greetd starts the desktop once the greeter is gone. One that stays open is killed
+# after five seconds, which is five seconds on every login.
+rc=0
+grep -A6 'phase === "starting")$' "$SURFACE/shell.qml" | grep -q 'Qt.quit()' || rc=1
+check "the login screen closes itself as soon as the session is accepted" $rc
 
 # ------------------------------------------------------------- runtime directory
 echo
