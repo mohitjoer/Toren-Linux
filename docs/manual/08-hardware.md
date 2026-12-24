@@ -29,5 +29,11 @@
   If an NVIDIA driver package (`nvidia`, `nvidia-dkms`, or `nvidia-open`) is
   installed, `set` verifies the matching `<kernel>-headers` package exists in
   the repositories — refusing the switch if it does not — and installs it too.
+- **Graphics driver**: AMD and Intel cards need nothing. For an NVIDIA card a
+  notification offers NVIDIA's own driver after the installation; **Settings >
+  Graphics & Power** keeps the offer, shows how far it is, and can put the basic
+  driver back. A snapshot is made first. RTX and GTX 16 cards get the current
+  driver, GTX 750, 900 and 10 cards the 580 one; older cards stay on the basic
+  driver. In a terminal: `toren-gpu-driver status`, `sudo toren-gpu-driver install`.
 - **Firmware**: `toren firmware` (see the updates chapter).
 - **Secure Boot** is not supported yet: keep it off in your firmware settings.

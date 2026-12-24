@@ -1661,7 +1661,7 @@ pub fn report_hardware_power(root: &str, fix: bool) -> i32 {
     }
     for (dev, driver) in gpu_drivers(&join_root(root, "/sys/bus/pci/devices")) {
         match driver.as_str() {
-            "nouveau" => println!("  • GPU {dev} runs on nouveau, the basic open driver: no CUDA, and usually much slower than the nvidia package"),
+            "nouveau" => println!("  • GPU {dev} runs on nouveau, the basic open driver: no CUDA, and usually much slower than NVIDIA's own (Settings > Graphics & Power installs it)"),
             "" => {
                 problems += 1;
                 println!("  • GPU {dev} has no driver loaded");

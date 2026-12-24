@@ -1,0 +1,274 @@
+#!/bin/sh
+# toren-gpu-driver: the driver a graphics card needs and Toren does not start with.
+#
+#   status    what is in this computer and what it needs, as JSON
+#   notify    offer the driver in a notification, once (the session runs it)
+#   install   snapshot, download, build and check it (root)
+#   remove    back to the open driver (root)
+#
+# AMD and Intel cards use drivers that are part of the system. NVIDIA's is a
+# separate download, and which one depends on the card's age: the device ids
+# below are checked against the list in NVIDIA's own README (Appendix A).
+# Settings > Graphics & Power shows the same thing for whoever missed it.
+set -u
+
+ROOT=${TOREN_GPU_ROOT:-}
+STATE=${TOREN_GPU_STATE:-/var/lib/toren/gpu-driver}
+SEEN=${XDG_STATE_HOME:-$HOME/.local/state}/toren/notified/gpu-driver
+SELF=$0
+
+has_pkg() { xbps-query "$1" >/dev/null 2>&1; }
+boot_id() { cat "$ROOT/proc/sys/kernel/random/boot_id" 2>/dev/null || echo unknown; }
+json() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+# The package for an NVIDIA device id, or nothing when the card is too old for
+# a driver that can run this desktop (470 and before).
+package_for() {
+	n=$(printf '%d' "0x$1" 2>/dev/null) || return 0
+	if [ "$n" -ge 7680 ]; then # 1E00: Turing (RTX 20, GTX 16) and newer
+		echo nvidia
+	elif [ "$n" -ge 4928 ]; then # 1340: Maxwell and Pascal (GTX 750, 900, 10)
+		echo nvidia580
+	fi
+}
+
+# Read from the id list, not lspci: lspci wakes a sleeping card.
+card_name() {
+	name=$(awk -v v="$1" -v d="$2" '
+		/^[0-9a-f]/ { on = ($1 == v); next }
+		on && /^\t[0-9a-f]/ && $1 == d { sub(/^\t[0-9a-f]+ +/, ""); print; exit }
+	' "$ROOT/usr/share/hwdata/pci.ids" 2>/dev/null)
+	case "$name" in *\[*\]*) name=${name#*\[}; name=${name%%\]*} ;; esac
+	case "$1" in 10de) maker=NVIDIA ;; 1002) maker=AMD ;; *) maker=Intel ;; esac
+	[ -n "$name" ] || name="graphics card"
+	echo "$maker $name"
+}
+
+# Sets state, card, id, driver, package, message for the card that matters most.
+look() {
+	state=none card="" id="" driver="" package="" message=""
+	for d in "$ROOT"/sys/bus/pci/devices/*; do
+		case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+		v=$(cat "$d/vendor" 2>/dev/null) i=$(cat "$d/device" 2>/dev/null)
+		v=${v#0x} i=${i#0x}
+		case "$v" in 10de | 1002 | 8086) ;; *) continue ;; esac
+		drv=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)
+		if [ "$v" = 10de ]; then
+			card=$(card_name "$v" "$i") id=$i driver=$drv
+			package=$(package_for "$i")
+			nvidia_state
+			return 0
+		fi
+		[ "$state" != nodriver ] || continue
+		card=$(card_name "$v" "$i") id=$i driver=$drv state=builtin
+		[ -n "$drv" ] || state=nodriver
+	done
+}
+
+nvidia_state() {
+	if [ -z "$package" ]; then
+		state=old
+	elif is_running; then
+		state=installing
+		message=$(cat "$STATE/step" 2>/dev/null)
+	elif [ "$driver" = nvidia ]; then
+		state=active
+	elif has_pkg nvidia-dkms || has_pkg nvidia580-dkms || has_pkg nvidia-open-dkms || has_pkg nvidia470-dkms || has_pkg nvidia390-dkms; then
+		state=notloaded
+		[ "$(cat "$STATE/boot" 2>/dev/null)" != "$(boot_id)" ] || state=restart
+	elif [ -s "$STATE/failed" ]; then
+		state=failed
+		message=$(cat "$STATE/failed")
+	else
+		state=offer
+	fi
+}
+
+is_running() {
+	[ -e "$STATE/lock" ] || return 1
+	! flock -n -s "$STATE/lock" true 2>/dev/null
+}
+
+status() {
+	look
+	printf '{"state":"%s","card":"%s","id":"%s","driver":"%s","package":"%s","message":"%s"}\n' \
+		"$state" "$(json "$card")" "$id" "$(json "$driver")" "$package" "$(json "$message")"
+}
+
+# ── the notification ────────────────────────────────────────────────────────
+tell() { # title, text, then actions as id=Label
+	title=$1 text=$2
+	shift 2
+	for a; do
+		set -- "$@" -A "$a"
+		shift
+	done
+	notify-send -a Toren -i video-display -t 0 "$@" "$title" "$text" 2>/dev/null
+}
+remember() { mkdir -p "${SEEN%/*}" && printf '%s\n' "$1" >"$SEEN"; }
+settings() { toren-shell hub open gpu >/dev/null 2>&1 || toren-hub gpu >/dev/null 2>&1; }
+
+notify() {
+	[ ! -f "$ROOT/etc/toren-live" ] || return 0
+	look
+	key="$state $id"
+	[ "$(cat "$SEEN" 2>/dev/null)" != "$key" ] || return 0
+	case "$state" in
+	offer)
+		remember "$key"
+		answer=$(tell "Install your graphics driver?" \
+			"$card runs on a basic driver. NVIDIA's own makes games and 3D apps much faster. It stays in Settings, under Graphics & Power, if you want it later." \
+			install=Install settings="Open Settings")
+		case "$answer" in
+		settings) settings ;;
+		install)
+			tell "Installing the graphics driver" "This takes a few minutes. You can keep working; Settings shows how far it is."
+			pkexec "$SELF" install >/dev/null 2>&1
+			look
+			case "$state" in
+			restart)
+				remember "$state $id"
+				tell "Restart to use the new graphics driver" "It is installed. Save your work and restart when it suits you."
+				;;
+			failed)
+				remember "$state $id"
+				[ "$(tell "The graphics driver could not be installed" "$message Nothing was changed: the basic driver is still in use." settings="Open Settings")" != settings ] || settings
+				;;
+			esac
+			;;
+		esac
+		;;
+	notloaded)
+		remember "$key"
+		[ "$(tell "The graphics driver did not start" "$card has its driver installed, but is not using it. Settings can put the basic driver back." settings="Open Settings")" != settings ] || settings
+		;;
+	nodriver)
+		remember "$key"
+		tell "No driver for your graphics card" "$card is newer than this system knows. An update may bring its driver: run toren update."
+		;;
+	active)
+		# Only after an install that Toren did
+		[ -s "$STATE/boot" ] || return 0
+		remember "$key"
+		tell "The graphics driver works" "$card now runs on NVIDIA's own driver."
+		;;
+	esac
+}
+
+# ── install and remove ──────────────────────────────────────────────────────
+step() { printf '%s\n' "$1" | tee "$STATE/step"; }
+kernels() { xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//' | grep -E '^linux([0-9]+\.[0-9]+|-lts|-mainline)?$'; }
+newest_kernel() {
+	for k in "$ROOT"/usr/lib/modules/*/; do
+		k=$(basename "$k")
+		[ -e "$ROOT/boot/vmlinuz-$k" ] && echo "$k"
+	done | sort -V | tail -n1
+}
+rebuild_boot() {
+	for k in $(kernels | grep -E '^linux[0-9]'); do
+		xbps-reconfigure -f "$k" >>"$STATE/log" 2>&1 || return 1
+	done
+}
+begin() {
+	[ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ] || {
+		echo "toren-gpu-driver: needs root (sudo toren-gpu-driver $1)" >&2
+		exit 1
+	}
+	mkdir -p "$STATE" && chmod 0755 "$STATE"
+	exec 9>"$STATE/lock"
+	chmod 0644 "$STATE/lock"
+	flock -n 9 || {
+		echo "toren-gpu-driver: it is already running" >&2
+		exit 1
+	}
+	umask 022
+	: >"$STATE/log"
+	rm -f "$STATE/failed"
+}
+# Everything goes back to how it was before the install.
+give_up() {
+	printf '%s\n' "$1" >"$STATE/failed"
+	echo "toren-gpu-driver: $1 (details: $STATE/log)" >&2
+	if [ "${changed:-0}" -eq 1 ]; then
+		step "Putting the basic driver back"
+		xbps-remove -Ry "$package" "$package-dkms" >>"$STATE/log" 2>&1
+		rebuild_boot
+	fi
+	rm -f "$STATE/step"
+	exit 1
+}
+
+install_driver() {
+	look
+	case "$state" in
+	offer | failed) ;;
+	*)
+		echo "toren-gpu-driver: nothing to install (${card:-no card that needs one}: $state)"
+		return 0
+		;;
+	esac
+	begin install
+	trap 'give_up "It was stopped before it was done."' INT TERM HUP
+	free=$(df -Pk "$ROOT/usr" 2>/dev/null | awk 'NR == 2 {print $4}')
+	[ "${free:-0}" -ge 3145728 ] || give_up "It needs 3 GB of free space."
+
+	step "Making a snapshot to go back to"
+	toren snapshot create >>"$STATE/log" 2>&1 || echo "no snapshot" >>"$STATE/log"
+
+	step "Looking for the driver"
+	xbps-install -Sy void-repo-nonfree >>"$STATE/log" 2>&1
+	xbps-install -S >>"$STATE/log" 2>&1 || give_up "The download server could not be reached."
+	xbps-query -R "$package" >/dev/null 2>&1 || give_up "The driver was not found on the download server."
+
+	# The headers must be of the kernel's own version, or nothing is built for it
+	ks=$(kernels)
+	[ -n "$ks" ] || give_up "No kernel package was found."
+	hs=$(printf '%s\n' "$ks" | sed 's/$/-headers/')
+	step "Downloading and building the driver"
+	# shellcheck disable=SC2086
+	xbps-install -uy $ks >>"$STATE/log" 2>&1 || give_up "The kernel could not be updated. Run toren update, then try again."
+	changed=1
+	# shellcheck disable=SC2086
+	xbps-install -y $hs "$package" "$package-dkms" >>"$STATE/log" 2>&1 ||
+		give_up "The driver could not be installed. Run toren update, then try again."
+
+	step "Preparing the next start"
+	rebuild_boot || give_up "The start files could not be made."
+	k=$(newest_kernel)
+	modinfo -k "$k" nvidia >/dev/null 2>&1 || give_up "The driver could not be built for the kernel $k."
+	boot_id >"$STATE/boot"
+	rm -f "$STATE/step"
+	echo "Done. Restart to use it."
+}
+
+remove_driver() {
+	look
+	begin remove
+	step "Putting the basic driver back"
+	set --
+	for p in nvidia nvidia-dkms nvidia580 nvidia580-dkms; do ! has_pkg "$p" || set -- "$@" "$p"; done
+	[ $# -gt 0 ] || {
+		rm -f "$STATE/step"
+		echo "toren-gpu-driver: it is not installed"
+		return 0
+	}
+	xbps-remove -Ry "$@" >>"$STATE/log" 2>&1 || {
+		rm -f "$STATE/step"
+		echo "toren-gpu-driver: could not be removed (details: $STATE/log)" >&2
+		exit 1
+	}
+	rebuild_boot
+	rm -f "$STATE/step" "$STATE/boot"
+	echo "Done. Restart to use the basic driver."
+}
+
+case "${1:-}" in
+status) status ;;
+notify) notify ;;
+install) install_driver ;;
+remove) remove_driver ;;
+*)
+	echo "usage: toren-gpu-driver status | notify | install | remove" >&2
+	exit 2
+	;;
+esac

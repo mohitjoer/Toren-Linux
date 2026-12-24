@@ -7,9 +7,9 @@ match:
   pci:
     - "10de:*"
 
-packages:
-  - nvidia
-  - nvidia-dkms
+# No packages here: which driver fits depends on the card's age, and
+# toren-gpu-driver picks it (offered after the installation and in Settings).
+packages: []
 
 kernel_parameters:
   - "nvidia-drm.modeset=1"

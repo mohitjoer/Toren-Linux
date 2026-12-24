@@ -21,7 +21,9 @@ MouseArea { // Notification group area
         const summary = (n?.summary ?? "").toLowerCase();
         return body.includes("diagnose with ai") || summary.includes("crashed (signal");
     })
-    property bool expanded: false
+    // A question from Toren itself shows its buttons at once; otherwise only a
+    // right-click would bring them out.
+    property bool expanded: popup && notifications.some(n => n?.appName === "Toren" && (n?.actions?.length ?? 0) > 0)
     property bool popup: false
     property real padding: 12
     readonly property bool critical: notifications.some(n => n.urgency === NotificationUrgency.Critical.toString())

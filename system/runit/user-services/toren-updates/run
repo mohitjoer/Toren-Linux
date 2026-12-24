@@ -33,6 +33,15 @@ if grep -q 'subvol=@snapshots/' /proc/cmdline 2>/dev/null; then
 	toren notify-snapshot || true
 fi
 
+# A graphics card that needs its own driver: offered once, after the welcome
+# tour. Settings > Graphics & Power keeps the offer.
+(
+	sleep 45
+	while pgrep -u "$(id -u)" -f 'welcome\.qml' >/dev/null 2>&1; do sleep 15; done
+	while ! ip route show default 2>/dev/null | grep -q .; do sleep 60; done
+	toren-gpu-driver notify || true
+) &
+
 sleep 600
 _n=0
 while :; do

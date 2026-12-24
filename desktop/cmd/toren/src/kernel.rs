@@ -139,7 +139,9 @@ fn kernel_list() -> i32 {
 }
 
 fn has_nvidia_driver() -> bool {
-    kernel_xbps_query("nvidia") || kernel_xbps_query("nvidia-dkms") || kernel_xbps_query("nvidia-open")
+    ["nvidia", "nvidia-dkms", "nvidia-open", "nvidia580-dkms"]
+        .iter()
+        .any(|p| kernel_xbps_query(p))
 }
 
 pub fn kernel_set(name: &str) -> i32 {

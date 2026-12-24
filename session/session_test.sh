@@ -490,7 +490,7 @@ else
 fi
 
 # The helper scripts hyprland.conf binds, tested against stubs and fixtures.
-for t in workspace_test.sh monitor_test.sh; do
+for t in workspace_test.sh monitor_test.sh gpu_driver_test.sh; do
     rc=0; bash "$REPO_ROOT/session/scripts/$t" >/dev/null 2>&1 || rc=$?
     check "session/scripts/$t passes" $rc
 done

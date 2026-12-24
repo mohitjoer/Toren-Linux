@@ -149,7 +149,37 @@ Item {
         return "GPU";
     }
 
+    // The card's own driver, from toren-gpu-driver: offered in a notification
+    // after the installation, and here for whoever missed or closed that.
+    property var drv: ({})
+    property string drvError: ""
+    readonly property string drvState: pg.drv.state || ""
+    readonly property bool drvBusy: pg.drvState === "installing" || drvRun.running
+    Process {
+        id: drvGet
+        command: ["toren-gpu-driver", "status"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { pg.drv = JSON.parse(this.text); } catch (e) { pg.drv = ({}); } }
+        }
+    }
+    Process {
+        id: drvRun
+        stderr: StdioCollector { id: drvErr }
+        onExited: (code) => {
+            // 126: the password window was closed
+            pg.drvError = code === 0 || code === 126 ? "" : drvErr.text.trim().split("\n").pop();
+            drvGet.running = true;
+        }
+    }
+    Timer { interval: 2000; repeat: true; running: pg.drvBusy; onTriggered: drvGet.running = true }
+    function drvAct(verb) {
+        pg.drvError = "";
+        drvRun.command = ["pkexec", "toren-gpu-driver", verb];
+        drvRun.running = true;
+    }
+
     function reload() {
+        drvGet.running = true;
         pg.capsError = "";
         capsProc.running = true;
         modeProc.running = true;
@@ -655,6 +685,58 @@ done
                             wrapMode: Text.WordWrap
                             text: I18n.tr("Not available: %1").arg(modelData)
                             color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                        }
+                    }
+                }
+
+                // ── GRAPHICS DRIVER ──
+                SettingCard {
+                    width: gfxCol.colWidth
+                    visible: pg.drvState !== "" && pg.drvState !== "none"
+                    title: I18n.tr("GRAPHICS DRIVER")
+
+                    Column {
+                        width: parent.width
+                        padding: Tokens.s4
+                        spacing: Tokens.s3
+                        Text {
+                            width: parent.width - Tokens.s4 * 2
+                            wrapMode: Text.WordWrap
+                            text: pg.drv.card || ""
+                            color: Tokens.ink; font.family: Tokens.ui
+                            font.pixelSize: Tokens.fBody; font.weight: Font.DemiBold
+                        }
+                        Text {
+                            width: parent.width - Tokens.s4 * 2
+                            wrapMode: Text.WordWrap
+                            color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            text: pg.drvBusy ? (pg.drv.message ? I18n.tr(pg.drv.message) + "..." : I18n.tr("Working. This takes a few minutes."))
+                                : pg.drvState === "builtin" ? I18n.tr("Its driver is part of Toren. There is nothing to install.")
+                                : pg.drvState === "active" ? I18n.tr("Runs on NVIDIA's own driver.")
+                                : pg.drvState === "restart" ? I18n.tr("The driver is installed. Restart the computer to use it.")
+                                : pg.drvState === "notloaded" ? I18n.tr("The driver is installed, but it did not start. You can put the basic driver back.")
+                                : pg.drvState === "old" ? I18n.tr("NVIDIA's drivers for a card of this age do not work well with this desktop, so it stays on the basic driver.")
+                                : pg.drvState === "nodriver" ? I18n.tr("This system has no driver for it yet. An update may bring one.")
+                                : pg.drvState === "failed" ? I18n.tr("The last try did not work, and the basic driver is still in use: %1").arg(pg.drv.message)
+                                : I18n.tr("Runs on a basic driver. NVIDIA's own driver makes games and 3D apps much faster. A few hundred MB are downloaded, a snapshot is made first, and you restart at the end.")
+                        }
+                        Text {
+                            visible: pg.drvError !== "" && !pg.drvBusy && pg.drvState !== "failed"
+                            width: parent.width - Tokens.s4 * 2
+                            wrapMode: Text.WordWrap
+                            text: pg.drvError
+                            color: Tokens.alert; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro
+                        }
+                        Btn {
+                            visible: !pg.drvBusy && (pg.drvState === "offer" || pg.drvState === "failed")
+                            primary: true
+                            text: pg.drvState === "failed" ? I18n.tr("Try again") : I18n.tr("Install the driver")
+                            onAct: pg.drvAct("install")
+                        }
+                        Btn {
+                            visible: !pg.drvBusy && (pg.drvState === "notloaded" || pg.drvState === "active" || pg.drvState === "restart")
+                            text: I18n.tr("Go back to the basic driver")
+                            onAct: pg.drvAct("remove")
                         }
                     }
                 }
