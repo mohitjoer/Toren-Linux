@@ -1310,6 +1310,13 @@ deploy_rootfs_fast() {
 	return 1
 }
 
+# The live session has been reading the image into memory since it started.
+# Finish that first, in one pass: copying while the stick is still being read
+# makes it jump around, which is many times slower.
+if [ -x /usr/share/toren/session/toren-live-preload ]; then
+	/usr/share/toren/session/toren-live-preload --progress || true
+fi
+
 if ! deploy_rootfs_btrfs_image; then
 	if [ "$ROOTFS_BTRFS_FAST" -eq 1 ]; then
 		printf "  Prebuilt Btrfs image fast path unavailable; formatting and using stream fallback.\n"
@@ -1443,6 +1450,7 @@ EOF
 # Purge live installer artifacts and markers
 rm -f "$TARGET_DIR/etc/toren-live"
 rm -f "$TARGET_DIR/usr/bin/toren-installer"
+rm -f "$TARGET_DIR/usr/share/toren/session/toren-live-preload"
 rm -f "$TARGET_DIR/usr/bin/void-installer"
 rm -f "$TARGET_DIR/usr/share/applications/toren-installer.desktop"
 rm -f "$TARGET_DIR/home"/*/Desktop/toren-installer.desktop 2>/dev/null || true

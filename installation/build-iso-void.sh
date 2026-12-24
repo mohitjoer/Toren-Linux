@@ -290,6 +290,8 @@ cp "$REPO_ROOT/session/runit/toren-user-services" "$INCLUDE_DIR/usr/bin/toren-us
 
 # Copy session store wrapper, portal configuration, and session CLI scripts
 cp "$REPO_ROOT/session/toren-store" "$INCLUDE_DIR/usr/share/toren/session/toren-store"
+cp "$REPO_ROOT/session/toren-live-preload" "$INCLUDE_DIR/usr/share/toren/session/toren-live-preload"
+chmod 0755 "$INCLUDE_DIR/usr/share/toren/session/toren-live-preload"
 mkdir -p "$INCLUDE_DIR/usr/share/xdg-desktop-portal" "$INCLUDE_DIR/usr/share/toren/session"
 cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/toren-portals.conf"
 cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/toren-portals.conf"
