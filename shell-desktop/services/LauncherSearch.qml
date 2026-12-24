@@ -138,6 +138,14 @@ Singleton {
         return StringUtils.stringListContainsSubstring(entry.toLowerCase(), unsafeKeywords);
     }
 
+    // Here, not where the results are put together: that runs again for every
+    // new result, so it would calculate forever.
+    onQueryChanged: {
+        mathProc.running = false;
+        root.mathResult = ""; // plain words have none, and an old one is wrong
+        nonAppResultsTimer.restart();
+    }
+
     Timer {
         id: nonAppResultsTimer
         interval: Config.options.search.nonAppResultDelay
@@ -156,10 +164,8 @@ Singleton {
         function calculateExpression(expression) {
             mathProc.running = false;
             const trimmed = (expression || "").trim();
-            if (trimmed.length === 0) {
-                root.mathResult = "";
+            if (trimmed.length === 0)
                 return;
-            }
             mathProc.command = baseCommand.concat(trimmed);
             mathProc.running = true;
         }
@@ -295,7 +301,6 @@ Singleton {
         }
 
         ////////////////// Init ///////////////////
-        nonAppResultsTimer.restart();
         const mathResultObject = resultComp.createObject(null, {
             name: root.mathResult,
             verb: Translation.tr("Copy"),
@@ -365,7 +370,8 @@ Singleton {
         const startsWithMathPrefix = root.query.startsWith(Config.options.search.prefix.math);
         const startsWithShellCommandPrefix = root.query.startsWith(Config.options.search.prefix.shellCommand);
         const startsWithWebSearchPrefix = root.query.startsWith(Config.options.search.prefix.webSearch);
-        if (startsWithNumber || startsWithMathPrefix) {
+        const hasMathResult = root.mathResult.trim() !== "";
+        if ((startsWithNumber || startsWithMathPrefix) && hasMathResult) {
             result.push(mathResultObject);
         } else if (startsWithShellCommandPrefix) {
             result.push(commandResultObject);
@@ -383,7 +389,7 @@ Singleton {
         if (Config.options.search.prefix.showDefaultActionsWithoutPrefix) {
             if (!startsWithShellCommandPrefix)
                 result.push(commandResultObject);
-            if (!startsWithNumber && !startsWithMathPrefix)
+            if (!startsWithNumber && !startsWithMathPrefix && hasMathResult)
                 result.push(mathResultObject);
             if (!startsWithWebSearchPrefix)
                 result.push(webSearchResultObject);

@@ -152,6 +152,13 @@ done
         entry: a
     }))
 
+    // Tools that share a name with a Toren app: found, but listed after the rest
+    readonly property var lastApps: ["qt6ct", "qt5ct"]
+    function toolsLast(entries) {
+        const isTool = e => root.lastApps.includes(e.id);
+        return entries.filter(e => !isTool(e)).concat(entries.filter(isTool));
+    }
+
     function fuzzyQuery(search: string): var { // Idk why list<DesktopEntry> doesn't work
         if (root.sloppySearch) {
             const results = list.map(obj => ({
@@ -159,16 +166,16 @@ done
                 score: Levendist.computeScore(obj.name.toLowerCase(), search.toLowerCase())
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
-            return results
-                .map(item => item.entry)
+            return root.toolsLast(results
+                .map(item => item.entry))
         }
 
-        return Fuzzy.go(search, preppedNames, {
+        return root.toolsLast(Fuzzy.go(search, preppedNames, {
             all: true,
             key: "name"
         }).map(r => {
             return r.obj.entry
-        });
+        }));
     }
 
     function iconExists(iconName) {

@@ -246,7 +246,8 @@ Item { // Wrapper
                     }
                     if (appResults.count > 0) {
                         appResults.forceActiveFocus();
-                        appResults.currentIndex = 0;
+                        // The first one is chosen already, while typing
+                        appResults.currentIndex = Math.min(1, appResults.count - 1);
                     }
                 }
 

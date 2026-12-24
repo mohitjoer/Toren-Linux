@@ -67,7 +67,9 @@ RippleButton {
     property int buttonHorizontalPadding: 10
     property int buttonVerticalPadding: 6
     property bool keyboardDown: false
-    readonly property bool selected: (root.hovered || root.focus)
+    // The row Enter opens. The one under the mouse only gets a tint: two rows
+    // must not look chosen at once.
+    readonly property bool selected: root.focus
 
     implicitHeight: Math.max(50, rowLayout.implicitHeight + root.buttonVerticalPadding * 2)
     implicitWidth: rowLayout.implicitWidth + root.buttonHorizontalPadding * 2
@@ -75,7 +77,7 @@ RippleButton {
     colBackground: (root.down || root.keyboardDown) ? Appearance.colors.colPrimaryContainerActive : 
         (selected ? Appearance.colors.colPrimaryContainer : 
         ColorUtils.transparentize(Appearance.colors.colPrimaryContainer, 1))
-    colBackgroundHover: Appearance.colors.colPrimaryContainer
+    colBackgroundHover: selected ? Appearance.colors.colPrimaryContainer : Appearance.colors.colLayer1Hover
     colRipple: Appearance.colors.colPrimaryContainerActive
     property color colForeground: selected ? Appearance.colors.colOnPrimaryContainer : Appearance.m3colors.m3onSurface
 
@@ -391,7 +393,7 @@ RippleButton {
         // Action badge (visible on active item when no custom desktop actions)
         Rectangle {
             id: returnActionBadge
-            visible: root.selected && ((root.entry?.actions?.length ?? 0) === 0)
+            visible: (root.selected || root.hovered) && ((root.entry?.actions?.length ?? 0) === 0)
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: actionPillRow.implicitWidth + 14
             implicitHeight: 24
@@ -422,7 +424,7 @@ RippleButton {
 
         // Secondary actions (ONLY visible when item is selected/focused)
         RowLayout {
-            visible: root.selected && ((root.entry?.actions?.length ?? 0) > 0)
+            visible: (root.selected || root.hovered) && ((root.entry?.actions?.length ?? 0) > 0)
             Layout.alignment: Qt.AlignVCenter
             spacing: 4
             Repeater {
