@@ -61,20 +61,6 @@ if ! has_wayland_socket; then
 	trap - TERM INT
 fi
 
-# Resolve HYPRLAND_INSTANCE_SIGNATURE from runtime dir if empty or invalid
-for _ in $(seq 1 50); do
-	if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
-		break
-	fi
-	for sig_dir in $(ls -td "$RUNTIME_DIR"/hypr/*_* 2>/dev/null); do
-		if [ -S "$sig_dir/.socket.sock" ]; then
-			export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$sig_dir")"
-			break 2
-		fi
-	done
-	sleep 0.1
-done
-
 LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/toren"
 # touch, not `: >>`: dash exits on a redirection error from a special builtin,
 # and a failed log open would then take the desktop down with it.
@@ -153,6 +139,28 @@ fi
 GFX=/usr/share/toren/session/toren-graphics-env
 # shellcheck source=/dev/null
 if [ -r "$GFX" ]; then . "$GFX"; fi
+
+# A session that has ended can leave its socket behind, so the compositor that
+# made it must still be running too: its pid is the first line of the lock file.
+hyprland_alive() {
+	[ -n "$1" ] && [ -S "$RUNTIME_DIR/hypr/$1/.socket.sock" ] || return 1
+	_pid=""
+	read -r _pid 2>/dev/null <"$RUNTIME_DIR/hypr/$1/hyprland.lock" || true
+	[ -z "$_pid" ] || kill -0 "$_pid" 2>/dev/null
+}
+
+# Which Hyprland to talk to. Last, after every wait above: at a new login this
+# service can start before the new compositor does.
+for _ in $(seq 1 50); do
+	hyprland_alive "${HYPRLAND_INSTANCE_SIGNATURE:-}" && break
+	for sig_dir in $(ls -td "$RUNTIME_DIR"/hypr/*_* 2>/dev/null); do
+		if hyprland_alive "$(basename "$sig_dir")"; then
+			export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$sig_dir")"
+			break 2
+		fi
+	done
+	sleep 0.1
+done
 
 # Ensure desktop shell runs from user home so child processes (terminals, apps) start in $HOME
 cd "$HOME" 2>/dev/null || true
