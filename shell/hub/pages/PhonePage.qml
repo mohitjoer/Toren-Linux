@@ -206,7 +206,54 @@ Item {
         }
         onError: qr.rows = []
     }
-    onVisibleChanged: if (!visible) qr.stop()
+    // the app itself, from this computer to a phone on the same network, for as
+    // long as the code is on the screen
+    Process {
+        id: share
+        property var rows: []
+        property bool failed: false
+        readonly property bool wanted: pg.visible && getApp.shown && pg.installed && !pg.blocked && !failed
+        running: wanted
+        command: ["toren-connect", "app", "--json"]
+        stdout: SplitParser {
+            onRead: line => {
+                try { var v = JSON.parse(line); if (v.rows) share.rows = v.rows; } catch (e) { }
+            }
+        }
+        // without the app here, or a network, the page on the internet has it
+        onExited: { share.rows = []; if (share.wanted) share.failed = true; }
+    }
+    // a code as dark on white, always: cameras need it
+    component Squares: Rectangle {
+        id: squares
+        property var rows: []
+        property real room: 300
+        readonly property int n: rows.length + 8
+        readonly property int dot: n > 8 ? Math.max(3, Math.floor(Math.min(room, 300) / n)) : 0
+        // each run of dark squares as one bar
+        readonly property string outline: {
+            var d = "";
+            for (var y = 0; y < rows.length; y++) {
+                var bars = /1+/g, m;
+                while ((m = bars.exec(rows[y])) !== null) {
+                    var w = m[0].length * dot;
+                    d += "M" + (m.index + 4) * dot + " " + (y + 4) * dot + "h" + w + "v" + dot + "h-" + w + "z";
+                }
+            }
+            return d || "M0 0";
+        }
+        width: n * dot; height: width
+        color: "white"
+        Shape {
+            anchors.fill: parent
+            ShapePath {
+                strokeWidth: -1
+                fillColor: "black"
+                PathSvg { path: squares.outline }
+            }
+        }
+    }
+    onVisibleChanged: { share.failed = false; if (!visible) qr.stop(); }
     Timer { id: forgetTimer; interval: 5000; onTriggered: pg.confirmForget = "" }
 
     Column {
@@ -494,7 +541,9 @@ Item {
                 SettingRow {
                     anchors.left: parent.left; anchors.right: parent.right
                     label: I18n.tr("Toren Connect for your phone")
-                    desc: getApp.shown
+                    desc: share.rows.length > 0
+                        ? I18n.tr("Scan this with the phone's camera. The app comes straight from this computer, so the phone has to be on the same Wi-Fi. Use one you trust.")
+                        : getApp.shown
                         ? I18n.tr("Scan this with the phone's camera to download the app. Then add the phone below.")
                         : I18n.tr("Show a code that opens the download page on the phone.")
                     controlWidth: appBtn.width
@@ -505,6 +554,7 @@ Item {
                         text: getApp.shown ? I18n.tr("Hide") : I18n.tr("Show code")
                         onAct: {
                             getApp.asked = !getApp.shown;
+                            share.failed = false;
                             if (getApp.asked) qr.stop();
                         }
                     }
@@ -512,9 +562,17 @@ Item {
                 Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     visible: getApp.shown
-                    height: visible ? appCode.height + Tokens.s5 * 2 : 0
+                    height: visible ? (share.rows.length > 0 ? hereCode.height : appCode.height) + Tokens.s5 * 2 : 0
+                    Squares {
+                        id: hereCode
+                        anchors.centerIn: parent
+                        visible: rows.length > 0
+                        rows: share.rows
+                        room: 170
+                    }
                     Image {
                         id: appCode
+                        visible: !hereCode.visible
                         anchors.centerIn: parent
                         width: 164; height: width     // 4 for each of its 41 squares
                         sourceSize: Qt.size(width, height)
@@ -551,35 +609,7 @@ Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     visible: qr.rows.length > 0
                     height: visible ? paper.height + Tokens.s5 * 2 : 0
-                    // always dark on white: cameras need it
-                    Rectangle {
-                        id: paper
-                        readonly property int n: qr.rows.length + 8
-                        readonly property int dot: n > 8 ? Math.max(3, Math.floor(Math.min(parent.width - Tokens.s5 * 2, 300) / n)) : 0
-                        // each run of dark squares as one bar
-                        readonly property string outline: {
-                            var d = "";
-                            for (var y = 0; y < qr.rows.length; y++) {
-                                var bars = /1+/g, m;
-                                while ((m = bars.exec(qr.rows[y])) !== null) {
-                                    var w = m[0].length * dot;
-                                    d += "M" + (m.index + 4) * dot + " " + (y + 4) * dot + "h" + w + "v" + dot + "h-" + w + "z";
-                                }
-                            }
-                            return d || "M0 0";
-                        }
-                        anchors.centerIn: parent
-                        width: n * dot; height: width
-                        color: "white"
-                        Shape {
-                            anchors.fill: parent
-                            ShapePath {
-                                strokeWidth: -1
-                                fillColor: "black"
-                                PathSvg { path: paper.outline }
-                            }
-                        }
-                    }
+                    Squares { id: paper; anchors.centerIn: parent; rows: qr.rows; room: parent.width - Tokens.s5 * 2 }
                 }
                 Repeater {
                     model: pg.strangers

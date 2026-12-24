@@ -5443,5 +5443,6 @@
   "Scan this with the phone's camera to download the app. Then add the phone below.": "Scan this with the phone's camera to download the app. Then add the phone below.",
   "Show a code that opens the download page on the phone.": "Show a code that opens the download page on the phone.",
   "Code for the download page": "Code for the download page",
-  "Connects a phone that has the app. The code works once.": "Connects a phone that has the app. The code works once."
+  "Connects a phone that has the app. The code works once.": "Connects a phone that has the app. The code works once.",
+  "Scan this with the phone's camera. The app comes straight from this computer, so the phone has to be on the same Wi-Fi. Use one you trust.": "Scan this with the phone's camera. The app comes straight from this computer, so the phone has to be on the same Wi-Fi. Use one you trust."
 }

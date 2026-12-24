@@ -8,7 +8,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import qs.services
 import qs.modules.common
@@ -832,9 +834,31 @@ ShellRoot {
         }
     }
 
-    // The code that opens the app's download page on the phone.
+    // A code for the phone app. This computer hands the app over itself while the
+    // step is open; without the app here, or with the firewall in the way, the
+    // code is that of the download page.
     component GetApp: Glass {
+        id: get
+        property var rows: []
+        readonly property bool here: rows.length > 0
+        readonly property int dot: here ? Math.floor(123 / (rows.length + 8)) : 0
         Layout.fillWidth: true
+
+        Process {
+            running: get.page === root.step
+            command: ["sh", "-c", "toren firewall --json 2>/dev/null | jq -e '.on and (any(.services[]; .id == \"kdeconnect\" and .on) | not)' >/dev/null && exit 1; exec toren-connect app --json"]
+            stdout: SplitParser {
+                onRead: line => {
+                    try {
+                        const v = JSON.parse(line);
+                        if (v.rows) get.rows = v.rows;
+                    } catch (e) {
+                        // Not a message: the download page's code stays.
+                    }
+                }
+            }
+            onExited: get.rows = []
+        }
         implicitHeight: 148
         RowLayout {
             anchors { fill: parent; margins: 12 }
@@ -845,7 +869,33 @@ ShellRoot {
                 sourceSize: Qt.size(123, 123)
                 source: Qt.resolvedUrl("assets/images/toren-connect-app.svg")
                 Accessible.role: Accessible.Graphic
-                Accessible.name: Translation.tr("Code for the download page")
+                Accessible.name: Translation.tr("Code for the phone app")
+                // Dark on white, whatever the theme: cameras need it.
+                Rectangle {
+                    visible: get.here
+                    anchors.fill: parent
+                    color: "white"
+                    Shape {
+                        anchors.centerIn: parent
+                        width: get.rows.length * get.dot
+                        height: width
+                        ShapePath {
+                            strokeWidth: -1
+                            fillColor: "black"
+                            PathSvg {
+                                path: {
+                                    let d = "";
+                                    get.rows.forEach((row, y) => row.replace(/1+/g, (run, x) => {
+                                        const w = run.length * get.dot;
+                                        d += `M${x * get.dot} ${y * get.dot}h${w}v${get.dot}h-${w}z`;
+                                        return run;
+                                    }));
+                                    return d || "M0 0";
+                                }
+                            }
+                        }
+                    }
+                }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -857,7 +907,7 @@ ShellRoot {
                     font.weight: Font.Bold
                     wrapMode: Text.WordWrap
                 }
-                Hint { Layout.fillWidth: true; text: Translation.tr("Scan this with your phone's camera. Then pair it here.") }
+                Hint { Layout.fillWidth: true; text: get.here ? Translation.tr("Scan this with your phone on the same Wi-Fi. Then pair it here.") : Translation.tr("Scan this with your phone's camera. Then pair it here.") }
             }
         }
     }
