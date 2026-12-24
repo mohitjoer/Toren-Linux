@@ -33,6 +33,7 @@ Item {
     signal redoRequested()
     signal copyRequested()
     signal saveRequested()
+    signal recordRequested()
     signal uploadRequested()
     signal lensRequested()
     signal pinRequested()
@@ -186,6 +187,7 @@ Item {
 
             IconButton { icon: "copy"; tooltip: I18n.tr("Copy") + "  (ctrl+c)"; onClicked: tb.copyRequested() }
             IconButton { icon: "save"; tooltip: I18n.tr("Save") + "  (ctrl+s)"; onClicked: tb.saveRequested() }
+            IconButton { icon: "record"; tooltip: I18n.tr("Record") + "  (ctrl+r)"; onClicked: tb.recordRequested() }
             IconButton { icon: "pin"; tooltip: I18n.tr("Pin to desktop") + "  (ctrl+p)"; onClicked: tb.pinRequested() }
             IconButton { icon: "upload"; tooltip: I18n.tr("Upload") + "  (ctrl+u)"; onClicked: tb.uploadRequested() }
             IconButton { icon: "lens"; tooltip: I18n.tr("Search with Google Lens") + "  (ctrl+l)"; onClicked: tb.lensRequested() }

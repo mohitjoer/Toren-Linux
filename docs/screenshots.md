@@ -14,6 +14,7 @@ while the overlay is open does nothing.
 | Space, Ctrl+A        | While choosing: switch the target between region and monitor; take the monitor under the pointer |
 | Enter                | Copy and save                                                                                    |
 | Ctrl+C, Ctrl+S       | Copy only, save only                                                                             |
+| Ctrl+R               | Open the recording bar for the area: Start, the sound of the laptop, the microphone. Print stops it; the video goes to Videos |
 | Ctrl+P, Ctrl+U       | Pin to the desktop; upload (below)                                                               |
 | `?`                  | List every key; the tool keys are single letters                                                 |
 

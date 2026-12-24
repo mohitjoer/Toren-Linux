@@ -12,6 +12,7 @@ import "shot/lib/AnnotationModel.js" as Ann
 import "shot/lib/hittest.js" as Hit
 import "shot/lib/redact.js" as Redact
 import "shot/lib/constrain.js" as Constrain
+import "shot/lib/frame.js" as Frame
 
 ShellRoot {
     id: root
@@ -653,6 +654,71 @@ ShellRoot {
         });
     }
 
+    /**
+     * Opens the recording bar beside the chosen area, on the live screen, so that
+     * what is to be recorded can be set up first. The recorder can only follow one
+     * monitor, so an area that spans two keeps the part on the first.
+     */
+    readonly property string recordScript: Quickshell.shellPath("../shell-desktop/scripts/videos/record.sh")
+    readonly property bool recordMode: phase === "ready" || phase === "recording"
+    function doRecord() {
+        var w = anchorOverlay();
+        if (root.exported || !w) return;
+        var s = w.modelData;
+        var r = Coords.intersectRect(globalSel, { x: s.x, y: s.y, width: s.width, height: s.height });
+        if (!r) return;
+        // yuv420p video needs an even width and height
+        var rw = Math.floor(r.w / 2) * 2, rh = Math.floor(r.h / 2) * 2;
+        if (rw < 2 || rh < 2) return;
+        root.exported = true;
+        root.openPopover = "";
+        root.settingsOpen = false;
+        root.shortcutsOpen = false;
+        root.recordRect = { x: Math.round(s.x + r.x), y: Math.round(s.y + r.y), w: rw, h: rh };
+        root.phase = "ready";
+    }
+    /** Start: the frame and the bar stay, outside the area, until it is stopped. */
+    function startRecording() {
+        if (root.phase !== "ready") return;
+        root.phase = "recording";
+        var r = root.recordRect;
+        var args = ["--region", r.x + "," + r.y + " " + r.w + "x" + r.h, "--mix"];
+        if (Config.recordSound) args.push("--sound");
+        if (Config.recordMic) args.push("--mic");
+        // where the bar has no room, the notification offers Stop
+        if (anchorOverlay().recordBarPlace) args.push("--quiet");
+        Quickshell.execDetached(["sh", "-c", "sleep 0.4; exec \"$@\"", "sh", root.recordScript].concat(args));
+        recordWatchdog.start();
+    }
+    function stopRecording() { Quickshell.execDetached([root.recordScript]); }
+    function toggleSource(name) {
+        var on;
+        if (name === "mic") on = Config.recordMic = !Config.recordMic;
+        else on = Config.recordSound = !Config.recordSound;
+        Config.save();
+        if (root.phase === "recording")
+            Quickshell.execDetached([root.recordScript, "--set", name, on ? "on" : "off"]);
+    }
+
+    // record.sh keeps the start time in this file while it records, and empties it
+    // when it is done; the frame and the bar go with it.
+    property var recordRect: null
+    property int recordStart: 0
+    readonly property int launchedAt: Math.floor(Date.now() / 1000)
+    FileView {
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/toren-recording"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            var at = parseInt(text()) || 0;
+            if (root.phase !== "recording") return;
+            if (at >= root.launchedAt) root.recordStart = at;
+            else if (root.recordStart > 0) Qt.quit();
+        }
+    }
+    Timer { id: recordWatchdog; interval: 5000; onTriggered: if (root.recordStart === 0) Qt.quit() }
+
     function doUpload() {
         var tmp = root.scratch + "upload.png";
         grabTo(tmp, function (ok) {
@@ -846,6 +912,7 @@ ShellRoot {
         if (ctrl) {
             if (e.key === Qt.Key_C) { root.doCopy(); return true; }
             if (e.key === Qt.Key_S) { root.doSave(); return true; }
+            if (e.key === Qt.Key_R) { root.doRecord(); return true; }
             if (e.key === Qt.Key_P) { root.doPin(); return true; }
             if (e.key === Qt.Key_U) { root.doUpload(); return true; }
             if (e.key === Qt.Key_L) { root.doLens(); return true; }
@@ -903,7 +970,22 @@ ShellRoot {
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: root.recordMode ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+            // With the recording bar up, only the bar takes the pointer.
+            mask: root.recordMode ? recordMask : null
+            Region {
+                id: recordMask
+                x: recordBar.visible ? recordBar.x : 0
+                y: recordBar.visible ? recordBar.y : 0
+                width: recordBar.visible ? recordBar.width : 0
+                height: recordBar.visible ? recordBar.height : 0
+            }
+            readonly property var recordLocal: root.recordRect && root.anchorOverlay() === win
+                ? { x: root.recordRect.x - win.modelData.x, y: root.recordRect.y - win.modelData.y,
+                    w: root.recordRect.w, h: root.recordRect.h }
+                : null
+            readonly property var recordBarPlace: recordLocal
+                ? Frame.placeBar(recordLocal, recordBar.width, recordBar.height, win.width, win.height, 14) : null
             WlrLayershell.namespace: "toren-shot"
 
             readonly property string scrName: win.modelData.name
@@ -932,6 +1014,7 @@ ShellRoot {
 
                 Overlay {
                     id: ov
+                    visible: !root.recordMode
                     anchors.fill: parent
                     screenData: win.modelData
                     globalSel: root.globalSel
@@ -995,6 +1078,7 @@ ShellRoot {
                     onRedoRequested: root.redo()
                     onCopyRequested: root.doCopy()
                     onSaveRequested: root.doSave()
+                    onRecordRequested: root.doRecord()
                     onUploadRequested: root.doUpload()
                     onLensRequested: root.doLens()
                     onPinRequested: root.doPin()
@@ -1023,6 +1107,35 @@ ShellRoot {
                     y: toolbar.y - height - 6
                     onPicked: (w) => root.setToolWidth(w)
                     onCloseRequested: root.openPopover = ""
+                }
+
+                // Outside the recorded pixels, so neither is in the video.
+                Rectangle {
+                    visible: win.recordLocal !== null
+                    x: win.recordLocal ? win.recordLocal.x - 5 : 0
+                    y: win.recordLocal ? win.recordLocal.y - 5 : 0
+                    width: win.recordLocal ? win.recordLocal.w + 10 : 0
+                    height: win.recordLocal ? win.recordLocal.h + 10 : 0
+                    color: "transparent"
+                    border.color: Theme.danger
+                    border.width: 3
+                }
+                RecordBar {
+                    id: recordBar
+                    // with no room beside the area it sits on it, until Start
+                    visible: win.recordBarPlace !== null || (win.recordLocal !== null && root.phase === "ready")
+                    x: win.recordBarPlace ? win.recordBarPlace.x : (win.width - width) / 2
+                    y: win.recordBarPlace ? win.recordBarPlace.y : win.height - height - 60
+                    recording: root.phase === "recording"
+                    sound: Config.recordSound
+                    mic: Config.recordMic
+                    onStartRequested: root.startRecording()
+                    onSoundToggled: root.toggleSource("sound")
+                    onMicToggled: root.toggleSource("mic")
+                    onCloseRequested: Qt.quit()
+                    startedAt: root.recordStart
+                    size: root.recordRect ? root.recordRect.w + "×" + root.recordRect.h : ""
+                    onStopRequested: root.stopRecording()
                 }
 
                 SettingsPanel {

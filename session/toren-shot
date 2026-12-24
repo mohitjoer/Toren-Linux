@@ -10,6 +10,9 @@
 #	TOREN_SHOT_MODE=monitor toren-shot  a whole monitor
 set -eu
 
+# While a recording runs, the key stops it: the toolbar that started it is gone.
+if pkill -INT -U "$(id -u)" -x wf-recorder 2>/dev/null; then exit 0; fi
+
 QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
 ENTRY=/usr/share/toren/shell/shot.qml
 
