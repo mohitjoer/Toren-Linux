@@ -73,6 +73,7 @@ mkdir -p "$INCLUDE_DIR/etc/sudoers.d" \
 	"$INCLUDE_DIR/etc/xbps.d" \
 	"$INCLUDE_DIR/etc/plymouth" \
 	"$INCLUDE_DIR/etc/dracut.conf.d" \
+	"$INCLUDE_DIR/srv" \
 	"$INCLUDE_DIR/usr/bin" \
 	"$INCLUDE_DIR/usr/share/toren/branding" \
 	"$INCLUDE_DIR/usr/share/toren/session" \
