@@ -13,6 +13,7 @@ Item {
     readonly property var actions: [
         { key: "Ctrl+C", label: I18n.tr("Copy") },
         { key: "Ctrl+S", label: I18n.tr("Save") },
+        { key: "Ctrl+R", label: I18n.tr("Record") },
         { key: "Ctrl+P", label: I18n.tr("Pin") },
         { key: "Ctrl+U", label: I18n.tr("Upload") },
         { key: "Ctrl+L", label: I18n.tr("Google Lens") },

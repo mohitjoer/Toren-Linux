@@ -11,6 +11,9 @@ Singleton {
     property real zoomFactor: 2.0
     property bool copyOnSave: false
     property string saveDir: ""
+    // what a recording hears: the laptop, and the microphone
+    property bool recordSound: true
+    property bool recordMic: false
     // Settings > Desktop > Tools > Screenshot folder, used when none is chosen here
     property string desktopSaveDir: ""
 
@@ -55,6 +58,8 @@ Singleton {
             zoomFactor: config.zoomFactor,
             copyOnSave: config.copyOnSave,
             saveDir: config.saveDir,
+            recordSound: config.recordSound,
+            recordMic: config.recordMic,
             toolStyle: config.toolStyle
         }, null, 2));
     }
@@ -84,6 +89,8 @@ Singleton {
                 if (typeof c.mosaicBlock === "number") config.mosaicBlock = c.mosaicBlock;
                 if (typeof c.zoomFactor === "number") config.zoomFactor = c.zoomFactor;
                 if (typeof c.copyOnSave === "boolean") config.copyOnSave = c.copyOnSave;
+                if (typeof c.recordSound === "boolean") config.recordSound = c.recordSound;
+                if (typeof c.recordMic === "boolean") config.recordMic = c.recordMic;
                 if (typeof c.saveDir === "string") config.saveDir = c.saveDir;
                 if (c.toolStyle && typeof c.toolStyle === "object") config.toolStyle = c.toolStyle;
             } catch (e) {

@@ -15,6 +15,15 @@ fi
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
 
+# A session that has ended can leave its socket behind, so the compositor that
+# made it must still be running too: its pid is the first line of the lock file.
+hyprland_alive() {
+	[ -n "$1" ] && [ -S "$RUNTIME_DIR/hypr/$1/.socket.sock" ] || return 1
+	_pid=""
+	read -r _pid 2>/dev/null <"$RUNTIME_DIR/hypr/$1/hyprland.lock" || true
+	[ -z "$_pid" ] || kill -0 "$_pid" 2>/dev/null
+}
+
 has_hyprland_sockets() {
 	_w_ok=0
 	if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -30,11 +39,11 @@ has_hyprland_sockets() {
 	fi
 	[ "$_w_ok" -eq 1 ] || return 1
 
-	if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
+	if hyprland_alive "${HYPRLAND_INSTANCE_SIGNATURE:-}"; then
 		return 0
 	fi
 	for sig_dir in $(ls -td "$RUNTIME_DIR"/hypr/*_* 2>/dev/null); do
-		if [ -S "$sig_dir/.socket.sock" ]; then
+		if hyprland_alive "$(basename "$sig_dir")"; then
 			export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$sig_dir")"
 			return 0
 		fi
