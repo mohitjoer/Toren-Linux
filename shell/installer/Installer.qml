@@ -165,6 +165,7 @@ Rectangle {
         root.shrinkPart = "";
         if (root.selectedDisk === "" || root.installMode !== "alongside") return;
         root.probing = true;
+        probeProc.disk = root.selectedDisk;
         probeProc.command = ["sh", "-c", [
             'BIN=/usr/bin/toren-installer',
             '[ -x "$BIN" ] || BIN=/usr/share/toren/installation/toren-installer.sh',
@@ -209,8 +210,11 @@ Rectangle {
         return hrs > 0 ? (hrs + ":" + pad(m) + ":" + pad(rem)) : (pad(m) + ":" + pad(rem));
     }
 
+    readonly property int neededGiB: filesystem === "ext4" ? 20 : 11
+    readonly property bool diskTooSmall: installMode === "wipe" && selectedInfo !== null && selectedInfo.size < neededGiB * 1073741824
+    readonly property bool hasBitLocker: !!(probe && probe.partitions && probe.partitions.some(p => /bitlocker/i.test(p.fs || "")))
     readonly property bool storageValid: {
-        if (selectedDisk === "") return false;
+        if (selectedDisk === "" || diskTooSmall) return false;
         // 8, as the installer itself asks for when it runs in a terminal
         if (encrypt && (luksPass.length < 8 || luksPass !== luksConfirm)) return false;
         if (installMode === "alongside" && !alongsideReady) return false;
@@ -228,22 +232,58 @@ Rectangle {
     }
     readonly property bool alongsideReady: {
         if (!probe || probe.error) return false;
-        if (probe.ptable === "msdos" || !alongsideHasEsp) return false;
+        if (probe.ptable === "msdos" || !alongsideHasEsp || hasBitLocker) return false;
         if (shrinkPart !== "") return shrinkInfo !== null && shrinkTorenMiB >= 20480;
         return (probe.largestFreeMiB || 0) >= 20480;
     }
+    // Names the system uses itself (root, audio, docker...); the installer script
+    // refuses them too.
+    property var systemNames: ["root"]
+    readonly property string usernameProblem: {
+        if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(username))
+            return I18n.tr("Use small letters, digits, - and _, and start with a letter.");
+        if (systemNames.indexOf(username) >= 0)
+            return I18n.tr("The system uses this name itself. Choose another.");
+        return "";
+    }
+    readonly property string hostnameProblem: /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(hostname.trim())
+        ? "" : I18n.tr("Use letters, digits and hyphens.")
+    Process {
+        running: true
+        command: ["sh", "-c", "awk -F: '$3 < 1000 || $3 >= 65000 { print $1 }' /etc/passwd; awk -F: 'NR == FNR { if ($3 >= 1000) person[$1] = 1; next } !($1 in person) { print $1 }' /etc/passwd /etc/group"]
+        stdout: StdioCollector { onStreamFinished: root.systemNames = ["root"].concat(this.text.trim().split("\n")) }
+    }
+
+    // The chosen keyboard is used while you type here, so a password means the
+    // same keys now and at the login screen. The encryption passphrase is the
+    // exception: the prompt at start has the English (US) keyboard.
+    // In the live session only, never on a system that is already set up.
+    readonly property string typingLayout: step === 2 ? "us"
+        : (["in", "ru", "ua", "gr"].indexOf(keymap) >= 0 ? "us," + keymap : keymap)
+    onTypingLayoutChanged: {
+        layoutProc.running = false;
+        layoutProc.command = ["sh", "-c", '[ -e /etc/toren-live ] || exit 0; exec hyprctl eval "$1"', "toren-installer-ui",
+            'hl.config({ input = { kb_layout = "' + typingLayout + '", kb_options = "' + (typingLayout.indexOf(",") > 0 ? "grp:alt_shift_toggle" : "") + '" } })'];
+        layoutProc.running = true;
+    }
+    Process { id: layoutProc }
+
+    // A time zone that does not exist would quietly become UTC.
+    property bool timezoneOk: true
+    onTimezoneChanged: { zoneProc.running = false; zoneProc.command = ["sh", "-c", 'test -f "/usr/share/zoneinfo/$1"', "toren-installer-ui", timezone.trim()]; zoneProc.running = true; }
+    Process { id: zoneProc; onExited: (code) => root.timezoneOk = code === 0 && /^[A-Za-z]/.test(root.timezone) && root.timezone.indexOf("..") < 0 }
+
     readonly property bool accountValid: {
-        if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(username)) return false;
-        if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$/.test(hostname)) return false;
+        if (usernameProblem !== "" || hostnameProblem !== "") return false;
         if (password.length < 1 || password !== passwordConfirm) return false;
         return true;
     }
     readonly property bool canAdvance: {
         if (step === 0) return true;
-        if (step === 1) return timezone.trim().length > 0;
+        if (step === 1) return timezoneOk;
         if (step === 2) return storageValid;
         if (step === 3) return accountValid;
-        if (step === 4) return storageValid && accountValid;
+        if (step === 4) return storageValid && accountValid && timezoneOk;
         return false;
     }
 
@@ -315,7 +355,7 @@ Rectangle {
     }
 
     function appendLog(line) {
-        const clean = line.replace(/\x1b\[[0-9;]*m/g, "");
+        const clean = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
         if (!clean) return;
         installLog += clean + "\n";
         if (!installing) return;
@@ -354,10 +394,10 @@ Rectangle {
             "mode: " + installMode,
             "filesystem: " + filesystem,
             "encryption: " + (encrypt ? "yes" : "no"),
-            encrypt ? ("luks_password: " + luksPass) : "",
+            encrypt ? ("luks_password_b64: " + Qt.btoa(luksPass)) : "",
             "hostname: " + hostname.trim(),
             "user: " + username.trim(),
-            "password: " + password,
+            "password_b64: " + Qt.btoa(password),
             "timezone: " + timezone.trim(),
             "locale: " + locale,
             "keyboard: " + keymap,
@@ -385,11 +425,11 @@ Rectangle {
             '[ -x "$BIN" ] || BIN=/usr/share/toren/installation/toren-installer.sh',
             'rc=0',
             'if [ "$(id -u)" = 0 ]; then',
-            '  "$BIN" --config "$CFG" || rc=$?',
+            '  "$BIN" --config "$CFG" </dev/null || rc=$?',
             'elif sudo -n true 2>/dev/null; then',
-            '  sudo "$BIN" --config "$CFG" || rc=$?',
+            '  sudo "$BIN" --config "$CFG" </dev/null || rc=$?',
             'else',
-            '  pkexec "$BIN" --config "$CFG" || rc=$?',
+            '  pkexec "$BIN" --config "$CFG" </dev/null || rc=$?',
             'fi',
             'exit "$rc"'
         ].join("\n");
@@ -493,10 +533,12 @@ Rectangle {
 
     Process {
         id: probeProc
+        property string disk: ""
         stdout: StdioCollector { id: probeOut }
         onExited: (code) => {
+            // Stopped because another disk was chosen: that one's answer is coming
+            if (running || disk !== root.selectedDisk || root.installMode !== "alongside") return;
             root.probing = false;
-            if (root.installMode !== "alongside") return;
             try { root.probe = JSON.parse(probeOut.text); }
             catch (e) { root.probe = { "error": I18n.tr("Could not read the disk (%1)").arg(code) }; }
         }
@@ -878,6 +920,13 @@ Rectangle {
                                 text: root.timezone
                                 onTextEdited: root.setTimezone(text)
                             }
+                            Text {
+                                visible: !root.timezoneOk
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("There is no such time zone. Pick a place on the map.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
                         }
 
                         Card {
@@ -1027,6 +1076,34 @@ Rectangle {
                                     enabled: root.isUefi
                                     onClicked: root.installMode = "alongside"
                                 }
+                            }
+                            Text {
+                                visible: root.diskTooSmall
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("This drive is too small: Toren needs at least %1 GB.").arg(root.neededGiB)
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                            Text {
+                                visible: root.installMode === "alongside" && root.hasBitLocker
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("Windows encrypts this drive with BitLocker. Turn BitLocker off in Windows first, then come back.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                            Text {
+                                visible: root.installMode === "alongside" && root.probe !== null && !root.probe.error && root.probe.ptable === "msdos"
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("This drive has an old partition table (MBR), which cannot be shared. Choose to erase it instead.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                            Text {
+                                visible: root.installMode === "alongside" && root.probe !== null && !root.probe.error && root.probe.ptable !== "msdos" && !root.alongsideHasEsp
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("No EFI partition was found on this drive, so there is nothing to install alongside.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                             Text {
                                 visible: !root.isUefi
@@ -1221,6 +1298,13 @@ Rectangle {
                             width: parent.width
                             label: I18n.tr("ENCRYPTION PASSPHRASE")
                             visible: root.encrypt
+                            Text {
+                                visible: root.keymap !== "us"
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("This one is typed with the English (US) keyboard, here and every time the computer starts.")
+                                color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
                             FieldBox {
                                 width: parent.width
                                 echoMode: TextInput.Password
@@ -1263,6 +1347,13 @@ Rectangle {
                                 text: root.username
                                 onTextEdited: root.username = text
                             }
+                            Text {
+                                visible: root.usernameProblem !== ""
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: root.usernameProblem
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
                         }
 
                         Card {
@@ -1273,6 +1364,13 @@ Rectangle {
                                 placeholderText: "toren"
                                 text: root.hostname
                                 onTextEdited: root.hostname = text
+                            }
+                            Text {
+                                visible: root.hostnameProblem !== ""
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: root.hostnameProblem
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                         }
 

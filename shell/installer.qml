@@ -15,9 +15,17 @@ ShellRoot {
         readonly property bool cramped: win.fitW < 1140 || win.fitH < 720
         minimumSize: Qt.size(Math.min(820, win.fitW), Math.min(560, win.fitH))
         maximumSize: win.cramped ? Qt.size(win.fitW, win.fitH) : Qt.size(16777215, 16777215)
-        onClosed: Qt.quit()
+        // Closing it would stop the installer half-way and leave the drive unusable,
+        // so while it works the window comes straight back.
+        onClosed: {
+            if (!installer.installing) { Qt.quit(); return; }
+            win.visible = false;
+            back.start();
+        }
+        Timer { id: back; interval: 150; onTriggered: win.visible = true }
 
         Installer {
+            id: installer
             anchors.fill: parent
         }
     }
