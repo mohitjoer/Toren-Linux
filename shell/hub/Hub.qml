@@ -1647,6 +1647,8 @@ Rectangle {
         z: 60
         width: ubLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
+        // In a narrow tile the page's title needs the room; search finds both
+        visible: hub.width >= rail.width + Tokens.px(330)
         readonly property bool here: hub.section === "updates"
         Rectangle {
             anchors.fill: parent
@@ -1689,7 +1691,7 @@ Rectangle {
         anchors { top: parent.top; right: updatesBtn.left }
         anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: Tokens.s3
         z: 60
-        visible: hub.settingsFiles().length > 0
+        visible: hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
         width: fbLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
         Rectangle {
