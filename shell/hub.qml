@@ -107,7 +107,7 @@ ShellRoot {
                 Text {
                     anchors.centerIn: parent
                     text: "close"
-                    color: exitHover.hovered || exitTap.pressed ? "#ffffff" : Tokens.ink
+                    color: Tokens.ink
                     font.family: "Material Symbols Rounded"
                     font.pixelSize: Tokens.px(18)
                 }
