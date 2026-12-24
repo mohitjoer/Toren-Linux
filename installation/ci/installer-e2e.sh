@@ -103,7 +103,9 @@ sudo install -m 0755 "$REPO_ROOT/installation/toren-installer.sh" "$CHROOT/tmp/t
 printf '%s\n' "$PASSPHRASE" | sudo tee "$CHROOT/tmp/luks-passphrase" >/dev/null
 
 # ── 2. The target disk ──────────────────────────────────────────────────────
-truncate -s 12G "$DISK"
+# A reinstall needs room for two systems; the file only takes what is written.
+if [ "$AGAIN" = 1 ]; then truncate -s 24G "$DISK"; else truncate -s 12G "$DISK"; fi
+df -h "$WORK"
 LOOP=$(sudo losetup -fP --show "$DISK")
 log "target disk $LOOP ($MODE)"
 

@@ -387,6 +387,10 @@ jobs:
         with:
           name: toren-linux-iso
           path: iso
+      # Two systems on one disk image: drop tools of the runner nothing here uses.
+      - name: Make room for the reinstall tests
+        if: startsWith(matrix.mode, 'reinstall')
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
       - name: Install from the ISO, then check the result
         run: |
           set -o pipefail   # the test's exit status, not tee's
@@ -399,7 +403,7 @@ jobs:
         if: failure()
         run: |
           dir="$RUNNER_TEMP/installer-e2e"
-          for f in test.log install.log serial.log; do
+          for f in test.log install.log reinstall.log serial.log; do
             [ -s "$dir/$f" ] || continue
             sudo cat "$dir/$f" | tail -n 30 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' > "$dir/tail-$f"
             { echo "### The last lines of $f"; echo '```'; cat "$dir/tail-$f"; echo; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
