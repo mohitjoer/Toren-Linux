@@ -87,7 +87,6 @@ pub struct Daemon {
     pub sleep: Mutex<Option<Arc<SleepCycle>>>,
     pub suspends: SuspendRegistry,
     listener: Mutex<Option<UnixListener>>,
-    sock: Mutex<PathBuf>,
 }
 
 impl Daemon {
@@ -118,7 +117,6 @@ impl Daemon {
             sleep: Mutex::new(None),
             suspends: SuspendRegistry::new(),
             listener: Mutex::new(None),
-            sock: Mutex::new(PathBuf::new()),
         }
     }
 
@@ -132,13 +130,12 @@ impl Daemon {
 
     pub fn signal_quit(&self) {
         self.quit.store(true, Ordering::SeqCst);
+        // Wake accept() through the socket itself: its file is gone when the
+        // runtime directory was replaced by a new login.
         if let Some(ln) = self.listener.lock().unwrap().as_ref() {
-            let _ = UnixStream::connect(&*self.sock.lock().unwrap());
-            let _ = ln;
-        }
-        let path = self.sock.lock().unwrap().clone();
-        if !path.as_os_str().is_empty() {
-            let _ = UnixStream::connect(&path);
+            unsafe {
+                libc::shutdown(ln.as_raw_fd(), libc::SHUT_RDWR);
+            }
         }
     }
 
@@ -718,7 +715,6 @@ pub fn run_daemon() -> Result<(), String> {
     let ln = ln?;
     let d = Arc::new(Daemon::new(Some(wmc)));
     *d.listener.lock().unwrap() = Some(ln.try_clone().map_err(|e| e.to_string())?);
-    *d.sock.lock().unwrap() = path.clone();
 
     {
         let d = d.clone();
@@ -864,6 +860,22 @@ mod tests {
     use crate::testutil::{temp_dir, test_lock};
     use std::sync::Arc;
     use toren_wm::Client;
+
+    #[test]
+    fn quits_when_its_socket_file_is_gone() {
+        let dir = std::env::temp_dir().join(format!("toren-quit-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let ln = UnixListener::bind(&path).unwrap();
+        let d = Arc::new(Daemon::new(None));
+        *d.listener.lock().unwrap() = Some(ln.try_clone().unwrap());
+        fs::remove_dir_all(&dir).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || tx.send(ln.accept().is_err()));
+        thread::sleep(Duration::from_millis(100));
+        d.signal_quit();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(true));
+    }
 
     #[test]
     fn should_take_over_cases() {
