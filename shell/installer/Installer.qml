@@ -1266,13 +1266,15 @@ Rectangle {
                             spacing: Tokens.s2
                             Repeater {
                                 model: root.disks
-                                delegate: Rectangle {
+                                delegate: Press {
                                     required property var modelData
                                     readonly property bool sel: root.selectedDisk === modelData.path
                                     width: parent.width
                                     height: 66
                                     radius: 2
-                                    color: sel ? Qt.alpha(Tokens.sun, 0.06) : root.glass
+                                    text: (modelData.model || modelData.path) + ", " + modelData.sizeText
+                                    onClicked: root.selectedDisk = modelData.path
+                                    color: sel ? Qt.alpha(Tokens.sun, 0.06) : (hovered ? root.glassLit : root.glass)
                                     border.width: 1
                                     border.color: sel ? Qt.alpha(Tokens.sun, 0.45) : root.edge
                                     Corners { visible: parent.sel }
@@ -1303,12 +1305,6 @@ Rectangle {
                                             text: modelData.sizeText
                                             color: sel ? Tokens.sun : Tokens.ink; font.family: Tokens.mono; font.pixelSize: 19
                                         }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedDisk = modelData.path
                                     }
                                 }
                             }
