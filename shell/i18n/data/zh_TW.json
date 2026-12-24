@@ -5432,5 +5432,10 @@
   "Looking for the driver": "Looking for the driver",
   "Downloading and building the driver": "Downloading and building the driver",
   "Preparing the next start": "Preparing the next start",
-  "Putting the basic driver back": "Putting the basic driver back"
+  "Putting the basic driver back": "Putting the basic driver back",
+  "WHERE TOREN IS NOW": "WHERE TOREN IS NOW",
+  "Partition %1 on %2": "Partition %1 on %2",
+  "encrypted": "encrypted",
+  "Not touched: %1": "Not touched: %1",
+  "Not touched": "Not touched"
 }

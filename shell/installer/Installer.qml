@@ -262,8 +262,22 @@ Rectangle {
     // A Toren that is already there can be replaced without its files: the
     // installer names its partitions, so they are found without opening them.
     readonly property bool reinstalling: installMode === "reinstall"
-    property var torens: []               // [{ part, disk, encrypted }]
-    readonly property var torenHere: torens.find(t => t.disk === selectedDisk) || null
+    property var torens: []               // [{ part, disk, encrypted, size, others }]
+    property string pickedToren: ""       // when a drive holds more than one
+    readonly property var torenHere: torens.find(t => t.disk === selectedDisk && t.part === pickedToren) || torens.find(t => t.disk === selectedDisk) || null
+    function gb(bytes) { return (bytes / 1e9).toFixed(1) + " GB"; }
+    function diskName(path) {
+        var d = disks.find(x => x.path === path);
+        return d && d.model ? d.model : path;
+    }
+    function pickToren(t) {
+        pickedToren = t.part;
+        selectedDisk = t.disk;
+        installMode = "reinstall";
+    }
+    // The other systems and files on that drive, which stay as they are
+    readonly property string leftAlone: torenHere ? torenHere.others.map(o => o.part + " (" + gb(o.size) + (o.fs ? ", " + o.fs : "") + ")").join(", ") : ""
+    onTorenPartChanged: { oldToren = null; Qt.callLater(lookAgain); }
     readonly property string torenPart: torenHere ? torenHere.part : ""
     property var oldToren: null           // what toren-installer --inspect-toren says
     property bool inspecting: false
@@ -277,8 +291,7 @@ Rectangle {
     }
     function startReinstall() {
         if (torens.length === 0) return;
-        if (torenPart === "") selectedDisk = torens[0].disk;
-        installMode = "reinstall";
+        pickToren(torenHere || torens[0]);
         hello = false;
         step = 2;
     }
@@ -315,7 +328,7 @@ Rectangle {
     }
     Process {
         id: findProc
-        command: ["lsblk", "-Jpo", "NAME,TYPE,FSTYPE,LABEL"]
+        command: ["lsblk", "-Jbpo", "NAME,TYPE,FSTYPE,LABEL,SIZE"]
         stdout: StdioCollector {
             onStreamFinished: {
                 var found = [];
@@ -327,7 +340,12 @@ Rectangle {
                         for (var k = 0; k < kids.length; k++) {
                             var plain = kids[k].fstype === "btrfs" && kids[k].label === "TOREN_ROOT";
                             var sealed = kids[k].fstype === "crypto_LUKS" && kids[k].label === "TOREN_CRYPT";
-                            if (plain || sealed) found.push({ "part": kids[k].name, "disk": tree[i].name, "encrypted": sealed });
+                            if (plain || sealed) found.push({
+                                "part": kids[k].name, "disk": tree[i].name, "encrypted": sealed, "size": Number(kids[k].size),
+                                // not the small start-up partitions: Toren's own boot files are renewed there
+                                "others": kids.filter(o => o !== kids[k] && Number(o.size) > 3e9 && o.fstype !== "vfat")
+                                    .map(o => ({ "part": o.name, "size": Number(o.size), "fs": o.fstype || "" }))
+                            });
                         }
                     }
                 } catch (e) {}
@@ -1168,7 +1186,7 @@ Rectangle {
                             Text {
                                 width: parent.width - refreshBtn.width
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: I18n.tr("TARGET DRIVE")
+                                text: root.reinstalling ? I18n.tr("WHERE TOREN IS NOW") : I18n.tr("TARGET DRIVE")
                                 color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel
                             }
                             ActionBtn {
@@ -1190,7 +1208,40 @@ Rectangle {
                             color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                         }
 
+                        // A reinstall is about one partition, so that is what is
+                        // shown: the whole drive here reads as if it were erased.
                         Column {
+                            visible: root.reinstalling
+                            width: parent.width
+                            spacing: Tokens.s2
+                            Repeater {
+                                model: root.torens
+                                delegate: ChoiceTile {
+                                    id: torenTile
+                                    required property var modelData
+                                    width: parent.width
+                                    text: I18n.tr("Toren Linux")
+                                    line: I18n.tr("Partition %1 on %2").arg(modelData.part).arg(root.diskName(modelData.disk)) + (modelData.encrypted ? "  \u00b7  " + I18n.tr("encrypted") : "")
+                                    selected: root.torenPart === modelData.part
+                                    onClicked: root.pickToren(modelData)
+                                    Text {
+                                        anchors { right: parent.right; rightMargin: Tokens.s4; verticalCenter: parent.verticalCenter }
+                                        text: root.gb(torenTile.modelData.size)
+                                        color: torenTile.selected ? Tokens.sun : Tokens.ink; font.family: Tokens.ui; font.pixelSize: 20; font.weight: Font.Bold
+                                    }
+                                }
+                            }
+                            Text {
+                                visible: root.leftAlone !== ""
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("Not touched: %1").arg(root.leftAlone)
+                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                        }
+
+                        Column {
+                            visible: !root.reinstalling
                             width: parent.width
                             spacing: Tokens.s2
                             Repeater {
@@ -1246,12 +1297,12 @@ Rectangle {
                             width: parent.width
                             label: I18n.tr("INSTALLATION TYPE")
                             ChoiceTile {
-                                visible: root.torenPart !== ""
+                                visible: root.torens.length > 0
                                 width: parent.width
                                 text: I18n.tr("Reinstall Toren, keep my files")
                                 line: I18n.tr("A fresh system. Files, accounts, settings and apps stay. Other systems are not touched.")
                                 selected: root.reinstalling
-                                onClicked: root.installMode = "reinstall"
+                                onClicked: root.pickToren(root.torenHere || root.torens[0])
                             }
                             Row {
                                 width: parent.width
@@ -1714,7 +1765,7 @@ Rectangle {
                                 SummaryRow { visible: !root.reinstalling; label: I18n.tr("Locale / Keyboard"); value: root.locale + "  \u00b7  " + root.keymap }
                                 SummaryRow { visible: !root.reinstalling; label: I18n.tr("Timezone"); value: root.timezone }
                                 SummaryRow { visible: !root.reinstalling; label: I18n.tr("Time & Date Format"); value: root.formatLabel(root.timeFormats, root.timeFormat) + "  \u00b7  " + root.formatLabel(root.dateFormats, root.dateFormat) }
-                                SummaryRow { label: I18n.tr("Target Drive"); value: root.selectedDiskText }
+                                SummaryRow { visible: !root.reinstalling; label: I18n.tr("Target Drive"); value: root.selectedDiskText }
                                 SummaryRow { label: I18n.tr("Mode"); value: root.reinstalling ? I18n.tr("Reinstall, keep my files") : root.installMode === "wipe" ? I18n.tr("Erase disk & clean install") : I18n.tr("Install alongside existing OS") }
                                 SummaryRow {
                                     visible: root.installMode === "alongside" && root.shrinkInfo !== null
@@ -1726,7 +1777,8 @@ Rectangle {
                                     label: I18n.tr("Boot menu")
                                     value: (root.probe && root.probe.systems) ? ["Toren Linux"].concat(root.probe.systems.map(function (x) { return x.name; })).join(", ") : ""
                                 }
-                                SummaryRow { visible: root.reinstalling; label: I18n.tr("Toren partition"); value: root.torenPart + (root.torenHere && root.torenHere.encrypted ? "  \u00b7  LUKS2" : "") }
+                                SummaryRow { visible: root.reinstalling; label: I18n.tr("Toren partition"); value: root.torenHere ? root.torenPart + " (" + root.gb(root.torenHere.size) + (root.torenHere.encrypted ? ", LUKS2" : "") + ", " + root.diskName(root.torenHere.disk) + ")" : "" }
+                                SummaryRow { visible: root.reinstalling && root.leftAlone !== ""; label: I18n.tr("Not touched"); value: root.leftAlone }
                                 SummaryRow { visible: root.reinstalling; label: I18n.tr("Accounts that stay"); value: root.oldReady ? root.oldToren.users.join(", ") : "" }
                                 SummaryRow { visible: root.reinstalling; label: I18n.tr("Apps to install again"); value: root.keptApps.length === 0 ? I18n.tr("None") : String(root.keptApps.length) }
                                 SummaryRow { visible: !root.reinstalling; label: I18n.tr("Filesystem"); value: root.filesystem + (root.encrypt ? " + LUKS2" : "") }
