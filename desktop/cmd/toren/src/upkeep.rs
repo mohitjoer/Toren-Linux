@@ -56,7 +56,10 @@ pub fn set_clean_privileged(f: Option<fn(&[&str]) -> Result<(), String>>) {
 }
 
 fn modules_dir() -> String {
-    let v = MODULES_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let v = MODULES_DIR
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     if v.is_empty() {
         "/usr/lib/modules".into()
     } else {
@@ -106,13 +109,17 @@ pub fn newest_kernel(dir: &str) -> String {
     let mut kernels = Vec::new();
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if e.path().is_dir() && name.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+        if e.path().is_dir()
+            && name
+                .chars()
+                .next()
+                .map(|c| c.is_ascii_digit())
+                .unwrap_or(false)
+        {
             kernels.push(name);
         }
     }
-    kernels.sort_by(|a, b| {
-        compare_versions(&a.replace('_', "."), &b.replace('_', ".")).cmp(&0)
-    });
+    kernels.sort_by(|a, b| compare_versions(&a.replace('_', "."), &b.replace('_', ".")).cmp(&0));
     kernels.last().cloned().unwrap_or_default()
 }
 
@@ -158,8 +165,7 @@ pub fn toren_firmware(args: &[String]) -> i32 {
         print!("{FIRMWARE_USAGE}");
         return EXIT_OK;
     }
-    if look_path("fwupdmgr").is_none()
-        && FWUPD.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+    if look_path("fwupdmgr").is_none() && FWUPD.lock().unwrap_or_else(|e| e.into_inner()).is_none()
     {
         eprintln!("toren firmware: fwupd is not installed (sudo xbps-install -S fwupd)");
         return EXIT_FAIL;
@@ -207,7 +213,10 @@ pub fn toren_clean(args: &[String]) -> i32 {
         return EXIT_USAGE;
     }
     if look_path("xbps-remove").is_none()
-        && CLEAN_PRIV.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+        && CLEAN_PRIV
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_none()
     {
         eprintln!("toren clean: xbps-remove is not installed");
         return EXIT_FAIL;
@@ -240,7 +249,9 @@ fn update_check_output() -> (String, i32) {
     if let Some(f) = *CHECK.lock().unwrap_or_else(|e| e.into_inner()) {
         return f();
     }
-    let out = Command::new(self_path()).args(["update", "--check"]).output();
+    let out = Command::new(self_path())
+        .args(["update", "--check"])
+        .output();
     match out {
         Ok(o) => {
             let code = o.status.code().unwrap_or(EXIT_FAIL);
@@ -295,7 +306,16 @@ pub fn notify_warning(title: &str, body: &str, critical: bool) -> bool {
     }
     let urgency = if critical { "critical" } else { "normal" };
     Command::new("notify-send")
-        .args(["-a", "Toren", "-i", "drive-harddisk", "-u", urgency, title, body])
+        .args([
+            "-a",
+            "Toren",
+            "-i",
+            "drive-harddisk",
+            "-u",
+            urgency,
+            title,
+            body,
+        ])
         .status()
         .is_ok_and(|s| s.success())
 }
@@ -306,7 +326,49 @@ pub fn notify_alert(kind: &str, key: &str, title: &str, body: &str, critical: bo
     }
 }
 
+/// What `toren-restore-apps` did after a reinstall that kept the files: the
+/// title and text to show, or nothing when there is nothing to tell.
+fn restored_apps_notice(done: &str, failed: &str) -> Option<(String, String)> {
+    let names = |s: &str| -> Vec<String> {
+        s.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect()
+    };
+    let (done, failed) = (names(done), names(failed));
+    if done.is_empty() && failed.is_empty() {
+        return None;
+    }
+    if failed.is_empty() {
+        return Some((
+            "Your apps are back".into(),
+            format!("{} installed again.", done.len()),
+        ));
+    }
+    Some((
+        "Some apps could not come back".into(),
+        format!(
+            "{} installed again. Not found: {}.",
+            done.len(),
+            failed.join(", ")
+        ),
+    ))
+}
+
+fn notify_restored_apps() {
+    let dir = Path::new("/var/lib/toren/reinstall");
+    let Ok(failed) = fs::read_to_string(dir.join("failed")) else {
+        return;
+    };
+    let done = fs::read_to_string(dir.join("done")).unwrap_or_default();
+    if let Some((title, body)) = restored_apps_notice(&done, &failed) {
+        notify_once("restored-apps", &body, &title, &body);
+    }
+}
+
 pub fn toren_notify_updates(_args: &[String]) -> i32 {
+    notify_restored_apps();
     let (out, code) = update_check_output();
     if code == EXIT_NO_MATCH {
         let mut line = String::new();
@@ -355,5 +417,22 @@ pub fn toren_upkeep(args: &[String]) -> i32 {
             eprintln!("toren upkeep: unknown command {other:?}");
             EXIT_USAGE
         }
+    }
+}
+
+#[cfg(test)]
+mod restored_apps_tests {
+    use super::restored_apps_notice;
+
+    #[test]
+    fn says_what_came_back_and_what_did_not() {
+        assert_eq!(restored_apps_notice("", "\n"), None);
+        assert_eq!(
+            restored_apps_notice("htop\ngimp\n", "").unwrap().1,
+            "2 installed again."
+        );
+        let (title, body) = restored_apps_notice("htop\n", "oldapp\n").unwrap();
+        assert_eq!(title, "Some apps could not come back");
+        assert_eq!(body, "1 installed again. Not found: oldapp.");
     }
 }

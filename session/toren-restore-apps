@@ -1,0 +1,26 @@
+#!/bin/sh
+# Installs again the packages a "Reinstall Toren, keep my files" left behind:
+# the installer writes their names to /var/lib/toren/reinstall/apps. Run as root
+# by the toren-maintenance service once the computer is online; what could not
+# be installed is listed in failed, and the result is told once per account.
+set -u
+DIR=${TOREN_REINSTALL_DIR:-/var/lib/toren/reinstall}
+INSTALL=${TOREN_XBPS_INSTALL:-xbps-install}
+QUERY=${TOREN_XBPS_QUERY:-xbps-query}
+[ -s "$DIR/apps" ] || exit 0
+
+# One lock, and no apps are lost to a list that was not refreshed
+"$INSTALL" -S >/dev/null 2>&1 || exit 75
+: >"$DIR/failed.new"
+: >"$DIR/done.new"
+while IFS= read -r app; do
+	case "$app" in '' | *[!A-Za-z0-9._+-]* | -*) continue ;; esac
+	if "$QUERY" "$app" >/dev/null 2>&1 || "$INSTALL" -y "$app" </dev/null >>"$DIR/log" 2>&1; then
+		printf '%s\n' "$app" >>"$DIR/done.new"
+	else
+		printf '%s\n' "$app" >>"$DIR/failed.new"
+	fi
+done <"$DIR/apps"
+mv "$DIR/done.new" "$DIR/done"
+mv "$DIR/failed.new" "$DIR/failed"
+mv "$DIR/apps" "$DIR/apps.finished"

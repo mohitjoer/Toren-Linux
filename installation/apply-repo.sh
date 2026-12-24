@@ -146,6 +146,7 @@ for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover to
 	put_bin "session/$s" "/usr/bin/$s"
 	put_bin "session/$s" "/usr/share/toren/session/$s"
 done
+put_bin session/toren-restore-apps /usr/share/toren/session/toren-restore-apps
 for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
 	case "$f" in *.md) continue ;; esac
 	[ -f "$f" ] || continue

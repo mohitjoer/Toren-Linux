@@ -293,6 +293,8 @@ cp "$REPO_ROOT/session/runit/toren-user-services" "$INCLUDE_DIR/usr/bin/toren-us
 cp "$REPO_ROOT/session/toren-store" "$INCLUDE_DIR/usr/share/toren/session/toren-store"
 cp "$REPO_ROOT/session/toren-live-preload" "$INCLUDE_DIR/usr/share/toren/session/toren-live-preload"
 chmod 0755 "$INCLUDE_DIR/usr/share/toren/session/toren-live-preload"
+cp "$REPO_ROOT/session/toren-restore-apps" "$INCLUDE_DIR/usr/share/toren/session/toren-restore-apps"
+chmod 0755 "$INCLUDE_DIR/usr/share/toren/session/toren-restore-apps"
 mkdir -p "$INCLUDE_DIR/usr/share/xdg-desktop-portal" "$INCLUDE_DIR/usr/share/toren/session"
 cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/xdg-desktop-portal/toren-portals.conf"
 cp "$REPO_ROOT/session/toren-portals.conf" "$INCLUDE_DIR/usr/share/toren/session/toren-portals.conf"

@@ -32,6 +32,34 @@ MONTH=2592000
 	done
 ) &
 
+# After "Reinstall Toren, keep my files": install the added apps again as soon as
+# the machine is online, and give the old system's space back after 30 days.
+(
+	tries=0
+	while [ -s /var/lib/toren/reinstall/apps ] && [ "$tries" -lt 240 ]; do
+		sleep 30
+		tries=$((tries + 1))
+		ip route show default 2>/dev/null | grep -q . || continue
+		/usr/share/toren/session/toren-restore-apps && break
+	done
+) &
+(
+	[ "$(findmnt -no FSTYPE / 2>/dev/null)" = btrfs ] || exit 0
+	sleep 600
+	top=$(mktemp -d /run/toren-old.XXXXXX) || exit 0
+	dev=$(findmnt -no SOURCE / | sed 's/\[.*//')
+	if mount -t btrfs -o subvolid=5 "$dev" "$top" 2>/dev/null; then
+		for old in "$top"/@before-reinstall-*; do
+			then=$(cat "$old/.toren-reinstall/time" 2>/dev/null || echo "")
+			case "$then" in '' | *[!0-9]*) continue ;; esac
+			[ $(($(date +%s) - then)) -ge "$MONTH" ] || continue
+			btrfs subvolume delete "$old" >/dev/null 2>&1 || true
+		done
+		umount "$top"
+	fi
+	rmdir "$top" 2>/dev/null || true
+) &
+
 # Shrink the reused generic initramfs to a fast host-only image once after
 # first boot so subsequent boots load only this machine's drivers.
 if [ -f "$STATE_DIR/hostonly-initramfs-pending" ] && command -v dracut >/dev/null 2>&1; then
