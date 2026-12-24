@@ -119,6 +119,10 @@ if [ ! -x "$TARGET_ROOT/usr/bin/toren-connect" ]; then
 	echo "::error::Toren Connect (toren-connect) is missing: phones cannot connect!"
 	failed=$((failed + 1))
 fi
+if [ ! -s "$TARGET_ROOT/usr/share/toren-connect/toren-connect.apk" ]; then
+	echo "::error::The Android app that toren-connect hands out is missing!"
+	failed=$((failed + 1))
+fi
 
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then

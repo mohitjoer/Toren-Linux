@@ -34,7 +34,6 @@ Item {
     property string confirmForget: ""
 
     readonly property var paired: devices.filter(d => d.paired)
-    readonly property var strangers: devices.filter(d => d.not_paired_over.length > 0 || (!d.paired && d.pairing))
     readonly property var pairing: devices.filter(d => d.pairing)
 
     function ask(q) {
@@ -141,14 +140,6 @@ Item {
         repeat: true
         onTriggered: watch.connected = true
     }
-    // while nothing is found, keep asking who is there
-    Timer {
-        interval: 10000
-        running: watch.connected && pg.visible && pg.devices.length === 0
-        repeat: true
-        onTriggered: pg.ask({ "do": "look" })
-    }
-
     component Line: Socket {
         property string queued: ""
         path: pg.sock
@@ -206,23 +197,29 @@ Item {
         }
         onError: qr.rows = []
     }
-    // the app itself, from this computer to a phone on the same network, for as
-    // long as the code is on the screen
+    // makes the app and hands it to a phone on the same network, for as long as
+    // the code is on the screen
     Process {
         id: share
         property var rows: []
-        property bool failed: false
-        readonly property bool wanted: pg.visible && getApp.shown && pg.installed && !pg.blocked && !failed
-        running: wanted
+        property string error: ""
+        property bool resting: false
+        running: pg.visible && getApp.shown && watch.connected && !pg.blocked && error === "" && !resting
         command: ["toren-connect", "app", "--json"]
         stdout: SplitParser {
             onRead: line => {
                 try { var v = JSON.parse(line); if (v.rows) share.rows = v.rows; } catch (e) { }
             }
         }
-        // without the app here, or a network, the page on the internet has it
-        onExited: { share.rows = []; if (share.wanted) share.failed = true; }
+        stderr: StdioCollector { id: shareErr }
+        onExited: (code, status) => {
+            share.rows = [];
+            if (code !== 0 && status === 0) share.error = shareErr.text.trim().replace(/^Error: /, "") || I18n.tr("That did not work.");
+            // a phone uses it, or it was refused: the next phone needs a new one
+            else if (code === 0) { getApp.asked = false; share.resting = true; rest.restart(); }
+        }
     }
+    Timer { id: rest; interval: 1500; onTriggered: share.resting = false }
     // a code as dark on white, always: cameras need it
     component Squares: Rectangle {
         id: squares
@@ -253,7 +250,7 @@ Item {
             }
         }
     }
-    onVisibleChanged: { share.failed = false; if (!visible) qr.stop(); }
+    onVisibleChanged: { share.error = ""; if (!visible) qr.stop(); }
     Timer { id: forgetTimer; interval: 5000; onTriggered: pg.confirmForget = "" }
 
     Column {
@@ -507,7 +504,7 @@ Item {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
                         label: I18n.tr("Forget this phone")
-                        desc: I18n.tr("It has to pair again before it can connect.")
+                        desc: I18n.tr("The app on it stops working. To connect again it needs a new one from here.")
                         controlWidth: forgetBtn.width
                         Btn {
                             id: forgetBtn
@@ -528,11 +525,11 @@ Item {
                 }
             }
 
-            // ── the app, for a phone that does not have it yet ──
+            // ── an app that this computer makes, for one phone ──
             SettingCard {
                 id: getApp
                 property bool asked: false
-                // not beside the pairing code: a camera would find either one
+                // not beside the iPhone's code: a camera would find either one
                 readonly property bool shown: (asked || pg.paired.length === 0) && qr.rows.length === 0
                 width: col.width
                 title: I18n.tr("GET THE APP")
@@ -540,54 +537,46 @@ Item {
 
                 SettingRow {
                     anchors.left: parent.left; anchors.right: parent.right
-                    label: I18n.tr("Toren Connect for your phone")
-                    desc: share.rows.length > 0
-                        ? I18n.tr("Scan this with the phone's camera. The app comes straight from this computer, so the phone has to be on the same Wi-Fi. Use one you trust.")
-                        : getApp.shown
-                        ? I18n.tr("Scan this with the phone's camera to download the app. Then add the phone below.")
-                        : I18n.tr("Show a code that opens the download page on the phone.")
+                    label: I18n.tr("An app of your own")
+                    desc: !getApp.shown ? I18n.tr("This computer makes an app for one phone. It works with no other computer.")
+                        : !watch.connected ? I18n.tr("Turn on “Connect to phones” below first.")
+                        : pg.blocked ? I18n.tr("The firewall keeps phones out. Allow them below first.")
+                        : share.error !== "" ? I18n.tr("The app could not be made: %1").arg(share.error)
+                        : share.rows.length === 0 ? I18n.tr("Making the app…")
+                        : I18n.tr("Scan this with the phone's camera and install the app. This computer made it for itself: it works with one phone, and with no other computer. Both have to be on the same Wi-Fi. Use one you trust.")
                     controlWidth: appBtn.width
                     Btn {
                         id: appBtn
-                        visible: pg.paired.length > 0 || qr.rows.length > 0
+                        visible: pg.paired.length > 0 || qr.rows.length > 0 || share.error !== ""
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        text: getApp.shown ? I18n.tr("Hide") : I18n.tr("Show code")
+                        text: share.error !== "" ? I18n.tr("Try again") : getApp.shown ? I18n.tr("Hide") : I18n.tr("Make an app")
                         onAct: {
-                            getApp.asked = !getApp.shown;
-                            share.failed = false;
+                            getApp.asked = share.error !== "" || !getApp.shown;
+                            share.error = "";
                             if (getApp.asked) qr.stop();
                         }
                     }
                 }
                 Item {
                     anchors.left: parent.left; anchors.right: parent.right
-                    visible: getApp.shown
-                    height: visible ? (share.rows.length > 0 ? hereCode.height : appCode.height) + Tokens.s5 * 2 : 0
+                    visible: getApp.shown && share.rows.length > 0
+                    height: visible ? appCode.height + Tokens.s5 * 2 : 0
                     Squares {
-                        id: hereCode
-                        anchors.centerIn: parent
-                        visible: rows.length > 0
-                        rows: share.rows
-                        room: 170
-                    }
-                    Image {
                         id: appCode
-                        visible: !hereCode.visible
                         anchors.centerIn: parent
-                        width: 164; height: width     // 4 for each of its 41 squares
-                        sourceSize: Qt.size(width, height)
-                        source: Qt.resolvedUrl("../../assets/toren-connect-app.svg")
+                        rows: share.rows
+                        room: 210
                         Accessible.role: Accessible.Graphic
-                        Accessible.name: I18n.tr("Code for the download page")
+                        Accessible.name: I18n.tr("Code for the phone app")
                     }
                 }
             }
 
-            // ── add a phone ──
+            // ── an iPhone takes no app from here: it scans a code instead ──
             SettingCard {
                 width: col.width
                 visible: watch.connected
-                title: I18n.tr("ADD A PHONE")
+                title: I18n.tr("IPHONE")
                 collapsible: false
 
                 SettingRow {
@@ -595,13 +584,12 @@ Item {
                     label: I18n.tr("Scan a code")
                     desc: qr.rows.length > 0
                         ? I18n.tr("Scan this with the phone's camera. It works once, for 10 minutes. Do not share it.")
-                        : I18n.tr("Connects a phone that has the app. The code works once.")
+                        : I18n.tr("Connects an iPhone that has Toren Connect. The code works once.")
                     controlWidth: qrBtn.width
                     Btn {
                         id: qrBtn
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         text: qr.rows.length > 0 ? I18n.tr("Hide") : I18n.tr("Show code")
-                        primary: qr.rows.length === 0
                         onAct: qr.rows.length > 0 ? qr.stop() : qr.start()
                     }
                 }
@@ -610,48 +598,6 @@ Item {
                     visible: qr.rows.length > 0
                     height: visible ? paper.height + Tokens.s5 * 2 : 0
                     Squares { id: paper; anchors.centerIn: parent; rows: qr.rows; room: parent.width - Tokens.s5 * 2 }
-                }
-                Repeater {
-                    model: pg.strangers
-                    SettingRow {
-                        id: near
-                        required property var modelData
-                        required property int index
-                        anchors.left: parent.left; anchors.right: parent.right
-                        divider: true
-                        label: modelData.name
-                        desc: modelData.pairing ? I18n.tr("Pairing…")
-                            : modelData.note ? modelData.note
-                            : modelData.paired ? I18n.tr("Paired over Wi-Fi. Pair once more to use Bluetooth too.") : I18n.tr("Nearby, not paired")
-                        controlWidth: pairBtn.width
-                        Btn {
-                            id: pairBtn
-                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            text: I18n.tr("Pair")
-                            primary: true
-                            armed: !near.modelData.pairing
-                            onAct: pg.ask({ "do": "ask", "id": near.modelData.id })
-                        }
-                    }
-                }
-                SettingRow {
-                    anchors.left: parent.left; anchors.right: parent.right
-                    divider: true
-                    label: pg.devices.length > 0 ? I18n.tr("Another phone") : I18n.tr("Looking for phones…")
-                    desc: I18n.tr("Open Toren Connect on the phone, on the same Wi-Fi as this computer.")
-                    controlWidth: lookBtn.width
-                    Btn {
-                        id: lookBtn
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.tr("Look again")
-                        onAct: pg.ask({ "do": "look" })
-                    }
-                }
-                SettingRow {
-                    anchors.left: parent.left; anchors.right: parent.right
-                    divider: true
-                    label: I18n.tr("Without Wi-Fi")
-                    desc: I18n.tr("Turn on Bluetooth on both, then scan the code. They do not have to be paired under Connections.")
                 }
             }
 

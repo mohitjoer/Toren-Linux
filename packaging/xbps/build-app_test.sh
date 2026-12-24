@@ -43,5 +43,24 @@ for app in yazi viewer connect; do
 	! run "$t/rel" || fail "a binary that does not match its checksum was accepted"
 	[ ! -e "$t/out/toren-$app" ] && [ ! -e "$t/stamp.new" ] || fail "a bad download left files behind"
 done
+
+# the Android app comes along, once, and only an intact one
+app=connect
+export TOREN_APP_APK="$t/share/toren-connect.apk"
+rm -f "$t/stamp" "$t/rel"/*
+printf 'the binary\n' | gzip -c >"$t/rel/toren-connect-$commit-x86_64.gz"
+echo "$commit $(sha256sum "$t/rel/toren-connect-$commit-x86_64.gz" | cut -d' ' -f1)" >"$t/rel/toren-connect-x86_64.latest"
+echo "the app" >"$t/rel/toren-connect-$commit.apk"
+echo "$commit $(sha256sum "$t/rel/toren-connect-$commit.apk" | cut -d' ' -f1)" >"$t/rel/toren-connect-app.latest"
+run "$t/rel" && [ "$(cat "$TOREN_APP_APK")" = "the app" ] || fail "the Android app was not installed"
+echo "$commit" >"$t/stamp"
+run "$t/rel" || fail "an unchanged Android app is not an error"
+! grep -q "downloaded the Android app" "$t/log" || fail "an unchanged Android app was downloaded again"
+echo "tampered" >"$t/rel/toren-connect-$commit.apk"
+echo "old" >"$TOREN_APP_APK"
+run "$t/rel" || fail "a missing Android app must not stop the update"
+[ "$(cat "$TOREN_APP_APK")" = old ] || fail "an Android app that does not match its checksum was installed"
+[ ! -e "$t/out/toren-connect.apk" ] || fail "the Android app is not a program"
+unset TOREN_APP_APK
 ! sh "$t/repo/packaging/xbps/build-app.sh" nothing "$t/out" 2>/dev/null || fail "an unknown app was accepted"
 echo "build-app_test: ok"

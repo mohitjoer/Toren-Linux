@@ -834,15 +834,15 @@ ShellRoot {
         }
     }
 
-    // A code for the phone app. This computer hands the app over itself while the
-    // step is open; without the app here, or with the firewall in the way, the
-    // code is that of the download page.
+    // This computer makes an app for one phone, and hands it over while the step
+    // is open. Not shown when it cannot, or with the firewall in the way.
     component GetApp: Glass {
         id: get
         property var rows: []
         readonly property bool here: rows.length > 0
         readonly property int dot: here ? Math.floor(123 / (rows.length + 8)) : 0
         Layout.fillWidth: true
+        visible: here
 
         Process {
             running: get.page === root.step
@@ -853,7 +853,7 @@ ShellRoot {
                         const v = JSON.parse(line);
                         if (v.rows) get.rows = v.rows;
                     } catch (e) {
-                        // Not a message: the download page's code stays.
+                        // Not a message.
                     }
                 }
             }
@@ -863,35 +863,29 @@ ShellRoot {
         RowLayout {
             anchors { fill: parent; margins: 12 }
             spacing: 16
-            Image {
-                Layout.preferredWidth: 123      // 3 for each of its 41 squares
+            // Dark on white, whatever the theme: cameras need it.
+            Rectangle {
+                Layout.preferredWidth: 123
                 Layout.preferredHeight: 123
-                sourceSize: Qt.size(123, 123)
-                source: Qt.resolvedUrl("assets/images/toren-connect-app.svg")
+                color: "white"
                 Accessible.role: Accessible.Graphic
                 Accessible.name: Translation.tr("Code for the phone app")
-                // Dark on white, whatever the theme: cameras need it.
-                Rectangle {
-                    visible: get.here
-                    anchors.fill: parent
-                    color: "white"
-                    Shape {
-                        anchors.centerIn: parent
-                        width: get.rows.length * get.dot
-                        height: width
-                        ShapePath {
-                            strokeWidth: -1
-                            fillColor: "black"
-                            PathSvg {
-                                path: {
-                                    let d = "";
-                                    get.rows.forEach((row, y) => row.replace(/1+/g, (run, x) => {
-                                        const w = run.length * get.dot;
-                                        d += `M${x * get.dot} ${y * get.dot}h${w}v${get.dot}h-${w}z`;
-                                        return run;
-                                    }));
-                                    return d || "M0 0";
-                                }
+                Shape {
+                    anchors.centerIn: parent
+                    width: get.rows.length * get.dot
+                    height: width
+                    ShapePath {
+                        strokeWidth: -1
+                        fillColor: "black"
+                        PathSvg {
+                            path: {
+                                let d = "";
+                                get.rows.forEach((row, y) => row.replace(/1+/g, (run, x) => {
+                                    const w = run.length * get.dot;
+                                    d += `M${x * get.dot} ${y * get.dot}h${w}v${get.dot}h-${w}z`;
+                                    return run;
+                                }));
+                                return d || "M0 0";
                             }
                         }
                     }
@@ -907,7 +901,7 @@ ShellRoot {
                     font.weight: Font.Bold
                     wrapMode: Text.WordWrap
                 }
-                Hint { Layout.fillWidth: true; text: get.here ? Translation.tr("Scan this with your phone on the same Wi-Fi. Then pair it here.") : Translation.tr("Scan this with your phone's camera. Then pair it here.") }
+                Hint { Layout.fillWidth: true; text: Translation.tr("Scan this on the same Wi-Fi and install it. It works with this computer only.") }
             }
         }
     }

@@ -18,6 +18,10 @@
 # 0. After a download, the new commit is written to $TOREN_APP_STAMP.new for
 # the caller to move into place once the binary is installed.
 #
+# TOREN_APP_APK, for connect, names the file to keep the unsigned Android app in,
+# which toren-connect makes into an app for its own computer. It is downloaded
+# when it changed; without it only the phone page of Settings lacks something.
+#
 # Only when the download fails and no installed commit is recorded is the
 # source cloned and built. The ISO build and apply-repo.sh both call this. It
 # exits non-zero and writes no binary when it cannot get one.
@@ -81,6 +85,24 @@ download() {
 	record "$commit"
 	echo "build-app: downloaded $BIN $commit"
 }
+
+phone_app() {
+	fetch 30 "$BIN-app.latest" "$TMP/app.latest" || return 1
+	read -r commit sum <"$TMP/app.latest" || return 1
+	case $commit in "" | *[!0-9a-f]*) return 1 ;; esac
+	[ ! -f "$1" ] || [ "$(sha256sum "$1" | cut -d' ' -f1)" != "$sum" ] || return 0
+	fetch 300 "$BIN-$commit.apk" "$TMP/app.apk" || return 1
+	if [ "$(sha256sum "$TMP/app.apk" | cut -d' ' -f1)" != "$sum" ]; then
+		echo "build-app: the downloaded Android app does not match its checksum" >&2
+		return 1
+	fi
+	mkdir -p "$(dirname "$1")"
+	install -m 0644 "$TMP/app.apk" "$1.new" && mv -f "$1.new" "$1" || return 1
+	echo "build-app: downloaded the Android app $commit"
+}
+if [ "$APP" = connect ] && [ -n "${TOREN_APP_APK:-}" ]; then
+	phone_app "$TOREN_APP_APK" || echo "build-app: could not download the Android app; phones cannot be added until the next update" >&2
+fi
 
 if [ -z "$SRC" ]; then
 	for cand in "$REPO_ROOT/../Toren-$APP" "$REPO_ROOT/../toren-$APP"; do

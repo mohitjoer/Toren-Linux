@@ -334,7 +334,8 @@ if [ "$BUILD" -eq 1 ]; then
 				rm -f "$stamp"
 			fi
 		fi
-		TOREN_APP_STAMP=$stamp sh "$REPO/packaging/xbps/build-app.sh" "$app" "$out" ||
+		TOREN_APP_STAMP=$stamp TOREN_APP_APK=$ROOT/usr/share/toren-connect/toren-connect.apk \
+			sh "$REPO/packaging/xbps/build-app.sh" "$app" "$out" ||
 			warn "toren-$app could not be downloaded or built; the installed one is unchanged"
 	done
 	if [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
