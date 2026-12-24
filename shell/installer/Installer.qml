@@ -214,7 +214,7 @@ Rectangle {
     property bool disksLoading: true
     property string diskError: ""
     property string selectedDisk: ""
-    property string installMode: "wipe"        // "wipe" | "alongside"
+    property string installMode: "wipe"        // "wipe" | "alongside" | "reinstall"
     // Alongside needs UEFI (the installer refuses it under Legacy BIOS), so the
     // choice is offered only when this live session booted in UEFI mode.
     property bool isUefi: true
@@ -250,8 +250,91 @@ Rectangle {
         ].join("\n"), "toren-installer-ui", root.selectedDisk];
         probeProc.running = true;
     }
-    onSelectedDiskChanged: runProbe()
-    onInstallModeChanged: runProbe()
+    onSelectedDiskChanged: { runProbe(); oldToren = null; Qt.callLater(lookAgain); }
+    onInstallModeChanged: { runProbe(); oldToren = null; Qt.callLater(lookAgain); }
+    // Later, because torenPart and reinstalling follow these two and are not
+    // updated yet while their handlers run
+    function lookAgain() {
+        if (reinstalling && torenPart === "") installMode = "wipe";
+        inspectToren();
+    }
+
+    // A Toren that is already there can be replaced without its files: the
+    // installer names its partitions, so they are found without opening them.
+    readonly property bool reinstalling: installMode === "reinstall"
+    property var torens: []               // [{ part, disk, encrypted }]
+    readonly property var torenHere: torens.find(t => t.disk === selectedDisk) || null
+    readonly property string torenPart: torenHere ? torenHere.part : ""
+    property var oldToren: null           // what toren-installer --inspect-toren says
+    property bool inspecting: false
+    property string oldPass: ""
+    property bool keepApps: true
+    property var skippedApps: []
+    readonly property bool oldReady: !!oldToren && !oldToren.error && oldToren.users.length > 0 && oldToren.freeMiB >= oldToren.needMiB
+    readonly property var keptApps: oldReady && keepApps ? oldToren.apps.filter(a => skippedApps.indexOf(a) < 0) : []
+    function toggleApp(name) {
+        skippedApps = skippedApps.indexOf(name) >= 0 ? skippedApps.filter(a => a !== name) : skippedApps.concat([name]);
+    }
+    function startReinstall() {
+        if (torens.length === 0) return;
+        if (torenPart === "") selectedDisk = torens[0].disk;
+        installMode = "reinstall";
+        hello = false;
+        step = 2;
+    }
+    onOldPassChanged: if (oldToren) oldToren = null
+    function inspectToren() {
+        inspectProc.running = false;
+        inspecting = false;
+        oldToren = null;
+        skippedApps = [];
+        if (!reinstalling || torenPart === "" || (torenHere.encrypted && oldPass === "")) return;
+        inspecting = true;
+        inspectProc.part = torenPart;
+        inspectProc.environment = { "TOREN_OLD_PASS": oldPass };
+        inspectProc.command = ["sh", "-c", [
+            'pass=$TOREN_OLD_PASS; unset TOREN_OLD_PASS',
+            'BIN=/usr/bin/toren-installer',
+            '[ -x "$BIN" ] || BIN=/usr/share/toren/installation/toren-installer.sh',
+            'if [ "$(id -u)" = 0 ]; then printf %s "$pass" | "$BIN" --inspect-toren "$1"',
+            'elif sudo -n true 2>/dev/null; then printf %s "$pass" | sudo "$BIN" --inspect-toren "$1"',
+            'else printf %s "$pass" | pkexec "$BIN" --inspect-toren "$1"; fi'
+        ].join("\n"), "toren-installer-ui", torenPart];
+        inspectProc.running = true;
+    }
+    Process {
+        id: inspectProc
+        property string part: ""
+        stdout: StdioCollector { id: inspectOut }
+        onExited: (code) => {
+            if (running || part !== root.torenPart || !root.reinstalling) return;
+            root.inspecting = false;
+            try { root.oldToren = JSON.parse(inspectOut.text); }
+            catch (e) { root.oldToren = { "error": I18n.tr("Could not read the old system (%1)").arg(code) }; }
+        }
+    }
+    Process {
+        id: findProc
+        command: ["lsblk", "-Jpo", "NAME,TYPE,FSTYPE,LABEL"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var found = [];
+                try {
+                    var tree = JSON.parse(this.text).blockdevices;
+                    for (var i = 0; i < tree.length; i++) {
+                        if (tree[i].type !== "disk" || tree[i].name === root.liveDisk) continue;
+                        var kids = tree[i].children || [];
+                        for (var k = 0; k < kids.length; k++) {
+                            var plain = kids[k].fstype === "btrfs" && kids[k].label === "TOREN_ROOT";
+                            var sealed = kids[k].fstype === "crypto_LUKS" && kids[k].label === "TOREN_CRYPT";
+                            if (plain || sealed) found.push({ "part": kids[k].name, "disk": tree[i].name, "encrypted": sealed });
+                        }
+                    }
+                } catch (e) {}
+                root.torens = found.filter(t => root.disks.some(d => d.path === t.disk));
+            }
+        }
+    }
     onIsUefiChanged: if (!isUefi && installMode === "alongside") installMode = "wipe"
     property string filesystem: "btrfs"        // "btrfs" | "ext4"
     property bool encrypt: true
@@ -290,6 +373,7 @@ Rectangle {
     readonly property bool hasBitLocker: !!(probe && probe.partitions && probe.partitions.some(p => /bitlocker/i.test(p.fs || "")))
     readonly property bool storageValid: {
         if (selectedDisk === "" || diskTooSmall) return false;
+        if (reinstalling) return oldReady;
         // 8, as the installer itself asks for when it runs in a terminal
         if (encrypt && (luksPass.length < 8 || luksPass !== luksConfirm)) return false;
         if (installMode === "alongside" && !alongsideReady) return false;
@@ -349,6 +433,7 @@ Rectangle {
     Process { id: zoneProc; onExited: (code) => root.timezoneOk = code === 0 && /^[A-Za-z]/.test(root.timezone) && root.timezone.indexOf("..") < 0 }
 
     readonly property bool accountValid: {
+        if (reinstalling) return true;   // the old accounts stay
         if (usernameProblem !== "" || hostnameProblem !== "") return false;
         if (password.length < 1 || password !== passwordConfirm) return false;
         return true;
@@ -427,6 +512,8 @@ Rectangle {
             diskError = I18n.tr("Could not enumerate disks.");
         }
         disksLoading = false;
+        findProc.running = false;
+        findProc.running = true;
     }
 
     function appendLog(line) {
@@ -464,7 +551,14 @@ Rectangle {
         installElapsedSec = 0;
         installStartMs = Date.now();
 
-        const cfg = [
+        const cfg = (reinstalling ? [
+            "disk: " + selectedDisk,
+            "mode: reinstall",
+            "toren_partition: " + torenPart,
+            torenHere.encrypted ? ("luks_password_b64: " + Qt.btoa(oldPass)) : "",
+            "keep_apps: " + (keepApps ? "yes" : "no"),
+            "skip_apps: " + skippedApps.join(" ")
+        ] : [
             "disk: " + selectedDisk,
             "mode: " + installMode,
             "filesystem: " + filesystem,
@@ -482,7 +576,7 @@ Rectangle {
                 ? ("shrink_partition: " + shrinkPart) : "",
             (installMode === "alongside" && shrinkPart !== "" && shrinkInfo)
                 ? ("shrink_to_mb: " + Math.floor(shrinkInfo.sizeMiB - shrinkTorenMiB)) : ""
-        ].filter(Boolean).join("\n") + "\n";
+        ]).filter(Boolean).join("\n") + "\n";
 
         // The answers hold the passwords. They travel in the environment (only
         // this user and root can read a process's environment; any account can
@@ -749,8 +843,27 @@ Rectangle {
             Row {
                 topPadding: 12
                 spacing: Tokens.s3
-                ActionBtn { primary: true; big: true; text: I18n.tr("Start"); onClicked: root.hello = false }
+                ActionBtn { primary: true; big: true; text: I18n.tr("Start"); onClicked: { if (root.reinstalling) { root.installMode = "wipe"; root.step = 0; } root.hello = false; } }
                 ActionBtn { big: true; text: I18n.tr("Try Toren Linux"); onClicked: Qt.quit() }
+            }
+            // Toren is on this computer already
+            Press {
+                visible: root.torens.length > 0
+                width: Math.min(parent.width, 460)
+                height: againText.implicitHeight + 32
+                radius: 18
+                color: hovered ? root.glassLit : Qt.alpha(Tokens.paper, 0.45)
+                border.width: 1
+                border.color: Tokens.sun
+                text: I18n.tr("Reinstall Toren, keep my files")
+                onClicked: root.startReinstall()
+                Column {
+                    id: againText
+                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 18 }
+                    spacing: 4
+                    Text { width: parent.width; text: I18n.tr("Reinstall Toren, keep my files"); color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: 17; font.weight: Font.DemiBold }
+                    Text { width: parent.width; text: I18n.tr("Toren is already on this computer. Get a fresh system with the same files, accounts and apps."); color: Tokens.inkDim; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall; wrapMode: Text.WordWrap }
+                }
             }
         }
     }
@@ -1132,6 +1245,14 @@ Rectangle {
                         Card {
                             width: parent.width
                             label: I18n.tr("INSTALLATION TYPE")
+                            ChoiceTile {
+                                visible: root.torenPart !== ""
+                                width: parent.width
+                                text: I18n.tr("Reinstall Toren, keep my files")
+                                line: I18n.tr("A fresh system. Files, accounts, settings and apps stay. Other systems are not touched.")
+                                selected: root.reinstalling
+                                onClicked: root.installMode = "reinstall"
+                            }
                             Row {
                                 width: parent.width
                                 spacing: Tokens.s3
@@ -1185,6 +1306,96 @@ Rectangle {
                                 wrapMode: Text.WordWrap
                                 text: I18n.tr("Installing alongside another system needs UEFI, and this live session started in Legacy BIOS mode. Restart, pick the USB entry marked UEFI in the boot menu (with CSM/Legacy off), or in a virtual machine turn on UEFI firmware.")
                                 color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                        }
+
+                        // ── Reinstall: what was found, and what stays ──
+                        Card {
+                            width: parent.width
+                            visible: root.reinstalling
+                            label: I18n.tr("YOUR TOREN")
+                            Text {
+                                visible: !!root.torenHere && root.torenHere.encrypted && !root.oldReady
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("This drive is encrypted. Type the passphrase you type when the computer starts.")
+                                color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                            Row {
+                                visible: !!root.torenHere && root.torenHere.encrypted && !root.oldReady
+                                width: parent.width
+                                spacing: Tokens.s2
+                                SecretBox {
+                                    width: parent.width - unlockBtn.width - Tokens.s2
+                                    placeholderText: I18n.tr("Encryption passphrase")
+                                    text: root.oldPass
+                                    onTextEdited: root.oldPass = text
+                                    onAccepted: root.inspectToren()
+                                }
+                                ActionBtn { id: unlockBtn; primary: true; enabled: root.oldPass !== "" && !root.inspecting; text: I18n.tr("Unlock"); onClicked: root.inspectToren() }
+                            }
+                            Text {
+                                visible: text !== ""
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: root.inspecting ? I18n.tr("Looking at the old system...")
+                                    : !root.oldToren ? ""
+                                    : root.oldToren.error === "wrong passphrase" ? I18n.tr("That is not the passphrase of this drive.")
+                                    : root.oldToren.error ? I18n.tr("This one cannot be reinstalled: %1.").arg(root.oldToren.error)
+                                    : root.oldToren.users.length === 0 ? I18n.tr("No account with a home folder was found in it.")
+                                    : root.oldToren.freeMiB < root.oldToren.needMiB ? I18n.tr("It needs %1 free beside the old system, and there is %2. Delete something large first.").arg(root.gib(root.oldToren.needMiB)).arg(root.gib(root.oldToren.freeMiB))
+                                    : ""
+                                color: root.inspecting ? Tokens.inkMuted : Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                            Text {
+                                visible: root.oldReady
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: root.oldReady ? I18n.tr("Stays: everything in the home folder of %1, with the same passwords, Wi-Fi networks, language and time zone.").arg(root.oldToren.users.join(", ")) : ""
+                                color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: 15
+                            }
+                            Text {
+                                visible: root.oldReady
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("Replaced: the system itself. What programs keep in system folders, such as databases and Docker containers, is not carried over.")
+                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                        }
+                        Card {
+                            width: parent.width
+                            visible: root.reinstalling && root.oldReady && root.oldToren.apps.length + root.oldToren.flatpaks.length > 0
+                            label: I18n.tr("YOUR APPS")
+                            Flow {
+                                width: parent.width
+                                spacing: Tokens.s2
+                                ChoiceChip {
+                                    text: root.keepApps ? I18n.tr("Install my apps again: On") : I18n.tr("Install my apps again: Off")
+                                    selected: root.keepApps
+                                    onClicked: root.keepApps = !root.keepApps
+                                }
+                            }
+                            Text {
+                                visible: root.keepApps
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: I18n.tr("They are downloaded after the first start. Click one to leave it out.")
+                                    + (root.oldReady && root.oldToren.flatpaks.length > 0 ? " " + I18n.tr("Flatpak apps (%1) come along as they are.").arg(root.oldToren.flatpaks.length) : "")
+                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
+                            }
+                            Flow {
+                                visible: root.keepApps
+                                width: parent.width
+                                spacing: Tokens.s2
+                                Repeater {
+                                    model: root.oldReady ? root.oldToren.apps : []
+                                    delegate: ChoiceChip {
+                                        required property string modelData
+                                        text: modelData
+                                        selected: root.skippedApps.indexOf(modelData) < 0
+                                        onClicked: root.toggleApp(modelData)
+                                    }
+                                }
                             }
                         }
 
@@ -1355,6 +1566,7 @@ Rectangle {
                         Card {
                             width: parent.width
                             label: I18n.tr("FILESYSTEM & ENCRYPTION")
+                            visible: !root.reinstalling
                             Flow {
                                 width: parent.width
                                 spacing: Tokens.s2
@@ -1371,7 +1583,7 @@ Rectangle {
                         Card {
                             width: parent.width
                             label: I18n.tr("ENCRYPTION PASSPHRASE")
-                            visible: root.encrypt
+                            visible: root.encrypt && !root.reinstalling
                             Text {
                                 visible: root.keymap !== "us"
                                 width: parent.width
@@ -1499,11 +1711,11 @@ Rectangle {
                                 anchors.margins: Tokens.s5
                                 spacing: Tokens.s3
 
-                                SummaryRow { label: I18n.tr("Locale / Keyboard"); value: root.locale + "  \u00b7  " + root.keymap }
-                                SummaryRow { label: I18n.tr("Timezone"); value: root.timezone }
-                                SummaryRow { label: I18n.tr("Time & Date Format"); value: root.formatLabel(root.timeFormats, root.timeFormat) + "  \u00b7  " + root.formatLabel(root.dateFormats, root.dateFormat) }
+                                SummaryRow { visible: !root.reinstalling; label: I18n.tr("Locale / Keyboard"); value: root.locale + "  \u00b7  " + root.keymap }
+                                SummaryRow { visible: !root.reinstalling; label: I18n.tr("Timezone"); value: root.timezone }
+                                SummaryRow { visible: !root.reinstalling; label: I18n.tr("Time & Date Format"); value: root.formatLabel(root.timeFormats, root.timeFormat) + "  \u00b7  " + root.formatLabel(root.dateFormats, root.dateFormat) }
                                 SummaryRow { label: I18n.tr("Target Drive"); value: root.selectedDiskText }
-                                SummaryRow { label: I18n.tr("Mode"); value: root.installMode === "wipe" ? I18n.tr("Erase disk & clean install") : I18n.tr("Install alongside existing OS") }
+                                SummaryRow { label: I18n.tr("Mode"); value: root.reinstalling ? I18n.tr("Reinstall, keep my files") : root.installMode === "wipe" ? I18n.tr("Erase disk & clean install") : I18n.tr("Install alongside existing OS") }
                                 SummaryRow {
                                     visible: root.installMode === "alongside" && root.shrinkInfo !== null
                                     label: I18n.tr("Make room")
@@ -1514,8 +1726,11 @@ Rectangle {
                                     label: I18n.tr("Boot menu")
                                     value: (root.probe && root.probe.systems) ? ["Toren Linux"].concat(root.probe.systems.map(function (x) { return x.name; })).join(", ") : ""
                                 }
-                                SummaryRow { label: I18n.tr("Filesystem"); value: root.filesystem + (root.encrypt ? " + LUKS2" : "") }
-                                SummaryRow { label: I18n.tr("User & Hostname"); value: root.username + "@" + root.hostname }
+                                SummaryRow { visible: root.reinstalling; label: I18n.tr("Toren partition"); value: root.torenPart + (root.torenHere && root.torenHere.encrypted ? "  \u00b7  LUKS2" : "") }
+                                SummaryRow { visible: root.reinstalling; label: I18n.tr("Accounts that stay"); value: root.oldReady ? root.oldToren.users.join(", ") : "" }
+                                SummaryRow { visible: root.reinstalling; label: I18n.tr("Apps to install again"); value: root.keptApps.length === 0 ? I18n.tr("None") : String(root.keptApps.length) }
+                                SummaryRow { visible: !root.reinstalling; label: I18n.tr("Filesystem"); value: root.filesystem + (root.encrypt ? " + LUKS2" : "") }
+                                SummaryRow { visible: !root.reinstalling; label: I18n.tr("User & Hostname"); value: root.username + "@" + root.hostname }
                             }
                         }
 
@@ -1531,6 +1746,25 @@ Rectangle {
                                 id: batteryLine
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.s4 }
                                 text: root.batteryText
+                                color: Tokens.ink
+                                font.family: Tokens.ui
+                                font.pixelSize: Tokens.fSmall
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.reinstalling
+                            width: parent.width
+                            height: keepLine.implicitHeight + Tokens.s4 * 2
+                            radius: 16
+                            color: Qt.alpha(Tokens.sun, 0.14)
+                            border.width: 1
+                            border.color: Qt.alpha(Tokens.sun, 0.5)
+                            Text {
+                                id: keepLine
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.s4 }
+                                text: I18n.tr("Nothing is erased. The new system is built beside the old one and takes its place at the end; if something goes wrong, the old one stays. It is kept for 30 days. A copy of important files elsewhere is still wise.")
                                 color: Tokens.ink
                                 font.family: Tokens.ui
                                 font.pixelSize: Tokens.fSmall
@@ -1687,19 +1921,24 @@ Rectangle {
                 ActionBtn {
                     visible: root.step < root.installStep
                     text: I18n.tr("Back")
-                    onClicked: { if (root.step > 0) root.step -= 1; else root.hello = true; }
+                    onClicked: {
+                        // The other questions are answered by the old system
+                        if (root.reinstalling && root.step === root.reviewStep) root.step = 2;
+                        else if (root.step === 0 || (root.reinstalling && root.step === 2)) root.hello = true;
+                        else root.step -= 1;
+                    }
                 }
                 ActionBtn {
                     visible: root.step < root.reviewStep
                     primary: true
                     enabled: root.canAdvance
                     text: I18n.tr("Continue")
-                    onClicked: root.step += 1
+                    onClicked: root.step = root.reinstalling && root.step === 2 ? root.reviewStep : root.step + 1
                 }
                 HoldBtn {
                     visible: root.step === root.reviewStep
                     enabled: root.canAdvance
-                    text: root.installMode === "wipe" ? I18n.tr("Hold to erase and install") : I18n.tr("Hold to install")
+                    text: root.reinstalling ? I18n.tr("Hold to reinstall") : root.installMode === "wipe" ? I18n.tr("Hold to erase and install") : I18n.tr("Hold to install")
                     onHeld: root.startInstall()
                 }
                 ActionBtn {
