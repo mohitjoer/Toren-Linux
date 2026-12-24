@@ -274,6 +274,19 @@ fn doctor_separates_edits_from_drift() {
 }
 
 #[test]
+fn doctor_does_not_call_a_file_written_for_this_machine_stale() {
+    let m = Machine::new();
+    m.base_file("hyprland/vm-perf.lua", "-- filled in by toren-session\n");
+    m.base_file("hyprland/binds.lua", "shipped\n");
+    materialize(&m.paths).unwrap();
+    let dir = Path::new(&m.paths.config).join("hyprland");
+    m.write(dir.join("vm-perf.lua"), "hl.config({})\n");
+    m.write(dir.join("binds.lua"), "changed\n");
+    let paths: Vec<String> = doctor(&m.paths).unwrap().into_iter().map(|d| d.path).collect();
+    assert_eq!(paths, ["hyprland/binds.lua"]);
+}
+
+#[test]
 fn doctor_never_writes() {
     let m = Machine::new();
     m.base_file("a.conf", "base\n");

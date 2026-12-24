@@ -332,7 +332,8 @@ pub fn doctor(paths: &Paths) -> io::Result<Vec<Drift>> {
             Source::Materialized => {
                 let dest = Path::new(&paths.config).join(&relative);
                 let same = same_content(path, &dest)?;
-                if !same && !is_theme_rendered(&dest) {
+                // materialize leaves the user's own files alone, so they are not drift
+                if !same && !is_theme_rendered(&dest) && !(dest.exists() && is_user_config(&relative)) {
                     findings.push(Drift {
                         path: relative,
                         reason: DRIFT_STALE.to_string(),
