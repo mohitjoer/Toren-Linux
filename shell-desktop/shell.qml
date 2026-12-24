@@ -60,7 +60,8 @@ ShellRoot {
 
     PanelFamilyLoader {
         identifier: "waffle"
-        component: WaffleFamily {}
+        // by its path: naming the type here would load all of it for nothing
+        source: "panelFamilies/WaffleFamily.qml"
     }
 
 
