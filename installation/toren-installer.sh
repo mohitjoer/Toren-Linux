@@ -1924,7 +1924,9 @@ fi
 	if [ "$live_user" != "$USERNAME_INPUT" ]; then
 		rm -rf "$TARGET_DIR/home/$live_user"
 	else
-		rm -rf "$TARGET_DIR/home/$live_user/.config/service" "$TARGET_DIR/home/$live_user/.local/state/toren" "$TARGET_DIR/home/$live_user/.cache" 2>/dev/null || true
+		rm -rf "$TARGET_DIR/home/$live_user/.config/service" "$TARGET_DIR/home/$live_user/.cache" 2>/dev/null || true
+		# All but the marks of the one-time fixes a new account does not need
+		find "$TARGET_DIR/home/$live_user/.local/state/toren" -mindepth 1 -maxdepth 1 ! -name migrations -exec rm -rf {} + 2>/dev/null || true
 	fi
 done
 
