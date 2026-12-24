@@ -1,4 +1,5 @@
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.services
 import Qt5Compat.GraphicalEffects
@@ -23,7 +24,7 @@ Item {
             maskSource: Rectangle {
                 width: listview.width
                 height: listview.height
-                radius: Appearance.corner(10)
+                radius: Appearance.corner(2)
             }
         }
 
@@ -71,15 +72,30 @@ Item {
         height: 32
         spacing: 8
 
+        Rectangle {
+            implicitWidth: 6
+            implicitHeight: 6
+            color: Appearance.colors.colPrimary
+        }
         StyledText {
-            font.weight: Font.DemiBold
+            font.family: Appearance.font.family.monospace
+            font.pixelSize: 11
+            font.letterSpacing: 1.5
+            font.capitalization: Font.AllUppercase
+            color: Appearance.colors.colSubtext
             text: Translation.tr("Notifications")
         }
         StyledText {
-            Layout.fillWidth: true
-            color: Appearance.colors.colSubtext
-            font.pixelSize: Appearance.font.pixelSize.smallie
+            visible: text !== ""
+            color: Appearance.colors.colPrimary
+            font.family: Appearance.font.family.monospace
+            font.pixelSize: 11
             text: Notifications.list.length > 0 ? Notifications.list.length : ""
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
         }
         NotificationStatusButton {
             Layout.fillWidth: false

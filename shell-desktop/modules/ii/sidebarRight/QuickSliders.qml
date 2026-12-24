@@ -124,11 +124,58 @@ Rectangle {
             value: quickSlider.level
             tooltipContent: quickSlider.valueText
             onMoved: quickSlider.moved(value)
+
+            // A row of ticks, lit up to the value, with a thin line to hold
+            background: Item {
+                id: ticks
+                readonly property int count: Math.max(1, Math.floor(slider.effectiveDraggingWidth / 7))
+                readonly property real pitch: slider.effectiveDraggingWidth / count
+                width: slider.width
+                height: slider.height
+
+                Repeater {
+                    model: ticks.count
+                    Rectangle {
+                        required property int index
+                        x: slider.leftPadding + index * ticks.pitch + (ticks.pitch - width) / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: 12
+                        color: (index + 0.5) / ticks.count <= slider.visualPosition ? Appearance.colors.colPrimary : slider.trackColor
+                    }
+                }
+                Repeater {
+                    model: slider.stopIndicatorValues
+                    Rectangle {
+                        required property real modelData
+                        x: slider.leftPadding + modelData * slider.effectiveDraggingWidth - 1
+                        y: parent.height - height
+                        width: 3
+                        height: 3
+                        color: Appearance.colors.colOnLayer1
+                    }
+                }
+            }
+            handle: Rectangle {
+                x: slider.leftPadding + slider.visualPosition * slider.effectiveDraggingWidth - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 2
+                height: slider.pressed || slider.hovered ? 22 : 18
+                color: Appearance.colors.colOnLayer0
+                Behavior on height {
+                    animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+                }
+                StyledToolTip {
+                    extraVisibleCondition: slider.pressed
+                    text: slider.tooltipContent
+                }
+            }
         }
         StyledText {
             Layout.minimumWidth: 36
             horizontalAlignment: Text.AlignRight
             color: Appearance.colors.colSubtext
+            font.family: Appearance.font.family.monospace
             font.pixelSize: Appearance.font.pixelSize.smaller
             text: quickSlider.valueText
         }

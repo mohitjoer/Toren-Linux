@@ -62,8 +62,8 @@ Item {
         // Solid: the window behind must not show through the controls.
         color: Appearance.colors.colLayer0Base
         border.width: 1
-        border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
-        radius: Appearance.rounding.large
+        border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
+        radius: Appearance.corner(2)
 
         ColumnLayout {
             anchors.fill: parent
@@ -103,8 +103,10 @@ Item {
             Rectangle {
                 id: layoutCard
                 Layout.fillWidth: true
-                radius: Appearance.rounding.small
-                color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
+                radius: Appearance.corner(2)
+                color: "transparent"
+                border.width: 1
+                border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
                 implicitHeight: 38
 
                 readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
@@ -127,7 +129,7 @@ Item {
                 }
 
                 // One slim line: the label, then one icon per layout. The
-                // chosen one is in the accent colour; clicking sets it for every
+                // chosen one has the corner marks; clicking sets it for every
                 // workspace.
                 RowLayout {
                     id: layoutCol
@@ -140,9 +142,11 @@ Item {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         text: Translation.tr("Layout")
-                        font.pixelSize: Appearance.font.pixelSize.smallie
-                        font.weight: Font.Medium
-                        color: Appearance.colors.colOnLayer1
+                        font.family: Appearance.font.family.monospace
+                        font.pixelSize: 11
+                        font.letterSpacing: 1.5
+                        font.capitalization: Font.AllUppercase
+                        color: Appearance.colors.colSubtext
                         elide: Text.ElideRight
                     }
 
@@ -154,20 +158,19 @@ Item {
                             { id: "monocle", icon: "crop_square", label: Translation.tr("Monocle") },
                             { id: "float", icon: "filter_none", label: Translation.tr("Float") }
                         ]
-                        // the chosen layout is in the accent colour, the others flat until hovered
+                        // the chosen layout is marked, the others flat until hovered
                         delegate: Rectangle {
                             id: btn
                             required property var modelData
                             required property int index
                             implicitWidth: 38
                             implicitHeight: 28
-                            radius: Appearance.rounding.verysmall
+                            radius: Appearance.corner(2)
                             readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
                             readonly property color colInk: Appearance.colors.colPrimary
-                            readonly property color colPaper: Appearance.colors.colOnPrimary
 
                             color: isSelected
-                                ? (btnMouse.containsMouse ? ColorUtils.mix(colInk, colPaper, 0.9) : colInk)
+                                ? ColorUtils.transparentize(colInk, btnMouse.containsMouse ? 0.8 : 0.88)
                                 : ColorUtils.transparentize(Appearance.colors.colOnLayer0, btnMouse.containsMouse ? 0.92 : 1)
 
                             Behavior on color {
@@ -179,7 +182,11 @@ Item {
                                 text: btn.modelData.icon
                                 iconSize: 18
                                 fill: btn.isSelected ? 1 : 0
-                                color: btn.isSelected ? btn.colPaper : Appearance.colors.colOnLayer1
+                                color: btn.isSelected ? btn.colInk : Appearance.colors.colOnLayer1
+                            }
+                            CornerMarks {
+                                visible: btn.isSelected
+                                arm: 6
                             }
 
                             MouseArea {
@@ -278,7 +285,7 @@ Item {
         active: shown
         onLoaded: {
             item.radius = sidebarRightBackground.radius;
-            item.dialogRadius = Appearance.rounding.normal;
+            item.dialogRadius = Appearance.corner(2);
         }
         onActiveChanged: {
             if (active) {
@@ -329,14 +336,24 @@ Item {
     }
 
     component HeaderButton: QuickToggleButton {
+        id: headerButton
         baseWidth: 32
         baseHeight: 32
         clickedWidth: baseWidth + 6
-        buttonRadius: 16
-        buttonRadiusPressed: 12
-        colBackground: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
-        colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.87)
-        colBackgroundActive: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.8)
+        bounce: false
+        buttonRadius: Appearance.corner(2)
+        buttonRadiusPressed: buttonRadius
+        colBackground: "transparent"
+        colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
+        colBackgroundActive: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.86)
+
+        Rectangle { // Edge
+            anchors.fill: parent
+            color: "transparent"
+            radius: Appearance.corner(2)
+            border.width: 1
+            border.color: headerButton.hovered ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.4) : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
+        }
     }
 
     component SystemButtonRow: Item {
@@ -357,7 +374,8 @@ Item {
             }
             StyledText {
                 text: DateTime.collapsedCalendarFormat
-                font.pixelSize: Appearance.font.pixelSize.smallie
+                font.family: Appearance.font.family.monospace
+                font.pixelSize: 11
                 color: Appearance.colors.colSubtext
             }
         }

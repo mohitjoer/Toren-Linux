@@ -129,12 +129,12 @@ MouseArea { // Notification group area
         id: background
         anchors.left: parent.left
         width: parent.width
-        color: popup ? Appearance.colors.colLayer0Base : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
+        color: popup ? Appearance.colors.colLayer0Base : "transparent"
         // A pop-up is a solid rounded card with a thin edge, like the quick
-        // settings panel; in that panel a group is one of its quiet tiles. A
+        // settings panel; in that panel a group is only a thin outline. A
         // critical one has a red edge in both.
-        radius: root.popup ? Appearance.rounding.normal : Appearance.rounding.small
-        border.width: root.popup || root.critical ? 1 : 0
+        radius: root.popup ? Appearance.rounding.normal : Appearance.corner(2)
+        border.width: 1
         border.color: root.critical
             ? ColorUtils.transparentize(Appearance.colors.colError, 0.5)
             : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
@@ -170,6 +170,7 @@ MouseArea { // Notification group area
             NotificationAppIcon { // Icons
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: false
+                square: !root.popup
                 image: root?.multipleNotifications ? "" : notificationGroup?.notifications[0]?.image ?? ""
                 appIcon: root.notificationGroup?.appIcon
                 summary: root.notificationGroup?.notifications[root.notificationCount - 1]?.summary
@@ -234,6 +235,7 @@ MouseArea { // Notification group area
                     }
                     NotificationGroupExpandButton {
                         id: expandButton
+                        buttonRadius: root.popup ? Appearance.rounding.full : Appearance.corner(2)
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         count: root.notificationCount
@@ -280,7 +282,7 @@ MouseArea { // Notification group area
                         notificationObject: modelData
                         expanded: root.expanded
                         onlyNotification: (root.notificationCount === 1)
-                        sharp: false
+                        sharp: !root.popup
                         visible: root.expanded || (index < 1)
                         anchors.left: parent?.left
                         anchors.right: parent?.right

@@ -59,9 +59,9 @@ GroupButton {
     horizontalPadding: 10
     verticalPadding: 4
 
-    // The session menu's tile: an active toggle has an accent tint, edge and
-    // icon; an inactive one is a quiet tile.
-    readonly property real tileRadius: Appearance.rounding.small
+    // An active toggle has the corner marks and an accent icon over a faint
+    // tint; an inactive one is only a thin outline.
+    readonly property real tileRadius: Appearance.corner(2)
     readonly property bool lit: root.toggled && root.enabled
     readonly property color accent: Appearance.colors.colPrimary
     readonly property color ink: Appearance.colors.colOnLayer0
@@ -76,12 +76,13 @@ GroupButton {
         default: return root.name;
         }
     }
-    colBackground: ColorUtils.transparentize(root.ink, 0.96)
-    colBackgroundHover: ColorUtils.transparentize(root.ink, 0.92)
-    colBackgroundActive: ColorUtils.transparentize(root.ink, 0.88)
-    colBackgroundToggled: ColorUtils.transparentize(root.accent, 0.86)
-    colBackgroundToggledHover: ColorUtils.transparentize(root.accent, 0.8)
-    colBackgroundToggledActive: ColorUtils.transparentize(root.accent, 0.74)
+    bounce: false
+    colBackground: ColorUtils.transparentize(root.ink, 1)
+    colBackgroundHover: ColorUtils.transparentize(root.ink, 0.94)
+    colBackgroundActive: ColorUtils.transparentize(root.ink, 0.9)
+    colBackgroundToggled: ColorUtils.transparentize(root.accent, 0.92)
+    colBackgroundToggledHover: ColorUtils.transparentize(root.accent, 0.87)
+    colBackgroundToggledActive: ColorUtils.transparentize(root.accent, 0.82)
     buttonRadius: root.tileRadius
     buttonRadiusPressed: root.tileRadius
     property color colText: ColorUtils.transparentize(root.lit ? root.ink : Appearance.colors.colOnLayer1, enabled ? 0 : 0.6)
@@ -143,7 +144,7 @@ GroupButton {
                 Rectangle {
                     id: iconBackground
                     anchors.fill: parent
-                    radius: height / 2
+                    radius: root.tileRadius
                     color: root.lit
                         ? ColorUtils.transparentize(root.accent, iconMouseArea.containsMouse ? 0.15 : 0)
                         : ColorUtils.transparentize(root.ink, iconMouseArea.containsMouse ? 0.86 : 0.93)
@@ -215,10 +216,14 @@ GroupButton {
         color: "transparent"
         radius: root.tileRadius
         border.width: 1
-        border.color: root.lit ? ColorUtils.transparentize(root.accent, 0.55) : ColorUtils.transparentize(root.ink, 0.93)
+        border.color: root.lit ? ColorUtils.transparentize(root.accent, 0.6) : ColorUtils.transparentize(root.ink, 0.86)
         Behavior on border.color {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
         }
+    }
+
+    CornerMarks {
+        visible: root.lit
     }
 
     MouseArea { // Blocking MouseArea for edit interactions

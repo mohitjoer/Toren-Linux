@@ -13,6 +13,7 @@ MaterialShape { // App icon
     property var urgency: NotificationUrgency.Normal
     property bool isUrgent: urgency === NotificationUrgency.Critical
     property var image: ""
+    property bool square: false // in the quick settings panel, where everything is
     property real materialIconScale: 0.57
     property real appIconScale: 0.62
     property real smallAppIconScale: 0.49
@@ -26,9 +27,16 @@ MaterialShape { // App icon
     // An app's own icon sits on a neutral disc; a symbol takes the accent, or
     // red when it is urgent.
     readonly property color accent: isUrgent ? Appearance.colors.colError : Appearance.colors.colPrimary
-    color: isUrgent || root.appIcon == ""
+    readonly property color plate: isUrgent || root.appIcon == ""
         ? ColorUtils.transparentize(root.accent, 0.84)
         : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.93)
+    color: root.square ? "transparent" : root.plate
+    Rectangle {
+        visible: root.square
+        anchors.fill: parent
+        radius: Appearance.corner(2)
+        color: root.plate
+    }
     Loader {
         id: materialSymbolLoader
         active: root.appIcon == "" && root.image == ""
@@ -81,7 +89,7 @@ MaterialShape { // App icon
                     maskSource: Rectangle {
                         width: notifImage.size
                         height: notifImage.size
-                        radius: Appearance.rounding.full
+                        radius: root.square ? Appearance.corner(2) : Appearance.rounding.full
                     }
                 }
             }

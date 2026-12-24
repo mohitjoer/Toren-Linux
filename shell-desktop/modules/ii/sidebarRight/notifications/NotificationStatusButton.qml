@@ -1,4 +1,5 @@
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
@@ -12,12 +13,24 @@ GroupButton {
     baseWidth: content.implicitWidth + 24
     clickedWidth: baseWidth + 4
 
-    buttonRadius: 15
-    buttonRadiusPressed: 10
-    colBackground: Appearance.colors.colLayer2
-    colBackgroundHover: Appearance.colors.colLayer2Hover
-    colBackgroundActive: Appearance.colors.colLayer2Active
-    property color colText: toggled ? Appearance.m3colors.m3onPrimary : Appearance.colors.colOnLayer1
+    bounce: false
+    buttonRadius: Appearance.corner(2)
+    buttonRadiusPressed: buttonRadius
+    colBackground: "transparent"
+    colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
+    colBackgroundActive: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.86)
+    colBackgroundToggled: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.9)
+    colBackgroundToggledHover: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.85)
+    colBackgroundToggledActive: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.8)
+    property color colText: toggled ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
+
+    Rectangle { // Edge
+        anchors.fill: parent
+        color: "transparent"
+        radius: Appearance.corner(2)
+        border.width: 1
+        border.color: button.toggled || button.hovered ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.4) : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
+    }
 
     contentItem: Item {
         id: content
