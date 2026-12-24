@@ -1026,6 +1026,18 @@ step_done() {
 	printf "${DIM}  took %s s${RESET}\n" "$((now - STEP_T0))"
 	STEP_T0=$now
 }
+
+# The live session has been reading and checking the system image since it
+# started. Finish that first: nothing is erased for an image that is damaged,
+# and the copy then comes from memory. Copying while the stick is still being
+# read would make it jump around, which is many times slower.
+if [ -x /usr/share/toren/session/toren-live-preload ] &&
+	! /usr/share/toren/session/toren-live-preload --check; then
+	printf "\n${RED}${BOLD}The install medium is damaged. Nothing on %s was changed.${RESET}\n" "$TARGET_DISK" >&2
+	printf "Write the ISO to the USB stick again, or use another stick, and try once more.\n" >&2
+	exit 1
+fi
+step_done
 printf "\n${WHITE}${BOLD}[1/5] Partitioning target disk (%s)...${RESET}\n" "$TARGET_DISK"
 
 if [ "$DUAL_BOOT" -eq 1 ]; then
@@ -1309,13 +1321,6 @@ deploy_rootfs_fast() {
 
 	return 1
 }
-
-# The live session has been reading the image into memory since it started.
-# Finish that first, in one pass: copying while the stick is still being read
-# makes it jump around, which is many times slower.
-if [ -x /usr/share/toren/session/toren-live-preload ]; then
-	/usr/share/toren/session/toren-live-preload --progress || true
-fi
 
 if ! deploy_rootfs_btrfs_image; then
 	if [ "$ROOTFS_BTRFS_FAST" -eq 1 ]; then

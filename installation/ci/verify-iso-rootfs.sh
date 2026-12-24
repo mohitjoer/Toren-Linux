@@ -25,6 +25,9 @@ trap cleanup EXIT
 sudo mount -o loop,ro "$iso" "$MNT"
 sudo mount -o loop,ro "$MNT/LiveOS/squashfs.img" "$SQUASH_MNT"
 
+echo "== Checking the image against its checksum =="
+(cd "$MNT/LiveOS" && b2sum -c squashfs.img.b2)
+
 TARGET_ROOT="$SQUASH_MNT"
 if [ -f "$SQUASH_MNT/LiveOS/rootfs.img" ]; then
 	sudo mount -o loop,ro "$SQUASH_MNT/LiveOS/rootfs.img" "$ROOTFS_MNT"

@@ -49,7 +49,7 @@ cleanup() {
 	set +e
 	for m in "$TARGET_MNT/dev" "$TARGET_MNT/proc" "$TARGET_MNT/sys" "$TARGET_MNT/.snapshots" \
 		"$TARGET_MNT/boot" "$TARGET_MNT" \
-		"$CHROOT/sys/firmware" "$CHROOT/run" "$CHROOT/sys" "$CHROOT/proc" \
+		"$CHROOT/sys/firmware" "$CHROOT/run/initramfs/live" "$CHROOT/run" "$CHROOT/sys" "$CHROOT/proc" \
 		"$CHROOT/dev/pts" "$CHROOT/dev" "$CHROOT" "$OVL" \
 		"$ROOTFS_MNT" "$SQUASH_MNT" "$ISO_MNT"; do
 		mountpoint -q "$m" 2>/dev/null && sudo umount -l "$m"
@@ -83,6 +83,9 @@ sudo mount --bind /sys "$CHROOT/sys"
 # Force BIOS: the installer decides by /sys/firmware/efi.
 sudo mount -t tmpfs tmpfs "$CHROOT/sys/firmware"
 sudo mount -t tmpfs tmpfs "$CHROOT/run"
+# The install medium, where the live system has it, so its image is checked too.
+sudo mkdir -p "$CHROOT/run/initramfs/live"
+sudo mount --bind "$ISO_MNT" "$CHROOT/run/initramfs/live"
 
 # This checkout's installer, not the one baked into the ISO.
 sudo install -m 0755 "$REPO_ROOT/installation/toren-installer.sh" "$CHROOT/tmp/toren-installer.sh"
@@ -118,6 +121,11 @@ if [ "$rc" -ne 0 ]; then
 	echo "::error::the installer exited $rc (full log in install.log)"
 	exit 1
 fi
+grep -E "took|Reading and checking|\[[0-9.]+/5\]" "$OUT/install.log"
+[ "$(sudo cat "$CHROOT/run/toren-live-preload/result" 2>/dev/null)" = good ] || {
+	echo "::error::the installer did not check the install medium"
+	exit 1
+}
 grep -q "All post-installation verification checks passed" "$OUT/install.log" || {
 	echo "::error::the installer finished without passing its own verification"
 	exit 1

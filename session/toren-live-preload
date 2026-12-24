@@ -1,49 +1,81 @@
 #!/bin/sh
-# Live USB only: read the compressed system image into memory (the page cache).
+# Live USB only: read the compressed system image into memory (the page cache)
+# and check it against its checksum on the way.
 #
 # An install copies the whole system. Copying takes seconds; reading it from a
 # USB stick takes minutes. So the live session reads it in the background from
 # the start, while the questions are answered, in one pass from the first byte
-# to the last, which is also the fastest a stick can be read.
+# to the last, which is also the fastest a stick can be read. The kernel drops
+# these pages when it needs the memory; what is gone is read from the stick
+# again.
 #
-# Nothing depends on this. The kernel drops these pages when it needs the
-# memory, and whatever is not in memory is read from the stick as before. A
-# second run goes over the pages already there at memory speed.
-#
-#   toren-live-preload            read quietly, letting everything else go first
-#   toren-live-preload --progress read at once and say how far it is
+#   toren-live-preload          read quietly, letting everything else go first
+#   toren-live-preload --check  for the installer, before it touches the disk:
+#                               wait for that, or read it now, and say how far
+#                               it is. Exit status 1 only if the image is
+#                               damaged.
 set -eu
 
 IMAGE=${TOREN_LIVE_IMAGE:-/run/initramfs/live/LiveOS/squashfs.img}
 MEMINFO=${TOREN_MEMINFO:-/proc/meminfo}
+STATE=${TOREN_PRELOAD_STATE:-/run/toren-live-preload}
 CHUNK=64 # blocks of 4 MiB
 
 [ -r "$IMAGE" ] || exit 0
+if [ "${1:-}" = "--check" ] && [ "$(cat "$STATE/result" 2>/dev/null || true)" = damaged ]; then
+	exit 1
+fi
 size=$(($(stat -Lc %s "$IMAGE") / 1048576))
 available=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' "$MEMINFO")
 # Too little memory: it would only push itself out again.
 [ "${available:-0}" -ge $((size + size / 4 + 1024)) ] || exit 0
+mkdir -p "$STATE" 2>/dev/null && [ -w "$STATE" ] || exit 0
 
-progress=0
-if [ "${1:-}" = "--progress" ]; then
-	progress=1
-else
+read_image() {
+	chunks=$(((size + CHUNK * 4) / (CHUNK * 4)))
+	i=0
+	while [ "$i" -lt "$chunks" ]; do
+		dd if="$IMAGE" bs=4M skip=$((i * CHUNK)) count=$CHUNK 2>/dev/null || return 0
+		i=$((i + 1))
+		echo $((i * 100 / chunks)) >"$STATE/percent"
+	done
+}
+
+# One reader at a time; the second finds the result of the first.
+check_image() {
+	exec 9>"$STATE/lock"
+	flock 9
+	[ ! -s "$STATE/result" ] || return 0
+	sum=$(read_image | b2sum | cut -d' ' -f1)
+	if [ ! -s "$IMAGE.b2" ]; then
+		echo unknown >"$STATE/result"
+	elif [ "$sum" = "$(cut -d' ' -f1 "$IMAGE.b2")" ]; then
+		echo good >"$STATE/result"
+	else
+		echo damaged >"$STATE/result"
+	fi
+}
+
+if [ "${1:-}" != "--check" ]; then
 	renice -n 19 -p $$ >/dev/null 2>&1 || true
-	command -v ionice >/dev/null 2>&1 && ionice -c 3 -p $$ 2>/dev/null || true
+	ionice -c 3 -p $$ 2>/dev/null || true
+	check_image
+	exit 0
 fi
 
-chunks=$(((size + CHUNK * 4 - 1) / (CHUNK * 4)))
-started=$(date +%s)
+check_image &
+checking=$!
+waited=0
 said=0
-i=0
-while [ "$i" -lt "$chunks" ]; do
-	dd if="$IMAGE" of=/dev/null bs=4M skip=$((i * CHUNK)) count=$CHUNK 2>/dev/null || exit 0
-	i=$((i + 1))
-	percent=$((i * 100 / chunks))
-	# Silent when the image is in memory already
-	if [ "$progress" -eq 1 ] && [ $((percent - said)) -ge 10 ] && [ $(($(date +%s) - started)) -ge 2 ]; then
+while kill -0 "$checking" 2>/dev/null; do
+	sleep 0.2
+	waited=$((waited + 1))
+	percent=$(cat "$STATE/percent" 2>/dev/null || true)
+	# Quiet when it was done already, or nearly
+	if [ "$waited" -ge 10 ] && [ "${percent:-0}" -ge $((said + 10)) ]; then
 		said=$percent
-		printf '  Reading the system from the install medium: %s%%\n' "$percent"
+		printf '  Reading and checking the install medium: %s%%\n' "$percent"
 	fi
 done
-exit 0
+wait "$checking" || true
+[ "$(cat "$STATE/result" 2>/dev/null || true)" != damaged ]
