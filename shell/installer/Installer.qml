@@ -28,6 +28,81 @@ Rectangle {
     property int step: 0
     property bool hello: true          // the opening page, before the first step
     property bool showLog: false
+    property bool showSecrets: false   // passwords readable, on this page only
+    property bool capsLock: false
+    onStepChanged: { showSecrets = false; if (step === installStep) logNote = ""; }
+
+    // Only a laptop's own battery counts, and only while it runs down: a mouse
+    // has a battery too, and a full one that is plugged in reports "Not charging".
+    property int batteryLeft: -1       // percent while on battery, else -1
+    readonly property string batteryText: I18n.tr("Running on battery (%1%). Plug in the charger: if the power goes out during the install, the drive is left unusable.").arg(batteryLeft)
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: !root.hello && root.step >= root.reviewStep && !root.installDone
+        onTriggered: batteryProc.running = true
+    }
+    Process {
+        id: batteryProc
+        command: ["sh", "-c", [
+            'for d in /sys/class/power_supply/*; do',
+            '  [ "$(cat "$d/type" 2>/dev/null)" = Battery ] || continue',
+            '  [ "$(cat "$d/scope" 2>/dev/null)" = Device ] && continue',
+            '  [ "$(cat "$d/status" 2>/dev/null)" = Discharging ] || continue',
+            '  cat "$d/capacity" 2>/dev/null && exit 0',
+            'done',
+            'echo -1'
+        ].join("\n")]
+        stdout: StdioCollector { onStreamFinished: { var n = parseInt(this.text); root.batteryLeft = isNaN(n) ? -1 : n; } }
+    }
+
+    // The live system forgets everything at restart, so the log goes to another
+    // USB stick when there is one. Never to the drive being installed on, the
+    // stick Toren runs from, or a drive inside the computer.
+    property string logNote: ""
+    function saveLog() {
+        logNote = I18n.tr("Saving...");
+        logProc.environment = { "TOREN_LOG": installLog.slice(-100000) };
+        logProc.command = ["sh", "-c", [
+            'name="toren-install-$(date +%Y%m%d-%H%M%S).txt"',
+            'disk_of() { lsblk -rspno NAME,TYPE "$1" 2>/dev/null | awk \'$2 == "disk" { print $1; exit }\'; }',
+            'live=$(findmnt -no SOURCE /run/initramfs/live 2>/dev/null | head -n1)',
+            '[ -n "$live" ] || live=$(blkid -L TOREN_LIVE 2>/dev/null | head -n1)',
+            '[ -z "$live" ] || live=$(disk_of "$live")',
+            'write() {',
+            '  { echo "Toren install log, $(date)"; [ -d /sys/firmware/efi ] && echo "Boot: UEFI" || echo "Boot: BIOS"',
+            '    uname -r; lsblk -o NAME,SIZE,TYPE,FSTYPE,TRAN,MODEL; echo; printf "%s\\n" "$TOREN_LOG"; } >"$1/$name" 2>/dev/null',
+            '}',
+            'for part in $(lsblk -rpno NAME); do',
+            '  case "$(lsblk -dno FSTYPE "$part" 2>/dev/null)" in vfat | exfat | ntfs | ext4 | btrfs) ;; *) continue ;; esac',
+            '  disk=$(disk_of "$part")',
+            '  { [ -n "$disk" ] && [ "$disk" != "$1" ] && [ "$disk" != "$live" ]; } || continue',
+            '  [ "$(lsblk -dno TRAN "$disk" 2>/dev/null)" = usb ] || continue',
+            '  at=$(lsblk -dno MOUNTPOINT "$part" 2>/dev/null); mine=0',
+            '  if [ -z "$at" ]; then',
+            '    udisksctl mount --no-user-interaction -b "$part" >/dev/null 2>&1 || continue',
+            '    mine=1; at=$(lsblk -dno MOUNTPOINT "$part" 2>/dev/null)',
+            '  fi',
+            '  rc=0; { [ -n "$at" ] && write "$at" && sync "$at/$name"; } || rc=1',
+            '  [ "$mine" = 0 ] || udisksctl unmount --no-user-interaction -b "$part" >/dev/null 2>&1',
+            '  [ "$rc" = 0 ] && { echo "usb $name"; exit 0; }',
+            'done',
+            'write "$HOME" && echo "home $HOME/$name"'
+        ].join("\n"), "toren-installer-ui", selectedDisk];
+        logProc.running = true;
+    }
+    Process {
+        id: logProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var out = this.text.trim(), file = out.slice(out.indexOf(" ") + 1);
+                root.logNote = out.indexOf("usb ") === 0 ? I18n.tr("Saved to the USB stick as %1.").arg(file)
+                    : out.indexOf("home ") === 0 ? I18n.tr("Saved as %1, but a restart deletes it. Plug in another USB stick and save again to keep it.").arg(file)
+                    : I18n.tr("Could not save the log. Use Copy instead.");
+            }
+        }
+    }
     readonly property color glass: Qt.alpha(Tokens.ink, 0.07)
     readonly property color glassLit: Qt.alpha(Tokens.ink, 0.14)
     readonly property color edge: Qt.alpha(Tokens.ink, 0.13)
@@ -794,10 +869,9 @@ Rectangle {
                             Row {
                                 spacing: Tokens.s2
                                 visible: !root.online
-                                FieldBox {
+                                SecretBox {
                                     width: 260
                                     visible: root.wifiSsid !== ""
-                                    echoMode: TextInput.Password
                                     placeholderText: I18n.tr("Wi-Fi password")
                                     text: root.wifiPass
                                     onTextEdited: root.wifiPass = text
@@ -1305,19 +1379,22 @@ Rectangle {
                                 text: I18n.tr("This one is typed with the English (US) keyboard, here and every time the computer starts.")
                                 color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
-                            FieldBox {
+                            SecretBox {
                                 width: parent.width
-                                echoMode: TextInput.Password
                                 placeholderText: I18n.tr("Encryption passphrase (min 8 characters)")
                                 text: root.luksPass
                                 onTextEdited: root.luksPass = text
                             }
-                            FieldBox {
+                            SecretBox {
                                 width: parent.width
-                                echoMode: TextInput.Password
                                 placeholderText: I18n.tr("Confirm encryption passphrase")
                                 text: root.luksConfirm
                                 onTextEdited: root.luksConfirm = text
+                            }
+                            Text {
+                                visible: root.capsLock
+                                text: I18n.tr("Caps Lock is on.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                             Text {
                                 visible: root.luksPass.length > 0 && root.luksPass.length < 8
@@ -1377,19 +1454,22 @@ Rectangle {
                         Card {
                             width: parent.width
                             label: I18n.tr("PASSWORD")
-                            FieldBox {
+                            SecretBox {
                                 width: parent.width
-                                echoMode: TextInput.Password
                                 placeholderText: I18n.tr("Enter password")
                                 text: root.password
                                 onTextEdited: root.password = text
                             }
-                            FieldBox {
+                            SecretBox {
                                 width: parent.width
-                                echoMode: TextInput.Password
                                 placeholderText: I18n.tr("Confirm password")
                                 text: root.passwordConfirm
                                 onTextEdited: root.passwordConfirm = text
+                            }
+                            Text {
+                                visible: root.capsLock
+                                text: I18n.tr("Caps Lock is on.")
+                                color: Tokens.alert; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                             Text {
                                 visible: root.password.length > 0 && root.password !== root.passwordConfirm
@@ -1436,6 +1516,25 @@ Rectangle {
                                 }
                                 SummaryRow { label: I18n.tr("Filesystem"); value: root.filesystem + (root.encrypt ? " + LUKS2" : "") }
                                 SummaryRow { label: I18n.tr("User & Hostname"); value: root.username + "@" + root.hostname }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.batteryLeft >= 0
+                            width: parent.width
+                            height: batteryLine.implicitHeight + Tokens.s4 * 2
+                            radius: 16
+                            color: Qt.alpha(Tokens.sun, 0.14)
+                            border.width: 1
+                            border.color: Qt.alpha(Tokens.sun, 0.5)
+                            Text {
+                                id: batteryLine
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.s4 }
+                                text: root.batteryText
+                                color: Tokens.ink
+                                font.family: Tokens.ui
+                                font.pixelSize: Tokens.fSmall
+                                wrapMode: Text.WordWrap
                             }
                         }
 
@@ -1507,11 +1606,26 @@ Rectangle {
                     width: parent.width
                     text: root.installOk ? I18n.tr("It took %1. Take the USB stick out, then restart.").arg(root.formatDuration(root.installElapsedSec))
                         : (working.failed ? I18n.tr("The details beside this say why. You can go back and try again.")
-                        : root.formatDuration(root.installElapsedSec) + "   \u00b7   " + I18n.tr("Keep the computer plugged in."))
+                        : root.formatDuration(root.installElapsedSec) + "   \u00b7   " + (root.batteryLeft >= 0 ? I18n.tr("On battery (%1%): plug in the charger now.").arg(root.batteryLeft) : I18n.tr("Keep the computer plugged in.")))
                     color: Tokens.inkDim
                     font.family: Tokens.ui
                     font.pixelSize: 16
                     wrapMode: Text.WordWrap
+                }
+                Row {
+                    visible: working.failed
+                    spacing: Tokens.s3
+                    ActionBtn { text: I18n.tr("Save log"); onClicked: root.saveLog() }
+                    ActionBtn { text: I18n.tr("Copy"); onClicked: { Quickshell.clipboardText = root.installLog; root.logNote = I18n.tr("Copied."); } }
+                }
+                Text {
+                    visible: working.failed && root.logNote !== ""
+                    width: parent.width
+                    text: root.logNote
+                    color: Tokens.ink
+                    font.family: Tokens.ui
+                    font.pixelSize: Tokens.fSmall
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 }
                 ActionBtn {
                     visible: !working.failed
@@ -1561,7 +1675,7 @@ Rectangle {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.width >= 1000
-                    text: I18n.tr("Nothing is written to your drive until you click Install Now.")
+                    text: I18n.tr("Nothing is written to your drive until you hold the install button.")
                     color: Tokens.inkMuted
                     font.family: Tokens.ui
                     font.pixelSize: Tokens.fSmall
@@ -1582,12 +1696,11 @@ Rectangle {
                     text: I18n.tr("Continue")
                     onClicked: root.step += 1
                 }
-                ActionBtn {
+                HoldBtn {
                     visible: root.step === root.reviewStep
-                    primary: true
                     enabled: root.canAdvance
-                    text: I18n.tr("Install Now")
-                    onClicked: root.startInstall()
+                    text: root.installMode === "wipe" ? I18n.tr("Hold to erase and install") : I18n.tr("Hold to install")
+                    onHeld: root.startInstall()
                 }
                 ActionBtn {
                     visible: root.step === root.installStep && root.installDone && !root.installOk
@@ -1812,6 +1925,96 @@ Rectangle {
             font.family: Tokens.ui
             font.pixelSize: abtn.big ? 18 : 15
             font.weight: Font.DemiBold
+        }
+    }
+
+    component HoldWords: Text {
+        required property Item target
+        width: target.width
+        height: target.height
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        text: target.text
+        color: Tokens.ink
+        font.family: Tokens.ui
+        font.pixelSize: 15
+        font.weight: Font.DemiBold
+    }
+
+    // Must be held for two seconds, with the mouse, a finger, Space or Enter;
+    // letting go earlier does nothing.
+    component HoldBtn: Rectangle {
+        id: hold
+        signal held()
+        property string text: ""
+        property real level: 0
+        property bool keyDown: false
+        readonly property bool down: enabled && visible && (holdMa.pressed && holdMa.containsMouse || keyDown && activeFocus)
+        function assist(): void { keyDown = true; forceActiveFocus(); }
+        onDownChanged: {
+            drain.stop();
+            fill.stop();
+            if (down) fill.start(); else drain.start();
+        }
+        NumberAnimation { id: fill; target: hold; property: "level"; from: 0; to: 1; duration: 2000; onFinished: { hold.keyDown = false; hold.held(); } }
+        NumberAnimation { id: drain; target: hold; property: "level"; to: 0; duration: 200 }
+
+        implicitWidth: holdSize.width + 48
+        implicitHeight: 42
+        radius: height / 2
+        opacity: enabled ? 1 : 0.4
+        color: Qt.alpha(Tokens.sun, 0.22)
+        border.width: activeFocus ? 2 : 1
+        border.color: activeFocus ? Tokens.ink : Tokens.sun
+        activeFocusOnTab: enabled
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        // A screen reader cannot hold: it starts the two seconds, Escape stops them
+        Accessible.onPressAction: if (enabled) assist()
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape) keyDown = false;
+            else if (event.key !== Qt.Key_Space && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) return;
+            else if (!event.isAutoRepeat) keyDown = true;
+            event.accepted = true;
+        }
+        Keys.onReleased: event => { if (!event.isAutoRepeat) keyDown = false; }
+
+        TextMetrics { id: holdSize; text: hold.text; font.family: Tokens.ui; font.pixelSize: 15; font.weight: Font.DemiBold }
+        HoldWords { target: hold }
+        // The filled part has its own words, dark on the accent colour
+        Item {
+            width: parent.width * hold.level
+            height: parent.height
+            clip: true
+            Rectangle { width: hold.width; height: hold.height; radius: hold.radius; color: Tokens.sun }
+            HoldWords { target: hold; color: Tokens.inkOnSun }
+        }
+        MouseArea { id: holdMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor }
+    }
+
+    // A password: hidden until the eye is pressed, and it notices Caps Lock.
+    component SecretBox: FieldBox {
+        id: secret
+        echoMode: root.showSecrets ? TextInput.Normal : TextInput.Password
+        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+        rightPadding: 52
+        // A letter's case against Shift tells; the Caps Lock key itself then
+        // changes it. No other way works in every session.
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_CapsLock) { if (!event.isAutoRepeat) root.capsLock = !root.capsLock; }
+            else if (/^[a-zA-Z]$/.test(event.text))
+                root.capsLock = (event.text === event.text.toUpperCase()) !== ((event.modifiers & Qt.ShiftModifier) !== 0);
+            event.accepted = false;
+        }
+        Press {
+            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            width: 36
+            height: 34
+            radius: 10
+            color: hovered ? root.glassLit : "transparent"
+            text: root.showSecrets ? I18n.tr("Hide password") : I18n.tr("Show password")
+            onClicked: root.showSecrets = !root.showSecrets
+            Text { anchors.centerIn: parent; text: root.showSecrets ? "visibility_off" : "visibility"; color: Tokens.inkDim; font.family: "Material Symbols Rounded"; font.pixelSize: 20 }
         }
     }
 
