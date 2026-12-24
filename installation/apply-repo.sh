@@ -226,6 +226,7 @@ put system/runit/shutdown.d /etc/runit/shutdown.d
 put_as system/xbps.d/toren.conf /etc/xbps.d/toren.conf
 # thermald starts only where it can work (system/runit/sv-conf/thermald/conf)
 put_as system/runit/sv-conf/thermald/conf /etc/sv/thermald/conf
+put system/runit/sv-conf/zramen/log /etc/sv/zramen/log
 put_as system/xbps.d/toren.conf /etc/xbps.d/00-repository-main.conf
 # Toren Linux repository signing key (installed only where missing is handled
 # by the migration; here we always refresh from the checkout).

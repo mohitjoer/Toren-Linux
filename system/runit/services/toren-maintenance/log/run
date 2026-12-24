@@ -1,0 +1,3 @@
+#!/bin/sh
+# Without a log, what this prints lands on the screen during boot.
+exec vlogger -t toren-maintenance -p daemon

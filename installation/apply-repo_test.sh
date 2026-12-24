@@ -77,4 +77,29 @@ done
 [ -L "$T/root/usr/share/toren/shell-desktop/old-link" ] || { echo "apply-repo_test: an older image's symlink was removed" >&2; exit 1; }
 [ -x "$T/root/usr/bin/toren-session" ] || { echo "apply-repo_test: toren-session is not executable" >&2; exit 1; }
 grep -qx 'preserve=/usr/lib/os-release' "$T/root/etc/xbps.d/toren.conf" || { echo "apply-repo_test: a base-files update would rename the system to Void" >&2; exit 1; }
+# A system service without a log prints on the screen in front, over the boot splash.
+for s in ananicy-cpp toren-boot-guard toren-maintenance zramen; do
+	[ -x "$T/root/etc/sv/$s/log/run" ] || { echo "apply-repo_test: $s has no log; its output shows on the screen during boot" >&2; exit 1; }
+done
+# lspci wakes a sleeping NVIDIA card and holds the login for over a second.
+if grep -nE '^[^#]*lspci' "$REPO_ROOT"/session/toren-*; then
+	echo "apply-repo_test: a login script runs lspci" >&2
+	exit 1
+fi
+
+# The second graphics card's driver leaves the initramfs only where another card
+# drives the screen.
+MIG="$REPO_ROOT/migrations/system/1798095802.sh"
+gpu() { mkdir -p "$T/pci/$1"; echo 0x030000 >"$T/pci/$1/class"; echo "$2" >"$T/pci/$1/vendor"; echo "$3" >"$T/pci/$1/boot_vga"; }
+second_gpu() {
+	rm -rf "$T/mig"; mkdir -p "$T/mig/etc/dracut.conf.d"; : >"$T/mig/etc/dracut.conf.d/50-plymouth.conf"
+	ROOT="$T/mig" TOREN_PCI="$T/pci" sh "$MIG" >/dev/null
+	[ -f "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" ] && [ -f "$T/mig/etc/modprobe.d/toren-second-gpu.conf" ]
+}
+gpu a 0x8086 1
+if second_gpu; then echo "apply-repo_test: nouveau was left out without an NVIDIA card" >&2; exit 1; fi
+gpu b 0x10de 0
+second_gpu || { echo "apply-repo_test: the second card's driver is still in the initramfs" >&2; exit 1; }
+gpu a 0x8086 0; gpu b 0x10de 1
+if second_gpu; then echo "apply-repo_test: the driver of the card that drives the screen was left out" >&2; exit 1; fi
 echo "apply-repo_test: ok"

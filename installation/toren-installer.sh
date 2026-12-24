@@ -1882,6 +1882,27 @@ hostonly="yes"
 hostonly_cmdline="no"
 add_drivers+=" $DISK_MODULES "
 HOSTONLY
+# A second, NVIDIA card is left out of the initramfs: nouveau's firmware makes the
+# image four times as large, and the boot waits for the card to start. toren-boot-guard
+# loads it beside the login screen. A card that drives the screen itself stays in.
+nvidia_is_second() {
+	screen=0
+	second=0
+	for d in /sys/bus/pci/devices/*; do
+		case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+		case "$(cat "$d/vendor" 2>/dev/null)-$(cat "$d/boot_vga" 2>/dev/null)" in
+			0x10de-1) return 1 ;;
+			0x10de-*) second=1 ;;
+			0x8086-1 | 0x1002-1) screen=1 ;;
+		esac
+	done
+	[ "$screen" -eq 1 ] && [ "$second" -eq 1 ]
+}
+if nvidia_is_second; then
+	printf 'omit_drivers+=" nouveau "\n' >"$TARGET_DIR/etc/dracut.conf.d/30-toren-second-gpu.conf"
+	mkdir -p "$TARGET_DIR/etc/modprobe.d"
+	printf '# toren-boot-guard loads it, so that the boot does not wait for the card\nblacklist nouveau\n' >"$TARGET_DIR/etc/modprobe.d/toren-second-gpu.conf"
+fi
 # dracut reads udev's view of the devices from /run; give the chroot the live one.
 mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0
 INITRD_OK=0

@@ -9,6 +9,13 @@ STATUS_FILE="$STATUS_DIR/boot-status"
 
 mkdir -p "$STATUS_DIR"
 
+# A second NVIDIA card is kept out of the early boot (/etc/modprobe.d/toren-second-gpu.conf),
+# where everything waited about three seconds for it. Start it now, beside the login
+# screen. Not where the proprietary driver is installed.
+if [ -f /etc/modprobe.d/toren-second-gpu.conf ] && ! modinfo nvidia >/dev/null 2>&1; then
+    modprobe nouveau 2>/dev/null &
+fi
+
 # Wait for seatd and toren-sysd readiness (max 30s)
 ready=0
 for i in $(seq 1 30); do

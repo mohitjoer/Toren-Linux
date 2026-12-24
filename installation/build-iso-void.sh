@@ -979,6 +979,7 @@ done
 
 # Stage Layer 3: zramen zstd RAM compression configuration
 mkdir -p "$INCLUDE_DIR/etc/sv/zramen"
+cp -r "$REPO_ROOT/system/runit/sv-conf/zramen/log" "$INCLUDE_DIR/etc/sv/zramen/"
 cat >"$INCLUDE_DIR/etc/sv/zramen/conf" <<'EOF'
 export ZRAM_COMP_ALGORITHM=zstd
 export ZRAM_SIZE=50
