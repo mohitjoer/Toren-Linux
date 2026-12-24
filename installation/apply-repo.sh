@@ -197,7 +197,8 @@ put_as public/toren-logo.svg /usr/share/toren/branding/toren-logo.svg
 put_as public/toren-logo-on-dark.svg /usr/share/toren/branding/toren-logo-on-dark.svg
 put_as public/branding/toren-logo.txt /usr/share/toren/branding/fastfetch-ascii.txt
 put public/fonts /usr/share/fonts/TTF
-put public/wallpapers /usr/share/toren/backgrounds
+# Mirrored, so that a wallpaper taken out of Toren also leaves the picker
+put_mirror public/wallpapers /usr/share/toren/backgrounds
 put system/plymouth/toren /usr/share/plymouth/themes/toren
 put_as shell/assets/toren-store.svg /usr/share/icons/hicolor/scalable/apps/toren-store.svg
 put_as shell/assets/toren-installer.svg /usr/share/icons/hicolor/scalable/apps/toren-installer.svg

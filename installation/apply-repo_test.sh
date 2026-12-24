@@ -52,6 +52,8 @@ echo old >"$T/root/usr/share/toren/shell-desktop/settings.qml"
 echo old >"$T/root/usr/share/toren/shell-desktop/modules/settings/BarConfig.qml"
 mkdir -p "$T/root/usr/share/toren/store/catalog/themes"
 echo old >"$T/root/usr/share/toren/store/catalog/themes/toren-void.json"
+mkdir -p "$T/root/usr/share/toren/backgrounds"
+echo old >"$T/root/usr/share/toren/backgrounds/gone.png"
 ln -s toren "$T/root/usr/share/toren/shell-desktop/old-link"
 sh "$APPLY" --no-packages --no-build "$REPO_ROOT" "$T/root" >"$T/log" 2>&1 || { cat "$T/log"; exit 1; }
 for f in \
@@ -65,13 +67,14 @@ for f in \
 	usr/share/toren/store/catalog/plugins/media-hud.json \
 	usr/share/toren/hardware/models/generic-laptop.yaml \
 	usr/share/glib-2.0/schemas/org.toren.shell.gschema.xml \
+	usr/share/toren/backgrounds/forest.png \
 	usr/bin/toren-session \
 	usr/bin/toren-installer \
 	usr/share/polkit-1/actions/dev.torenos.settings.policy \
 	etc/nftables.conf; do
 	[ -e "$T/root/$f" ] || { echo "apply-repo_test: $f was not installed" >&2; exit 1; }
 done
-for f in shell-desktop/settings.qml shell-desktop/modules/settings store/catalog/themes/toren-void.json; do
+for f in shell-desktop/settings.qml shell-desktop/modules/settings store/catalog/themes/toren-void.json backgrounds/gone.png; do
 	[ ! -e "$T/root/usr/share/toren/$f" ] || { echo "apply-repo_test: the removed $f is still installed" >&2; exit 1; }
 done
 [ -L "$T/root/usr/share/toren/shell-desktop/old-link" ] || { echo "apply-repo_test: an older image's symlink was removed" >&2; exit 1; }
