@@ -181,7 +181,7 @@ for hdir in audio display input perf pkg; do
 		put_bin "${f#"$REPO"/}" "/usr/bin/$(basename "$f")"
 	done
 done
-for h in prime-run fan-profile systemctl journalctl toren-gpu with-mimalloc toren-charge-limit-apply; do
+for h in prime-run fan-profile systemctl journalctl toren-gpu with-mimalloc toren-charge-limit-apply toren-start-elogind; do
 	put_bin "system/helpers/$h" "/usr/bin/$h"
 done
 put_bin installation/toren-installer.sh /usr/bin/toren-installer
@@ -233,6 +233,8 @@ put system/runit/shutdown.d /etc/runit/shutdown.d
 put_as system/xbps.d/toren.conf /etc/xbps.d/toren.conf
 # thermald starts only where it can work (system/runit/sv-conf/thermald/conf)
 put_as system/runit/sv-conf/thermald/conf /etc/sv/thermald/conf
+# elogind is started by runit only; takes effect at the next start of the computer
+put_as system/dbus/org.freedesktop.login1.service /usr/local/share/dbus-1/system-services/org.freedesktop.login1.service
 put system/runit/sv-conf/zramen/log /etc/sv/zramen/log
 put_as system/xbps.d/toren.conf /etc/xbps.d/00-repository-main.conf
 # Toren Linux repository signing key (installed only where missing is handled

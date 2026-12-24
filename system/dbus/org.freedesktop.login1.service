@@ -1,0 +1,10 @@
+# Toren: start elogind through its runit service.
+#
+# The package's own file starts a second elogind, outside runit, whenever
+# something asks for it before the service is up, which is at every boot. The
+# service then fails once a second for as long as the computer runs. D-Bus
+# looks in /usr/local/share first, so this file wins.
+[D-BUS Service]
+Name=org.freedesktop.login1
+Exec=/usr/bin/toren-start-elogind
+User=root

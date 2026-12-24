@@ -374,6 +374,11 @@ for hdir in audio display input perf pkg; do
 	fi
 done
 cp "$REPO_ROOT/system/helpers/prime-run" "$INCLUDE_DIR/usr/bin/prime-run"
+# elogind is started by runit, also when D-Bus asks for it first
+cp "$REPO_ROOT/system/helpers/toren-start-elogind" "$INCLUDE_DIR/usr/bin/toren-start-elogind"
+chmod 0755 "$INCLUDE_DIR/usr/bin/toren-start-elogind"
+mkdir -p "$INCLUDE_DIR/usr/local/share/dbus-1/system-services"
+cp "$REPO_ROOT/system/dbus/org.freedesktop.login1.service" "$INCLUDE_DIR/usr/local/share/dbus-1/system-services/"
 cp "$REPO_ROOT/system/helpers/fan-profile" "$INCLUDE_DIR/usr/bin/fan-profile"
 cp "$REPO_ROOT/system/helpers/systemctl" "$INCLUDE_DIR/usr/bin/systemctl"
 cp "$REPO_ROOT/system/helpers/toren-gpu" "$INCLUDE_DIR/usr/bin/toren-gpu"

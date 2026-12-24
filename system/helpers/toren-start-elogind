@@ -1,0 +1,17 @@
+#!/bin/sh
+# Started by D-Bus when something asks for elogind (org.freedesktop.login1)
+# before it is up. Lets runit start it; only if that does not work in time is
+# it started here, because without elogind nobody can log in.
+PATH=/usr/bin:/usr/sbin:/bin:/sbin
+SERVICE=${TOREN_ELOGIND_SERVICE:-/var/service/elogind}
+DAEMON=${TOREN_ELOGIND:-/usr/libexec/elogind/elogind}
+
+tries=0
+while [ "$tries" -lt 25 ]; do
+	# Its name depends on who started it
+	pgrep -x 'elogind(-daemon)?' >/dev/null && exit 0
+	[ -e "$SERVICE" ] && sv up "$SERVICE" >/dev/null 2>&1
+	sleep 0.2
+	tries=$((tries + 1))
+done
+exec "$DAEMON" --daemon
