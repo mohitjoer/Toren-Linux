@@ -3,6 +3,9 @@ exec 2>&1
 # Scheduled maintenance without a cron daemon: weekly fstrim, monthly btrfs
 # scrub, a daily disk health check, and a boot menu that lists the snapshots
 # there are.
+# Not in the live session: a scrub reads the whole USB stick, just when the
+# installer has to, and made an install take twice as long.
+[ ! -f /etc/toren-live ] || exec sleep infinity
 STATE_DIR="/var/lib/toren/maintenance"
 mkdir -p "$STATE_DIR"
 
