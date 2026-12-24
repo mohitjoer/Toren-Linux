@@ -103,9 +103,9 @@ Rectangle {
             }
         }
     }
-    readonly property color glass: Qt.alpha(Tokens.ink, 0.07)
-    readonly property color glassLit: Qt.alpha(Tokens.ink, 0.14)
-    readonly property color edge: Qt.alpha(Tokens.ink, 0.13)
+    readonly property color glass: Qt.alpha(Tokens.paper, 0.55)
+    readonly property color glassLit: Qt.alpha(Tokens.ink, 0.10)
+    readonly property color edge: Qt.alpha(Tokens.ink, 0.16)
     readonly property var selectedInfo: {
         for (var i = 0; i < disks.length; i++)
             if (disks[i].path === selectedDisk) return disks[i];
@@ -342,6 +342,7 @@ Rectangle {
                             var sealed = kids[k].fstype === "crypto_LUKS" && kids[k].label === "TOREN_CRYPT";
                             if (plain || sealed) found.push({
                                 "part": kids[k].name, "disk": tree[i].name, "encrypted": sealed, "size": Number(kids[k].size),
+                                "map": kids.filter(o => Number(o.size) > 0).map(o => ({ "part": o.name, "size": Number(o.size), "fs": o.fstype || "" })),
                                 // not the small start-up partitions: Toren's own boot files are renewed there
                                 "others": kids.filter(o => o !== kids[k] && Number(o.size) > 3e9 && o.fstype !== "vfat")
                                     .map(o => ({ "part": o.name, "size": Number(o.size), "fs": o.fstype || "" }))
@@ -869,7 +870,7 @@ Rectangle {
                 visible: root.torens.length > 0
                 width: Math.min(parent.width, 460)
                 height: againText.implicitHeight + 32
-                radius: 18
+                radius: 2
                 color: hovered ? root.glassLit : Qt.alpha(Tokens.paper, 0.45)
                 border.width: 1
                 border.color: Tokens.sun
@@ -1075,7 +1076,7 @@ Rectangle {
                             Rectangle {
                                 width: parent.width
                                 height: Math.min(360, Math.max(270, Math.round((parent.width - Tokens.s4 * 2) / 2) + 86))
-                                radius: 16
+                                radius: 2
                                 color: root.glass
                                 border.width: Tokens.border
                                 border.color: root.edge
@@ -1187,7 +1188,7 @@ Rectangle {
                                 width: parent.width - refreshBtn.width
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.reinstalling ? I18n.tr("WHERE TOREN IS NOW") : I18n.tr("TARGET DRIVE")
-                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel
+                                color: Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel
                             }
                             ActionBtn {
                                 id: refreshBtn
@@ -1216,27 +1217,36 @@ Rectangle {
                             spacing: Tokens.s2
                             Repeater {
                                 model: root.torens
-                                delegate: ChoiceTile {
+                                delegate: Press {
                                     id: torenTile
                                     required property var modelData
+                                    readonly property bool sel: root.torenPart === modelData.part
                                     width: parent.width
+                                    implicitHeight: torenBody.implicitHeight + 36
+                                    radius: 2
+                                    color: sel ? root.glass : (hovered ? root.glassLit : root.glass)
+                                    border.width: 1
+                                    border.color: sel ? Qt.alpha(Tokens.sun, 0.45) : root.edge
                                     text: I18n.tr("Toren Linux")
-                                    line: I18n.tr("Partition %1 on %2").arg(modelData.part).arg(root.diskName(modelData.disk)) + (modelData.encrypted ? "  \u00b7  " + I18n.tr("encrypted") : "")
-                                    selected: root.torenPart === modelData.part
                                     onClicked: root.pickToren(modelData)
-                                    Text {
-                                        anchors { right: parent.right; rightMargin: Tokens.s4; verticalCenter: parent.verticalCenter }
-                                        text: root.gb(torenTile.modelData.size)
-                                        color: torenTile.selected ? Tokens.sun : Tokens.ink; font.family: Tokens.ui; font.pixelSize: 20; font.weight: Font.Bold
+                                    Corners { visible: torenTile.sel }
+                                    Column {
+                                        id: torenBody
+                                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+                                        spacing: 16
+                                        Row {
+                                            width: parent.width
+                                            Column {
+                                                width: parent.width - torenSize.width
+                                                spacing: 3
+                                                Text { width: parent.width; elide: Text.ElideRight; text: torenTile.text; color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                                Text { width: parent.width; elide: Text.ElideRight; text: root.diskName(torenTile.modelData.disk) + (torenTile.modelData.encrypted ? "  /  " + I18n.tr("encrypted") : ""); color: Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro }
+                                            }
+                                            Text { id: torenSize; anchors.verticalCenter: parent.verticalCenter; text: root.gb(torenTile.modelData.size); color: Tokens.sun; font.family: Tokens.mono; font.pixelSize: 24 }
+                                        }
+                                        DriveMap { width: parent.width; parts: torenTile.modelData.map; mine: torenTile.modelData.part }
                                     }
                                 }
-                            }
-                            Text {
-                                visible: root.leftAlone !== ""
-                                width: parent.width
-                                wrapMode: Text.WordWrap
-                                text: I18n.tr("Not touched: %1").arg(root.leftAlone)
-                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                             }
                         }
 
@@ -1251,10 +1261,11 @@ Rectangle {
                                     readonly property bool sel: root.selectedDisk === modelData.path
                                     width: parent.width
                                     height: 66
-                                    radius: 16
-                                    color: sel ? Qt.alpha(Tokens.sun, 0.16) : root.glass
-                                    border.width: sel ? 2 : 1
-                                    border.color: sel ? Tokens.sun : root.edge
+                                    radius: 2
+                                    color: sel ? Qt.alpha(Tokens.sun, 0.06) : root.glass
+                                    border.width: 1
+                                    border.color: sel ? Qt.alpha(Tokens.sun, 0.45) : root.edge
+                                    Corners { visible: parent.sel }
 
                                     Row {
                                         anchors.fill: parent
@@ -1280,7 +1291,7 @@ Rectangle {
                                             id: sizeLbl
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: modelData.sizeText
-                                            color: sel ? Tokens.sun : Tokens.ink; font.family: Tokens.ui; font.pixelSize: 20; font.weight: Font.Bold
+                                            color: sel ? Tokens.sun : Tokens.ink; font.family: Tokens.mono; font.pixelSize: 19
                                         }
                                     }
 
@@ -1308,6 +1319,8 @@ Rectangle {
                                 width: parent.width
                                 spacing: Tokens.s3
                                 ChoiceTile {
+                                    id: wipeTile
+                                    height: Math.max(implicitHeight, besideTile.implicitHeight)
                                     width: (parent.width - Tokens.s3) / 2
                                     text: I18n.tr("Erase disk and install Toren")
                                     line: I18n.tr("Everything on the drive is removed.")
@@ -1315,6 +1328,8 @@ Rectangle {
                                     onClicked: root.installMode = "wipe"
                                 }
                                 ChoiceTile {
+                                    id: besideTile
+                                    height: Math.max(implicitHeight, wipeTile.implicitHeight)
                                     width: (parent.width - Tokens.s3) / 2
                                     text: I18n.tr("Install alongside existing OS")
                                     line: I18n.tr("Keep what is there and choose at every start.")
@@ -1574,7 +1589,7 @@ Rectangle {
                                         y: shrinkSlider.topPadding + shrinkSlider.availableHeight / 2 - height / 2
                                         implicitWidth: 16
                                         implicitHeight: 16
-                                        radius: 8
+                                        radius: 2
                                         color: Tokens.ink
                                         border.width: 2
                                         border.color: Tokens.paper
@@ -1751,7 +1766,7 @@ Rectangle {
                         Rectangle {
                             width: parent.width
                             height: summaryCol.implicitHeight + Tokens.s5 * 2
-                            radius: 16
+                            radius: 2
                             color: root.glass
                             border.width: Tokens.border
                             border.color: root.edge
@@ -1790,10 +1805,11 @@ Rectangle {
                             visible: root.batteryLeft >= 0
                             width: parent.width
                             height: batteryLine.implicitHeight + Tokens.s4 * 2
-                            radius: 16
-                            color: Qt.alpha(Tokens.sun, 0.14)
+                            radius: 2
+                            color: root.glass
                             border.width: 1
-                            border.color: Qt.alpha(Tokens.sun, 0.5)
+                            border.color: root.edge
+                            Rectangle { width: 2; height: parent.height; color: Tokens.sun }
                             Text {
                                 id: batteryLine
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.s4 }
@@ -1809,10 +1825,11 @@ Rectangle {
                             visible: root.reinstalling
                             width: parent.width
                             height: keepLine.implicitHeight + Tokens.s4 * 2
-                            radius: 16
-                            color: Qt.alpha(Tokens.sun, 0.14)
+                            radius: 2
+                            color: root.glass
                             border.width: 1
-                            border.color: Qt.alpha(Tokens.sun, 0.5)
+                            border.color: root.edge
+                            Rectangle { width: 2; height: parent.height; color: Tokens.sun }
                             Text {
                                 id: keepLine
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.s4 }
@@ -1828,10 +1845,11 @@ Rectangle {
                             visible: root.installMode === "wipe"
                             width: parent.width
                             height: warnText.implicitHeight + Tokens.s4 * 2
-                            radius: 16
+                            radius: 2
                             color: Qt.rgba(Tokens.alert.r, Tokens.alert.g, Tokens.alert.b, 0.12)
                             border.width: Tokens.border
                             border.color: Qt.rgba(Tokens.alert.r, Tokens.alert.g, Tokens.alert.b, 0.45)
+                            Rectangle { width: 2; height: parent.height; color: Tokens.alert }
 
                             Text {
                                 id: warnText
@@ -1924,7 +1942,7 @@ Rectangle {
                 visible: working.logShown
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                 width: parent.width * 0.6
-                radius: 20
+                radius: 2
                 color: Qt.alpha(Tokens.paper, 0.8)
                 border.width: 1
                 border.color: root.edge
@@ -2110,13 +2128,88 @@ Rectangle {
         Text { anchors.verticalCenter: parent.verticalCenter; text: "TOREN"; color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 5 }
     }
 
+    // The four corner marks of whatever is chosen
+    component Corners: Item {
+        id: corners
+        property int arm: 12
+        anchors.fill: parent
+        Repeater {
+            model: 4
+            Item {
+                required property int index
+                x: index % 2 ? corners.width - width : 0
+                y: index > 1 ? corners.height - height : 0
+                width: corners.arm
+                height: corners.arm
+                Rectangle { width: parent.width; height: 2; y: parent.index > 1 ? parent.height - 2 : 0; color: Tokens.sun }
+                Rectangle { width: 2; height: parent.height; x: parent.index % 2 ? parent.width - 2 : 0; color: Tokens.sun }
+            }
+        }
+    }
+
+    // A drive drawn to scale: Toren's part lit, everything else dim
+    component DriveMap: Column {
+        id: map
+        property var parts: []
+        property string mine: ""
+        readonly property real total: parts.reduce((n, p) => n + p.size, 0) || 1
+        // A sliver still has to be seen, so each part gets this before the sharing out
+        readonly property real room: width - parts.length * 9
+        function wide(p) { return 6 + room * p.size / total; }
+        spacing: 8
+        Row {
+            spacing: 3
+            Repeater {
+                model: map.parts
+                Rectangle {
+                    id: seg
+                    required property var modelData
+                    readonly property bool lit: modelData.part === map.mine
+                    width: map.wide(modelData)
+                    height: 22
+                    color: lit ? Qt.alpha(Tokens.sun, 0.18) : Qt.alpha(Tokens.ink, 0.07)
+                    border.width: 1
+                    border.color: lit ? Tokens.sun : root.edge
+                    clip: true
+                    Row {
+                        visible: seg.lit
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        spacing: 4
+                        clip: true
+                        Repeater {
+                            model: Math.max(0, Math.floor((seg.width - 8) / 7))
+                            Rectangle { width: 3; height: 14; color: Qt.alpha(Tokens.sun, 0.75) }
+                        }
+                    }
+                }
+            }
+        }
+        Row {
+            spacing: 3
+            Repeater {
+                model: map.parts
+                Column {
+                    id: note
+                    required property var modelData
+                    readonly property bool lit: modelData.part === map.mine
+                    width: map.wide(modelData)
+                    spacing: 2
+                    opacity: width > 90 ? 1 : 0
+                    Text { width: parent.width; elide: Text.ElideRight; text: note.lit ? I18n.tr("TOREN, RENEWED") : I18n.tr("NOT TOUCHED"); color: note.lit ? Tokens.sun : Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: 10; font.letterSpacing: 1.5 }
+                    Text { width: parent.width; elide: Text.ElideRight; text: note.modelData.part.replace("/dev/", "") + "  " + root.gb(note.modelData.size) + (note.modelData.fs ? "  " + note.modelData.fs : ""); color: note.lit ? Tokens.ink : Tokens.inkMuted; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro }
+                }
+            }
+        }
+    }
+
     // A glass pane with a small heading
     component Card: Rectangle {
         id: card
         property string label: ""
         default property alias content: cardBody.data
         implicitHeight: cardBody.implicitHeight + 36
-        radius: 20
+        radius: 2
         color: root.glass
         border.width: 1
         border.color: root.edge
@@ -2124,7 +2217,13 @@ Rectangle {
             id: cardBody
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
             spacing: Tokens.s3
-            Text { text: card.label; color: Tokens.sun; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.weight: Font.Bold; font.letterSpacing: Tokens.trackLabel }
+            Row {
+                width: parent.width
+                spacing: 10
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Tokens.sun }
+                Text { id: cardTitle; text: card.label; color: Tokens.inkDim; font.family: Tokens.mono; font.pixelSize: Tokens.fMicro; font.letterSpacing: 2 }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - cardTitle.width - 26); height: 1; color: root.edge }
+            }
         }
     }
 
@@ -2165,18 +2264,17 @@ Rectangle {
         property bool selected: false
         implicitWidth: chipLbl.implicitWidth + 28
         implicitHeight: 36
-        radius: 18
-        color: selected ? Tokens.sun : (hovered ? root.glassLit : root.glass)
+        radius: 2
+        color: selected ? Qt.alpha(Tokens.sun, 0.12) : (hovered ? root.glassLit : root.glass)
         border.width: 1
         border.color: selected ? Tokens.sun : root.edge
         Text {
             id: chipLbl
             anchors.centerIn: parent
             text: chip.text
-            color: chip.selected ? Tokens.inkOnSun : Tokens.ink
-            font.family: Tokens.ui
+            color: chip.selected ? Tokens.sun : Tokens.inkDim
+            font.family: Tokens.mono
             font.pixelSize: Tokens.fSmall
-            font.weight: chip.selected ? Font.DemiBold : Font.Normal
         }
     }
 
@@ -2185,13 +2283,24 @@ Rectangle {
         property string line: ""
         property bool selected: false
         implicitHeight: tileText.implicitHeight + 32
-        radius: 16
-        color: selected ? Qt.alpha(Tokens.sun, 0.16) : (hovered ? root.glassLit : root.glass)
-        border.width: selected ? 2 : 1
-        border.color: selected ? Tokens.sun : root.edge
+        radius: 2
+        color: selected ? Qt.alpha(Tokens.sun, 0.06) : (hovered ? root.glassLit : root.glass)
+        border.width: 1
+        border.color: selected ? Qt.alpha(Tokens.sun, 0.45) : root.edge
+        Corners { visible: tile.selected }
+        Rectangle {
+            x: 16
+            y: 21
+            width: 11
+            height: 11
+            color: "transparent"
+            border.width: 1
+            border.color: tile.selected ? Tokens.sun : Tokens.inkMuted
+            Rectangle { visible: tile.selected; anchors.centerIn: parent; width: 5; height: 5; color: Tokens.sun }
+        }
         Column {
             id: tileText
-            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 16 }
+            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 16; leftMargin: 40; rightMargin: 16 }
             spacing: 4
             Text { width: parent.width; text: tile.text; color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: 16; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
             Text { width: parent.width; text: tile.line; color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall; wrapMode: Text.WordWrap }
@@ -2204,7 +2313,7 @@ Rectangle {
         property bool big: false
         implicitWidth: abtnLbl.implicitWidth + (big ? 56 : 36)
         implicitHeight: big ? 54 : 42
-        radius: height / 2
+        radius: 2
         color: primary ? (hovered ? Qt.lighter(Tokens.sun, 1.08) : Tokens.sun) : (hovered ? root.glassLit : root.glass)
         border.width: 1
         border.color: primary ? Tokens.sun : root.edge
@@ -2252,7 +2361,7 @@ Rectangle {
 
         implicitWidth: holdSize.width + 48
         implicitHeight: 42
-        radius: height / 2
+        radius: 2
         opacity: enabled ? 1 : 0.4
         color: Qt.alpha(Tokens.sun, 0.22)
         border.width: activeFocus ? 2 : 1
@@ -2301,7 +2410,7 @@ Rectangle {
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: 36
             height: 34
-            radius: 10
+            radius: 2
             color: hovered ? root.glassLit : "transparent"
             text: root.showSecrets ? I18n.tr("Hide password") : I18n.tr("Show password")
             onClicked: root.showSecrets = !root.showSecrets
@@ -2319,10 +2428,11 @@ Rectangle {
         rightPadding: 16
         implicitHeight: 46
         background: Rectangle {
-            radius: 14
+            radius: 2
             color: Qt.alpha(Tokens.paper, 0.45)
-            border.width: field.activeFocus ? 2 : 1
-            border.color: field.activeFocus ? Tokens.sun : root.edge
+            border.width: 1
+            border.color: field.activeFocus ? Qt.alpha(Tokens.sun, 0.45) : root.edge
+            Rectangle { visible: field.activeFocus; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 2; color: Tokens.sun }
         }
     }
 
