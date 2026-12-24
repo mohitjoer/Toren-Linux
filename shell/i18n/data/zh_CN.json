@@ -5235,7 +5235,6 @@
   "That code no longer works. Show a new one.": "That code no longer works. Show a new one.",
   "Scan a code": "Scan a code",
   "Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.": "Scan this with the phone's camera, on the same Wi-Fi. It works once, for 10 minutes. Do not share it.",
-  "The phone opens a page to get the Toren Connect app, or to connect if it has it.": "The phone opens a page to get the Toren Connect app, or to connect if it has it.",
   "Show code": "Show code",
   "Your phone's notifications, calls, music and files on this computer, over Wi-Fi or Bluetooth.": "Your phone's notifications, calls, music and files on this computer, over Wi-Fi or Bluetooth.",
   "Not here right now. It connects by itself when it is near.": "Not here right now. It connects by itself when it is near.",
@@ -5438,5 +5437,11 @@
   "NOT TOUCHED": "NOT TOUCHED",
   "Restarting…": "Restarting…",
   "Restart now": "Restart now",
-  "It took %1. Take the USB stick out: the computer then restarts by itself.": "It took %1. Take the USB stick out: the computer then restarts by itself."
+  "It took %1. Take the USB stick out: the computer then restarts by itself.": "It took %1. Take the USB stick out: the computer then restarts by itself.",
+  "GET THE APP": "GET THE APP",
+  "Toren Connect for your phone": "Toren Connect for your phone",
+  "Scan this with the phone's camera to download the app. Then add the phone below.": "Scan this with the phone's camera to download the app. Then add the phone below.",
+  "Show a code that opens the download page on the phone.": "Show a code that opens the download page on the phone.",
+  "Code for the download page": "Code for the download page",
+  "Connects a phone that has the app. The code works once.": "Connects a phone that has the app. The code works once."
 }

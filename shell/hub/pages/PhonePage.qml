@@ -481,6 +481,50 @@ Item {
                 }
             }
 
+            // ── the app, for a phone that does not have it yet ──
+            SettingCard {
+                id: getApp
+                property bool asked: false
+                // not beside the pairing code: a camera would find either one
+                readonly property bool shown: (asked || pg.paired.length === 0) && qr.rows.length === 0
+                width: col.width
+                title: I18n.tr("GET THE APP")
+                collapsible: false
+
+                SettingRow {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    label: I18n.tr("Toren Connect for your phone")
+                    desc: getApp.shown
+                        ? I18n.tr("Scan this with the phone's camera to download the app. Then add the phone below.")
+                        : I18n.tr("Show a code that opens the download page on the phone.")
+                    controlWidth: appBtn.width
+                    Btn {
+                        id: appBtn
+                        visible: pg.paired.length > 0 || qr.rows.length > 0
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: getApp.shown ? I18n.tr("Hide") : I18n.tr("Show code")
+                        onAct: {
+                            getApp.asked = !getApp.shown;
+                            if (getApp.asked) qr.stop();
+                        }
+                    }
+                }
+                Item {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    visible: getApp.shown
+                    height: visible ? appCode.height + Tokens.s5 * 2 : 0
+                    Image {
+                        id: appCode
+                        anchors.centerIn: parent
+                        width: 164; height: width     // 4 for each of its 41 squares
+                        sourceSize: Qt.size(width, height)
+                        source: Qt.resolvedUrl("../../assets/toren-connect-app.svg")
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: I18n.tr("Code for the download page")
+                    }
+                }
+            }
+
             // ── add a phone ──
             SettingCard {
                 width: col.width
@@ -493,7 +537,7 @@ Item {
                     label: I18n.tr("Scan a code")
                     desc: qr.rows.length > 0
                         ? I18n.tr("Scan this with the phone's camera. It works once, for 10 minutes. Do not share it.")
-                        : I18n.tr("The phone opens a page to get the Toren Connect app, or to connect if it has it.")
+                        : I18n.tr("Connects a phone that has the app. The code works once.")
                     controlWidth: qrBtn.width
                     Btn {
                         id: qrBtn

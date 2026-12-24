@@ -40,4 +40,7 @@ for b in bad:
     print("FAIL: the tour: " + b)
 sys.exit(bool(bad))
 PY
+# The tour and Settings show the same code for the phone app's download page.
+cmp -s "$ROOT/shell/assets/toren-connect-app.svg" "$ROOT/shell-desktop/assets/images/toren-connect-app.svg"; ok $? "the two download codes differ"
+
 [ "$fail" = 0 ] && echo "welcome wrapper: PASS"; exit "$fail"

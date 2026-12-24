@@ -832,6 +832,36 @@ ShellRoot {
         }
     }
 
+    // The code that opens the app's download page on the phone.
+    component GetApp: Glass {
+        Layout.fillWidth: true
+        implicitHeight: 148
+        RowLayout {
+            anchors { fill: parent; margins: 12 }
+            spacing: 16
+            Image {
+                Layout.preferredWidth: 123      // 3 for each of its 41 squares
+                Layout.preferredHeight: 123
+                sourceSize: Qt.size(123, 123)
+                source: Qt.resolvedUrl("assets/images/toren-connect-app.svg")
+                Accessible.role: Accessible.Graphic
+                Accessible.name: Translation.tr("Code for the download page")
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Txt {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Get the app")
+                    font.pixelSize: 18
+                    font.weight: Font.Bold
+                    wrapMode: Text.WordWrap
+                }
+                Hint { Layout.fillWidth: true; text: Translation.tr("Scan this with your phone's camera. Then pair it here.") }
+            }
+        }
+    }
+
     component Feature: Glass {
         id: feature
         property string icon
@@ -1208,8 +1238,8 @@ ShellRoot {
                     title: Translation.tr("Your phone, right here")
                     line: Translation.tr("Toren Connect links your Android phone over Wi-Fi or Bluetooth. Nothing goes through the internet.")
                     side: [
-                        PillButton { text: Translation.tr("Pair a phone"); icon: "qr_code_2"; primary: true; onClicked: root.settings("phone") },
-                        Hint { Layout.fillWidth: true; text: Translation.tr("Scan the code with your phone's camera.") }
+                        GetApp { },
+                        PillButton { text: Translation.tr("Pair a phone"); icon: "link"; primary: true; onClicked: root.settings("phone") }
                     ]
                     PhoneScene { Layout.fillWidth: true; Layout.fillHeight: true }
                     GridLayout {
