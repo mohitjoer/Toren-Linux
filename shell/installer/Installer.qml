@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Ui
@@ -25,6 +26,19 @@ Rectangle {
     readonly property int reviewStep: 4
     readonly property int installStep: 5
     property int step: 0
+    property bool hello: true          // the opening page, before the first step
+    property bool showLog: false
+    readonly property color glass: Qt.alpha(Tokens.ink, 0.07)
+    readonly property color glassLit: Qt.alpha(Tokens.ink, 0.14)
+    readonly property color edge: Qt.alpha(Tokens.ink, 0.13)
+    readonly property var selectedInfo: {
+        for (var i = 0; i < disks.length; i++)
+            if (disks[i].path === selectedDisk) return disks[i];
+        return null;
+    }
+    // "/dev/nvme0n1 (WD SN740, 512.1 GB)": the name alone is easy to misread
+    readonly property string selectedDiskText: selectedInfo
+        ? selectedDisk + " (" + selectedInfo.model + ", " + selectedInfo.sizeText + ")" : selectedDisk
 
     // Region
     readonly property var locales: [
@@ -529,171 +543,180 @@ Rectangle {
         id: rebootProc
         command: ["sh", "-c", "loginctl reboot || sudo -n reboot || sudo -n /sbin/reboot"]
     }
+    // ── look ────────────────────────────────────────────────────────────────
+    // Nothing here moves by itself: in a virtual machine the processor draws the
+    // window, and it is busy installing.
+    HoverHandler {
+        id: look
+        enabled: root.hello
+        onPointChanged: {
+            root.lookX = Math.max(-1, Math.min(1, point.position.x / root.width * 2 - 1));
+            root.lookY = Math.max(-1, Math.min(1, point.position.y / root.height * 2 - 1));
+        }
+    }
+    property real lookX: 0
+    property real lookY: 0
+    Behavior on lookX { SmoothedAnimation { duration: 500; velocity: -1 } }
+    Behavior on lookY { SmoothedAnimation { duration: 500; velocity: -1 } }
 
-    // ── layout: left step rail + main step body ─────────────────────────────
-    Row {
+    Image {
+        id: wall
         anchors.fill: parent
+        source: "file://" + Quickshell.env("HOME") + "/.config/toren/current/background"
+        sourceSize.height: 900
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+    }
+    // Blurred once and kept, not once per frame
+    Item {
+        anchors.fill: parent
+        opacity: root.hello ? 0 : 1
+        visible: opacity > 0
+        layer.enabled: true
+        Behavior on opacity { NumberAnimation { duration: 420 } }
+        MultiEffect {
+            anchors.fill: parent
+            source: wall
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blur: 1
+            blurMax: 64
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        color: Tokens.paper
+        opacity: root.hello ? 0.38 : 0.72
+        Behavior on opacity { NumberAnimation { duration: 420 } }
+    }
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Qt.alpha(Tokens.paper, 0.75) }
+            GradientStop { position: 0.65; color: Qt.alpha(Tokens.paper, 0) }
+        }
+    }
 
-        // Left rail
-        Rectangle {
-            width: 248
-            height: parent.height
-            color: Tokens.tint5
+    // ── opening page ────────────────────────────────────────────────────────
+    Item {
+        id: helloPage
+        anchors.fill: parent
+        opacity: root.hello ? 1 : 0
+        visible: opacity > 0
+        enabled: root.hello
+        Behavior on opacity { NumberAnimation { duration: 300 } }
 
-            Rectangle {
-                anchors.right: parent.right
-                width: Tokens.border
-                height: parent.height
-                color: Tokens.line
-            }
-
-            Column {
-                anchors.fill: parent
-                anchors.margins: Tokens.s6
-                spacing: Tokens.s6
-
-                // Brand lockup
-                Row {
-                    spacing: Tokens.s3
-                    Image {
-                        width: 24; height: 24
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: Qt.resolvedUrl("../assets/toren-logo-on-dark.svg")
-                        sourceSize.width: 48; sourceSize.height: 48
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                    }
-                    Column {
-                        spacing: 2
-                        Text {
-                            text: "Toren Linux"
-                            color: Tokens.ink
-                            font.family: Tokens.display
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            text: I18n.tr("System Installer")
-                            color: Tokens.inkMuted
-                            font.family: Tokens.ui
-                            font.pixelSize: Tokens.fMicro
-                        }
-                    }
-                }
-
-                Rectangle { width: parent.width; height: Tokens.border; color: Tokens.line }
-
-                // Step list
-                Column {
-                    width: parent.width
-                    spacing: Tokens.s2
-
-                    Repeater {
-                        model: root.steps
-                        delegate: Rectangle {
-                            required property var modelData
-                            required property int index
-                            readonly property bool active: root.step === index
-                            readonly property bool done: root.step > index || (index === root.installStep && root.installOk)
-                            width: parent.width
-                            height: 42
-                            radius: Tokens.radius
-                            color: active ? Tokens.tint10 : "transparent"
-                            border.width: active ? Tokens.border : 0
-                            border.color: Tokens.line
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.leftMargin: Tokens.s3
-                                anchors.rightMargin: Tokens.s3
-                                spacing: Tokens.s3
-
-                                Rectangle {
-                                    width: 22; height: 22
-                                    radius: 11
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    color: done ? Tokens.ink : (active ? Tokens.ink : "transparent")
-                                    border.width: Tokens.border
-                                    border.color: (done || active) ? Tokens.ink : Tokens.line
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: done ? "\u2713" : String(index + 1)
-                                        color: (done || active) ? Tokens.paper : Tokens.inkMuted
-                                        font.family: Tokens.mono
-                                        font.pixelSize: 11
-                                        font.weight: Font.Bold
-                                    }
-                                }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.title
-                                    color: active ? Tokens.ink : (done ? Tokens.inkMuted : Tokens.inkFaint)
-                                    font.family: Tokens.ui
-                                    font.pixelSize: Tokens.fSmall
-                                    font.weight: active ? Font.Medium : Font.Normal
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
+        Mask {
+            width: parent.width * 0.58
+            height: width
+            x: parent.width * 0.76 - width / 2 + root.lookX * 18
+            y: parent.height / 2 - height * 0.500 + root.lookY * 12
+        }
+        Column {
+            x: 40
+            width: parent.width * 0.52
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 18
+            Eyebrow { number: "00" }
+            Title { width: parent.width; text: I18n.tr("Install Toren"); font.pixelSize: 84; font.letterSpacing: -4 }
             Text {
-                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                anchors.margins: Tokens.s6
-                text: I18n.tr("Nothing is written to your drive until you click Install Now.")
-                color: Tokens.inkFaint
+                width: Math.min(parent.width, 440)
+                text: I18n.tr("A few questions, then it installs by itself. Nothing is written to your drive until you say so.")
+                color: Tokens.ink
                 font.family: Tokens.ui
-                font.pixelSize: Tokens.fMicro
+                font.pixelSize: 18
+                lineHeight: 1.25
                 wrapMode: Text.WordWrap
+            }
+            Row {
+                topPadding: 12
+                spacing: Tokens.s3
+                ActionBtn { primary: true; big: true; text: I18n.tr("Start"); onClicked: root.hello = false }
+                ActionBtn { big: true; text: I18n.tr("Try Toren Linux"); onClicked: Qt.quit() }
+            }
+        }
+    }
+
+    // ── the questions ───────────────────────────────────────────────────────
+    Item {
+        anchors.fill: parent
+        opacity: root.hello ? 0 : 1
+        visible: opacity > 0
+        enabled: !root.hello
+        Behavior on opacity { NumberAnimation { duration: 300 } }
+
+        // Progress along the top
+        Row {
+            id: bars
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 28 }
+            spacing: 8
+            Repeater {
+                model: root.steps.length
+                Rectangle {
+                    required property int index
+                    width: (bars.width - bars.spacing * (root.steps.length - 1)) / root.steps.length
+                    height: 5
+                    radius: 3
+                    color: index <= root.step ? Tokens.sun : root.glassLit
+                    Behavior on color { ColorAnimation { duration: 240 } }
+                }
             }
         }
 
-        // Right main pane
         Item {
-            width: parent.width - 248
-            height: parent.height
+            id: questions
+            visible: root.step < root.installStep
+            anchors { left: parent.left; right: parent.right; top: bars.bottom; bottom: footerBar.top; leftMargin: 32; rightMargin: 24; topMargin: 24 }
 
-            // Header
+            // What this step is
             Column {
-                id: pageHead
-                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                anchors.margins: Tokens.s6
-                spacing: Tokens.s1
-
-                Text {
-                    text: root.steps[root.step].title
-                    color: Tokens.ink
-                    font.family: Tokens.display
-                    font.pixelSize: Tokens.fTitle
-                }
+                id: words
+                width: parent.width * 0.31
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 14
+                Eyebrow { number: "0" + (root.step + 1) }
+                Title { width: parent.width; text: root.steps[root.step].title; font.pixelSize: root.width >= 1000 ? 48 : 36 }
                 Text {
                     width: parent.width
                     text: root.steps[root.step].desc
-                    color: Tokens.inkMuted
+                    color: Tokens.inkDim
                     font.family: Tokens.ui
-                    font.pixelSize: Tokens.fBody
+                    font.pixelSize: 16
+                    lineHeight: 1.25
                     wrapMode: Text.WordWrap
                 }
             }
 
-            // Content body
             Flickable {
                 id: bodyFlick
-                anchors.left: parent.left; anchors.right: parent.right
-                anchors.top: pageHead.bottom; anchors.bottom: footerBar.top
-                anchors.margins: Tokens.s6
+                anchors { left: words.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 32 }
                 contentWidth: width
-                contentHeight: stepContent.implicitHeight + Tokens.s4
+                contentHeight: Math.max(height, stepContent.implicitHeight + 8)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {
+                    id: bar
+                    policy: bodyFlick.contentHeight > bodyFlick.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    contentItem: Rectangle { implicitWidth: 5; radius: 3; color: Qt.alpha(Tokens.ink, bar.pressed ? 0.6 : 0.3) }
+                }
+                Connections {
+                    target: root
+                    function onStepChanged() { bodyFlick.contentY = 0; arrive.restart(); }
+                }
 
                 Column {
                     id: stepContent
-                    width: bodyFlick.width
+                    width: bodyFlick.width - 16
+                    // Short pages sit in the middle, like the words beside them
+                    y: Math.max(0, (bodyFlick.height - implicitHeight) / 2)
                     spacing: Tokens.s5
+                    transform: Translate { id: slide }
+                    ParallelAnimation {
+                        id: arrive
+                        NumberAnimation { target: stepContent; property: "opacity"; from: 0; to: 1; duration: 320 }
+                        NumberAnimation { target: slide; property: "y"; from: 28; to: 0; duration: 420; easing.type: Easing.OutCubic }
+                    }
 
                     // ── STEP 0: REGION ─────────────────────────────────────
                     Column {
@@ -701,10 +724,9 @@ Rectangle {
                         spacing: Tokens.s4
                         visible: root.step === 0
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("NETWORK"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("NETWORK")
                             Text {
                                 width: parent.width
                                 wrapMode: Text.WordWrap
@@ -757,10 +779,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("LANGUAGE & LOCALE"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("LANGUAGE & LOCALE")
                             Flow {
                                 width: parent.width
                                 spacing: Tokens.s2
@@ -768,7 +789,7 @@ Rectangle {
                                     model: root.locales
                                     delegate: ChoiceChip {
                                         required property var modelData
-                                        text: modelData.label + " (" + modelData.code + ")"
+                                        text: modelData.label
                                         selected: root.locale === modelData.code
                                         onClicked: root.locale = modelData.code
                                     }
@@ -776,10 +797,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("KEYBOARD LAYOUT"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("KEYBOARD LAYOUT")
                             Flow {
                                 width: parent.width
                                 spacing: Tokens.s2
@@ -802,17 +822,16 @@ Rectangle {
                         spacing: Tokens.s4
                         visible: root.step === 1
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("WORLD MAP"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("WORLD MAP")
                             Rectangle {
                                 width: parent.width
                                 height: Math.min(360, Math.max(270, Math.round((parent.width - Tokens.s4 * 2) / 2) + 86))
-                                radius: Tokens.radius
-                                color: Tokens.tint5
+                                radius: 16
+                                color: root.glass
                                 border.width: Tokens.border
-                                border.color: Tokens.line
+                                border.color: root.edge
 
                                 HubUi.TimezoneMapView {
                                     id: tzMapInline
@@ -828,10 +847,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("TIMEZONE"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("TIMEZONE")
                             Row {
                                 spacing: Tokens.s3
                                 Text {
@@ -862,10 +880,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("TIME FORMAT"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("TIME FORMAT")
                             Flow {
                                 width: parent.width
                                 spacing: Tokens.s2
@@ -881,10 +898,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("DATE FORMAT"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("DATE FORMAT")
                             Flow {
                                 width: parent.width
                                 spacing: Tokens.s2
@@ -947,11 +963,11 @@ Rectangle {
                                     required property var modelData
                                     readonly property bool sel: root.selectedDisk === modelData.path
                                     width: parent.width
-                                    height: 54
-                                    radius: Tokens.radius
-                                    color: sel ? Tokens.tint10 : Tokens.tint5
-                                    border.width: sel ? 2 : Tokens.border
-                                    border.color: sel ? Tokens.ink : Tokens.line
+                                    height: 66
+                                    radius: 16
+                                    color: sel ? Qt.alpha(Tokens.sun, 0.16) : root.glass
+                                    border.width: sel ? 2 : 1
+                                    border.color: sel ? Tokens.sun : root.edge
 
                                     Row {
                                         anchors.fill: parent
@@ -964,11 +980,11 @@ Rectangle {
                                             anchors.verticalCenter: parent.verticalCenter
                                             spacing: 2
                                             Text {
-                                                text: modelData.path + (modelData.model ? ("  \u00b7  " + modelData.model) : "")
-                                                color: Tokens.ink; font.family: Tokens.mono; font.pixelSize: Tokens.fSmall; font.weight: Font.Medium
+                                                text: modelData.model || modelData.path
+                                                color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: 16; font.weight: Font.DemiBold
                                             }
                                             Text {
-                                                text: modelData.tran ? modelData.tran : I18n.tr("Local disk")
+                                                text: modelData.path + "  \u00b7  " + (modelData.tran ? modelData.tran : I18n.tr("Local disk"))
                                                 color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
                                             }
                                         }
@@ -977,7 +993,7 @@ Rectangle {
                                             id: sizeLbl
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: modelData.sizeText
-                                            color: Tokens.ink; font.family: Tokens.mono; font.pixelSize: Tokens.fSmall
+                                            color: sel ? Tokens.sun : Tokens.ink; font.family: Tokens.ui; font.pixelSize: 20; font.weight: Font.Bold
                                         }
                                     }
 
@@ -990,23 +1006,25 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("INSTALLATION TYPE"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("INSTALLATION TYPE")
                             Row {
                                 width: parent.width
-                                spacing: Tokens.s2
-                                ChoiceChip {
+                                spacing: Tokens.s3
+                                ChoiceTile {
+                                    width: (parent.width - Tokens.s3) / 2
                                     text: I18n.tr("Erase disk and install Toren")
+                                    line: I18n.tr("Everything on the drive is removed.")
                                     selected: root.installMode === "wipe"
                                     onClicked: root.installMode = "wipe"
                                 }
-                                ChoiceChip {
+                                ChoiceTile {
+                                    width: (parent.width - Tokens.s3) / 2
                                     text: I18n.tr("Install alongside existing OS")
+                                    line: I18n.tr("Keep what is there and choose at every start.")
                                     selected: root.installMode === "alongside"
                                     enabled: root.isUefi
-                                    opacity: enabled ? 1 : 0.4
                                     onClicked: root.installMode = "alongside"
                                 }
                             }
@@ -1020,12 +1038,10 @@ Rectangle {
                         }
 
                         // ── Alongside: what is on the disk, and where Toren goes ──
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
                             visible: root.installMode === "alongside" && root.selectedDisk !== ""
-
-                            Text { text: I18n.tr("FOUND ON THIS DISK"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("FOUND ON THIS DISK")
                             Text {
                                 width: parent.width
                                 wrapMode: Text.WordWrap
@@ -1130,7 +1146,7 @@ Rectangle {
                                         radius: 3
                                         color: Tokens.tint10
                                         border.width: 1
-                                        border.color: Tokens.line
+                                        border.color: root.edge
 
                                         Rectangle {
                                             width: shrinkSlider.visualPosition * parent.width
@@ -1185,11 +1201,11 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("FILESYSTEM & ENCRYPTION"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
-                            Row {
+                            label: I18n.tr("FILESYSTEM & ENCRYPTION")
+                            Flow {
+                                width: parent.width
                                 spacing: Tokens.s2
                                 ChoiceChip { text: "Btrfs (Recommended)"; selected: root.filesystem === "btrfs"; onClicked: root.filesystem = "btrfs" }
                                 ChoiceChip { text: "ext4"; selected: root.filesystem === "ext4"; onClicked: root.filesystem = "ext4" }
@@ -1201,9 +1217,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
+                            label: I18n.tr("ENCRYPTION PASSPHRASE")
                             visible: root.encrypt
                             FieldBox {
                                 width: parent.width
@@ -1238,10 +1254,9 @@ Rectangle {
                         spacing: Tokens.s4
                         visible: root.step === 3
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("USERNAME"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("USERNAME")
                             FieldBox {
                                 width: parent.width
                                 placeholderText: "toren"
@@ -1250,10 +1265,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("COMPUTER NAME (HOSTNAME)"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("COMPUTER NAME (HOSTNAME)")
                             FieldBox {
                                 width: parent.width
                                 placeholderText: "toren"
@@ -1262,10 +1276,9 @@ Rectangle {
                             }
                         }
 
-                        Column {
+                        Card {
                             width: parent.width
-                            spacing: Tokens.s2
-                            Text { text: I18n.tr("PASSWORD"); color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.letterSpacing: Tokens.trackLabel }
+                            label: I18n.tr("PASSWORD")
                             FieldBox {
                                 width: parent.width
                                 echoMode: TextInput.Password
@@ -1297,10 +1310,10 @@ Rectangle {
                         Rectangle {
                             width: parent.width
                             height: summaryCol.implicitHeight + Tokens.s5 * 2
-                            radius: Tokens.radius
-                            color: Tokens.tint5
+                            radius: 16
+                            color: root.glass
                             border.width: Tokens.border
-                            border.color: Tokens.line
+                            border.color: root.edge
 
                             Column {
                                 id: summaryCol
@@ -1311,7 +1324,7 @@ Rectangle {
                                 SummaryRow { label: I18n.tr("Locale / Keyboard"); value: root.locale + "  \u00b7  " + root.keymap }
                                 SummaryRow { label: I18n.tr("Timezone"); value: root.timezone }
                                 SummaryRow { label: I18n.tr("Time & Date Format"); value: root.formatLabel(root.timeFormats, root.timeFormat) + "  \u00b7  " + root.formatLabel(root.dateFormats, root.dateFormat) }
-                                SummaryRow { label: I18n.tr("Target Drive"); value: root.selectedDisk }
+                                SummaryRow { label: I18n.tr("Target Drive"); value: root.selectedDiskText }
                                 SummaryRow { label: I18n.tr("Mode"); value: root.installMode === "wipe" ? I18n.tr("Erase disk & clean install") : I18n.tr("Install alongside existing OS") }
                                 SummaryRow {
                                     visible: root.installMode === "alongside" && root.shrinkInfo !== null
@@ -1332,7 +1345,7 @@ Rectangle {
                             visible: root.installMode === "wipe"
                             width: parent.width
                             height: warnText.implicitHeight + Tokens.s4 * 2
-                            radius: Tokens.radius
+                            radius: 16
                             color: Qt.rgba(Tokens.alert.r, Tokens.alert.g, Tokens.alert.b, 0.12)
                             border.width: Tokens.border
                             border.color: Qt.rgba(Tokens.alert.r, Tokens.alert.g, Tokens.alert.b, 0.45)
@@ -1341,7 +1354,7 @@ Rectangle {
                                 id: warnText
                                 anchors.fill: parent
                                 anchors.margins: Tokens.s4
-                                text: I18n.tr("Warning: All existing partitions and data on %1 will be permanently erased.").arg(root.selectedDisk)
+                                text: I18n.tr("Warning: All existing partitions and data on %1 will be permanently erased.").arg(root.selectedDiskText)
                                 color: Tokens.ink
                                 font.family: Tokens.ui
                                 font.pixelSize: Tokens.fSmall
@@ -1349,150 +1362,152 @@ Rectangle {
                             }
                         }
                     }
+                }
+            }
+        }
 
-                    // ── STEP 5: INSTALLING ─────────────────────────────────
-                    Column {
-                        width: parent.width
-                        spacing: Tokens.s4
-                        visible: root.step === 5
+        // ── STEP 5: INSTALLING ──────────────────────────────────────────────
+        // The mask fills as the system is written.
+        Item {
+            id: working
+            visible: root.step === root.installStep
+            anchors { left: parent.left; right: parent.right; top: bars.bottom; bottom: footerBar.top; leftMargin: 40; rightMargin: 28; topMargin: 20 }
+            readonly property bool failed: root.installDone && !root.installOk
+            readonly property bool logShown: root.showLog || failed
 
-                        Item {
-                            width: parent.width
-                            height: statusText.implicitHeight
+            Mask {
+                visible: !working.logShown
+                width: root.width * 0.52
+                height: width
+                x: root.width * 0.765 - width / 2 - 40
+                y: root.height / 2 - height * 0.500 - working.y + 8
+                level: root.installProgress / 100
+            }
 
-                            Text {
-                                id: statusText
-                                anchors.left: parent.left
-                                anchors.right: timerText.left
-                                anchors.rightMargin: Tokens.s3
-                                text: root.installStatus
-                                color: Tokens.ink
-                                font.family: Tokens.ui
-                                font.pixelSize: Tokens.fBody
-                                font.weight: Font.Medium
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                id: timerText
-                                anchors.right: parent.right
-                                anchors.verticalCenter: statusText.verticalCenter
-                                text: root.formatDuration(root.installElapsedSec)
-                                color: Tokens.ink
-                                font.family: Tokens.mono
-                                font.pixelSize: Tokens.fBody
-                                font.weight: Font.Medium
-                            }
-                        }
-
-                        Rectangle {
-                            width: parent.width
-                            height: 8
-                            radius: 4
-                            color: Tokens.tint10
-
-                            Rectangle {
-                                width: parent.width * (root.installProgress / 100)
-                                height: parent.height
-                                radius: 4
-                                color: root.installDone && !root.installOk ? Tokens.alert : Tokens.ink
-                                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                            }
-                        }
-
-                        Rectangle {
-                            width: parent.width
-                            height: 290
-                            radius: Tokens.radius
-                            color: Tokens.tint5
-                            border.width: Tokens.border
-                            border.color: Tokens.line
-
-                            ScrollView {
-                                anchors.fill: parent
-                                anchors.margins: Tokens.s3
-                                clip: true
-                                TextArea {
-                                    readOnly: true
-                                    text: root.installLog
-                                    color: Tokens.inkMuted
-                                    font.family: Tokens.mono
-                                    font.pixelSize: 11
-                                    wrapMode: TextArea.WrapAnywhere
-                                    background: null
-                                }
-                            }
-                        }
-                    }
+            Column {
+                width: parent.width * (working.logShown ? 0.36 : 0.5)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 14
+                Eyebrow { number: "06" }
+                Title {
+                    width: parent.width
+                    text: working.failed ? I18n.tr("That did not work")
+                        : (root.installOk ? I18n.tr("Toren is ready") : root.installProgress + "%")
+                    font.pixelSize: root.installDone ? (working.logShown ? 48 : 80) : 132
+                    font.letterSpacing: root.installDone ? -3 : -7
+                }
+                Text {
+                    width: parent.width
+                    text: root.installStatus
+                    color: working.failed ? Tokens.alert : Tokens.ink
+                    font.family: Tokens.ui
+                    font.pixelSize: 19
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    width: parent.width
+                    text: root.installOk ? I18n.tr("It took %1. Take the USB stick out, then restart.").arg(root.formatDuration(root.installElapsedSec))
+                        : (working.failed ? I18n.tr("The details beside this say why. You can go back and try again.")
+                        : root.formatDuration(root.installElapsedSec) + "   \u00b7   " + I18n.tr("Keep the computer plugged in."))
+                    color: Tokens.inkDim
+                    font.family: Tokens.ui
+                    font.pixelSize: 16
+                    wrapMode: Text.WordWrap
+                }
+                ActionBtn {
+                    visible: !working.failed
+                    text: root.showLog ? I18n.tr("Hide details") : I18n.tr("Show details")
+                    onClicked: root.showLog = !root.showLog
                 }
             }
 
-            // Bottom action bar
             Rectangle {
-                id: footerBar
-                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 68
-                color: Tokens.paper
-
-                Rectangle {
-                    anchors.top: parent.top
-                    width: parent.width
-                    height: Tokens.border
-                    color: Tokens.line
+                visible: working.logShown
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                width: parent.width * 0.6
+                radius: 20
+                color: Qt.alpha(Tokens.paper, 0.8)
+                border.width: 1
+                border.color: root.edge
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    clip: true
+                    TextArea {
+                        readOnly: true
+                        text: root.installLog
+                        color: Tokens.inkMuted
+                        font.family: Tokens.mono
+                        font.pixelSize: 12
+                        wrapMode: TextArea.WrapAnywhere
+                        background: null
+                        // Keep the newest line in view
+                        onTextChanged: cursorPosition = length
+                    }
                 }
+            }
+        }
 
-                ActionBtn {
-                    anchors.left: parent.left
+        // ── bottom row ──────────────────────────────────────────────────────
+        Item {
+            id: footerBar
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 32; rightMargin: 32; bottomMargin: 10 }
+            height: 72
+
+            Row {
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                spacing: Tokens.s4
+                visible: root.step < root.installStep
+                ActionBtn { text: I18n.tr("Try Toren Linux"); onClicked: Qt.quit() }
+                Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Tokens.s6
+                    visible: root.width >= 1000
+                    text: I18n.tr("Nothing is written to your drive until you click Install Now.")
+                    color: Tokens.inkMuted
+                    font.family: Tokens.ui
+                    font.pixelSize: Tokens.fSmall
+                }
+            }
+            Row {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: Tokens.s3
+                ActionBtn {
                     visible: root.step < root.installStep
-                    text: I18n.tr("Try Toren Linux")
+                    text: I18n.tr("Back")
+                    onClicked: { if (root.step > 0) root.step -= 1; else root.hello = true; }
+                }
+                ActionBtn {
+                    visible: root.step < root.reviewStep
+                    primary: true
+                    enabled: root.canAdvance
+                    text: I18n.tr("Continue")
+                    onClicked: root.step += 1
+                }
+                ActionBtn {
+                    visible: root.step === root.reviewStep
+                    primary: true
+                    enabled: root.canAdvance
+                    text: I18n.tr("Install Now")
+                    onClicked: root.startInstall()
+                }
+                ActionBtn {
+                    visible: root.step === root.installStep && root.installDone && !root.installOk
+                    text: I18n.tr("Back to Review")
+                    onClicked: root.step = root.reviewStep
+                }
+                ActionBtn {
+                    visible: root.step === root.installStep && root.installDone && root.installOk
+                    text: I18n.tr("Continue Testing")
                     onClicked: Qt.quit()
                 }
-
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.rightMargin: Tokens.s6
-                    spacing: Tokens.s3
-
-                    ActionBtn {
-                        visible: root.step > 0 && root.step < root.installStep
-                        text: I18n.tr("Back")
-                        onClicked: root.step -= 1
-                    }
-                    ActionBtn {
-                        visible: root.step < root.reviewStep
-                        primary: true
-                        enabled: root.canAdvance
-                        text: I18n.tr("Continue")
-                        onClicked: root.step += 1
-                    }
-                    ActionBtn {
-                        visible: root.step === root.reviewStep
-                        primary: true
-                        enabled: root.canAdvance
-                        text: I18n.tr("Install Now")
-                        onClicked: root.startInstall()
-                    }
-                    ActionBtn {
-                        visible: root.step === root.installStep && root.installDone && !root.installOk
-                        text: I18n.tr("Back to Review")
-                        onClicked: root.step = root.reviewStep
-                    }
-                    ActionBtn {
-                        visible: root.step === root.installStep && root.installDone && root.installOk
-                        text: I18n.tr("Continue Testing")
-                        onClicked: Qt.quit()
-                    }
-                    ActionBtn {
-                        visible: root.step === root.installStep && root.installDone && root.installOk
-                        primary: true
-                        text: I18n.tr("Reboot Now")
-                        onClicked: {
-                            rebootProc.running = false;
-                            rebootProc.running = true;
-                        }
+                ActionBtn {
+                    visible: root.step === root.installStep && root.installDone && root.installOk
+                    primary: true
+                    text: I18n.tr("Reboot Now")
+                    onClicked: {
+                        rebootProc.running = false;
+                        rebootProc.running = true;
                     }
                 }
             }
@@ -1500,85 +1515,222 @@ Rectangle {
     }
 
     // ── local reusable controls ─────────────────────────────────────────────
-    component ChoiceChip: Rectangle {
-        id: chip
-        property string text: ""
-        property bool selected: false
+    // Toren's mask, filled from the chin up to `level`.
+    component Mask: Item {
+        id: mask
+        property real level: 1
+        // Where the drawing starts and ends inside the logo's empty border
+        readonly property real from: 0.092
+        readonly property real to: 0.908
+        property real filled: level
+        Behavior on filled { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
+
+        Image {
+            id: shape
+            anchors.fill: parent
+            source: Qt.resolvedUrl("../assets/toren-logo.svg")
+            sourceSize: Qt.size(1000, 1000)
+            fillMode: Image.PreserveAspectFit
+            visible: false
+            layer.enabled: true
+        }
+        Rectangle {
+            id: paint
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+            gradient: Gradient {
+                GradientStop { position: 0.15; color: Tokens.ink }
+                GradientStop { position: 0.5; color: Tokens.sun }
+                GradientStop { position: 0.95; color: Qt.alpha(Tokens.sun, 0.4) }
+            }
+        }
+        // Kept as a picture, so filling only moves an edge
+        Item {
+            id: glow
+            anchors.fill: parent
+            layer.enabled: true
+            opacity: 0.15 + 0.35 * mask.filled
+            MultiEffect {
+                anchors.fill: parent
+                source: shape
+                autoPaddingEnabled: false
+                colorization: 1
+                colorizationColor: Tokens.sun
+                blurEnabled: true
+                blur: 1
+                blurMax: 64
+                blurMultiplier: 1.4
+            }
+        }
+        MultiEffect {
+            anchors.fill: parent
+            source: paint
+            maskEnabled: true
+            maskSource: shape
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1
+            opacity: 0.16
+        }
+        Item {
+            readonly property real edgeY: mask.height * (mask.to - (mask.to - mask.from) * mask.filled)
+            y: edgeY
+            width: parent.width
+            height: parent.height - edgeY
+            clip: true
+            MultiEffect {
+                y: -parent.edgeY
+                width: mask.width
+                height: mask.height
+                source: paint
+                maskEnabled: true
+                maskSource: shape
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
+            }
+        }
+    }
+
+    component Title: Text {
+        color: Tokens.ink
+        font.family: Tokens.ui
+        font.weight: Font.Black
+        font.letterSpacing: -2
+        lineHeight: 0.92
+        wrapMode: Text.WordWrap
+    }
+
+    component Eyebrow: Row {
+        property string number: ""
+        spacing: 14
+        Text { anchors.verticalCenter: parent.verticalCenter; text: parent.number; color: Tokens.sun; font.family: Tokens.mono; font.pixelSize: 15; font.weight: Font.Bold }
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 54; height: 2; color: Tokens.sun }
+        Text { anchors.verticalCenter: parent.verticalCenter; text: "TOREN"; color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 5 }
+    }
+
+    // A glass pane with a small heading
+    component Card: Rectangle {
+        id: card
+        property string label: ""
+        default property alias content: cardBody.data
+        implicitHeight: cardBody.implicitHeight + 36
+        radius: 20
+        color: root.glass
+        border.width: 1
+        border.color: root.edge
+        Column {
+            id: cardBody
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+            spacing: Tokens.s3
+            Text { text: card.label; color: Tokens.sun; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro; font.weight: Font.Bold; font.letterSpacing: Tokens.trackLabel }
+        }
+    }
+
+    // Anything that can be pressed, with the mouse or the keyboard
+    component Press: Rectangle {
+        id: press
         signal clicked()
+        property string text: ""
+        readonly property bool hovered: pressMa.containsMouse
+        activeFocusOnTab: enabled
+        opacity: enabled ? 1 : 0.4
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: if (enabled) clicked()
+        Keys.onSpacePressed: clicked()
+        Keys.onReturnPressed: clicked()
+        Behavior on color { ColorAnimation { duration: 140 } }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -3
+            visible: press.activeFocus
+            radius: press.radius + 3
+            color: "transparent"
+            border.width: 2
+            border.color: Tokens.ink
+        }
+        MouseArea {
+            id: pressMa
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: press.clicked()
+        }
+    }
 
-        implicitWidth: chipLbl.implicitWidth + 24
-        implicitHeight: 34
-        radius: Tokens.radius
-        color: selected ? Tokens.ink : (chipMa.containsMouse ? Tokens.tint10 : Tokens.tint5)
-        border.width: Tokens.border
-        border.color: selected ? Tokens.ink : Tokens.line
-
+    component ChoiceChip: Press {
+        id: chip
+        property bool selected: false
+        implicitWidth: chipLbl.implicitWidth + 28
+        implicitHeight: 36
+        radius: 18
+        color: selected ? Tokens.sun : (hovered ? root.glassLit : root.glass)
+        border.width: 1
+        border.color: selected ? Tokens.sun : root.edge
         Text {
             id: chipLbl
             anchors.centerIn: parent
             text: chip.text
-            color: chip.selected ? Tokens.paper : Tokens.ink
+            color: chip.selected ? Tokens.inkOnSun : Tokens.ink
             font.family: Tokens.ui
             font.pixelSize: Tokens.fSmall
-            font.weight: chip.selected ? Font.Medium : Font.Normal
-        }
-
-        MouseArea {
-            id: chipMa
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: chip.clicked()
+            font.weight: chip.selected ? Font.DemiBold : Font.Normal
         }
     }
 
-    component ActionBtn: Rectangle {
+    component ChoiceTile: Press {
+        id: tile
+        property string line: ""
+        property bool selected: false
+        implicitHeight: tileText.implicitHeight + 32
+        radius: 16
+        color: selected ? Qt.alpha(Tokens.sun, 0.16) : (hovered ? root.glassLit : root.glass)
+        border.width: selected ? 2 : 1
+        border.color: selected ? Tokens.sun : root.edge
+        Column {
+            id: tileText
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 16 }
+            spacing: 4
+            Text { width: parent.width; text: tile.text; color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: 16; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
+            Text { width: parent.width; text: tile.line; color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall; wrapMode: Text.WordWrap }
+        }
+    }
+
+    component ActionBtn: Press {
         id: abtn
-        property string text: ""
         property bool primary: false
-        signal clicked()
-
-        implicitWidth: abtnLbl.implicitWidth + 28
-        implicitHeight: 36
-        radius: Tokens.radius
-        opacity: enabled ? 1.0 : 0.45
-        color: primary ? Tokens.ink : (abtnMa.containsMouse ? Tokens.tint10 : Tokens.tint5)
-        border.width: Tokens.border
-        border.color: primary ? Tokens.ink : Tokens.line
-
+        property bool big: false
+        implicitWidth: abtnLbl.implicitWidth + (big ? 56 : 36)
+        implicitHeight: big ? 54 : 42
+        radius: height / 2
+        color: primary ? (hovered ? Qt.lighter(Tokens.sun, 1.08) : Tokens.sun) : (hovered ? root.glassLit : root.glass)
+        border.width: 1
+        border.color: primary ? Tokens.sun : root.edge
         Text {
             id: abtnLbl
             anchors.centerIn: parent
             text: abtn.text
-            color: abtn.primary ? Tokens.paper : Tokens.ink
+            color: abtn.primary ? Tokens.inkOnSun : Tokens.ink
             font.family: Tokens.ui
-            font.pixelSize: Tokens.fSmall
-            font.weight: Font.Medium
-        }
-
-        MouseArea {
-            id: abtnMa
-            anchors.fill: parent
-            enabled: abtn.enabled
-            hoverEnabled: true
-            cursorShape: abtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: abtn.clicked()
+            font.pixelSize: abtn.big ? 18 : 15
+            font.weight: Font.DemiBold
         }
     }
 
     component FieldBox: TextField {
+        id: field
         color: Tokens.ink
         placeholderTextColor: Tokens.inkFaint
         font.family: Tokens.ui
-        font.pixelSize: Tokens.fSmall
-        leftPadding: 12
-        rightPadding: 12
-        implicitHeight: 38
+        font.pixelSize: 15
+        leftPadding: 16
+        rightPadding: 16
+        implicitHeight: 46
         background: Rectangle {
-            radius: Tokens.radius
-            color: Tokens.tint5
-            border.width: activeFocus ? 2 : Tokens.border
-            border.color: activeFocus ? Tokens.ink : Tokens.line
+            radius: 14
+            color: Qt.alpha(Tokens.paper, 0.45)
+            border.width: field.activeFocus ? 2 : 1
+            border.color: field.activeFocus ? Tokens.sun : root.edge
         }
     }
 

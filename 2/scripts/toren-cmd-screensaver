@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Toren monochrome screensaver.
+# A fullscreen Quickshell curtain. Any key or click dismisses it.
+#
+# Ghostty 1.1.3 segfaults in GTK when the surface it opened for this curtain
+# closes. The crash reporter then announces that Ghostty crashed. Draw the
+# curtain with Quickshell instead; dismissing it is a normal exit.
+set -euo pipefail
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+root="${TOREN_SHELL_DIR:-$(dirname "$here")}"
+if [[ ! -f $root/screensaver.qml ]]; then
+	root=/usr/share/toren/shell
+fi
+entry="$root/screensaver.qml"
+qs="${TOREN_QUICKSHELL:-quickshell}"
+runtime="${XDG_RUNTIME_DIR:-/tmp}"
+
+if ! command -v "$qs" >/dev/null 2>&1; then
+	echo "toren-cmd-screensaver: $qs is not installed." >&2
+	exit 0
+fi
+if [[ ! -f $entry ]]; then
+	echo "toren-cmd-screensaver: missing $entry" >&2
+	exit 0
+fi
+
+# A caller outside the session (a service that imported the environment late)
+# still has the compositor socket in the runtime directory.
+if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
+	for sock in "$runtime"/wayland-*; do
+		if [[ -S $sock ]]; then
+			export WAYLAND_DISPLAY="${sock##*/}"
+			break
+		fi
+	done
+fi
+
+gfx=/usr/share/toren/session/toren-graphics-env
+if [[ -r $gfx ]]; then
+	# shellcheck source=/dev/null
+	. "$gfx"
+fi
+
+# flock -E 0: a second idle tick or Super+F12 while the curtain is up exits
+# quietly instead of stacking another one. flock itself waits and holds the
+# lock; -o keeps that descriptor out of Quickshell.
+exec flock -n -E 0 -o "$runtime/toren-screensaver.lock" "$qs" -p "$entry"

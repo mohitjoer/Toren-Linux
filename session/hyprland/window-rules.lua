@@ -76,7 +76,7 @@ hl.window_rule({
 hl.window_rule({
     match = { title = "^(Toren Linux Installer)$" },
     float = true,
-    size = "960 680",
+    size = "1140 720",
     center = true,
 })
 hl.window_rule({

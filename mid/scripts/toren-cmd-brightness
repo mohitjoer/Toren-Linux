@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Brightness for the keys, the daemon and the sliders.
+#
+#   toren-cmd-brightness +5    raise 5 points
+#   toren-cmd-brightness -5    lower 5 points
+#   toren-cmd-brightness 40%   go to 40%
+#
+# The write goes through systemd-logind (see `toren brightness --help`). The
+# archive's brightnessctl cannot do it: its sysfs file is group video, the user is
+# not in video, and that build has no logind support of its own. With no internal
+# panel (a desktop), `toren brightness` falls back to the first external DDC/CI
+# monitor, so the same keys work there too.
+exec toren brightness set "${1:?usage: toren-cmd-brightness <+N|-N|N%>}"
