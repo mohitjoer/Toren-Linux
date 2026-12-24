@@ -29,6 +29,10 @@ Item { // Wrapper
     readonly property real tileHeight: 90
     property int gridSelectedIndex: 0
 
+    // The rows of the list below. The list only gets them while it shows: each
+    // row costs megabytes, and apps are shown in the grid instead.
+    property var listResults: []
+
     readonly property bool isAppGridMode: {
         if (searchBar.searchPrefixType !== SearchBar.SearchPrefixType.DefaultSearch
             && searchBar.searchPrefixType !== SearchBar.SearchPrefixType.App)
@@ -95,7 +99,7 @@ Item { // Wrapper
     implicitHeight: searchWidgetContent.implicitHeight + Appearance.sizes.elevationMargin * 2
 
     Component.onCompleted: {
-        resultModel.values = LauncherSearch.results ?? [];
+        root.listResults = LauncherSearch.results ?? [];
     }
 
     function focusFirstItem() {
@@ -115,7 +119,7 @@ Item { // Wrapper
         searchBar.searchInput.selectAll();
         LauncherSearch.query = "";
         searchBar.animateWidth = true;
-        resultModel.values = LauncherSearch.results ?? [];
+        root.listResults = LauncherSearch.results ?? [];
         appResults.currentIndex = 0;
         appResults.contentY = 0;
         appResults.positionViewAtBeginning();
@@ -512,7 +516,7 @@ Item { // Wrapper
                     id: debounceTimer
                     interval: root.typingDebounceInterval
                     onTriggered: {
-                        resultModel.values = LauncherSearch.results ?? [];
+                        root.listResults = LauncherSearch.results ?? [];
                     }
                 }
 
@@ -520,12 +524,12 @@ Item { // Wrapper
                     target: LauncherSearch
                     function onResultsChanged() {
                         if (root.searchingText === "") {
-                            resultModel.values = LauncherSearch.results ?? [];
+                            root.listResults = LauncherSearch.results ?? [];
                             appResults.currentIndex = 0;
                             appResults.contentY = 0;
                             appResults.positionViewAtBeginning();
                         } else {
-                            resultModel.values = (LauncherSearch.results ?? []).slice(0, root.typingResultLimit);
+                            root.listResults = (LauncherSearch.results ?? []).slice(0, root.typingResultLimit);
                             debounceTimer.restart();
                         }
                         root.focusFirstItem();
@@ -535,6 +539,7 @@ Item { // Wrapper
                 model: ScriptModel {
                     id: resultModel
                     objectProp: "key"
+                    values: GlobalStates.overviewOpen && !root.isAppGridMode ? root.listResults : []
                 }
 
                 delegate: SearchItem {
