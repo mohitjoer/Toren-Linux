@@ -5209,7 +5209,6 @@
   "Open the KDE Connect app on the phone, on the same Wi-Fi as this computer.": "Open the KDE Connect app on the phone, on the same Wi-Fi as this computer.",
   "Pair the phone's Bluetooth under Connections, then turn on Bluetooth in the app's settings.": "Pair the phone's Bluetooth under Connections, then turn on Bluetooth in the app's settings.",
   "Connect to phones": "Connect to phones",
-  "When this is off, phones cannot find this computer.": "When this is off, phones cannot find this computer.",
   "Toren Connect is not installed. Update Toren, then open this page again.": "Toren Connect is not installed. Update Toren, then open this page again.",
   "The firewall keeps phones out": "The firewall keeps phones out",
   "Let in phones on your own network. Without this only Bluetooth works.": "Let in phones on your own network. Without this only Bluetooth works.",
@@ -5437,7 +5436,8 @@
   "Scan this with the phone's camera and install the app. This computer made it for itself: it works with one phone, and with no other computer. Both have to be on the same Wi-Fi. Use one you trust.": "Scan this with the phone's camera and install the app. This computer made it for itself: it works with one phone, and with no other computer. Both have to be on the same Wi-Fi. Use one you trust.",
   "The app could not be made: %1": "The app could not be made: %1",
   "The app on it stops working. To connect again it needs a new one from here.": "The app on it stops working. To connect again it needs a new one from here.",
-  "The firewall keeps phones out. Allow them below first.": "The firewall keeps phones out. Allow them below first.",
   "This computer makes an app for one phone. It works with no other computer.": "This computer makes an app for one phone. It works with no other computer.",
-  "Turn on “Connect to phones” below first.": "Turn on “Connect to phones” below first."
+  "The firewall keeps phones out. Allow them above first.": "The firewall keeps phones out. Allow them above first.",
+  "Turn this on to make an app for your phone. When this is off, phones cannot find this computer.": "Turn this on to make an app for your phone. When this is off, phones cannot find this computer.",
+  "Turning this off forgets your phone. To connect again it needs a new app from here.": "Turning this off forgets your phone. To connect again it needs a new app from here."
 }

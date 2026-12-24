@@ -835,7 +835,7 @@ ShellRoot {
     }
 
     // This computer makes an app for one phone, and hands it over while the step
-    // is open. Not shown when it cannot, or with the firewall in the way.
+    // is open. Shown once phones are switched on, and with no firewall in the way.
     component GetApp: Glass {
         id: get
         property var rows: []
@@ -846,7 +846,7 @@ ShellRoot {
 
         Process {
             running: get.page === root.step
-            command: ["sh", "-c", "toren firewall --json 2>/dev/null | jq -e '.on and (any(.services[]; .id == \"kdeconnect\" and .on) | not)' >/dev/null && exit 1; exec toren-connect app --json"]
+            command: ["sh", "-c", "toren firewall --json 2>/dev/null | jq -e '.on and (any(.services[]; .id == \"kdeconnect\" and .on) | not)' >/dev/null && exit 1; until toren-connect list >/dev/null 2>&1; do sleep 1; done; exec toren-connect app --json"]
             stdout: SplitParser {
                 onRead: line => {
                     try {
@@ -1282,8 +1282,19 @@ ShellRoot {
                     title: Translation.tr("Your phone, right here")
                     line: Translation.tr("Toren Connect links your Android phone over Wi-Fi or Bluetooth. Nothing goes through the internet.")
                     side: [
-                        GetApp { },
-                        PillButton { text: Translation.tr("Pair a phone"); icon: "link"; primary: true; onClicked: root.settings("phone") }
+                        GetApp { id: getApp },
+                        PillButton {
+                            text: getApp.here ? Translation.tr("Phone settings") : Translation.tr("Connect to phones")
+                            icon: getApp.here ? "settings" : "link"
+                            primary: !getApp.here
+                            // The same switch as in Settings, which opens when it is not enough.
+                            onClicked: getApp.here ? root.settings("phone") : turnOn.running = true
+                            Process {
+                                id: turnOn
+                                command: ["sh", "-c", "s=${XDG_CONFIG_HOME:-$HOME/.config}/service/toren-connect; command -v toren-connect >/dev/null && [ -d \"$s\" ] && rm -f \"$s/down\" && sv up \"$s\" >/dev/null && ! toren firewall --json 2>/dev/null | jq -e '.on and (any(.services[]; .id == \"kdeconnect\" and .on) | not)' >/dev/null"]
+                                onExited: code => { if (code !== 0) root.settings("phone"); }
+                            }
+                        }
                     ]
                     PhoneScene { Layout.fillWidth: true; Layout.fillHeight: true }
                     GridLayout {

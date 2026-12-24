@@ -80,12 +80,13 @@ Item {
             }
         }
     }
-    // The "down" file is runit's own way to say: do not start this.
+    // The "down" file is runit's own way to say: do not start this. Off also means
+    // that every phone is forgotten, so turning it on again makes a new app.
     Process {
         id: power
         property bool want: false
         command: ["sh", "-c", "s=${XDG_CONFIG_HOME:-$HOME/.config}/service/toren-connect; [ -d \"$s\" ] || { echo 'The phone service is missing. Update Toren, then try again.' >&2; exit 1; }; "
-            + (want ? "rm -f \"$s/down\"; sv up \"$s\"" : "touch \"$s/down\"; sv down \"$s\"") + " >/dev/null"]
+            + (want ? "rm -f \"$s/down\"; sv up \"$s\"" : "touch \"$s/down\"; toren-connect forget; r=$?; sv down \"$s\" && [ $r = 0 ]") + " >/dev/null"]
         stderr: StdioCollector { id: powerErr }
         onExited: code => {
             if (code !== 0) pg.error = powerErr.text.trim() || I18n.tr("That did not work.");
@@ -353,6 +354,43 @@ Item {
                 }
             }
 
+            // ── the service itself ──
+            SettingCard {
+                width: col.width
+                title: I18n.tr("CONNECTION")
+                collapsible: false
+
+                SettingRow {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    label: I18n.tr("Connect to phones")
+                    desc: pg.installed ? (pg.paired.length > 0 ? I18n.tr("Turning this off forgets your phone. To connect again it needs a new app from here.") : I18n.tr("Turn this on to make an app for your phone. When this is off, phones cannot find this computer.")) : I18n.tr("Toren Connect is not installed. Update Toren, then open this page again.")
+                    controlWidth: Tokens.px(60)
+                    Sw {
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        on: pg.on || watch.connected
+                        enabled: pg.installed && !power.running
+                        onToggled: v => { pg.error = ""; power.want = v; power.running = true; }
+                    }
+                }
+                SettingRow {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    divider: true
+                    visible: pg.blocked
+                    height: visible ? implicitHeight : 0
+                    label: I18n.tr("The firewall keeps phones out")
+                    desc: I18n.tr("Let in phones on your own network. Without this only Bluetooth works.")
+                    controlWidth: wallBtn.width
+                    Btn {
+                        id: wallBtn
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("Allow")
+                        primary: true
+                        armed: !task.busy
+                        onAct: task.run(["pkexec", "toren", "firewall", "allow", "kdeconnect"])
+                    }
+                }
+            }
+
             // ── paired phones ──
             Repeater {
                 model: pg.paired
@@ -528,6 +566,7 @@ Item {
             // ── an app that this computer makes, for one phone ──
             SettingCard {
                 id: getApp
+                visible: watch.connected
                 property bool asked: false
                 // not beside the iPhone's code: a camera would find either one
                 readonly property bool shown: (asked || pg.paired.length === 0) && qr.rows.length === 0
@@ -539,8 +578,7 @@ Item {
                     anchors.left: parent.left; anchors.right: parent.right
                     label: I18n.tr("An app of your own")
                     desc: !getApp.shown ? I18n.tr("This computer makes an app for one phone. It works with no other computer.")
-                        : !watch.connected ? I18n.tr("Turn on “Connect to phones” below first.")
-                        : pg.blocked ? I18n.tr("The firewall keeps phones out. Allow them below first.")
+                        : pg.blocked ? I18n.tr("The firewall keeps phones out. Allow them above first.")
                         : share.error !== "" ? I18n.tr("The app could not be made: %1").arg(share.error)
                         : share.rows.length === 0 ? I18n.tr("Making the app…")
                         : I18n.tr("Scan this with the phone's camera and install the app. This computer made it for itself: it works with one phone, and with no other computer. Both have to be on the same Wi-Fi. Use one you trust.")
@@ -598,43 +636,6 @@ Item {
                     visible: qr.rows.length > 0
                     height: visible ? paper.height + Tokens.s5 * 2 : 0
                     Squares { id: paper; anchors.centerIn: parent; rows: qr.rows; room: parent.width - Tokens.s5 * 2 }
-                }
-            }
-
-            // ── the service itself ──
-            SettingCard {
-                width: col.width
-                title: I18n.tr("CONNECTION")
-                collapsible: false
-
-                SettingRow {
-                    anchors.left: parent.left; anchors.right: parent.right
-                    label: I18n.tr("Connect to phones")
-                    desc: pg.installed ? I18n.tr("When this is off, phones cannot find this computer.") : I18n.tr("Toren Connect is not installed. Update Toren, then open this page again.")
-                    controlWidth: Tokens.px(60)
-                    Sw {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        on: pg.on || watch.connected
-                        enabled: pg.installed && !power.running
-                        onToggled: v => { pg.error = ""; power.want = v; power.running = true; }
-                    }
-                }
-                SettingRow {
-                    anchors.left: parent.left; anchors.right: parent.right
-                    divider: true
-                    visible: pg.blocked
-                    height: visible ? implicitHeight : 0
-                    label: I18n.tr("The firewall keeps phones out")
-                    desc: I18n.tr("Let in phones on your own network. Without this only Bluetooth works.")
-                    controlWidth: wallBtn.width
-                    Btn {
-                        id: wallBtn
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.tr("Allow")
-                        primary: true
-                        armed: !task.busy
-                        onAct: task.run(["pkexec", "toren", "firewall", "allow", "kdeconnect"])
-                    }
                 }
             }
         }
