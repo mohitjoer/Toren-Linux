@@ -3,6 +3,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.functions
+import qs.modules.common.widgets
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -25,6 +26,14 @@ Scope {
                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
             }
             sourceComponent: root.lockSurface
+        }
+        // The screensaver, over the lock screen: ending it shows the lock.
+        Loader {
+            active: GlobalStates.screensaverOpen
+            anchors.fill: parent
+            sourceComponent: ScreensaverCurtain {
+                onDismissed: GlobalStates.screensaverOpen = false
+            }
         }
     }
 

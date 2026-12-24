@@ -65,11 +65,18 @@ MouseArea {
 
     // Force focus on entry
     function forceFieldFocus() {
+        if (GlobalStates.screensaverOpen) return; // its curtain has the keyboard
         passwordBox.forceActiveFocus();
     }
     Connections {
         target: context
         function onShouldReFocus() {
+            forceFieldFocus();
+        }
+    }
+    Connections {
+        target: GlobalStates
+        function onScreensaverOpenChanged() {
             forceFieldFocus();
         }
     }

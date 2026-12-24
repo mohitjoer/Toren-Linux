@@ -83,7 +83,11 @@ shipped still.
 reads them and exports `TOREN_IDLE_DIM`, `TOREN_IDLE_BLANK` and `TOREN_IDLE_LOCK`,
 leaving a variable unset for a 0. `hypridle.conf` wraps the dim, lock and
 screen-off listeners in `# hyprlang if VAR`, so an unset variable drops that stage.
-A fourth listener is not gated: at 300 seconds it runs `toren-cmd-screensaver`.
+`idle-screensaver-seconds` gates a fourth listener, which runs `toren-cmd-screensaver`.
+The desktop draws the screensaver: on the lock surface when the screen is locked,
+because no other window can be above it, and in its own window otherwise. While it is
+up, `scripts/screensaver/lights.sh` holds the backlight at 5% and the keyboard light
+off, and puts both back when it ends.
 The dim stage writes `dim` to `$XDG_RUNTIME_DIR/toren-idle`, which the shell's
 idle scrim reads.
 

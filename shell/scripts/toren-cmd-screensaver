@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # Toren monochrome screensaver.
-# A fullscreen Quickshell curtain. Any key or click dismisses it.
+# The running desktop draws it, over the lock screen too, and turns the screen
+# and keyboard lights down while it is up. When no desktop answers, a curtain of
+# its own is drawn instead. Any key or click dismisses either.
 #
 # Ghostty 1.1.3 segfaults in GTK when the surface it opened for this curtain
 # closes. The crash reporter then announces that Ghostty crashed. Draw the
 # curtain with Quickshell instead; dismissing it is a normal exit.
 set -euo pipefail
+
+# Its answer is what counts: the call succeeds for a missing target too.
+if [[ $(toren ipc call screensaver start 2>/dev/null) == *started* ]]; then
+	exit 0
+fi
 
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 root="${TOREN_SHELL_DIR:-$(dirname "$here")}"

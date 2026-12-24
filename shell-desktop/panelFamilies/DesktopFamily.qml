@@ -20,6 +20,7 @@ import qs.modules.ii.polkit
 import qs.modules.ii.regionSelector
 import qs.modules.ii.screenCorners
 import qs.modules.ii.screenTranslator
+import qs.modules.ii.screensaver
 import qs.modules.ii.sessionScreen
 import qs.modules.ii.sidebarRight
 import qs.modules.ii.overlay
@@ -44,6 +45,7 @@ Scope {
     PanelLoader { component: RegionSelector {} }
     PanelLoader { extraCondition: Config.options.appearance.fakeScreenRounding !== 0; component: ScreenCorners {} }
     PanelLoader { component: ScreenTranslator {} }
+    PanelLoader { component: Screensaver {} }
     PanelLoader { component: SessionScreen {} }
     PanelLoader { component: SidebarRight {} }
     PanelLoader { extraCondition: Config.options.bar.vertical; component: VerticalBar {} }
