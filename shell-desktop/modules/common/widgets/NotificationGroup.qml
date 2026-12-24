@@ -129,12 +129,12 @@ MouseArea { // Notification group area
         id: background
         anchors.left: parent.left
         width: parent.width
-        color: popup ? Appearance.colors.colLayer0Base : "transparent"
+        color: popup ? Appearance.colors.colLayer0Base : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.95)
         // A pop-up is a solid rounded card with a thin edge, like the quick
-        // settings panel; in that panel a group is only a thin outline. A
+        // settings panel; in that panel a group is a flat tile. A
         // critical one has a red edge in both.
-        radius: root.popup ? Appearance.rounding.normal : Appearance.corner(2)
-        border.width: 1
+        radius: root.popup ? Appearance.rounding.normal : Appearance.corner(8)
+        border.width: root.popup || root.critical ? 1 : 0
         border.color: root.critical
             ? ColorUtils.transparentize(Appearance.colors.colError, 0.5)
             : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
@@ -235,7 +235,7 @@ MouseArea { // Notification group area
                     }
                     NotificationGroupExpandButton {
                         id: expandButton
-                        buttonRadius: root.popup ? Appearance.rounding.full : Appearance.corner(2)
+                        buttonRadius: root.popup ? Appearance.rounding.full : Appearance.corner(8)
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         count: root.notificationCount

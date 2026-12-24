@@ -17,10 +17,8 @@ Rectangle {
     readonly property var battery: Phone.phone?.battery ?? null
 
     visible: Phone.here
-    radius: Appearance.corner(2)
-    color: "transparent"
-    border.width: 1
-    border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
+    radius: Appearance.corner(8)
+    color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.95)
     implicitHeight: 38
 
     component Act: Rectangle {
@@ -31,7 +29,7 @@ Rectangle {
 
         implicitWidth: 38
         implicitHeight: 28
-        radius: Appearance.corner(2)
+        radius: Appearance.corner(8)
         color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, mouse.containsMouse ? 0.92 : 1)
 
         MaterialSymbol {
@@ -84,8 +82,7 @@ Rectangle {
             visible: root.battery !== null
             Layout.rightMargin: 4
             text: `${root.battery?.charge ?? 0}%`
-            font.family: Appearance.font.family.monospace
-            font.pixelSize: Appearance.font.pixelSize.smaller
+            font.pixelSize: Appearance.font.pixelSize.smallie
             color: (root.battery?.charge ?? 100) <= 15 && !(root.battery?.charging ?? false) ? Appearance.colors.colError : Appearance.colors.colOnLayer1
         }
         Act {

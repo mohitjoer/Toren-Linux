@@ -14,7 +14,7 @@ GroupButton {
     clickedWidth: baseWidth + 4
 
     bounce: false
-    buttonRadius: Appearance.corner(2)
+    buttonRadius: Appearance.corner(8)
     buttonRadiusPressed: buttonRadius
     colBackground: "transparent"
     colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
@@ -23,14 +23,6 @@ GroupButton {
     colBackgroundToggledHover: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.85)
     colBackgroundToggledActive: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.8)
     property color colText: toggled ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
-
-    Rectangle { // Edge
-        anchors.fill: parent
-        color: "transparent"
-        radius: Appearance.corner(2)
-        border.width: 1
-        border.color: button.toggled || button.hovered ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.4) : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
-    }
 
     contentItem: Item {
         id: content

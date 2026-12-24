@@ -34,7 +34,7 @@ MaterialShape { // App icon
     Rectangle {
         visible: root.square
         anchors.fill: parent
-        radius: Appearance.corner(2)
+        radius: Appearance.corner(8)
         color: root.plate
     }
     Loader {
@@ -89,7 +89,7 @@ MaterialShape { // App icon
                     maskSource: Rectangle {
                         width: notifImage.size
                         height: notifImage.size
-                        radius: root.square ? Appearance.corner(2) : Appearance.rounding.full
+                        radius: root.square ? Appearance.corner(8) : Appearance.rounding.full
                     }
                 }
             }

@@ -63,7 +63,7 @@ Item {
         color: Appearance.colors.colLayer0Base
         border.width: 1
         border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
-        radius: Appearance.corner(2)
+        radius: Appearance.corner(12)
 
         ColumnLayout {
             anchors.fill: parent
@@ -103,10 +103,8 @@ Item {
             Rectangle {
                 id: layoutCard
                 Layout.fillWidth: true
-                radius: Appearance.corner(2)
-                color: "transparent"
-                border.width: 1
-                border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
+                radius: Appearance.corner(8)
+                color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.95)
                 implicitHeight: 38
 
                 readonly property int workspaceId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0
@@ -129,7 +127,7 @@ Item {
                 }
 
                 // One slim line: the label, then one icon per layout. The
-                // chosen one has the corner marks; clicking sets it for every
+                // chosen one is tinted; clicking sets it for every
                 // workspace.
                 RowLayout {
                     id: layoutCol
@@ -142,11 +140,8 @@ Item {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         text: Translation.tr("Layout")
-                        font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
-                        font.letterSpacing: 1.5
-                        font.capitalization: Font.AllUppercase
-                        color: Appearance.colors.colSubtext
+                        font.pixelSize: Appearance.font.pixelSize.smallie
+                        color: Appearance.colors.colOnLayer1
                         elide: Text.ElideRight
                     }
 
@@ -158,19 +153,19 @@ Item {
                             { id: "monocle", icon: "crop_square", label: Translation.tr("Monocle") },
                             { id: "float", icon: "filter_none", label: Translation.tr("Float") }
                         ]
-                        // the chosen layout is marked, the others flat until hovered
+                        // the chosen layout is tinted, the others flat until hovered
                         delegate: Rectangle {
                             id: btn
                             required property var modelData
                             required property int index
                             implicitWidth: 38
                             implicitHeight: 28
-                            radius: Appearance.corner(2)
+                            radius: Appearance.corner(8)
                             readonly property bool isSelected: layoutCard.current === modelData.id || (layoutCard.current === "default" && modelData.id === "tile")
                             readonly property color colInk: Appearance.colors.colPrimary
 
                             color: isSelected
-                                ? ColorUtils.transparentize(colInk, btnMouse.containsMouse ? 0.8 : 0.88)
+                                ? ColorUtils.transparentize(colInk, btnMouse.containsMouse ? 0.76 : 0.82)
                                 : ColorUtils.transparentize(Appearance.colors.colOnLayer0, btnMouse.containsMouse ? 0.92 : 1)
 
                             Behavior on color {
@@ -183,10 +178,6 @@ Item {
                                 iconSize: 18
                                 fill: btn.isSelected ? 1 : 0
                                 color: btn.isSelected ? btn.colInk : Appearance.colors.colOnLayer1
-                            }
-                            CornerMarks {
-                                visible: btn.isSelected
-                                arm: 6
                             }
 
                             MouseArea {
@@ -285,7 +276,7 @@ Item {
         active: shown
         onLoaded: {
             item.radius = sidebarRightBackground.radius;
-            item.dialogRadius = Appearance.corner(2);
+            item.dialogRadius = Appearance.corner(8);
         }
         onActiveChanged: {
             if (active) {
@@ -336,24 +327,15 @@ Item {
     }
 
     component HeaderButton: QuickToggleButton {
-        id: headerButton
         baseWidth: 32
         baseHeight: 32
         clickedWidth: baseWidth + 6
         bounce: false
-        buttonRadius: Appearance.corner(2)
+        buttonRadius: Appearance.corner(8)
         buttonRadiusPressed: buttonRadius
         colBackground: "transparent"
         colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
         colBackgroundActive: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.86)
-
-        Rectangle { // Edge
-            anchors.fill: parent
-            color: "transparent"
-            radius: Appearance.corner(2)
-            border.width: 1
-            border.color: headerButton.hovered ? ColorUtils.transparentize(Appearance.colors.colPrimary, 0.4) : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
-        }
     }
 
     component SystemButtonRow: Item {
@@ -374,8 +356,7 @@ Item {
             }
             StyledText {
                 text: DateTime.collapsedCalendarFormat
-                font.family: Appearance.font.family.monospace
-                font.pixelSize: 11
+                font.pixelSize: Appearance.font.pixelSize.smallie
                 color: Appearance.colors.colSubtext
             }
         }
