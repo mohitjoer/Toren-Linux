@@ -30,6 +30,7 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("toren-shell lock"))
 -- every desktop shares for ending the session.
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("toren ipc call toren session"))
 hl.bind("SUPER + comma", hl.dsp.exec_cmd("toren-shell hub open"))
+hl.bind("SUPER + F1", hl.dsp.exec_cmd("toren-welcome"))
 hl.bind("SUPER + W", hl.dsp.exec_cmd("toren-wallpaper wallpaper ui"))
 hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("toren-wallpaper wallpaper random"))
 

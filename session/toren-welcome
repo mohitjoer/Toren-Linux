@@ -16,7 +16,7 @@
 set -eu
 
 QUICKSHELL_BIN=${TOREN_QUICKSHELL:-/usr/bin/quickshell}
-ENTRY=/usr/share/toren/shell/welcome.qml
+ENTRY=/usr/share/toren/shell-desktop/welcome.qml
 MARKER="${XDG_STATE_HOME:-$HOME/.local/state}/toren/welcome-done"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/toren-welcome.lock"
 LIVE_FLAG=${TOREN_LIVE_FLAG:-/etc/toren-live}
