@@ -1,11 +1,9 @@
 # Welcome, pin and reload cover
 
-Three small Quickshell windows that run beside the shell. Each entry file is at the
-root of `shell/` (`shell/welcome.qml`, `shell/pin.qml`, `shell/reload-cover.qml`,
-code in the directory of the same name), installed as `/usr/share/toren/shell/`,
-and started by a wrapper in `session/`, the same shape as `shell/hub.qml` +
-`toren-hub`: a configuration's root is the directory of its entry file, and the `qs.*`
-imports resolve only from that root. `shell-desktop/welcome.qml` is a different window.
+Three small Quickshell windows that run beside the shell, each started by a wrapper in
+`session/`. A configuration's root is the directory of its entry file, and the `qs.*`
+imports resolve only from that root, so the entry files sit at the root of their tree:
+`shell-desktop/welcome.qml`, `shell/pin.qml` and `shell/reload-cover.qml`.
 
 | Window       | Started by                               | Compositor sees                                                                                          |
 | ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -24,18 +22,12 @@ tour again, or run `toren-welcome`. `session/hyprland/hyprland.lua` loads
 The same title rule is copied in `window-rules.conf` and `fragments/W14.conf`; the Lua
 config does not load those files.
 
-The default desktop has a second greeting. `shell-desktop/shell.qml` calls
-`FirstRunExperience.load()`, which runs `qs -p` on `shell-desktop/welcome.qml` when
-`${Directories.state}/user/first_run.txt` is missing. That window's title is translated
-(`Toren Linux Welcome`) and it does not use `welcome-done`.
-
-On the `shell/welcome.qml` tour (`shell/welcome/StepCustomize.qml`), the bar control
-writes the bar's edge into `~/.config/toren/desktop/config.json` and the clock toggle
-writes `~/.config/toren/widgets.json`, the file the Hub's Desktop page
-(`shell/hub/pages/DesktopShellPage.qml`) writes the clock into too.
-The key list in step 2 is hardcoded in `shell/welcome/StepBasics.qml`. It is not read
-from `session/hyprland/binds.lua`. Super+Escape is
-described as power and quick settings; the bind opens the right sidebar.
+The tour is one file, `shell-desktop/welcome.qml`, drawn with the desktop's own widgets and
+colours. Its look step writes the bar's edge and style through `Config`, and every other
+button runs the command a shortcut or the launcher would. Super+F1 opens it again at any
+time; `TOREN_WELCOME_STEP=3 toren-welcome` starts at a later step. The shortcuts are written
+out in the file: `session/welcome_test.sh` checks them against
+`session/hyprland/binds.lua`, and the Settings pages against `shell/hub/Hub.qml`.
 
 **Pin.** `toren-shot` copies a PNG to `$XDG_RUNTIME_DIR/toren/pins/pin-*.png`, touches
 `.poke` there and runs `toren-pin`, which holds the single-instance lock. Drag to move,

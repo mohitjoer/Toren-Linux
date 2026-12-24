@@ -17,7 +17,6 @@ pub(crate) const VENDORED_ROOTS: &[&str] = &[
     "hub",
     "shot",
     "pin",
-    "welcome",
     "reload-cover",
     "store",
     "wallpaper-ui",

@@ -114,6 +114,12 @@ get_answer_val() {
 	printf '%s' "$val"
 }
 
+# A password may start with a space or hold quotes, which the reader above
+# strips. The graphical installer sends its passwords in base64 instead.
+get_answer_b64() {
+	get_answer_val "$1" "$2" | base64 -d 2>/dev/null || true
+}
+
 if [ -n "$CONFIG_ARG" ]; then
 	if [ ! -f "$CONFIG_ARG" ]; then
 		echo "Error: configuration answer file not found: $CONFIG_ARG" >&2
@@ -123,12 +129,14 @@ if [ -n "$CONFIG_ARG" ]; then
 	CFG_MODE=$(get_answer_val "mode" "$CONFIG_ARG")
 	CFG_FS=$(get_answer_val "filesystem" "$CONFIG_ARG")
 	CFG_ENCRYPT=$(get_answer_val "encryption" "$CONFIG_ARG")
-	CFG_LUKS_PASS=$(get_answer_val "luks_password" "$CONFIG_ARG")
+	CFG_LUKS_PASS=$(get_answer_b64 "luks_password_b64" "$CONFIG_ARG")
+	[ -n "$CFG_LUKS_PASS" ] || CFG_LUKS_PASS=$(get_answer_val "luks_password" "$CONFIG_ARG")
 	CFG_LUKS_PASS_FILE=$(get_answer_val "luks_passphrase_file" "$CONFIG_ARG")
 	CFG_HOSTNAME=$(get_answer_val "hostname" "$CONFIG_ARG")
 	CFG_USER=$(get_answer_val "user" "$CONFIG_ARG")
 	[ -z "$CFG_USER" ] && CFG_USER=$(get_answer_val "username" "$CONFIG_ARG")
-	CFG_PASS=$(get_answer_val "password" "$CONFIG_ARG")
+	CFG_PASS=$(get_answer_b64 "password_b64" "$CONFIG_ARG")
+	[ -n "$CFG_PASS" ] || CFG_PASS=$(get_answer_val "password" "$CONFIG_ARG")
 	CFG_PASS_HASH=$(get_answer_val "password_hash" "$CONFIG_ARG")
 	CFG_ROOT_PASS=$(get_answer_val "root_password" "$CONFIG_ARG")
 	CFG_LOCK_ROOT=$(get_answer_val "lock_root" "$CONFIG_ARG")
@@ -346,8 +354,12 @@ cleanup_installer() {
 	fi
 	if [ "$exit_code" -ne 0 ] && [ "$DRY_RUN" -eq 0 ]; then
 		printf "\n${RED}${BOLD}Installation failed (exit code %s). Cleaned up mounts.${RESET}\n" "$exit_code"
-		printf "${WHITE}Press Enter to close...${RESET}"
-		read -r _ 2>/dev/null || true
+		# Only where someone can press it: the graphical installer keeps this
+		# input open, and would wait here for ever without saying it failed.
+		if [ -t 0 ]; then
+			printf "${WHITE}Press Enter to close...${RESET}"
+			read -r _ 2>/dev/null || true
+		fi
 	fi
 }
 
@@ -625,6 +637,25 @@ else
 	[ -z "$USERNAME_INPUT" ] && USERNAME_INPUT="toren"
 fi
 
+# Both names are checked here, while nothing has been changed yet.
+bad_answer() {
+	printf "${RED}Error: %s${RESET}\n" "$1" >&2
+	exit 1
+}
+printf '%s\n' "$HOSTNAME_INPUT" | grep -qE '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$' ||
+	bad_answer "'$HOSTNAME_INPUT' cannot be a computer name: use letters, digits and hyphens."
+printf '%s\n' "$USERNAME_INPUT" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$' ||
+	bad_answer "'$USERNAME_INPUT' cannot be a user name: use small letters, digits, - and _."
+# root, or a name the system uses itself, would give an account that cannot log
+# in, or fail when the disk is already erased. An ordinary account is fine.
+user_uid=$(awk -F: -v u="$USERNAME_INPUT" '$1 == u { print $3; exit }' /etc/passwd)
+if [ -n "$user_uid" ]; then
+	{ [ "$user_uid" -ge 1000 ] && [ "$user_uid" -lt 65000 ]; } ||
+		bad_answer "the user name '$USERNAME_INPUT' belongs to the system; choose another."
+elif grep -q "^$USERNAME_INPUT:" /etc/group; then
+	bad_answer "the user name '$USERNAME_INPUT' belongs to the system; choose another."
+fi
+
 USER_PASS=""
 USER_PASS_HASH=""
 
@@ -801,7 +832,8 @@ find_unallocated_slice() {
 		}
 	}
 	END {
-		if (max_sz >= 20480) {
+		# 2 MiB may be lost to rounding when exactly 20 GiB was freed
+		if (max_sz >= 20478) {
 			print best_start, best_end, max_sz;
 		}
 	}'
@@ -894,6 +926,22 @@ shrink_partition() {
 
 if [ "$DRY_RUN" -eq 0 ]; then
 	check_shrink_plan
+fi
+
+# Erasing: the disk must hold Toren and must not be the one this system runs
+# from. Said here, not after the disk is empty.
+check_wipe_target() {
+	need_gb=11
+	[ "$FS_CHOICE" = "2" ] && need_gb=20
+	disk_mb=$(($(cat "/sys/class/block/${TARGET_DISK##*/}/size" 2>/dev/null || echo 0) / 2048))
+	[ "$disk_mb" -ge $((need_gb * 1024)) ] ||
+		bad_answer "$TARGET_DISK is too small: Toren needs at least $need_gb GiB."
+	if lsblk -lno MOUNTPOINTS "$TARGET_DISK" 2>/dev/null | grep -qx '/'; then
+		bad_answer "this system is running from $TARGET_DISK; choose another drive."
+	fi
+}
+if [ "$DUAL_BOOT" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
+	check_wipe_target
 fi
 
 # The other systems on the target disk, found from the live system (where
@@ -1079,7 +1127,12 @@ if [ "$DUAL_BOOT" -eq 1 ]; then
 	fi
 	rm -f "/tmp/toren-parts-before.$$" "/tmp/toren-parts-after.$$"
 else
-	# Clean install: wipe entire disk
+	# Clean install: wipe entire disk. Something on it may be open, such as a
+	# partition the file manager mounted; that would stop the wipe half-way.
+	lsblk -lnpo NAME "$TARGET_DISK" | while IFS= read -r used; do
+		swapoff "$used" 2>/dev/null || true
+		umount -A "$used" 2>/dev/null || true
+	done
 	wipefs -a "$TARGET_DISK"
 
 	if [ "$ENCRYPT_DISK" -eq 1 ]; then
@@ -1509,9 +1562,21 @@ fi
 if [ -n "${CFG_KEYMAP:-}" ]; then
 	# The answer is an XKB layout name (what the desktop uses). The text console
 	# names a few differently, so translate for rc.conf.
+	xkb_options=""
 	case "$CFG_KEYMAP" in
 		gb | uk) console_map=uk xkb_layout=gb ;;
 		jp) console_map=jp106 xkb_layout=jp ;;
+		latam) console_map=la-latin1 xkb_layout=latam ;;
+		br) console_map=br-abnt2 xkb_layout=br ;;
+		be) console_map=be-latin1 xkb_layout=be ;;
+		ch) console_map=sg xkb_layout=ch ;;
+		se) console_map=sv-latin1 xkb_layout=se ;;
+		tr) console_map=trq xkb_layout=tr ;;
+		ca) console_map=cf xkb_layout=ca ;;
+		kr) console_map=us xkb_layout=kr ;;
+		# These cannot type a user name or a command, so English comes first and
+		# Alt+Shift changes between the two.
+		in | ru | ua | gr) console_map=us xkb_layout="us,$CFG_KEYMAP" xkb_options="grp:alt_shift_toggle" ;;
 		*) console_map="$CFG_KEYMAP" xkb_layout="$CFG_KEYMAP" ;;
 	esac
 	sed -i "s/^#\?KEYMAP=.*/KEYMAP=\"$console_map\"/" "$TARGET_DIR/etc/rc.conf" 2>/dev/null || true
@@ -1520,6 +1585,7 @@ if [ -n "${CFG_KEYMAP:-}" ]; then
 	mkdir -p "$TARGET_DIR/etc/default"
 	cat >"$TARGET_DIR/etc/default/keyboard" <<KBDEOF
 XKBLAYOUT="$xkb_layout"
+XKBOPTIONS="$xkb_options"
 KBDEOF
 
 	# The desktop: Hyprland reads the layout from the user's generated settings,
@@ -1529,10 +1595,10 @@ KBDEOF
 	if [ -d "$user_home" ] && [ "$xkb_layout" != "us" ]; then
 		mkdir -p "$user_home/.config/toren/hyprland"
 		if [ ! -s "$user_home/.config/toren/desktop.json" ]; then
-			printf '{\n  "desktop": {\n    "input": { "kbLayout": "%s" }\n  }\n}\n' "$xkb_layout" >"$user_home/.config/toren/desktop.json"
+			printf '{\n  "desktop": {\n    "input": { "kbLayout": "%s", "kbOptions": "%s" }\n  }\n}\n' "$xkb_layout" "$xkb_options" >"$user_home/.config/toren/desktop.json"
 		fi
-		printf 'input {\n    kb_layout = %s\n}\n' "$xkb_layout" >>"$user_home/.config/toren/hyprland/settings.conf"
-		printf 'hl.config({ input = { kb_layout = "%s" } })\n' "$xkb_layout" >>"$user_home/.config/toren/hyprland/settings.lua"
+		printf 'input {\n    kb_layout = %s\n    kb_options = %s\n}\n' "$xkb_layout" "$xkb_options" >>"$user_home/.config/toren/hyprland/settings.conf"
+		printf 'hl.config({ input = { kb_layout = "%s", kb_options = "%s" } })\n' "$xkb_layout" "$xkb_options" >>"$user_home/.config/toren/hyprland/settings.lua"
 		chroot "$TARGET_DIR" chown -R "$USERNAME_INPUT:$USERNAME_INPUT" "/home/$USERNAME_INPUT/.config" 2>/dev/null || true
 	fi
 fi

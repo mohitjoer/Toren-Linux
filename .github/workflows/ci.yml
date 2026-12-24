@@ -131,6 +131,8 @@ jobs:
         run: sh session/greeter_test.sh
       - name: session/live_preload_test.sh
         run: sh session/live_preload_test.sh
+      - name: session/welcome_test.sh
+        run: sh session/welcome_test.sh
       - name: session/toren-lock_test.sh
         run: sh session/toren-lock_test.sh
 

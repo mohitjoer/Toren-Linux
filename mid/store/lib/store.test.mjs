@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const Store = require("./store.js");
+
+const eq = (got, want, message) => assert.deepEqual(got, want, message);
+const items = [
+    { id: "market", category: "plugins", name: "Market", summary: "Widget source", installed: true, enabled: true, updateAvailable: true, tags: ["shell"] },
+    { id: "clock", category: "lockscreens", name: "Clockwork", summary: "Mechanical clock", installed: true, active: false, tags: ["time"] },
+    { id: "bundle", category: "bundles", name: "Creator", installedCount: 2, totalCount: 4 },
+    { id: "plain", category: "plugins", name: "Plain", installed: false }
+];
+
+const products = [
+    { id: "hero", category: "rices", name: "Hero", art: "hero.jpg", installed: false },
+    { id: "lock", category: "lockscreens", name: "Lock", art: "lock.jpg", installed: true },
+    { id: "partial", category: "bundles", installedCount: 2, totalCount: 4 }
+];
+
+eq(Store.itemKey(products[0]), "rices:hero", "stable item key");
+eq(Store.collection(products, { view: "discover", categoryID: "lockscreens" }).map(Store.itemKey), ["lockscreens:lock"], "category collection");
+eq(Store.collection(products, { view: "library" }).map(Store.itemKey), ["lockscreens:lock", "bundles:partial"], "library collection");
+eq(Store.collection(products, { view: "discover", query: "hero" }).map(Store.itemKey), ["rices:hero"], "search collection");
+eq(Store.selectionKey(products, "lockscreens:lock", 0), "lockscreens:lock", "preserve valid selection");
+eq(Store.selectionKey(products, "missing:item", 1), "lockscreens:lock", "fallback by bounded index");
+eq(Store.selectionKey([], "missing:item", 0), "", "empty selection");
+
+const activeUpdate = { active: true, installed: true, updateAvailable: true };
+eq(Store.statusLabels(activeUpdate), ["UPDATE", "ACTIVE"], "update and active are both explicit");
+eq(Store.statusLabels(items[2]), ["2 / 4 INSTALLED"], "partial bundle is explicit");
+eq(Store.statusLabels(items[3]), ["AVAILABLE"], "available state is explicit");
+
+eq(
+    Store.filter(items, { category: "plugins", installedOnly: true, query: "market" }).map(item => item.id),
+    ["market"],
+    "combined filter"
+);
+eq(Store.groupSearch(items, "installed clock").map(item => item.id), ["clock"], "state words participate in search");
+
+const schemes = [
+    { id: "hancore-kanso", category: "colorschemes", name: "Kanso", installed: false, metadata: { provider: "HANCORE-linux" }, tags: ["dark"] },
+    { id: "noctalia-adw", category: "colorschemes", name: "ADW", installed: true, metadata: { provider: "Noctalia" }, tags: ["dark", "light"] },
+    { id: "hancore-demon", category: "colorschemes", name: "Demon", installed: true, metadata: { provider: "HANCORE-linux" }, tags: ["dark"] }
+];
+eq(Store.filter(schemes, { category: "colorschemes", provider: "HANCORE-linux" }).map(i => i.id), ["hancore-kanso", "hancore-demon"], "provider filter narrows to one provider");
+eq(Store.collection(schemes, { view: "discover", categoryID: "colorschemes", provider: "Noctalia" }).map(Store.itemKey), ["colorschemes:noctalia-adw"], "provider collection");
+eq(Store.collection(schemes, { view: "discover", categoryID: "colorschemes", installedOnly: true }).map(i => i.id), ["noctalia-adw", "hancore-demon"], "my themes collection is installed-only");
+eq(Store.filter(schemes, { category: "colorschemes", provider: "HANCORE-linux", installedOnly: true }).map(i => i.id), ["hancore-demon"], "provider and installed filter compose");
+
+eq(
+    Store.sortCategories([
+        { id: "plugins", group: "extend" },
+        { id: "rices", group: "wear" },
+        { id: "installed", group: "find" },
+        { id: "bundles", group: "extend" },
+        { id: "locks", group: "wear" }
+    ]).map(category => category.id),
+    ["installed", "rices", "locks", "plugins", "bundles"],
+    "category groups remain stable"
+);
+
+eq(
+    Store.featured([
+        { id: "broken", category: "rices", name: "Broken", art: "poster.png", sourceError: true },
+        { id: "owned", category: "plugins", name: "Owned", art: "owned.png", installed: true },
+        { id: "archive", category: "lockscreens", name: "Archive", art: "archive.png", installed: false }
+    ]).id,
+    "archive",
+    "featured is deterministic and prefers available real art"
+);
+eq(Store.installed(items).map(item => item.id), ["market", "clock", "bundle"], "installed projection includes active, enabled, and partial state");
+eq(
+    Store.categoryPlates([{ id: "plugins", count: 12, installedCount: 3 }])[0],
+    { id: "plugins", count: 12, installedCount: 3 },
+    "category plates preserve backend counts"
+);
+
+eq(Store.primaryAction({ installed: false }), "INSTALL", "available action");
+eq(Store.primaryAction({ installed: true }), "INSTALLED", "installed action");
+eq(Store.primaryAction({ installed: true, updateAvailable: true }), "UPDATE", "installed update action");
+eq(Store.primaryAction({ installed: false, busy: true }), "INSTALLING", "busy action");
+eq(Store.secondaryAction({ installed: true, hasSettings: true }), "OPEN IN SETTINGS", "management handoff when the product has a settings page");
+eq(Store.secondaryAction({ installed: true }), "", "installed product without a settings page has no handoff");
+eq(Store.secondaryAction({ installed: false }), "", "available item has no management handoff");
+eq(Store.competingActionLabel("lockscreens:clock", "lockscreens:broken", "FETCHING"), "DOWNLOADING ANOTHER ITEM", "another product explains the single-flight download");
+eq(Store.competingActionLabel("lockscreens:clock", "lockscreens:clock", "FETCHING"), "", "the active product keeps its own progress stage");
+eq(Store.competingActionLabel("lockscreens:clock", "lockscreens:broken", "REMOVING"), "REMOVING ANOTHER ITEM", "another product explains a removal");
+eq(Store.competingActionLabel("", "lockscreens:broken", ""), "", "idle actions keep their ordinary label");
+eq(Store.statusTag({ installed: false }), "", "AVAILABLE never becomes a chip");
+eq(Store.statusTag({ installed: true }), "INSTALLED", "installed chip");
+eq(Store.initials({ name: "Pomodoro Timer" }), "PT", "initials from first and last word");
+eq(
+    Store.filter(items, { query: "plugin update" }).map(item => item.id),
+    ["market"],
+    "multiword search preserves source order"
+);
+
+// A paused item stays listed but cannot be downloaded: every action surface
+// reads it as under construction and shows the catalogue's reason, while the
+// underlying install state stays visible so an installed copy is still removable.
+const paused = { installed: false, downloadPaused: true, downloadPauseReason: "Has known issues. The developer is working on fixes." };
+const pausedInstalled = { installed: true, active: true, downloadPaused: true, downloadPauseReason: "Broken on Wayland." };
+eq(Store.isDownloadPaused(paused), true, "paused item is detected");
+eq(Store.isDownloadPaused({ installed: false }), false, "unpaused item is not paused");
+eq(Store.downloadPauseReason(paused), "Has known issues. The developer is working on fixes.", "pause reason is surfaced when paused");
+eq(Store.downloadPauseReason({ downloadPauseReason: "stale" }), "", "reason is empty unless the item is paused");
+eq(Store.primaryAction(paused), "UNDER CONSTRUCTION", "paused item cannot be installed");
+eq(Store.primaryAction({ installed: true, busy: true, downloadPaused: true }), "UNDER CONSTRUCTION", "pause overrides every other action state");
+eq(Store.statusLabels(paused), ["UNDER CONSTRUCTION"], "paused uninstalled item drops the contradictory AVAILABLE label");
+eq(Store.statusLabels(pausedInstalled), ["UNDER CONSTRUCTION", "ACTIVE"], "paused installed item keeps its state so remove stays reachable");
+
+// A product written for another window manager is greyed out, never offered: its
+// chip and its disabled action both name the window manager it wants, taken from
+// the product rather than from a list in the UI. The backend refuses the install
+// as well, so this is presentation only; an installed copy stays removable.
+const foreign = { installed: false, unavailable: true, requiredWindowManager: "wm-a", unavailableReason: "Built for wm-a." };
+const foreignInstalled = { installed: true, active: true, unavailable: true, requiredWindowManager: "wm-a", unavailableReason: "Built for wm-a." };
+eq(Store.isUnavailable(foreign), true, "a product for another window manager is detected");
+eq(Store.isUnavailable({ installed: false }), false, "an ordinary product is not unavailable");
+eq(Store.unavailableLabel(foreign), "WM-A ONLY", "the chip names the window manager the product wants");
+eq(Store.unavailableLabel({ unavailable: true }), "UNAVAILABLE", "a product that names none still reads as unavailable");
+eq(Store.unavailableReason(foreign), "Built for wm-a.", "the catalogue's reason is surfaced");
+eq(Store.unavailableReason({ unavailableReason: "stale" }), "", "reason is empty unless the product is unavailable");
+eq(Store.primaryAction(foreign), "WM-A ONLY", "the disabled action names the window manager too");
+eq(Store.statusLabels(foreign), ["WM-A ONLY"], "unavailable uninstalled item drops the contradictory AVAILABLE label");
+eq(Store.statusLabels(foreignInstalled), ["WM-A ONLY", "ACTIVE"], "unavailable installed item keeps its state so remove stays reachable");
+
+// Discover rotates on a daily seed: stable within a day, varies across days, and
+// never drops or invents an item. No seed keeps the legacy deterministic order.
+const disc = [
+    { id: "a", category: "rices", name: "A", art: "a.jpg", installed: false },
+    { id: "b", category: "rices", name: "B", art: "b.jpg", installed: false },
+    { id: "c", category: "rices", name: "C", art: "c.jpg", installed: false },
+    { id: "d", category: "rices", name: "D", art: "d.jpg", installed: false },
+    { id: "e", category: "rices", name: "E", art: "e.jpg", installed: false },
+    { id: "f", category: "rices", name: "F", art: "f.jpg", installed: false }
+];
+const discKeys = disc.map(Store.itemKey);
+const order = seed => Store.collection(disc, { view: "discover", seed: seed }).map(Store.itemKey);
+eq(order(0), discKeys, "no seed keeps the deterministic order");
+eq(order(20260101), order(20260101), "the same day is stable");
+eq(order(20260101).slice().sort(), discKeys.slice().sort(), "rotation preserves the full set");
+assert.ok([1, 2, 3, 4, 5].map(order).some(o => JSON.stringify(o) !== JSON.stringify(order(1))), "order changes across days");
+assert.ok(order(20260101).every(k => discKeys.includes(k)), "rotation invents no items");
+eq(Store.featured(disc, 20260101).id, Store.featured(disc, 20260101).id, "featured is stable per seed");
+assert.ok(discKeys.includes(Store.itemKey(Store.featured(disc, 20260101))), "seeded hero is a real eligible item");
+const discSnap = JSON.stringify(disc);
+Store.shuffleSeeded(disc, 7);
+eq(JSON.stringify(disc), discSnap, "shuffleSeeded does not mutate its input");
+eq(Store.shuffleSeeded(discKeys, 7), Store.shuffleSeeded(discKeys, 7), "shuffleSeeded is stable per seed");
+
+const snapshot = JSON.stringify(items);
+Store.filter(items, { query: "installed" });
+Store.groupSearch(items, "clock");
+eq(JSON.stringify(items), snapshot, "helpers do not mutate source arrays");
+
+// Plugin classification drives the Plugins subtab strip: a plugin is a BAR plugin
+// when its manifest hosts include topbarGlyph, otherwise it is a DESKTOP plugin.
+// Sidebar-only plugins stay in the ALL view instead of falling into DESKTOP.
+const plugins = [
+    { id: "vpn", category: "plugins", name: "VPN", metadata: { hosts: ["topbarGlyph"] } },
+    { id: "clockbar", category: "plugins", name: "Clock", metadata: { hosts: ["topbarGlyph", "desktopWidget"] } },
+    { id: "widget", category: "plugins", name: "Widget", metadata: { hosts: ["desktopWidget"] } },
+    { id: "popout", category: "plugins", name: "Popout", metadata: { hosts: ["framePopout"] } },
+    { id: "side", category: "plugins", name: "Side", metadata: { hosts: ["sidebarCard"] } },
+    { id: "bare", category: "plugins", name: "Bare" }
+];
+eq(Store.pluginKind(plugins[0]), "bar", "topbarGlyph host is a bar plugin");
+eq(Store.pluginKind(plugins[1]), "bar", "any topbarGlyph host is a bar plugin");
+eq(Store.pluginKind(plugins[2]), "desktop", "desktopWidget host is a desktop plugin");
+eq(Store.pluginKind(plugins[3]), "desktop", "framePopout host is a desktop plugin");
+eq(Store.pluginKind(plugins[4]), "sidebar", "sidebarCard-only host is a sidebar plugin");
+eq(Store.pluginKind(plugins[5]), "desktop", "no hosts falls back to desktop");
+eq(Store.pluginKind(undefined), "desktop", "missing item is a desktop plugin");
+eq(
+    Store.filter(plugins, { category: "plugins", pluginKind: "bar" }).map(item => item.id),
+    ["vpn", "clockbar"],
+    "BAR subtab keeps only topbarGlyph plugins"
+);
+eq(
+    Store.filter(plugins, { category: "plugins", pluginKind: "desktop" }).map(item => item.id),
+    ["widget", "popout", "bare"],
+    "DESKTOP subtab keeps everything else"
+);
+eq(
+    Store.collection(plugins, { view: "discover", categoryID: "plugins", pluginKind: "bar" }).map(Store.itemKey),
+    ["plugins:clockbar", "plugins:vpn"],
+    "plugins BAR collection is A to Z"
+);
+eq(
+    Store.collection(plugins, { view: "discover", categoryID: "plugins" }).map(item => item.id),
+    ["bare", "clockbar", "popout", "side", "vpn", "widget"],
+    "plugins ALL collection is A to Z"
+);
+eq(
+    Store.collection([
+        { id: "z", category: "lockscreens", name: "Zen" },
+        { id: "a", category: "lockscreens", name: "Amber" },
+        { id: "m", category: "lockscreens", name: "Moss" }
+    ], { view: "discover", categoryID: "lockscreens" }).map(item => item.name),
+    ["Amber", "Moss", "Zen"],
+    "category collections sort A to Z"
+);
+
+// Search: closest name first, one row per product, split packages last.
+const hits = ["nvidia-libs", "xvidcore", "vid-devel", "vidcutter", "vid", "vidcutter", "open-vid"].map(id => ({ id, category: "apps", name: id, remoteMatch: true }));
+eq(
+    Store.collection(hits, { view: "discover", query: "vid" }).map(item => item.id),
+    ["vid", "vidcutter", "open-vid", "xvidcore", "vid-devel", "nvidia-libs"],
+    "search ranks by name and drops duplicates"
+);
+
+const signal = { id: "org.signal.Signal", category: "apps", name: "Signal (Flatpak)" };
+eq(Store.displayName(signal), "Signal", "the source is not part of the shown name");
+eq(Store.displayName({ id: "git" }), "git", "a nameless product shows its id");
+eq(Store.sourceLabel(signal), "Flathub", "flatpak source");
+eq(Store.sourceLabel({ id: "git", category: "apps" }), "Void package", "package source");
+eq(Store.sourceLabel({ id: "x", category: "themes", categoryName: "Themes" }), "Themes", "other products name their category");
+
+// Home: new things first, small categories share a row, nothing twice in a row.
+const shelf = [
+    { id: "own", category: "apps", installed: true }, { id: "new", category: "apps" }, { id: "alt", category: "apps", metadata: { topic: "games", rank: 7 } },
+    { id: "bar", category: "barstyles", installed: true }, { id: "dark", category: "themes" }
+];
+const front = Store.home(shelf, 3);
+eq(front.slides.concat(front.tiles).slice().sort(), shelf.map(Store.itemKey).sort(), "five picks, each product once");
+eq(Store.collection(shelf, { view: "discover", categoryID: "apps" }).map(x => x.id), ["alt", "new", "own"], "the Apps page leads with the most popular");
+eq(Store.collection(shelf, { view: "discover", categoryID: "apps", topic: "games" }).map(x => x.id), ["alt"], "one topic of the Apps page");
+eq([Store.topicSymbol(shelf[2]), Store.topicSymbol(shelf[1])], ["sports_esports", ""], "topic symbol");
+assert.ok(!front.slides.includes("apps:own"), "an installed product is not a lead pick while there is something new");
+eq(
+    front.shelves.map(s => [s.title, s.route, s.keys]),
+    [["Most popular", "apps", ["apps:alt", "apps:new"]],
+     ["Games", "apps:games", ["apps:alt"]],
+     ["Make it yours", "", ["barstyles:bar", "themes:dark"]],
+     ["On this computer", "library", ["apps:own"]]],
+    "home shelves"
+);
+eq(Store.home([], 1), { slides: [], tiles: [], shelves: [] }, "an empty catalogue has an empty home");
+
+// Details: they fill the page in, the catalogue keeps the state.
+const row = { id: "a", category: "apps", summary: "S", installed: true, upstream: "https://old" };
+const filled = Store.withDetails(row, { id: "a", description: "Long", version: "2", size: "1 MB", screenshots: ["https://x/1.png"],
+    links: [{ kind: "homepage", url: "https://new" }, { kind: "help", url: "https://h" }, { kind: "odd", url: "https://o" }] });
+eq([filled.description, filled.version, filled.size, filled.upstream, filled.installed, filled.summary], ["Long", "2", "1 MB", "https://new", true, "S"], "details are folded in");
+eq(filled.links.map(l => Store.linkLabel(l.kind)), ["Help"], "only links with a name");
+eq(Store.withDetails({ ...row, version: "3" }, { version: "2" }).version, "3", "the catalogue's version wins");
+eq(Store.withDetails(row, undefined), row, "nothing known yet");
+eq(row.version, undefined, "the catalogue row is left alone");
+
+console.log("TOREN-STORE-HELPERS-PASS");

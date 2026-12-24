@@ -106,6 +106,14 @@
       "argument": "hub open"
     },
     {
+      "id": "welcome",
+      "category": "desktop",
+      "label": "Open the welcome tour",
+      "chord": "SUPER + F1",
+      "kind": "app",
+      "action": "toren-welcome"
+    },
+    {
       "id": "wallpaper",
       "category": "desktop",
       "label": "Choose a wallpaper",

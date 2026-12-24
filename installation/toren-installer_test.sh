@@ -141,6 +141,44 @@ grep -Fq "without overwriting fallback EFI/BOOT/BOOTX64.EFI" "$OUT_ALONGSIDE" ||
 	exit 1
 }
 
+# Passwords from the graphical installer arrive whole: spaces and quotes too.
+ANSWERS="$TMP_DIR/answers.conf"
+eval "$(sed -n '/^get_answer_val()/,/^}/p; /^get_answer_b64()/,/^}/p' "$INSTALLER")"
+for secret in ' "it'"'"'s #1: ok" ' 'pä§s=中'; do
+	printf 'password_b64: %s\n' "$(printf '%s' "$secret" | base64 | tr -d '\n')" >"$ANSWERS"
+	if [ "$(get_answer_b64 password_b64 "$ANSWERS")" != "$secret" ]; then
+		echo "toren-installer_test: a password was changed on its way to the installer" >&2
+		exit 1
+	fi
+done
+
+# Names that would leave no usable account are refused before anything happens,
+# and a refusal ends the installer even while its input stays open.
+for wrong in 'user: root' 'user: audio' 'user: Bad Name' 'hostname: -x-'; do
+	printf 'disk: /dev/toren-none\nmode: wipe\nencryption: no\nfilesystem: btrfs\n%s\nhostname: box\nuser: someone\npassword: x\n' "$wrong" >"$ANSWERS"
+	rc=0
+	sleep 1 | timeout 10 sh "$INSTALLER" --dry-run --config "$ANSWERS" >"$TMP_DIR/refused" 2>&1 & pid=$!
+	wait "$pid" || rc=$?
+	grep -q 'Error:' "$TMP_DIR/refused" || {
+		echo "toren-installer_test: '$wrong' was accepted" >&2
+		exit 1
+	}
+done
+grep -q 'if \[ -t 0 \]; then' "$INSTALLER" || {
+	echo "toren-installer_test: a failed install would wait for a key nobody can press" >&2
+	exit 1
+}
+
+# Every keyboard the window offers has a text console map.
+if [ -d /usr/share/kbd/keymaps ]; then
+	for map in $(sed -n 's/.*console_map=\([a-z0-9-]*\) .*/\1/p' "$INSTALLER"); do
+		find /usr/share/kbd/keymaps -name "$map.map*" | grep -q . || {
+			echo "toren-installer_test: there is no console keymap '$map'" >&2
+			exit 1
+		}
+	done
+fi
+
 # The snapshot GRUB snippet is installed before the first grub-mkconfig, so
 # the installed system's first grub.cfg already carries it.
 snippet_line=$(grep -n '40_toren_snapshots' "$REPO_ROOT/installation/toren-installer.sh" | head -n1 | cut -d: -f1)

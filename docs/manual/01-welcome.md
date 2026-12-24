@@ -10,7 +10,8 @@ other instead of overlapping, and almost everything has a keyboard shortcut.
 2. Press **Super + Space** and type the name of an app to open it.
 3. Press **Super + Enter** for a terminal.
 4. Run `toren theme set` to pick a look, and `toren bundle` for ready-made app sets.
-5. Run `toren doctor` once: it checks the whole machine and tells you if
+5. Press **Super + F1** to see the welcome tour again.
+6. Run `toren doctor` once: it checks the whole machine and tells you if
    anything is wrong.
 
 ## This manual
