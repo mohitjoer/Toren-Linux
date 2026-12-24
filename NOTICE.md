@@ -178,3 +178,10 @@ https://github.com/anthropics/skills (commit c82f95bc9d46711013adb11f692bcd915f5
 under the Apache License 2.0. It is shipped unchanged with its own `LICENSE.txt`;
 `TOREN.md` in that folder is Toren's addition and says so. Toren wires it into the
 coding tools it supports alongside its own skills.
+
+## The installer's image writer
+
+`installation/image-write/toren-image-write.c` and `btrfs-skip-map.py` come from
+omarchy-iso (https://github.com/omacom/omarchy-iso), Copyright (c) 2026 Anton
+Hvornum, under the MIT License in `installation/image-write/LICENSE`. The changes
+are named at the top of the C file.

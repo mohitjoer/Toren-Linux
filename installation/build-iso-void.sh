@@ -665,6 +665,10 @@ MOZ_ENABLE_WAYLAND=1
 EOF
 
 # Build and copy Toren control binaries into include tree (all Rust)
+echo "build-iso-void: building the image writer..."
+cc -O2 -Wall -o "$INCLUDE_DIR/usr/bin/toren-image-write" \
+	"$REPO_ROOT/installation/image-write/toren-image-write.c" -lzstd -lpthread
+
 echo "build-iso-void: building Toren control binaries..."
 (
 	git config --global --add safe.directory '*' 2>/dev/null || true
@@ -1108,12 +1112,17 @@ if [ -f "$MKLIVE_DIR/mklive.sh" ]; then
 	# Stage /EFI/BOOT into ISO9660 filesystem so xorriso emerges /EFI/BOOT
 	sed -i 's|mkdir -p "${GRUB_EFI_TMPDIR}"/EFI/BOOT|mkdir -p "${GRUB_EFI_TMPDIR}"/EFI/BOOT "$IMAGEDIR"/EFI/BOOT|g' "$MKLIVE_DIR/mklive.sh"
 	sed -i 's|cp -f "$VOIDTARGETDIR/tmp/boot${EFI_ARCH,,}.efi" "${GRUB_EFI_TMPDIR}/EFI/BOOT/BOOT${EFI_ARCH^^}.EFI"|cp -f "$VOIDTARGETDIR/tmp/boot${EFI_ARCH,,}.efi" "${GRUB_EFI_TMPDIR}/EFI/BOOT/BOOT${EFI_ARCH^^}.EFI"\n\t\tcp -f "$VOIDTARGETDIR/tmp/boot${EFI_ARCH,,}.efi" "$IMAGEDIR/EFI/BOOT/BOOT${EFI_ARCH^^}.EFI"|g' "$MKLIVE_DIR/mklive.sh"
-	# The checksum the live session checks the image against (toren-live-preload)
-	sed -i 's|^    chmod 444 "$IMAGEDIR/LiveOS/squashfs.img"$|&\n    (cd "$IMAGEDIR/LiveOS" \&\& b2sum squashfs.img > squashfs.img.b2) \|\| die "Failed to write the image checksum"|' "$MKLIVE_DIR/mklive.sh"
-	grep -q 'squashfs.img.b2' "$MKLIVE_DIR/mklive.sh" || {
-		echo "build-iso-void: void-mklive changed: no place found for the image checksum" >&2
+	# The live root becomes one compressed Btrfs image, which the installer
+	# writes to the disk as it is (installation/image-write).
+	sed -i '/^generate_squashfs() {$/,/^}$/d' "$MKLIVE_DIR/mklive.sh"
+	sed -i "s|^generate_squashfs\$|umount_pseudofs \|\| exit 1\nsh '$REPO_ROOT/installation/image-write/build-live-image.sh' \"\$ROOTFS\" \"\$IMAGEDIR/LiveOS/squashfs.img\" \"\$VOIDHOSTDIR/usr/bin/mksquashfs\" '$INCLUDE_DIR/usr/bin/toren-image-write' \|\| die 'Failed to build the live image'|" "$MKLIVE_DIR/mklive.sh"
+	# dracut knows this option by another name now
+	sed -i 's/rd\.overlayfs=1/rd.overlay=1/' "$MKLIVE_DIR/mklive.sh"
+	if ! grep -q 'build-live-image.sh' "$MKLIVE_DIR/mklive.sh" ||
+		! grep -q 'rd.overlay=1' "$MKLIVE_DIR/mklive.sh"; then
+		echo "build-iso-void: void-mklive changed: the live image step does not fit" >&2
 		exit 1
-	}
+	fi
 	sed -i 's|cp -f grub/grub.cfg "$GRUB_DIR"|mkdir -p "$IMAGEDIR/EFI/BOOT" "$GRUB_DIR"\n    cp -f grub/grub.cfg "$GRUB_DIR"\n    cp -f grub/grub.cfg "$IMAGEDIR/EFI/BOOT/grub.cfg"|g' "$MKLIVE_DIR/mklive.sh"
 fi
 if [ -f "$MKLIVE_DIR/lib.sh" ]; then
@@ -1671,49 +1680,6 @@ else
 	rm -f "$ROOTFS/etc/toren/initramfs-crypt-btrfs"
 fi
 
-# Build an optional Btrfs root image for the installer. Uses loop+subvolumes
-# when available, or offline mkfs.btrfs --rootdir when loop mounts are blocked.
-if [ "$(id -u)" -eq 0 ] && command -v btrfs >/dev/null 2>&1 &&
-	command -v mkfs.btrfs >/dev/null 2>&1 && command -v zstd >/dev/null 2>&1 &&
-	command -v rsync >/dev/null 2>&1 && command -v truncate >/dev/null 2>&1; then
-	modprobe btrfs 2>/dev/null || true
-	IMAGE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/rootfs-image.XXXXXX")
-	IMAGE="$IMAGE_TMP/rootfs.btrfs"
-	IMAGE_ZST="$IMAGE_TMP/rootfs.btrfs.zst"
-	IMAGE_MNT="$IMAGE_TMP/mnt"
-	IMAGE_SIZE=$(du -sx -BM "$ROOTFS" | awk '{gsub(/M/, "", $1); print $1 + 1024}')
-	mkdir -p "$IMAGE_MNT"
-	BUILT_BTRFS_RAW=0
-	if [ -c /dev/loop-control ] &&
-		truncate -s "${IMAGE_SIZE}M" "$IMAGE" &&
-		mkfs.btrfs -f -L TOREN_ROOT "$IMAGE" >/dev/null 2>&1 &&
-		mount -o loop "$IMAGE" "$IMAGE_MNT" 2>/dev/null &&
-		btrfs subvolume create "$IMAGE_MNT/@" >/dev/null &&
-		btrfs subvolume create "$IMAGE_MNT/@home" >/dev/null &&
-		btrfs subvolume create "$IMAGE_MNT/@snapshots" >/dev/null &&
-		rsync -aHAX --delete --exclude='/home' "$ROOTFS/" "$IMAGE_MNT/@/" &&
-		mkdir -p "$IMAGE_MNT/@/home" &&
-		rsync -aHAX --delete "$ROOTFS/home/" "$IMAGE_MNT/@home/" &&
-		umount "$IMAGE_MNT" 2>/dev/null; then
-		BUILT_BTRFS_RAW=1
-	else
-		umount "$IMAGE_MNT" 2>/dev/null || true
-		rm -f "$IMAGE"
-		echo "build-iso-void: loop mount unavailable; skipping pre-built Btrfs root image so installer uses parallel copy"
-	fi
-	if [ "$BUILT_BTRFS_RAW" -eq 1 ] &&
-		zstd -T0 -3 -f "$IMAGE" -o "$IMAGE_ZST" &&
-		mkdir -p "$ROOTFS/usr/share/toren" &&
-		cp "$IMAGE_ZST" "$ROOTFS/usr/share/toren/rootfs.btrfs.zst" &&
-		(cd "$ROOTFS/usr/share/toren" && sha256sum rootfs.btrfs.zst > SHA256SUM); then
-		echo "build-iso-void: staged pre-built Btrfs root image"
-	else
-		echo "build-iso-void: warning: skipping pre-built Btrfs root image" >&2
-	fi
-	rm -rf "$IMAGE_TMP"
-else
-	echo "build-iso-void: pre-built Btrfs root image unavailable; continuing"
-fi
 exit 0
 EOF
 chmod +x "$POSTSETUP_SCRIPT"

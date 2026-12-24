@@ -354,6 +354,7 @@ jobs:
   # ISO's own live rootfs onto a disk image (BIOS). `plain` then boots the
   # installed disk in QEMU and waits for runit stage 2; `luks` unlocks the
   # encrypted disk with its passphrase and checks crypttab, fstab and GRUB.
+  # `copy` is plain without the ready-made image, which is the fallback.
   #
   # Non-blocking while it proves itself: it was written without a machine that
   # could build the ISO, so its first runs are its first test. Drop
@@ -367,7 +368,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [plain, luks]
+        mode: [plain, luks, copy]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM for the boot test

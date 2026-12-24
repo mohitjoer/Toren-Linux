@@ -24,7 +24,7 @@ set -eu
 ISO=${1:?usage: installer-e2e.sh ISO MODE OUTDIR}
 MODE=${2:?usage: installer-e2e.sh ISO MODE OUTDIR}
 OUT=${3:?usage: installer-e2e.sh ISO MODE OUTDIR}
-case "$MODE" in plain|luks) ;; *) echo "installer-e2e: MODE must be plain or luks" >&2; exit 2 ;; esac
+case "$MODE" in plain|luks|copy) ;; *) echo "installer-e2e: MODE must be plain, luks or copy" >&2; exit 2 ;; esac
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 mkdir -p "$OUT"
@@ -103,6 +103,7 @@ else
 	ENC_FLAG=--no-encrypt
 	ENC_ENV=""
 fi
+[ "$MODE" != copy ] || ENC_ENV="TOREN_INSTALL_COPY=1"
 
 # The answers, in the order the installer asks: filesystem (1 = Btrfs),
 # hostname, user, password twice, lock root (Y), the YES that erases the disk,
@@ -126,6 +127,15 @@ grep -E "took|Reading and checking|\[[0-9.]+/5\]" "$OUT/install.log"
 	echo "::error::the installer did not check the install medium"
 	exit 1
 }
+if [ "$MODE" = copy ]; then
+	want="Deploying rootfs via sequential stream"
+else
+	want="Writing the system image to"
+fi
+if ! grep -q "$want" "$OUT/install.log" || grep -q "could not be written" "$OUT/install.log"; then
+	echo "::error::the system did not get on the disk the way $MODE should ($want)"
+	exit 1
+fi
 grep -q "All post-installation verification checks passed" "$OUT/install.log" || {
 	echo "::error::the installer finished without passing its own verification"
 	exit 1

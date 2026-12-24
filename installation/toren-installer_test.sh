@@ -201,10 +201,6 @@ grep -Fq 'etc/rc.shutdown' "$INSTALLER" || {
 	echo "toren-installer_test: missing Plymouth shutdown splash in rc.shutdown" >&2
 	exit 1
 }
-grep -Fq -- "--exclude='./usr/share/toren/rootfs.btrfs.zst'" "$INSTALLER" || {
-	echo "toren-installer_test: missing exclusion of prebuilt Btrfs image during rootfs deploy" >&2
-	exit 1
-}
 grep -Fq 'deploy_rootfs_btrfs_image' "$INSTALLER" || {
 	echo "toren-installer_test: missing prebuilt Btrfs image fast path" >&2
 	exit 1

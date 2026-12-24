@@ -1166,7 +1166,9 @@ fi
 
 mkdir -p "$TARGET_DIR"
 
-ROOTFS_BTRFS_IMAGE="/usr/share/toren/rootfs.btrfs.zst"
+# The live system itself, as one Btrfs image (installation/image-write). Set
+# TOREN_INSTALL_COPY=1 to copy file by file instead.
+ROOTFS_BTRFS_IMAGE="/run/initramfs/live/LiveOS/squashfs.img"
 ROOTFS_BTRFS_FAST=0
 
 mount_btrfs_subvolumes() {
@@ -1203,20 +1205,12 @@ mount_boot_and_efi() {
 	fi
 }
 
-if [ "$FS_CHOICE" != "2" ] && [ -f "$ROOTFS_BTRFS_IMAGE" ] && \
-   command -v zstd >/dev/null 2>&1 && command -v btrfstune >/dev/null 2>&1 && command -v btrfs >/dev/null 2>&1; then
+if [ "$FS_CHOICE" != "2" ] && [ "${TOREN_INSTALL_COPY:-0}" != 1 ] && [ -r "$ROOTFS_BTRFS_IMAGE" ] &&
+	command -v toren-image-write >/dev/null 2>&1 && command -v btrfstune >/dev/null 2>&1; then
 	FS_TYPE="btrfs"
 	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
-	img_bytes=$(zstd -lv "$ROOTFS_BTRFS_IMAGE" 2>/dev/null | sed -n 's/.*Decompressed Size:.*(\([0-9][0-9]*\) B).*/\1/p' | head -n1 || true)
-	part_bytes=$(blockdev --getsize64 "$PART_ROOT_FS" 2>/dev/null || true)
-	if [ -n "$img_bytes" ] && [ -n "$part_bytes" ] && [ "$part_bytes" -lt "$img_bytes" ]; then
-		printf "  Target partition smaller than prebuilt Btrfs image; using fresh Btrfs format.\n"
-		format_btrfs_target
-		mount_boot_and_efi
-	else
-		printf "  Using prebuilt Btrfs image fast path.\n"
-		ROOTFS_BTRFS_FAST=1
-	fi
+	ROOTFS_BTRFS_FAST=1
+	printf "  Root arrives formatted, with the system image.\n"
 elif [ "$FS_CHOICE" != "2" ] && command -v mkfs.btrfs >/dev/null 2>&1; then
 	FS_TYPE="btrfs"
 	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
@@ -1235,38 +1229,34 @@ step_done
 printf "${WHITE}${BOLD}[3/5] Deploying Toren Linux system image (rootfs)...${RESET}\n"
 deploy_rootfs_btrfs_image() {
 	[ "$ROOTFS_BTRFS_FAST" -eq 1 ] || return 1
-	printf "  Streaming prebuilt compressed Btrfs image to %s...\n" "$PART_ROOT_FS"
+	printf "  Writing the system image to %s...\n" "$PART_ROOT_FS"
 	wipefs -a "$PART_ROOT_FS" >/dev/null 2>&1 || true
-	zstd_rc_file="/tmp/toren-zstd.$$.rc"
-	rm -f "$zstd_rc_file"
-	(zstd -dc "$ROOTFS_BTRFS_IMAGE"; printf '%s' "$?" >"$zstd_rc_file") | \
-		dd of="$PART_ROOT_FS" bs=4M iflag=fullblock conv=sparse status=none || {
-			rm -f "$zstd_rc_file"
-			return 1
-		}
-	zstd_rc=$(cat "$zstd_rc_file" 2>/dev/null || echo 1)
-	rm -f "$zstd_rc_file"
-	[ "$zstd_rc" = "0" ] || return 1
-
-	(btrfstune -f -u "$PART_ROOT_FS" >/dev/null 2>&1 || printf 'y\n' | btrfstune -u "$PART_ROOT_FS" >/dev/null 2>&1) || return 1
+	# It checks every block, and skips those that hold nothing.
+	toren-image-write write-squashfs "$ROOTFS_BTRFS_IMAGE" "$PART_ROOT_FS" || return 1
+	# Every installed system needs an ID of its own, before it is mounted: the
+	# live system runs from a file system with the same one.
+	btrfstune -f -u "$PART_ROOT_FS" >/dev/null || return 1
 
 	TMP_BTRFS="/mnt/toren-image.$$"
 	mkdir -p "$TMP_BTRFS"
-	mount -t btrfs "$PART_ROOT_FS" "$TMP_BTRFS" || { rmdir "$TMP_BTRFS" 2>/dev/null || true; return 1; }
-	if [ ! -d "$TMP_BTRFS/@" ] || [ ! -d "$TMP_BTRFS/@home" ] || [ ! -d "$TMP_BTRFS/@snapshots" ]; then
+	mount -t btrfs -o subvolid=5 "$PART_ROOT_FS" "$TMP_BTRFS" || { rmdir "$TMP_BTRFS" 2>/dev/null || true; return 1; }
+	# The live system boots from @ as the default subvolume. An installed one
+	# names it in fstab, and a rollback could not replace a default.
+	if ! { [ -d "$TMP_BTRFS/@/usr" ] &&
+		btrfs filesystem resize max "$TMP_BTRFS" >/dev/null &&
+		btrfs subvolume set-default 5 "$TMP_BTRFS" &&
+		btrfs subvolume create "$TMP_BTRFS/@home" >/dev/null &&
+		btrfs subvolume create "$TMP_BTRFS/@snapshots" >/dev/null &&
+		{ [ ! -d "$TMP_BTRFS/@/home" ] || cp -a "$TMP_BTRFS/@/home/." "$TMP_BTRFS/@home/"; } &&
+		rm -rf "$TMP_BTRFS/@/home" && mkdir -m 0755 "$TMP_BTRFS/@/home"; }; then
 		umount "$TMP_BTRFS" 2>/dev/null || true
 		rmdir "$TMP_BTRFS" 2>/dev/null || true
 		return 1
 	fi
-	btrfs filesystem resize max "$TMP_BTRFS" >/dev/null 2>&1 || {
-		umount "$TMP_BTRFS" 2>/dev/null || true
-		rmdir "$TMP_BTRFS" 2>/dev/null || true
-		return 1
-	}
-	umount "$TMP_BTRFS"
+	umount "$TMP_BTRFS" || return 1
 	rmdir "$TMP_BTRFS" 2>/dev/null || true
 
-	mount_btrfs_subvolumes
+	mount_btrfs_subvolumes || return 1
 	mkdir -p "$TARGET_DIR/dev" "$TARGET_DIR/proc" "$TARGET_DIR/sys" \
 		"$TARGET_DIR/tmp" "$TARGET_DIR/run" "$TARGET_DIR/mnt" "$TARGET_DIR/media"
 	chmod 1777 "$TARGET_DIR/tmp"
@@ -1280,7 +1270,15 @@ deploy_rootfs_btrfs_image() {
 		rmdir "$BOOT_TMP" 2>/dev/null || true
 		rm -rf "$TARGET_DIR/boot"/*
 	fi
-	mount_boot_and_efi
+	mount_boot_and_efi || return 1
+
+	# The image is the system as it was built. What was set up in the live
+	# session and is wanted later: the networks and paired devices.
+	for kept in etc/NetworkManager/system-connections var/lib/bluetooth; do
+		[ -d "/$kept" ] || continue
+		mkdir -p "$TARGET_DIR/$kept"
+		cp -a "/$kept/." "$TARGET_DIR/$kept/" || return 1
+	done
 }
 
 deploy_rootfs_fast() {
@@ -1298,8 +1296,7 @@ deploy_rootfs_fast() {
 			tar_xattrs="--xattrs --xattrs-include=security.capability"
 		fi
 		# Stream linearly from the squashfs so USB flash sticks do not contend
-		# across competing readers, and skip any pre-built Btrfs image so it is
-		# never copied onto the target drive.
+		# across competing readers.
 		# shellcheck disable=SC2086
 		if tar -C / --one-file-system $tar_xattrs \
 			--exclude='./dev/*' \
@@ -1311,8 +1308,6 @@ deploy_rootfs_fast() {
 			--exclude='./media/*' \
 			--exclude='./lost+found' \
 			--exclude='./var/cache/*' \
-			--exclude='./usr/share/toren/rootfs.btrfs.zst' \
-			--exclude='./usr/share/toren/SHA256SUM' \
 			-cpf - . | tar -C "$TARGET_DIR" --numeric-owner $tar_xattrs -xpf -; then
 			chmod 1777 "$TARGET_DIR/tmp"
 			return 0
@@ -1324,7 +1319,7 @@ deploy_rootfs_fast() {
 
 if ! deploy_rootfs_btrfs_image; then
 	if [ "$ROOTFS_BTRFS_FAST" -eq 1 ]; then
-		printf "  Prebuilt Btrfs image fast path unavailable; formatting and using stream fallback.\n"
+		printf "  The system image could not be written; copying the files instead.\n"
 		umount "$TARGET_DIR/boot/efi" 2>/dev/null || true
 		umount "$TARGET_DIR/boot" 2>/dev/null || true
 		umount "$TARGET_DIR/.snapshots" 2>/dev/null || true
@@ -1345,12 +1340,9 @@ if ! deploy_rootfs_btrfs_image; then
 			--exclude='/media/*' \
 			--exclude='/lost+found' \
 			--exclude='/var/cache/*' \
-			--exclude='/usr/share/toren/rootfs.btrfs.zst' \
-			--exclude='/usr/share/toren/SHA256SUM' \
 			/ "$TARGET_DIR/"
 	fi
 fi
-rm -f "$TARGET_DIR/usr/share/toren/rootfs.btrfs.zst" "$TARGET_DIR/usr/share/toren/SHA256SUM"
 printf "${GREEN}✓ System image copied.${RESET}\n"
 
 step_done
@@ -1454,7 +1446,7 @@ EOF
 
 # Purge live installer artifacts and markers
 rm -f "$TARGET_DIR/etc/toren-live"
-rm -f "$TARGET_DIR/usr/bin/toren-installer"
+rm -f "$TARGET_DIR/usr/bin/toren-installer" "$TARGET_DIR/usr/bin/toren-image-write"
 rm -f "$TARGET_DIR/usr/share/toren/session/toren-live-preload"
 rm -f "$TARGET_DIR/usr/bin/void-installer"
 rm -f "$TARGET_DIR/usr/share/applications/toren-installer.desktop"
