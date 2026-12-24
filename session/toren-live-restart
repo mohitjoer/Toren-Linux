@@ -1,0 +1,69 @@
+#!/bin/sh
+# Live USB only: restart after an install, also when the stick is already out.
+#
+# The live system runs from the stick. Once that is out, no program can be
+# started any more, so a restart button that runs one does nothing. The
+# installer starts this as root when it is done: it keeps a shell in memory
+# (/run) that needs nothing from the stick, and restarts the computer
+#   - as soon as the stick is taken out, or
+#   - when the file REQUEST appears and the usual restart, which the button
+#     starts as well, has not happened after a while.
+# The installed system is unmounted by then, so there is nothing to lose.
+#
+#   toren-live-restart REQUEST
+set -eu
+
+DIR=${TOREN_RESTART_DIR:-/run/toren-live-restart}
+SYSBLOCK=${TOREN_SYSBLOCK:-/sys/block}
+TRIGGER=${TOREN_SYSRQ:-/proc/sysrq-trigger}
+PATIENCE=${TOREN_RESTART_PATIENCE:-50} # half seconds
+
+if [ "${1:-}" != --wait ]; then
+	request=${1:?usage: toren-live-restart REQUEST}
+	# The disk the live system was started from; none when it runs from memory
+	medium=${TOREN_LIVE_DISK-}
+	if [ -z "${TOREN_LIVE_DISK+x}" ] && ! grep -qw 'rd.live.ram' /proc/cmdline; then
+		part=$(findmnt -no SOURCE /run/initramfs/live 2>/dev/null || true)
+		if [ -b "$part" ]; then
+			medium=$(lsblk -no PKNAME "$part" | head -n1)
+			[ -n "$medium" ] || medium=${part##*/}
+		fi
+	fi
+	mkdir "$DIR" 2>/dev/null || exit 0 # one is waiting already
+	# /run allows no programs
+	[ "$(id -u)" -ne 0 ] || mount -t tmpfs -o mode=0700,size=32m tmpfs "$DIR"
+	shell=$(readlink -f "$(command -v bash)")
+	cp "$shell" "$DIR/bash"
+	ldd "$shell" | grep -oE '/[^ ]+' | while read -r lib; do cp -L "$lib" "$DIR/"; done
+	loader=$(ldd "$shell" | grep -oE '/[^ ]*ld-[^ ]+' | head -n1)
+	cp "$0" "$DIR/run"
+	mkfifo "$DIR/never"
+	sync
+	cd /
+	TOREN_RESTART_DIR=$DIR setsid "$DIR/${loader##*/}" --library-path "$DIR" \
+		"$DIR/bash" "$DIR/run" --wait "$request" "$medium" </dev/null >/dev/null 2>&1 &
+	exit 0
+fi
+
+# From here on only what the shell has built in. One function, so that it is
+# read as a whole before it starts.
+wait_and_restart() {
+	exec 9<>"$DIR/never"
+	pause() { read -r -t 0.5 -u 9 _ || true; }
+	asked=0
+	while :; do
+		if [ -n "$2" ] && [ ! -e "$SYSBLOCK/$2" ]; then
+			pause
+			pause
+			break
+		fi
+		[ "$asked" -eq 0 ] && [ ! -e "$1" ] || asked=$((asked + 1))
+		[ "$asked" -le "$PATIENCE" ] || break
+		pause
+	done
+	for key in s u b; do # write everything, make it read-only, restart
+		echo "$key" >>"$TRIGGER"
+		pause
+	done
+}
+wait_and_restart "$2" "$3"

@@ -4816,7 +4816,6 @@
   "Install Now": "Install Now",
   "Back to Review": "Back to Review",
   "Continue Testing": "Continue Testing",
-  "Reboot Now": "Reboot Now",
   "Files": "Files",
   "Search a city, or type auto": "Search a city, or type auto",
   "CPU": "CPU",
@@ -5255,7 +5254,6 @@
   "SETTINGS WINDOW SIZE": "SETTINGS WINDOW SIZE",
   "Timezone & Format": "Timezone & Format",
   "Suspend after": "Suspend after",
-  "It took %1. Take the USB stick out, then restart.": "It took %1. Take the USB stick out, then restart.",
   "SECURITY KEY": "SECURITY KEY",
   "Looking at the old system...": "Looking at the old system...",
   "Running on battery (%1%). Plug in the charger: if the power goes out during the install, the drive is left unusable.": "Running on battery (%1%). Plug in the charger: if the power goes out during the install, the drive is left unusable.",
@@ -5437,5 +5435,8 @@
   "encrypted": "encrypted",
   "Not touched": "Not touched",
   "TOREN, RENEWED": "TOREN, RENEWED",
-  "NOT TOUCHED": "NOT TOUCHED"
+  "NOT TOUCHED": "NOT TOUCHED",
+  "Restarting…": "Restarting…",
+  "Restart now": "Restart now",
+  "It took %1. Take the USB stick out: the computer then restarts by itself.": "It took %1. Take the USB stick out: the computer then restarts by itself."
 }

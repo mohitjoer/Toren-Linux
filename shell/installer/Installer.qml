@@ -752,6 +752,7 @@ Rectangle {
             if (code === 0) {
                 root.installProgress = 100;
                 root.installStatus = I18n.tr("Installation complete!");
+                restartHelper.running = true;
             } else {
                 root.installStatus = I18n.tr("Installation failed (exit code %1).").arg(code);
             }
@@ -769,6 +770,15 @@ Rectangle {
         }
     }
 
+    Process {
+        // Waits, as root and in memory, for the stick to be taken out: the button
+        // below cannot start anything after that. See the script.
+        id: restartHelper
+        command: ["sudo", "-n", "/usr/share/toren/session/toren-live-restart", root.restartRequest]
+    }
+    readonly property string restartRequest: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/toren-restart"
+    property bool restarting: false
+    FileView { id: restartFile; path: root.restartRequest; preload: false; printErrors: false }
     Process {
         id: rebootProc
         command: ["sh", "-c", "loginctl reboot || sudo -n reboot || sudo -n /sbin/reboot"]
@@ -1908,7 +1918,7 @@ Rectangle {
                 }
                 Text {
                     width: parent.width
-                    text: root.installOk ? I18n.tr("It took %1. Take the USB stick out, then restart.").arg(root.formatDuration(root.installElapsedSec))
+                    text: root.installOk ? I18n.tr("It took %1. Take the USB stick out: the computer then restarts by itself.").arg(root.formatDuration(root.installElapsedSec))
                         : (working.failed ? I18n.tr("The details beside this say why. You can go back and try again.")
                         : root.formatDuration(root.installElapsedSec) + "   \u00b7   " + (root.batteryLeft >= 0 ? I18n.tr("On battery (%1%): plug in the charger now.").arg(root.batteryLeft) : I18n.tr("Keep the computer plugged in.")))
                     color: Tokens.inkDim
@@ -2024,9 +2034,11 @@ Rectangle {
                 ActionBtn {
                     visible: root.step === root.installStep && root.installDone && root.installOk
                     primary: true
-                    text: I18n.tr("Reboot Now")
+                    enabled: !root.restarting
+                    text: root.restarting ? I18n.tr("Restarting…") : I18n.tr("Restart now")
                     onClicked: {
-                        rebootProc.running = false;
+                        root.restarting = true;
+                        restartFile.setText("restart\n");
                         rebootProc.running = true;
                     }
                 }

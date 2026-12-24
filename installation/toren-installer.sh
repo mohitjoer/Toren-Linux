@@ -1873,7 +1873,7 @@ EOF
 # Purge live installer artifacts and markers
 rm -f "$TARGET_DIR/etc/toren-live"
 rm -f "$TARGET_DIR/usr/bin/toren-installer" "$TARGET_DIR/usr/bin/toren-image-write"
-rm -f "$TARGET_DIR/usr/share/toren/session/toren-live-preload"
+rm -f "$TARGET_DIR/usr/share/toren/session/toren-live-preload" "$TARGET_DIR/usr/share/toren/session/toren-live-restart"
 rm -f "$TARGET_DIR/usr/bin/void-installer"
 rm -f "$TARGET_DIR/usr/share/applications/toren-installer.desktop"
 rm -f "$TARGET_DIR/home"/*/Desktop/toren-installer.desktop 2>/dev/null || true
