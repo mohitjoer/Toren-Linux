@@ -252,4 +252,28 @@ grep -Fq 'btrfstune' "$INSTALLER" || {
 	exit 1
 }
 
+# Reinstall, keep my files: a wrong mode is refused and never means "erase", and
+# the live session's accounts leave no trace in the new system's files.
+again=$(mktemp -d)
+printf 'mode: reinstal\ndisk: /dev/null\n' >"$again/answers"
+if sh "$INSTALLER" --dry-run --config "$again/answers" </dev/null >"$again/out" 2>&1; then
+	echo "toren-installer_test: an unknown mode was accepted" >&2
+	exit 1
+fi
+mkdir -p "$again/etc"
+printf 'root:x:0:0::/root:/bin/sh\nanon:x:1000:1000::/home/anon:/bin/sh\nanon2:x:1001:1001::/h:/bin/sh\n' >"$again/etc/passwd"
+printf 'wheel:x:10:anon,anon2\naudio:x:12:anon\nanon:x:1000:\n' >"$again/etc/group"
+(
+	TARGET_DIR=$again
+	eval "$(sed -n '/^forget_account() {/,/^}/p' "$INSTALLER")"
+	forget_account anon
+)
+[ "$(cut -d: -f1 "$again/etc/passwd" | tr '\n' ' ')" = "root anon2 " ] &&
+	[ "$(tr '\n' ' ' <"$again/etc/group")" = "wheel:x:10:anon2 audio:x:12: " ] || {
+	echo "toren-installer_test: forget_account left something, or took too much" >&2
+	cat "$again/etc/passwd" "$again/etc/group" >&2
+	exit 1
+}
+rm -rf "$again"
+
 echo "toren-installer_test: ok"

@@ -10,6 +10,11 @@
 #   MODE luks   Btrfs on LUKS2. The installed disk is unlocked with the
 #               passphrase, its crypttab, fstab and GRUB command line are
 #               checked, then it is booted in QEMU and unlocked over serial.
+#   MODE copy   plain without the ready-made image, which is the fallback.
+#   MODE reinstall, reinstall-luks
+#               plain or luks, then "Reinstall Toren, keep my files" over it:
+#               the files must be the same and the system new, and then the
+#               checks and the boot of plain or luks follow.
 #
 # The installer that runs is this checkout's installation/toren-installer.sh,
 # inside the ISO's own live rootfs (read-only, with a tmpfs overlay on top),
@@ -24,7 +29,13 @@ set -eu
 ISO=${1:?usage: installer-e2e.sh ISO MODE OUTDIR}
 MODE=${2:?usage: installer-e2e.sh ISO MODE OUTDIR}
 OUT=${3:?usage: installer-e2e.sh ISO MODE OUTDIR}
-case "$MODE" in plain|luks|copy) ;; *) echo "installer-e2e: MODE must be plain, luks or copy" >&2; exit 2 ;; esac
+AGAIN=0
+case "$MODE" in
+plain|luks|copy) ;;
+reinstall) MODE=plain; AGAIN=1 ;;
+reinstall-luks) MODE=luks; AGAIN=1 ;;
+*) echo "installer-e2e: MODE must be plain, luks, copy, reinstall or reinstall-luks" >&2; exit 2 ;;
+esac
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 mkdir -p "$OUT"
@@ -149,6 +160,58 @@ sudo losetup -d "$LOOP"
 LOOP=$(sudo losetup -fP --show "$DISK")
 sudo udevadm settle 2>/dev/null || true
 sleep 1
+
+if [ "$AGAIN" = 1 ]; then
+	# ── 2b. Reinstall over it, and keep the files ───────────────────────────
+	if [ "$MODE" = luks ]; then OLD_PART="${LOOP}p2"; else OLD_PART="${LOOP}p1"; fi
+	open_top() {
+		dev=$OLD_PART
+		if [ "$MODE" = luks ]; then
+			printf '%s' "$PASSPHRASE" | sudo cryptsetup open --key-file=- "$OLD_PART" toren_ci
+			dev=/dev/mapper/toren_ci
+		fi
+		sudo mount -o subvolid=5 "$dev" "$TARGET_MNT"
+	}
+	close_top() {
+		sudo umount "$TARGET_MNT"
+		[ "$MODE" != luks ] || sudo cryptsetup close toren_ci
+	}
+	# Name, owner, mode, time and contents of every file at home
+	home_sum() {
+		sudo sh -c 'cd "$1" && find . -printf "%p %U %G %m %T@ %l\n" | sort && find . -type f -print0 | sort -z | xargs -0r sha256sum' sh "$TARGET_MNT/@home"
+	}
+	open_top
+	sudo mkdir -p "$TARGET_MNT/@home/$USER_NAME/My Photos"
+	sudo dd if=/dev/urandom of="$TARGET_MNT/@home/$USER_NAME/My Photos/a picture.jpg" bs=1M count=8 status=none
+	sudo touch "$TARGET_MNT/@/usr/toren-ci-old-system"
+	home_sum >"$WORK/home.before"
+	OLD_HASH=$(sudo grep "^$USER_NAME:" "$TARGET_MNT/@/etc/shadow" | cut -d: -f2)
+	close_top
+	{
+		echo "mode: reinstall"
+		echo "disk: $LOOP"
+		echo "toren_partition: $OLD_PART"
+		[ "$MODE" != luks ] || echo "luks_password: $PASSPHRASE"
+	} | sudo tee "$CHROOT/tmp/again" >/dev/null
+	log "reinstalling, keeping the files"
+	# shellcheck disable=SC2024
+	sudo chroot "$CHROOT" /usr/bin/env -i PATH=/usr/bin:/usr/sbin:/bin:/sbin TERM=dumb HOME=/root \
+		sh /tmp/toren-installer.sh --config /tmp/again </dev/null >"$OUT/reinstall.log" 2>&1 || {
+		tail -n 40 "$OUT/reinstall.log"
+		echo "::error::the reinstall failed (full log in reinstall.log)"
+		exit 1
+	}
+	tail -n 20 "$OUT/reinstall.log"
+	open_top
+	home_sum >"$WORK/home.after"
+	diff "$WORK/home.before" "$WORK/home.after" || { echo "::error::the reinstall changed something in /home"; exit 1; }
+	sudo test ! -e "$TARGET_MNT/@/usr/toren-ci-old-system" || { echo "::error::the old system is still in place"; exit 1; }
+	sudo sh -c 'ls -d "$1"/@before-reinstall-*' sh "$TARGET_MNT" || { echo "::error::the old system was not kept"; exit 1; }
+	[ "$(sudo grep "^$USER_NAME:" "$TARGET_MNT/@/etc/shadow" | cut -d: -f2)" = "$OLD_HASH" ] || { echo "::error::the password is not the same"; exit 1; }
+	[ "$(sudo cat "$TARGET_MNT/@/etc/hostname")" = toren-ci ] || { echo "::error::the computer's name is not the same"; exit 1; }
+	close_top
+	log "the reinstall kept the files, the account and the name"
+fi
 
 if [ "$MODE" = luks ]; then
 	# ── 3a. Encrypted: unlock with the passphrase and check the wiring ──────

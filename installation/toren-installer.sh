@@ -7,6 +7,11 @@ set -eu
 DUAL_BOOT=0
 DRY_RUN=0
 PROBE_DISK=""
+INSPECT_PART=""
+REINSTALL=0
+TOREN_PART=""
+KEEP_APPS=1
+SKIP_APPS=""
 SHRINK_PART=""
 SHRINK_TO_MB=""
 ENCRYPT_ARG=""
@@ -55,6 +60,14 @@ while [ $# -gt 0 ]; do
 			PROBE_DISK="$2"
 			shift 2
 			;;
+		--inspect-toren)
+			if [ $# -lt 2 ]; then
+				echo "Error: --inspect-toren requires a partition argument" >&2
+				exit 1
+			fi
+			INSPECT_PART="$2"
+			shift 2
+			;;
 		-h|--help|help)
 			echo "Usage: toren-installer [options] [TARGET_DISK]"
 			echo "Options:"
@@ -67,6 +80,15 @@ while [ $# -gt 0 ]; do
 			echo "  --no-encrypt           disable encryption"
 			echo "  --probe DISK           describe DISK as JSON (other systems, free space,"
 			echo "                         partitions that can be shrunk) and change nothing"
+			echo ""
+			echo "  --inspect-toren PART   describe the Toren on PART as JSON and change nothing"
+			echo "                         (the passphrase of an encrypted one is read from input)"
+			echo ""
+			echo "Answer-file keys to replace the system and keep the files (mode: reinstall):"
+			echo "  toren_partition: /dev/X    the Toren partition; luks_password unlocks it"
+			echo "  user: NAME                 whose account is the main one (default: the first)"
+			echo "  keep_apps: no              do not install the added apps again"
+			echo "  skip_apps: a b             leave these out"
 			echo ""
 			echo "Answer-file keys for alongside installs that make room first:"
 			echo "  shrink_partition: /dev/X   an NTFS or ext4 partition on the target disk"
@@ -153,7 +175,14 @@ if [ -n "$CONFIG_ARG" ]; then
 	case "$CFG_MODE" in
 		alongside|dual-boot) DUAL_BOOT=1 ;;
 		wipe|clean) DUAL_BOOT=0 ;;
+		reinstall) DUAL_BOOT=0 REINSTALL=1 ;;
+		'') ;;
+		# An unknown word must never end up meaning "erase the disk"
+		*) echo "Error: unknown mode in the answer file: $CFG_MODE" >&2; exit 1 ;;
 	esac
+	TOREN_PART=$(get_answer_val "toren_partition" "$CONFIG_ARG")
+	SKIP_APPS=$(get_answer_val "skip_apps" "$CONFIG_ARG")
+	case "$(get_answer_val "keep_apps" "$CONFIG_ARG")" in no|false|0) KEEP_APPS=0 ;; esac
 	case "$CFG_ENCRYPT" in
 		yes|true|1) ENCRYPT_ARG=1 ;;
 		no|false|0) ENCRYPT_ARG=0 ;;
@@ -299,6 +328,315 @@ probe_disk() {
 		"$uefi" "$(json_str "$ptable")" "${free_mb:-0}" "$systems" "$parts"
 }
 
+# ── Reinstall: a new system, the same files ──────────────────────────────────
+# The installer puts the system in one Btrfs subvolume (@) and the files of
+# every account in another (@home). A reinstall builds the new system beside
+# the old one, as @new, while @home is not even mounted, and exchanges the two
+# at the end. Until then nothing of the old system has changed; afterwards it
+# is still there, as @before-reinstall-<time>.
+REINSTALL_NEED_MB=10240
+RS_DIR=""          # what was read from the old system
+RS_TOP=""          # where the whole file system is mounted
+RS_OLD=""          # the name the old system was given
+RS_SWAPPED=0       # the two changed places
+RS_LUKS=0          # we opened the encryption
+
+rs_say() { echo "$1" >&2; }
+
+# Mounts the file system of $1 at $RS_TOP. $2 is ro or rw; $3 the passphrase.
+rs_open() {
+	part="$1"; how="$2"
+	[ -b "$part" ] || { rs_say "$part is not a partition"; return 1; }
+	[ -z "$(lsblk -no MOUNTPOINTS "$part" 2>/dev/null | tr -d '[:space:]')" ] ||
+		{ rs_say "$part is in use; close what has it open first"; return 1; }
+	rs_dev="$part"
+	if [ "$(blkid -p -s TYPE -o value "$part" 2>/dev/null)" = crypto_LUKS ]; then
+		[ ! -e /dev/mapper/toren_root ] || { rs_say "an encrypted drive is already open"; return 1; }
+		ro_flag=""
+		[ "$how" = rw ] || ro_flag="--readonly"
+		# shellcheck disable=SC2086
+		printf '%s' "$3" | cryptsetup open $ro_flag --key-file=- "$part" toren_root 2>/dev/null ||
+			{ rs_say "wrong passphrase"; return 1; }
+		RS_LUKS=1
+		rs_dev=/dev/mapper/toren_root
+	fi
+	[ "$(blkid -p -s TYPE -o value "$rs_dev" 2>/dev/null)" = btrfs ] ||
+		{ rs_say "this Toren does not use Btrfs, so its files are not kept apart from the system"; return 1; }
+	RS_TOP=$(mktemp -d /mnt/toren-old.XXXXXX) || return 1
+	mount -t btrfs -o "$how,subvolid=5" "$rs_dev" "$RS_TOP" || { rs_say "$part cannot be opened"; return 1; }
+	{ grep -qE '^ID="?toren"?$' "$RS_TOP/@/etc/os-release" 2>/dev/null && [ -f "$RS_TOP/@/etc/shadow" ]; } ||
+		{ rs_say "there is no Toren on $part"; return 1; }
+	btrfs subvolume show "$RS_TOP/@home" >/dev/null 2>&1 ||
+		{ rs_say "the files on $part are not kept apart from the system"; return 1; }
+}
+
+rs_close() {
+	if [ -n "$RS_TOP" ]; then
+		umount "$RS_TOP" 2>/dev/null || true
+		rmdir "$RS_TOP" 2>/dev/null || true
+		RS_TOP=""
+	fi
+	if [ "$RS_LUKS" -eq 1 ]; then
+		cryptsetup close toren_root 2>/dev/null || true
+		RS_LUKS=0
+	fi
+}
+
+# The people of the old system: accounts with a home folder that is still there.
+rs_people() {
+	awk -F: '$3 >= 1000 && $3 < 60000 { print $1 ":" $3 ":" $4 ":" $6 ":" $7 }' "$RS_TOP/@/etc/passwd" | sort -t: -k2,2n |
+		while IFS=: read -r who uid gid dir login_shell; do
+			[ "$dir" = "/home/$who" ] && [ -d "$RS_TOP/@home/$who" ] && [ ! -L "$RS_TOP/@home/$who" ] || continue
+			printf '%s:%s:%s:%s\n' "$who" "$uid" "$gid" "$login_shell"
+		done
+}
+
+# The packages somebody added: installed by hand there, and not part of Toren.
+rs_apps() {
+	here=$(mktemp) || return 0
+	xbps-query -l 2>/dev/null | awk '{ print $2 }' | sed 's/-[^-]*$//' | sort -u >"$here"
+	xbps-query -r "$RS_TOP/@" -m 2>/dev/null | sed 's/-[^-]*$//' | sort -u | comm -23 - "$here" |
+		grep -E '^[A-Za-z0-9][A-Za-z0-9._+-]*$' | grep -vE '^(linux[0-9.]*(-headers)?|base-system|base-live|toren-.*)$' || true
+	rm -f "$here"
+}
+
+rs_flatpaks() { ls "$RS_TOP/@/var/lib/flatpak/app" 2>/dev/null || true; }
+rs_free_mb() { df -m --output=avail "$RS_TOP" 2>/dev/null | tail -n1 | tr -d ' '; }
+json_list() { while IFS= read -r item; do [ -z "$item" ] || json_str "$item"; [ -z "$item" ] || echo; done | paste -sd, -; }
+
+inspect_toren() {
+	pass=$(cat)
+	trap rs_close EXIT INT TERM
+	why=$(mktemp)
+	if ! rs_open "$1" ro "$pass" 2>"$why"; then
+		printf '{"error": %s}\n' "$(json_str "$(tail -n1 "$why")")"
+		rm -f "$why"
+		return 0
+	fi
+	rm -f "$why"
+	printf '{"hostname": %s, "users": [%s], "apps": [%s], "flatpaks": [%s], "freeMiB": %d, "needMiB": %d}\n' \
+		"$(json_str "$(head -n1 "$RS_TOP/@/etc/hostname" 2>/dev/null)")" \
+		"$(rs_people | cut -d: -f1 | json_list)" "$(rs_apps | json_list)" "$(rs_flatpaks | json_list)" \
+		"$(rs_free_mb)" "$REINSTALL_NEED_MB"
+}
+
+# Everything that can stop a reinstall is found here, with the old system
+# mounted read-only. What the new one needs to know is copied to $RS_DIR.
+reinstall_check() {
+	no() { rs_close; bad_answer "$1"; }
+	[ -n "$TOREN_PART" ] || no "no Toren partition was named."
+	[ -b "$TOREN_PART" ] || no "$TOREN_PART is not a partition."
+	lsblk -rnpo NAME "$TARGET_DISK" | grep -qx "$TOREN_PART" || no "$TOREN_PART is not on $TARGET_DISK."
+	ENCRYPT_DISK=0
+	[ "$(blkid -p -s TYPE -o value "$TOREN_PART" 2>/dev/null)" != crypto_LUKS ] || ENCRYPT_DISK=1
+	rs_open "$TOREN_PART" ro "$LUKS_PASS" || no "the old Toren could not be opened; nothing was changed."
+
+	RS_DIR=$(mktemp -d /run/toren-reinstall.XXXXXX)
+	chmod 0700 "$RS_DIR"
+	old="$RS_TOP/@"
+	rs_people >"$RS_DIR/people"
+	[ -s "$RS_DIR/people" ] || no "no account with a home folder was found on $TOREN_PART."
+	[ -n "$CFG_USER" ] || CFG_USER=$(head -n1 "$RS_DIR/people" | cut -d: -f1)
+	grep -q "^$CFG_USER:" "$RS_DIR/people" || no "'$CFG_USER' has no account on the old system."
+	cp "$old/etc/shadow" "$old/etc/group" "$RS_DIR/"
+	CFG_PASS_HASH=$(awk -F: -v u="$CFG_USER" '$1 == u { print $2; exit }' "$RS_DIR/shadow")
+	case "$CFG_PASS_HASH" in '' | '!'* | '*'*) no "the account '$CFG_USER' has no password on the old system." ;; esac
+	free=$(rs_free_mb)
+	[ "${free:-0}" -ge "$REINSTALL_NEED_MB" ] ||
+		no "$TOREN_PART has ${free:-0} MiB free; the new system needs $REINSTALL_NEED_MB MiB beside the old one."
+
+	CFG_HOSTNAME=$(head -n1 "$old/etc/hostname" 2>/dev/null || true)
+	[ -n "$CFG_HOSTNAME" ] || CFG_HOSTNAME=toren
+	CFG_TIMEZONE=$(readlink "$old/etc/localtime" 2>/dev/null | sed 's#.*/zoneinfo/##' || true)
+	CFG_LOCALE=$(sed -n 's/^LANG="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$old/etc/locale.conf" 2>/dev/null | head -n1 || true)
+	CFG_KEYMAP="" CFG_TIME_FORMAT="" CFG_DATE_FORMAT="" CFG_FS=btrfs FS_CHOICE=1
+	sed -n 's/^KEYMAP="\{0,1\}\([A-Za-z0-9_-]*\)"\{0,1\}$/\1/p' "$old/etc/rc.conf" 2>/dev/null | head -n1 >"$RS_DIR/keymap" || true
+	rs_apps >"$RS_DIR/apps"
+
+	# The partitions it starts from, by the IDs in its own table.
+	fstab_dev() {
+		id=$(awk -v at="$1" '$2 == at { print $1; exit }' "$old/etc/fstab" 2>/dev/null)
+		case "$id" in UUID=*) blkid -U "${id#UUID=}" 2>/dev/null || true ;; /dev/*) echo "$id" ;; esac
+	}
+	PART_EFI=$(fstab_dev /boot/efi)
+	PART_BOOT=$(fstab_dev /boot)
+	if [ "$IS_UEFI" -eq 1 ] && [ -z "$PART_EFI" ]; then
+		no "the old Toren starts in Legacy BIOS mode. Start this USB stick in that mode too."
+	fi
+	if [ "$IS_UEFI" -eq 0 ] && [ -n "$PART_EFI" ]; then
+		no "the old Toren starts in UEFI mode. Start this USB stick from its UEFI entry."
+	fi
+	if [ "$ENCRYPT_DISK" -eq 1 ] && [ -z "$PART_BOOT" ]; then
+		no "the /boot partition of the old Toren was not found."
+	fi
+	for p in $PART_EFI $PART_BOOT; do
+		[ -z "$(lsblk -no MOUNTPOINTS "$p" 2>/dev/null | tr -d '[:space:]')" ] || no "$p is in use; close what has it open first."
+	done
+	rs_close
+}
+
+# The new system's own subvolume. @home stays unmounted until every file is in
+# place and the live session's own accounts are gone.
+reinstall_begin() {
+	rs_open "$TOREN_PART" rw "$LUKS_PASS" || { echo "ERROR: $TOREN_PART could not be opened again" >&2; exit 1; }
+	PART_ROOT_RAW="$TOREN_PART"
+	PART_ROOT_FS="$rs_dev"
+	FS_TYPE=btrfs
+	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
+	# Left by an attempt that lost power; it never became the system.
+	[ ! -d "$RS_TOP/@new" ] || btrfs subvolume delete "$RS_TOP/@new" >/dev/null
+	btrfs subvolume create "$RS_TOP/@new" >/dev/null
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@new" "$PART_ROOT_FS" "$TARGET_DIR"
+	mkdir -p "$TARGET_DIR/home" "$TARGET_DIR/.snapshots"
+}
+
+# After the copy, before the first account: now the files come in.
+reinstall_accounts() {
+	[ -d "$RS_TOP/@snapshots" ] || btrfs subvolume create "$RS_TOP/@snapshots" >/dev/null
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@home" "$PART_ROOT_FS" "$TARGET_DIR/home"
+	mount -t btrfs -o "$BTRFS_BASE_OPTS,subvol=@snapshots" "$PART_ROOT_FS" "$TARGET_DIR/.snapshots"
+	# The same numbers as before, or the files would belong to somebody else.
+	while IFS=: read -r who uid gid login_shell; do
+		gname=$(awk -F: -v g="$gid" '$3 == g { print $1; exit }' "$RS_DIR/group")
+		[ -n "$gname" ] || gname="$who"
+		if ! chroot "$TARGET_DIR" getent group "$gid" >/dev/null 2>&1; then
+			! chroot "$TARGET_DIR" getent group "$gname" >/dev/null 2>&1 || gname="$gname-$gid"
+			chroot "$TARGET_DIR" groupadd -g "$gid" "$gname"
+		fi
+		[ -x "$TARGET_DIR$login_shell" ] || login_shell=/bin/zsh
+		chroot "$TARGET_DIR" useradd -M -d "/home/$who" -s "$login_shell" -u "$uid" -g "$gid" "$who"
+		hash=$(awk -F: -v u="$who" '$1 == u { print $2; exit }' "$RS_DIR/shadow")
+		[ -z "$hash" ] || chroot "$TARGET_DIR" usermod -p "$hash" "$who"
+		for g in $(awk -F: -v u="$who" '{ n = split($4, m, ","); for (i = 1; i <= n; i++) if (m[i] == u) print $1 }' "$RS_DIR/group"); do
+			! chroot "$TARGET_DIR" getent group "$g" >/dev/null 2>&1 || chroot "$TARGET_DIR" usermod -aG "$g" "$who"
+		done
+	done <"$RS_DIR/people"
+}
+
+# What belongs to the computer rather than to the system.
+reinstall_settings() {
+	old="$RS_TOP/@"
+	for f in etc/NetworkManager/system-connections var/lib/bluetooth etc/default/keyboard etc/machine-id \
+		etc/toren/channel etc/toren/firewall.json etc/toren/firewall.d etc/toren/greeter-wallpaper \
+		etc/toren/greeter-wallpaper.mode etc/toren/greeter-wallpaper.source var/lib/toren/greeter srv; do
+		[ -e "$old/$f" ] || continue
+		mkdir -p "$TARGET_DIR/${f%/*}"
+		if [ -d "$old/$f" ]; then
+			mkdir -p "$TARGET_DIR/$f"
+			cp -a --reflink=auto "$old/$f/." "$TARGET_DIR/$f/"
+		else
+			cp -a --reflink=auto "$old/$f" "$TARGET_DIR/$f"
+		fi
+	done
+	for f in "$old"/etc/ssh/ssh_host_*; do
+		[ -f "$f" ] || continue
+		cp -a "$f" "$TARGET_DIR/etc/ssh/"
+	done
+	map=$(cat "$RS_DIR/keymap" 2>/dev/null || true)
+	[ -z "$map" ] || sed -i "s/^#\{0,1\}KEYMAP=.*/KEYMAP=\"$map\"/" "$TARGET_DIR/etc/rc.conf"
+
+	# Flatpak apps are complete in themselves: they come along. Packages are
+	# installed anew by toren-restore-apps, once the computer is online.
+	[ "$KEEP_APPS" -eq 1 ] || return 0
+	if [ -d "$old/var/lib/flatpak/app" ]; then
+		mkdir -p "$TARGET_DIR/var/lib/flatpak"
+		cp -a --reflink=auto "$old/var/lib/flatpak/." "$TARGET_DIR/var/lib/flatpak/"
+	fi
+	mkdir -p "$TARGET_DIR/var/lib/toren/reinstall"
+	while IFS= read -r app; do
+		case " $SKIP_APPS " in *" $app "*) ;; *) printf '%s\n' "$app" ;; esac
+	done <"$RS_DIR/apps" >"$TARGET_DIR/var/lib/toren/reinstall/apps"
+	# Where those packages came from, and the keys that were trusted for it.
+	for f in "$old"/etc/xbps.d/*.conf "$old"/var/db/xbps/keys/*; do
+		[ -f "$f" ] || continue
+		[ -e "$TARGET_DIR/${f#"$old/"}" ] || cp -a "$f" "$TARGET_DIR/${f#"$old/"}"
+	done
+}
+
+# The two systems change places. From here on the old one is put back on any
+# failure, with its /boot and its boot loader.
+reinstall_swap() {
+	keep="$RS_TOP/@/.toren-reinstall"
+	rm -rf "$keep"
+	mkdir -m 0700 "$keep"
+	if [ "$ENCRYPT_DISK" -eq 1 ]; then
+		RS_BOOT="$RS_DIR/boot"
+		mkdir -p "$RS_BOOT" "$keep/boot"
+		mount "$PART_BOOT" "$RS_BOOT"
+		cp -a "$RS_BOOT/." "$keep/boot/"
+	fi
+	RS_FALLBACK=0
+	if [ "$IS_UEFI" -eq 1 ]; then
+		mkdir -p "$RS_DIR/efi" "$keep/efi"
+		mount -o ro "$PART_EFI" "$RS_DIR/efi"
+		for f in EFI/Toren EFI/BOOT; do
+			[ ! -d "$RS_DIR/efi/$f" ] || cp -r "$RS_DIR/efi/$f" "$keep/efi/${f##*/}"
+		done
+		# The computer's fallback loader is replaced only when it is Toren's.
+		if [ ! -e "$RS_DIR/efi/EFI/BOOT/BOOTX64.EFI" ] ||
+			cmp -s "$RS_DIR/efi/EFI/BOOT/BOOTX64.EFI" "$RS_DIR/efi/EFI/Toren/grubx64.efi"; then
+			RS_FALLBACK=1
+		fi
+		umount "$RS_DIR/efi"
+	fi
+	sync
+	RS_OLD="@before-reinstall-$(date +%Y%m%d-%H%M%S)"
+	RS_SWAPPED=1
+	mv "$RS_TOP/@" "$RS_TOP/$RS_OLD"
+	mv "$RS_TOP/@new" "$RS_TOP/@"
+	date +%s >"$RS_TOP/$RS_OLD/.toren-reinstall/time"
+	if [ "$ENCRYPT_DISK" -eq 1 ]; then
+		find "$RS_BOOT" -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} +
+		cp -a "$TARGET_DIR/boot/." "$RS_BOOT/"
+		umount "$RS_BOOT"
+		find "$TARGET_DIR/boot" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+	fi
+	mount_boot_and_efi
+}
+
+# Called on every way out. Before the swap there is only @new to remove.
+reinstall_undo() {
+	[ -n "$RS_TOP" ] || return 0
+	umount "$RS_DIR/boot" 2>/dev/null || true
+	umount "$RS_DIR/efi" 2>/dev/null || true
+	if [ "$RS_SWAPPED" -eq 1 ] && [ -d "$RS_TOP/$RS_OLD" ]; then
+		printf "  Putting the old system back...\n"
+		[ ! -d "$RS_TOP/@" ] || mv "$RS_TOP/@" "$RS_TOP/@failed-reinstall"
+		mv "$RS_TOP/$RS_OLD" "$RS_TOP/@"
+		btrfs subvolume delete "$RS_TOP/@failed-reinstall" >/dev/null 2>&1 || true
+		keep="$RS_TOP/@/.toren-reinstall"
+		if [ -d "$keep/boot" ] && mount "$PART_BOOT" "$RS_DIR/boot"; then
+			find "$RS_DIR/boot" -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} +
+			cp -a "$keep/boot/." "$RS_DIR/boot/" || true
+			umount "$RS_DIR/boot"
+		fi
+		if [ -d "$keep/efi" ] && mount "$PART_EFI" "$RS_DIR/efi"; then
+			for d in Toren BOOT; do
+				[ ! -d "$keep/efi/$d" ] || cp -r "$keep/efi/$d/." "$RS_DIR/efi/EFI/$d/" || true
+			done
+			umount "$RS_DIR/efi"
+		fi
+		RS_SWAPPED=0
+		printf "  The old system is back as it was.\n"
+	fi
+	[ ! -d "$RS_TOP/@new" ] || btrfs subvolume delete "$RS_TOP/@new" >/dev/null 2>&1 || true
+	sync
+}
+
+reinstall_end() {
+	[ "$REINSTALL" -eq 1 ] || return 0
+	set +e   # every part of this is worth trying
+	reinstall_undo
+	rs_close
+	[ -z "$RS_DIR" ] || rm -rf --one-file-system "$RS_DIR"
+	RS_DIR=""
+}
+
+if [ -n "$INSPECT_PART" ]; then
+	inspect_toren "$INSPECT_PART"
+	exit 0
+fi
+
 if [ -n "$PROBE_DISK" ]; then
 	probe_disk "$PROBE_DISK"
 	exit $?
@@ -349,7 +687,8 @@ cleanup_installer() {
 		umount "$TMP_BTRFS" 2>/dev/null || true
 		rmdir "$TMP_BTRFS" 2>/dev/null || true
 	fi
-	if [ -b /dev/mapper/toren_root ]; then
+	reinstall_end
+	if [ -b /dev/mapper/toren_root ] && [ "$REINSTALL" -eq 0 ]; then
 		cryptsetup close toren_root 2>/dev/null || true
 	fi
 	if [ "$exit_code" -ne 0 ] && [ "$DRY_RUN" -eq 0 ]; then
@@ -389,7 +728,8 @@ on_signal() {
 		umount "$TMP_BTRFS" 2>/dev/null || true
 		rmdir "$TMP_BTRFS" 2>/dev/null || true
 	fi
-	if [ -b /dev/mapper/toren_root ]; then
+	reinstall_end
+	if [ -b /dev/mapper/toren_root ] && [ "$REINSTALL" -eq 0 ]; then
 		cryptsetup close toren_root 2>/dev/null || true
 	fi
 	printf "\n"
@@ -546,6 +886,11 @@ printf "\n${WHITE}╭───────────────────�
 │  ${BOLD}[ STEP 3/5 ]  Full-Disk Encryption (LUKS2)${RESET}${WHITE}                    │
 ╰──────────────────────────────────────────────────────────────╯${RESET}\n"
 
+if [ "$REINSTALL" -eq 1 ]; then
+	# Not a choice here: the old system is encrypted, or it is not
+	ENCRYPT_ARG=0
+	[ "$(blkid -p -s TYPE -o value "$TOREN_PART" 2>/dev/null)" != crypto_LUKS ] || ENCRYPT_ARG=1
+fi
 if [ "$ENCRYPT_ARG" = "1" ]; then
 	ENCRYPT_DISK=1
 elif [ "$ENCRYPT_ARG" = "0" ]; then
@@ -619,6 +964,13 @@ printf "\n${WHITE}╭───────────────────�
 │  ${BOLD}[ STEP 4/5 ]  System Identity & User Setup${RESET}${WHITE}                  │
 ╰──────────────────────────────────────────────────────────────╯${RESET}\n"
 
+bad_answer() {
+	printf "${RED}Error: %s${RESET}\n" "$1" >&2
+	exit 1
+}
+# Names, passwords, time zone and language come from the old system.
+[ "$REINSTALL" -eq 0 ] || reinstall_check
+
 if [ -n "$CFG_HOSTNAME" ]; then
 	HOSTNAME_INPUT="$CFG_HOSTNAME"
 	printf "Hostname (unattended): %s\n" "$HOSTNAME_INPUT"
@@ -638,10 +990,6 @@ else
 fi
 
 # Both names are checked here, while nothing has been changed yet.
-bad_answer() {
-	printf "${RED}Error: %s${RESET}\n" "$1" >&2
-	exit 1
-}
 printf '%s\n' "$HOSTNAME_INPUT" | grep -qE '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$' ||
 	bad_answer "'$HOSTNAME_INPUT' cannot be a computer name: use letters, digits and hyphens."
 printf '%s\n' "$USERNAME_INPUT" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$' ||
@@ -940,7 +1288,7 @@ check_wipe_target() {
 		bad_answer "this system is running from $TARGET_DISK; choose another drive."
 	fi
 }
-if [ "$DUAL_BOOT" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
+if [ "$DUAL_BOOT" -eq 0 ] && [ "$REINSTALL" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
 	check_wipe_target
 fi
 
@@ -948,12 +1296,17 @@ fi
 # os-prober sees every partition) before anything changes. After GRUB is set
 # up, any Windows it missed from inside the chroot is added by hand.
 OTHER_OSES=""
-if [ "$DUAL_BOOT" -eq 1 ] && command -v os-prober >/dev/null 2>&1; then
+if [ $((DUAL_BOOT + REINSTALL)) -ge 1 ] && command -v os-prober >/dev/null 2>&1; then
 	OTHER_OSES=$(os-prober 2>/dev/null | while IFS= read -r line; do
 		pdev=${line%%:*}
 		pdev=${pdev%%@*}
 		[ "$(lsblk -no PKNAME "$pdev" 2>/dev/null | head -n1)" = "${TARGET_DISK##*/}" ] && printf '%s\n' "$line"
 	done || true)
+fi
+
+# A second system beside this Toren: keep it in the boot menu.
+if [ "$REINSTALL" -eq 1 ] && printf '%s\n' "$OTHER_OSES" | grep -v '^$' | grep -qviE ':(Toren|Void)[^:]*:'; then
+	DUAL_BOOT=1
 fi
 
 # ── STEP 5: Review & Final Confirmation ────────────────────────────────────
@@ -971,6 +1324,7 @@ ROOT_STATUS="Locked (sudo only via wheel group)"
 
 INSTALL_MODE_DISPLAY="Clean Install (Wipe entire disk)"
 [ "$DUAL_BOOT" -eq 1 ] && INSTALL_MODE_DISPLAY="Install Alongside (Preserve existing OS & partition table)"
+[ "$REINSTALL" -eq 1 ] && INSTALL_MODE_DISPLAY="Reinstall on $TOREN_PART (keep all files in /home)"
 
 printf "\n${WHITE}╭──────────────────────────────────────────────────────────────╮
 │                   INSTALLATION SPECIFICATION                 │
@@ -1000,7 +1354,12 @@ printf "${WHITE}╰────────────────────�
 
 if [ "$DRY_RUN" -eq 1 ]; then
 	printf "${YELLOW}${BOLD}DRY RUN SUMMARY:${RESET}\n"
-	if [ "$DUAL_BOOT" -eq 1 ]; then
+	if [ "$REINSTALL" -eq 1 ]; then
+		printf "  1. Build the new system beside the old one on %s, with /home not mounted\n" "$TOREN_PART"
+		printf "  2. Recreate the accounts with their numbers and passwords, and attach /home\n"
+		printf "  3. Exchange the two systems; keep the old one as @before-reinstall-<time>\n"
+		printf "  4. Never touch the partition table, format, or erase\n\n"
+	elif [ "$DUAL_BOOT" -eq 1 ]; then
 		printf "  1. Install Alongside: preserve existing partition table and other operating systems\n"
 		printf "  2. Pre-flight verification: UEFI verified, BitLocker inactive, NTFS clean, ESP preserved at %s\n" "${PART_EFI:-${TARGET_DISK}p1}"
 		printf "  3. Allocate partition(s) into contiguous unallocated free space on %s\n" "$TARGET_DISK"
@@ -1088,7 +1447,9 @@ fi
 step_done
 printf "\n${WHITE}${BOLD}[1/5] Partitioning target disk (%s)...${RESET}\n" "$TARGET_DISK"
 
-if [ "$DUAL_BOOT" -eq 1 ]; then
+if [ "$REINSTALL" -eq 1 ]; then
+	printf "  Reinstalling: the partitions stay as they are.\n"
+elif [ "$DUAL_BOOT" -eq 1 ]; then
 	# Alongside mode: Never wipefs, never mklabel!
 	if [ -n "$SHRINK_PART" ]; then
 		shrink_partition
@@ -1197,7 +1558,7 @@ printf "${GREEN}✓ Partition table generated.${RESET}\n"
 
 step_done
 printf "${WHITE}${BOLD}[2/5] Formatting filesystems...${RESET}\n"
-if [ "$IS_UEFI" -eq 1 ]; then
+if [ "$IS_UEFI" -eq 1 ] && [ "$REINSTALL" -eq 0 ]; then
 	if [ "$DUAL_BOOT" -eq 1 ]; then
 		printf "  Dual-boot mode: preserving existing ESP at %s\n" "$PART_EFI"
 	else
@@ -1205,7 +1566,9 @@ if [ "$IS_UEFI" -eq 1 ]; then
 	fi
 fi
 
-if [ "$ENCRYPT_DISK" -eq 1 ]; then
+if [ "$REINSTALL" -eq 1 ]; then
+	printf "  Nothing is formatted.\n"
+elif [ "$ENCRYPT_DISK" -eq 1 ]; then
 	printf "  Formatting separate /boot partition (%s) with ext4...\n" "$PART_BOOT"
 	mkfs.ext4 -F -L "TOREN_BOOT" "$PART_BOOT"
 
@@ -1258,7 +1621,9 @@ mount_boot_and_efi() {
 	fi
 }
 
-if [ "$FS_CHOICE" != "2" ] && [ "${TOREN_INSTALL_COPY:-0}" != 1 ] && [ -r "$ROOTFS_BTRFS_IMAGE" ] &&
+if [ "$REINSTALL" -eq 1 ]; then
+	reinstall_begin
+elif [ "$FS_CHOICE" != "2" ] && [ "${TOREN_INSTALL_COPY:-0}" != 1 ] && [ -r "$ROOTFS_BTRFS_IMAGE" ] &&
 	command -v toren-image-write >/dev/null 2>&1 && command -v btrfstune >/dev/null 2>&1; then
 	FS_TYPE="btrfs"
 	BTRFS_BASE_OPTS="defaults,noatime,compress=zstd:1"
@@ -1345,6 +1710,9 @@ deploy_rootfs_fast() {
 	if command -v tar >/dev/null 2>&1; then
 		printf "  Deploying rootfs via sequential stream...\n"
 		tar_xattrs=""
+		# The live session's own home folders have no place among the kept ones
+		no_home=""
+		[ "$REINSTALL" -eq 0 ] || no_home="--exclude=./home/* --exclude=./.snapshots/*"
 		if tar --help 2>/dev/null | grep -q -- '--xattrs'; then
 			tar_xattrs="--xattrs --xattrs-include=security.capability"
 		fi
@@ -1361,6 +1729,7 @@ deploy_rootfs_fast() {
 			--exclude='./media/*' \
 			--exclude='./lost+found' \
 			--exclude='./var/cache/*' \
+			$no_home \
 			-cpf - . | tar -C "$TARGET_DIR" --numeric-owner $tar_xattrs -xpf -; then
 			chmod 1777 "$TARGET_DIR/tmp"
 			return 0
@@ -1382,6 +1751,10 @@ if ! deploy_rootfs_btrfs_image; then
 		mount_boot_and_efi
 	fi
 	if ! deploy_rootfs_fast; then
+		if [ "$REINSTALL" -eq 1 ]; then
+			echo "ERROR: the new system could not be copied; the old one was not changed" >&2
+			exit 1
+		fi
 		printf "  Sequential copy fallback to rsync...\n"
 		rsync -aW \
 			--exclude='/dev/*' \
@@ -1519,9 +1892,34 @@ mount --bind /proc "$TARGET_DIR/proc"
 mount --bind /sys "$TARGET_DIR/sys"
 
 # Completely purge live user account, credentials, and live home directory from target
-for live_user in anon toren; do
+# userdel refuses while the account has a running program, and in the live
+# session it always has: its lines are taken out of the files instead.
+forget_account() {
+	for f in passwd shadow group gshadow subuid subgid; do
+		[ -f "$TARGET_DIR/etc/$f" ] || continue
+		awk -F: -v OFS=: -v u="$1" -v f="$f" '
+			$1 == u { next }
+			f == "group" || f == "gshadow" {
+				n = split($4, m, ","); out = ""
+				for (i = 1; i <= n; i++) if (m[i] != u) out = out (out == "" ? "" : ",") m[i]
+				$4 = out
+			}
+			{ print }' "$TARGET_DIR/etc/$f" >"$TARGET_DIR/etc/$f.new"
+		cat "$TARGET_DIR/etc/$f.new" >"$TARGET_DIR/etc/$f"
+		rm -f "$TARGET_DIR/etc/$f.new"
+	done
+}
+if [ "$REINSTALL" -eq 1 ]; then
+	# /home is still empty here, so this cannot reach anybody's files.
+	! mountpoint -q "$TARGET_DIR/home" || { echo "ERROR: /home was attached too early" >&2; exit 1; }
+	forget_account anon
+	forget_account toren
+	reinstall_accounts
+	reinstall_settings
+fi
+[ "$REINSTALL" -eq 1 ] || for live_user in anon toren; do
 	if chroot "$TARGET_DIR" id -u "$live_user" >/dev/null 2>&1 && [ "$live_user" != "$USERNAME_INPUT" ]; then
-		chroot "$TARGET_DIR" userdel -r "$live_user" >/dev/null 2>&1 || true
+		forget_account "$live_user"
 	fi
 	if [ "$live_user" != "$USERNAME_INPUT" ]; then
 		rm -rf "$TARGET_DIR/home/$live_user"
@@ -1541,8 +1939,8 @@ if chroot "$TARGET_DIR" getent group bluetooth >/dev/null 2>&1; then
 fi
 
 # Materialize toren configuration for newly created user
-chroot "$TARGET_DIR" su - "$USERNAME_INPUT" -c "toren materialize" 2>/dev/null || true
-if [ -f "$TARGET_DIR/etc/skel/.zshrc" ] && [ ! -f "$TARGET_DIR/home/$USERNAME_INPUT/.zshrc" ]; then
+[ "$REINSTALL" -eq 1 ] || chroot "$TARGET_DIR" su - "$USERNAME_INPUT" -c "toren materialize" 2>/dev/null || true
+if [ "$REINSTALL" -eq 0 ] && [ -f "$TARGET_DIR/etc/skel/.zshrc" ] && [ ! -f "$TARGET_DIR/home/$USERNAME_INPUT/.zshrc" ]; then
 	cp "$TARGET_DIR/etc/skel/.zshrc" "$TARGET_DIR/home/$USERNAME_INPUT/.zshrc" 2>/dev/null || true
 	chroot "$TARGET_DIR" chown -R "$USERNAME_INPUT:$USERNAME_INPUT" "/home/$USERNAME_INPUT" 2>/dev/null || true
 fi
@@ -1693,7 +2091,7 @@ rm -f "$TARGET_DIR/etc/profile.d/toren-autologin.sh"
 if [ -f "$TARGET_DIR/etc/zsh/zprofile" ]; then
 	sed -i '/toren-autologin\.sh/d' "$TARGET_DIR/etc/zsh/zprofile"
 fi
-touch "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
+[ "$REINSTALL" -eq 1 ] || touch "$TARGET_DIR/home/$USERNAME_INPUT/.hushlogin" 2>/dev/null || true
 touch "$TARGET_DIR/etc/skel/.hushlogin" 2>/dev/null || true
 rm -rf "$TARGET_DIR/tmp"/* "$TARGET_DIR/var/tmp"/*
 
@@ -2021,6 +2419,8 @@ printf "${GREEN}✓ Kernel and initramfs verified in /boot.${RESET}\n"
 step_done
 printf "${WHITE}${BOLD}[5/5] Installing bootloader (%s)...${RESET}\n" "$BOOT_DISPLAY"
 
+[ "$REINSTALL" -eq 0 ] || reinstall_swap
+
 # The Toren snapshot GRUB snippet goes into /etc/grub.d before grub-mkconfig
 # runs, so the first grub.cfg already has it.
 if [ -d "$TARGET_DIR/usr/share/toren/session/grub" ]; then
@@ -2041,7 +2441,7 @@ if [ "$IS_UEFI" -eq 1 ]; then
 	fi
 	chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck
 	mkdir -p "$TARGET_DIR/boot/efi/EFI/BOOT"
-	if [ "$DUAL_BOOT" -eq 0 ]; then
+	if { [ "$REINSTALL" -eq 0 ] && [ "$DUAL_BOOT" -eq 0 ]; } || [ "${RS_FALLBACK:-0}" -eq 1 ]; then
 		if [ -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" ]; then
 			cp -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" "$TARGET_DIR/boot/efi/EFI/BOOT/BOOTX64.EFI"
 		elif [ -f "$TARGET_DIR/boot/efi/EFI/toren/grubx64.efi" ]; then
@@ -2175,6 +2575,10 @@ if [ "$V_FSTAB" != "PASS" ] || [ "$V_GRUB" != "PASS" ] || [ "$V_KERNEL" != "PASS
 fi
 
 printf "${GREEN}${BOLD}All post-installation verification checks passed.${RESET}\n"
+if [ "$REINSTALL" -eq 1 ]; then
+	RS_SWAPPED=0   # it stays
+	printf "  Your files are in place. The old system is kept as %s for 30 days.\n" "$RS_OLD"
+fi
 
 # Unmount cleanly
 if [ "$IS_UEFI" -eq 1 ]; then

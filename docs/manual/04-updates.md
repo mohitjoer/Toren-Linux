@@ -67,3 +67,25 @@ minutes.
   A snapshot taken before the installed kernel is refused unless `--force`
   is given, because /boot is not rolled back.
 - `sudo toren snapshot create`: take one by hand before you try something.
+
+## A fresh system with the same files
+
+Start the computer from a Toren USB stick and choose **Reinstall Toren, keep my
+files** in the installer. It is offered when Toren is already on the computer,
+with the Btrfs filesystem.
+
+- Stays: everything in /home, the accounts and their passwords, Wi-Fi networks,
+  Bluetooth devices, language, time zone and the computer's name.
+- Your apps: Flatpak apps come along. The others are downloaded again after the
+  first start, once the computer is online; you can leave some out, and a
+  notice names any that could not be found.
+- Replaced: the system itself. Databases, Docker containers and anything put
+  into system folders by hand are not carried over.
+- Windows and other systems on the drive are not touched, and stay in the boot
+  menu.
+
+The new system is built beside the old one and takes its place at the end, so it
+needs about 10 GB free. If something goes wrong, the old system is put back.
+Afterwards it is kept for 30 days as `@before-reinstall-` and the date, and
+then removed by itself. Your files are not copied anywhere else: a backup of the
+important ones is still wise.
