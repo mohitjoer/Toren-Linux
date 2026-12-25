@@ -598,7 +598,7 @@ Item {
                         : pg.blocked ? I18n.tr("The firewall keeps phones out. Allow them above first.")
                         : share.error !== "" ? I18n.tr("The app could not be made: %1").arg(share.error)
                         : share.rows.length === 0 ? I18n.tr("Making the app…")
-                        : I18n.tr("Scan this with the phone's camera and install the app. This computer made it for itself: it works with one phone, and with no other computer. Both have to be on the same Wi-Fi. Use one you trust.")
+                        : I18n.tr("Scan this with the phone's camera and install the app. This computer made it for itself: it works with one phone, and with no other computer. Both have to be on the same Wi-Fi.")
                     controlWidth: appBtn.width
                     Btn {
                         id: appBtn
@@ -611,6 +611,15 @@ Item {
                             if (getApp.asked) qr.stop();
                         }
                     }
+                }
+                // this one download is not encrypted: the phone has no key of ours yet
+                SettingRow {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    divider: true
+                    visible: getApp.shown && share.rows.length > 0
+                    height: visible ? implicitHeight : 0
+                    label: I18n.tr("Warning: only on your own network")
+                    desc: I18n.tr("Install the app on your home Wi-Fi or your phone's hotspot. Never on public or shared Wi-Fi: somebody there could swap the app for a fake one.")
                 }
                 Item {
                     anchors.left: parent.left; anchors.right: parent.right

@@ -859,8 +859,9 @@ ShellRoot {
             }
             onExited: get.rows = []
         }
-        implicitHeight: 148
+        implicitHeight: Math.max(148, inside.implicitHeight + 24)
         RowLayout {
+            id: inside
             anchors { fill: parent; margins: 12 }
             spacing: 16
             // Dark on white, whatever the theme: cameras need it.
@@ -902,6 +903,12 @@ ShellRoot {
                     wrapMode: Text.WordWrap
                 }
                 Hint { Layout.fillWidth: true; text: Translation.tr("Scan this on the same Wi-Fi and install it. It works with this computer only.") }
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Only on your home Wi-Fi or your phone's hotspot, never on public Wi-Fi.")
+                    color: Appearance.colors.colError
+                    wrapMode: Text.WordWrap
+                }
             }
         }
     }
