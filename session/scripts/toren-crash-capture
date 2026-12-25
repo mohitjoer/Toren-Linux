@@ -1,7 +1,14 @@
 #!/bin/sh
-# Invoked by kernel.core_pattern: %p %u %g %s %t %e
-# Captures crash metadata and notifies the desktop user.
+# Invoked by kernel.core_pattern: %P %u %g %s %t %e
+# Captures crash metadata, and notifies the desktop user when it is news to them.
+# Every crash is written down; most need nobody's attention: what falls over
+# because the session ends, what an agent tries in a sandbox, or the same
+# program for the second time today. Those reports say why they were quiet.
 set -u
+
+# Set only by the test; the kernel passes no environment of a user.
+PROC="${TOREN_CRASH_PROC:-/proc}"
+RUN="${TOREN_CRASH_RUN:-/run/user}"
 
 PID="${1:-0}"
 UID_NUM="${2:-0}"
@@ -30,7 +37,7 @@ USER_NAME=$(id -nu "$UID_NUM" 2>/dev/null || true)
 # anywhere). Prefer persistent state under ~/.local/state/toren/crashes so
 # crash reports referenced by persisted notifications survive reboots, falling
 # back to /run/toren-crashes/$UID_NUM if home is unavailable.
-RUNTIME_DIR="/run/user/$UID_NUM"
+RUNTIME_DIR="$RUN/$UID_NUM"
 if [ -d "$RUNTIME_DIR" ] && [ ! -L "$RUNTIME_DIR" ]; then
 	FALLBACK_DIR="$RUNTIME_DIR/toren-crashes"
 else
@@ -45,13 +52,50 @@ else
 	fi
 fi
 
-SAFE_EXE=$(printf '%s' "$EXE" | tr -cd 'A-Za-z0-9._-')
-[ -n "$SAFE_EXE" ] || SAFE_EXE="app"
 CMDLINE=""
-if [ -r "/proc/$PID/cmdline" ]; then
-	CMDLINE=$(tr '\0' ' ' <"/proc/$PID/cmdline" 2>/dev/null || true)
+QUIET=""
+DISPLAY_NAME=""
+DISPLAY_SIG=""
+field() { awk -v k="$2:" '$1 == k {print $NF; exit}' "$PROC/$1/status" 2>/dev/null; }
+has_env() { tr '\0' '\n' <"$PROC/$1/environ" 2>/dev/null | grep -q "^$2"; }
+env_of() { tr '\0' '\n' <"$PROC/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -n 1 | tr -cd 'A-Za-z0-9._-'; }
+
+# The number is right only if that process is dumping its core now. Inside a
+# sandbox the older %p gives another one, and some other program's name with it.
+if [ "$(field "$PID" CoreDumping)" = 1 ] && [ "$(field "$PID" Uid)" = "$UID_NUM" ]; then
+	CMDLINE=$(tr '\0' ' ' <"$PROC/$PID/cmdline" 2>/dev/null || true)
+	# The kernel names the thread; the program is what people know.
+	NAME=$(tr -d '[:cntrl:]' <"$PROC/$PID/comm" 2>/dev/null || true)
+	[ -n "$NAME" ] && EXE=$NAME
+	FILE=$(readlink "$PROC/$PID/exe" 2>/dev/null || true)
+	DISPLAY_NAME=$(env_of "$PID" WAYLAND_DISPLAY)
+	DISPLAY_SIG=$(env_of "$PID" HYPRLAND_INSTANCE_SIGNATURE)
+	nested=$(awk '$1 == "NSpid:" {print NF - 1; exit}' "$PROC/$PID/status" 2>/dev/null)
+	if [ "${nested:-1}" -gt 1 ] && [ ! -e "$PROC/$PID/root/.flatpak-info" ]; then
+		QUIET="it ran in a sandbox or container"
+	fi
+	case " $CMDLINE" in *" --headless"*) QUIET="it ran without a window" ;; esac
+	has_env "$PID" 'QT_QPA_PLATFORM=offscreen' && QUIET="it ran without a window"
+	# An AppImage takes its own files away when it quits.
+	case "$SIG:$FILE$CMDLINE" in 7:/tmp/.mount_*) QUIET="its AppImage was closing" ;; esac
+	case "$EXE" in
+		chrome_crashpad*) QUIET="it is the crash helper of another program" ;;
+		# A compositor inside another one, or one that only reads its settings.
+		Hyprland)
+			has_env "$PID" 'WAYLAND_DISPLAY=' && QUIET="it was a test desktop inside this one"
+			case " $CMDLINE" in *" --verify-config"*) QUIET="it only checked its settings" ;; esac
+			;;
+		# The shell in it is gone, so the window was closing and nothing is lost.
+		ghostty)
+			[ -n "$(cat "$PROC/$PID"/task/*/children 2>/dev/null)" ] || QUIET="its window was closing"
+			;;
+	esac
+else
+	QUIET="it ran in a sandbox or container"
 fi
 
+SAFE_EXE=$(printf '%s' "$EXE" | tr -cd 'A-Za-z0-9._-')
+[ -n "$SAFE_EXE" ] || SAFE_EXE="app"
 USER_HOME=$(awk -F: -v u="$USER_NAME" '$1 == u {print $6; exit}' /etc/passwd 2>/dev/null || true)
 
 # The report is written by the user, and its text arrives on stdin; untrusted
@@ -64,6 +108,7 @@ REPORT=$(
 		printf 'Signal: %s\n' "$SIG"
 		printf 'Timestamp: %s\n' "$STAMP"
 		[ -n "$CMDLINE" ] && printf 'Cmdline: %s\n' "$CMDLINE"
+		[ -n "$QUIET" ] && printf 'Quiet: %s\n' "$QUIET"
 	} | su -s /bin/sh "$USER_NAME" -c '
 		umask 077
 		dir=""
@@ -84,12 +129,62 @@ REPORT=$(
 ) || exit 0
 [ -n "$REPORT" ] || exit 0
 
-BUS_SOCK="$RUNTIME_DIR/bus"
-if [ -S "$BUS_SOCK" ] && command -v notify-send >/dev/null 2>&1; then
-	# Pass untrusted values as positional parameters to prevent shell injection.
-	su -s /bin/sh "$USER_NAME" -c \
-		'XDG_RUNTIME_DIR="$1" DBUS_SESSION_BUS_ADDRESS="unix:path=$2" exec notify-send -u critical -a "$3" -i dialog-error "$3 crashed (signal $4)" "Click to diagnose with AI agent. Report: $5"' \
-		_ "$RUNTIME_DIR" "$BUS_SOCK" "$EXE" "$SIG" "$REPORT" \
-		>/dev/null 2>&1 || true
-fi
+[ -z "$QUIET" ] || exit 0
+
+as_user() { su -s /bin/sh "$USER_NAME" -c "$@"; }
+
+# The desktop this program was on, by its lock file: "PID", then its display.
+# Prints the PID, and nothing when that desktop is gone.
+desktop() {
+	for lock in "$RUNTIME_DIR"/hypr/*/hyprland.lock; do
+		[ -f "$lock" ] && [ ! -L "$lock" ] || continue
+		{ read -r pid && read -r display; } <"$lock" 2>/dev/null || continue
+		case "$pid" in ''|*[!0-9]*) continue ;; esac
+		dir=${lock%/*}
+		if [ -n "$DISPLAY_SIG" ]; then
+			[ "${dir##*/}" = "$DISPLAY_SIG" ] || continue
+		elif [ -n "$DISPLAY_NAME" ]; then
+			[ "$display" = "$DISPLAY_NAME" ] || continue
+		fi
+		[ "$(cat "$PROC/$pid/comm" 2>/dev/null)" = Hyprland ] || continue
+		printf '%s\n' "$pid"
+		return
+	done
+}
+
+# Not in the kernel's time: it holds the dead program until this script ends.
+{
+	# When the session ends the programs fall over first. Look again after that.
+	sleep "${TOREN_CRASH_WAIT:-3}"
+	why=""
+	pid=$(desktop)
+	if [ "$EXE" = Hyprland ]; then
+		: # the desktop itself is always news
+	elif [ -z "$pid" ]; then
+		why="the desktop it was on had closed"
+	elif has_env "$pid" 'WAYLAND_DISPLAY='; then
+		why="it was on a test desktop inside this one"
+	fi
+	# Once a day for each program: making the file succeeds only the first time.
+	# shellcheck disable=SC2016 # expanded by the shell of the user
+	[ -n "$why" ] || as_user '
+		dir=${1%/*}
+		find "$dir" -maxdepth 1 -name ".shown-*" -mtime +2 -delete 2>/dev/null
+		set -C
+		: >"$dir/.shown-$2-$3-$(date +%Y%m%d)"' _ "$REPORT" "$SAFE_EXE" "$SIG" 2>/dev/null ||
+		why="it was shown today already"
+	if [ -n "$why" ]; then
+		# shellcheck disable=SC2016
+		as_user 'printf "Quiet: %s\n" "$2" >>"$1"' _ "$REPORT" "$why"
+		exit 0
+	fi
+	BUS_SOCK="$RUNTIME_DIR/bus"
+	if [ -S "$BUS_SOCK" ] && command -v notify-send >/dev/null 2>&1; then
+		# Pass untrusted values as positional parameters to prevent shell injection.
+		# shellcheck disable=SC2016
+		as_user \
+			'XDG_RUNTIME_DIR="$1" DBUS_SESSION_BUS_ADDRESS="unix:path=$2" exec notify-send -u critical -a "$3" -i dialog-error "$3 crashed (signal $4)" "Click to diagnose with AI agent. Report: $5"' \
+			_ "$RUNTIME_DIR" "$BUS_SOCK" "$EXE" "$SIG" "$REPORT"
+	fi
+} </dev/null >/dev/null 2>&1 &
 exit 0
