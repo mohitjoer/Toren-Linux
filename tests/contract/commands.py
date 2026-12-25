@@ -43,7 +43,7 @@ ALIAS = {
     "nmcli": ["NetworkManager", "network-manager"], "bluetoothctl": ["bluez"], "wpctl": ["wireplumber"], "pactl": ["pipewire", "pulseaudio-utils", "pipewire-pulse"],
     "pw-cli": ["pipewire", "pipewire-bin"], "pw-dump": ["pipewire", "pipewire-bin"], "pw-metadata": ["pipewire", "pipewire-bin"],
     "hyprctl": ["hyprland"], "Hyprland": ["hyprland"], "xdg-open": ["xdg-utils"], "xdg-settings": ["xdg-utils"], "fc-list": ["fontconfig"],
-    "notify-send": ["libnotify", "libnotify-bin"], "gsettings": ["glib", "libglib2.0-bin"], "gio": ["glib", "libglib2.0-bin"],
+    "notify-send": ["libnotify", "libnotify-bin"], "gsettings": ["glib", "libglib2.0-bin"], "gdbus": ["glib", "libglib2.0-bin"], "gio": ["glib", "libglib2.0-bin"],
     "glib-compile-schemas": ["glib", "libglib2.0-bin"], "update-desktop-database": ["desktop-file-utils"],
     "powerprofilesctl": ["power-profiles-daemon"], "killall": ["psmisc"], "lspci": ["pciutils"],
     "fwupdmgr": ["fwupd"], "fprintd-list": ["fprintd"], "fprintd-delete": ["fprintd"], "fprintd-enroll": ["fprintd"], "fprintd-verify": ["fprintd"], "tailscale": ["tailscale"], "rfkill": ["rfkill"], "nvidia-smi": ["nvidia-utils", "nvidia"],
