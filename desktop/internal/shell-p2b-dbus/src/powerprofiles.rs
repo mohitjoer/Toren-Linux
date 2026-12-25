@@ -1,4 +1,5 @@
-//! Power-profiles-daemon integration.
+//! Power profiles, from power-profiles-daemon where it runs and from toren-sysd
+//! where it does not (Toren installs TLP, which excludes the other).
 //!
 //! The list is service order with no client sort; `Unknown` is handled by the
 //! QML side. All state is published as JSON on the `powerprofiles` topic:
@@ -8,7 +9,8 @@ use crate::{publish_frame, PublishFn};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
-use std::io;
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -136,6 +138,79 @@ impl PowerProfilesBackend for DbusPowerProfiles {
 
 /// Extract profile names from the raw `aa{sv}` Profiles property, preserving
 /// service order and skipping malformed rows.
+/// The profiles toren-sysd applies, read back from the kernel. It is what
+/// `toren power profile` uses; nothing signals a change, so the daemon polls.
+pub struct SysdPowerProfiles {
+    pub socket: PathBuf,
+    pub platform_profile: PathBuf,
+    pub platform_choices: PathBuf,
+    pub energy_preference: PathBuf,
+}
+
+impl SysdPowerProfiles {
+    pub fn host() -> Self {
+        Self {
+            socket: PathBuf::from("/run/toren/sysd.sock"),
+            platform_profile: PathBuf::from("/sys/firmware/acpi/platform_profile"),
+            platform_choices: PathBuf::from("/sys/firmware/acpi/platform_profile_choices"),
+            energy_preference: PathBuf::from(
+                "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference",
+            ),
+        }
+    }
+}
+
+impl PowerProfilesBackend for SysdPowerProfiles {
+    fn active_profile(&self) -> Option<String> {
+        let name = match read_trim(&self.platform_profile).as_str() {
+            "quiet" | "low-power" | "power-saver" => PROFILE_SAVER,
+            "performance" => PROFILE_PERFORMANCE,
+            "balanced" | "balanced-performance" => PROFILE_BALANCED,
+            _ => match read_trim(&self.energy_preference).as_str() {
+                "power" => PROFILE_SAVER,
+                "performance" => PROFILE_PERFORMANCE,
+                "" => return None,
+                _ => PROFILE_BALANCED,
+            },
+        };
+        Some(name.to_owned())
+    }
+
+    fn profiles(&self) -> Vec<String> {
+        // a machine with neither control has no profile to switch
+        if !self.socket.exists() || self.active_profile().is_none() {
+            return Vec::new();
+        }
+        let choices = read_trim(&self.platform_choices);
+        let mut out = vec![PROFILE_SAVER.to_owned(), PROFILE_BALANCED.to_owned()];
+        if choices.is_empty() || choices.split_whitespace().any(|c| c == "performance") {
+            out.push(PROFILE_PERFORMANCE.to_owned());
+        }
+        out
+    }
+
+    fn set_active_profile(&self, name: &str) -> Result<(), String> {
+        let mut conn = UnixStream::connect(&self.socket).map_err(|e| format!("toren-sysd: {e}"))?;
+        // it runs `tlp` before it answers
+        let limit = Some(Duration::from_secs(15));
+        conn.set_read_timeout(limit).map_err(|e| e.to_string())?;
+        conn.set_write_timeout(limit).map_err(|e| e.to_string())?;
+        let request = json!({ "action": "set_power_profile", "profile": name });
+        conn.write_all(format!("{request}\n").as_bytes())
+            .map_err(|e| format!("toren-sysd: {e}"))?;
+        let mut answer = String::new();
+        BufReader::new(conn)
+            .read_line(&mut answer)
+            .map_err(|e| format!("toren-sysd: {e}"))?;
+        let answer: Value = serde_json::from_str(&answer).map_err(|e| format!("toren-sysd: {e}"))?;
+        if answer.get("status").and_then(Value::as_str) == Some("ok") {
+            Ok(())
+        } else {
+            Err(format!("toren-sysd: {answer}"))
+        }
+    }
+}
+
 pub fn profile_names_from_propmaps(
     rows: &[dbus::arg::PropMap],
 ) -> Vec<String> {
@@ -1020,6 +1095,49 @@ mod tests {
         assert!(backend.set_calls.lock().unwrap().is_empty());
         state.set_profile("balanced").unwrap();
         assert_eq!(*backend.set_calls.lock().unwrap(), vec!["balanced".to_owned()]);
+    }
+
+    #[test]
+    fn sysd_backend_reads_the_kernel_and_asks_the_service() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("toren-pp-sysd-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let b = SysdPowerProfiles {
+            socket: dir.join("sock"),
+            platform_profile: dir.join("profile"),
+            platform_choices: dir.join("choices"),
+            energy_preference: dir.join("epp"),
+        };
+        assert_eq!(b.active_profile(), None);
+        fs::write(&b.energy_preference, "power\n").unwrap();
+        assert_eq!(b.active_profile().as_deref(), Some("power-saver"));
+        assert!(b.profiles().is_empty(), "no service, nothing to switch");
+        assert!(b.set_active_profile("balanced").is_err());
+
+        fs::write(&b.platform_profile, "balanced\n").unwrap();
+        fs::write(&b.platform_choices, "quiet balanced\n").unwrap();
+        assert_eq!(b.active_profile().as_deref(), Some("balanced"));
+        let listener = UnixListener::bind(&b.socket).unwrap();
+        assert_eq!(b.profiles(), vec!["power-saver", "balanced"]);
+        let profile = b.platform_profile.clone();
+        let service = std::thread::spawn(move || {
+            for reply in ["{\"status\":\"ok\"}\n", "{\"status\":\"error\"}\n"] {
+                let (conn, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&conn).read_line(&mut line).unwrap();
+                let v: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(v["action"], "set_power_profile");
+                assert_eq!(v["profile"], "power-saver");
+                fs::write(&profile, "quiet\n").unwrap();
+                (&conn).write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        b.set_active_profile("power-saver").unwrap();
+        assert_eq!(b.active_profile().as_deref(), Some("power-saver"));
+        assert!(b.set_active_profile("power-saver").is_err());
+        service.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

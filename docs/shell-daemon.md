@@ -48,7 +48,7 @@ socket. `toren wm` uses the same package.
 | ----------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
 | tray              | StatusNotifier on the session bus                                                             | empty tray                         |
 | network           | NetworkManager (system bus), its DNS setting included                                         | no Wi-Fi controls                  |
-| power profiles    | `org.freedesktop.UPower.PowerProfiles` (power-profiles-daemon)                                | control hidden                     |
+| power profiles    | `org.freedesktop.UPower.PowerProfiles` (power-profiles-daemon), else `toren-sysd`             | control hidden                     |
 | clipboard         | `wl-paste --watch`, `wl-copy`                                                                 | empty history                      |
 | night light       | `toren-cmd-nightlight`, backend `gammastep`                                                   | control hidden                     |
 | lock, sleep       | `hyprlock`; logind delay inhibitors and `PrepareForSleep`                                     | `lock` says hyprlock is missing    |

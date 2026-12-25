@@ -379,20 +379,22 @@ fn sleep_unless_quit(quit: &AtomicBool, total: Duration) {
 
 // ---------------------------------------------------------------- power profiles
 
-/// Power profiles: topic, setProfile call, PropertiesChanged watch and the
-/// boot restore. A missing bus disables the feature without failing the daemon.
+/// Power profiles: topic, setProfile call, a watch for changes and the boot
+/// restore. power-profiles-daemon if it answers, else toren-sysd.
 pub fn start_power_profiles(d: &Daemon) {
-    let backend = match pp::DbusPowerProfiles::connect_system_bus() {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("toren-shell: power profiles disabled: {e}");
-            return;
-        }
+    use pp::PowerProfilesBackend;
+    let ppd = pp::DbusPowerProfiles::connect_system_bus()
+        .ok()
+        .filter(|b| !b.profiles().is_empty());
+    let signals = ppd.is_some();
+    let backend: Arc<dyn PowerProfilesBackend> = match ppd {
+        Some(b) => Arc::new(b),
+        None => Arc::new(pp::SysdPowerProfiles::host()),
     };
     let topic = d.register_topic("powerprofiles");
     let publish: toren_shell_p2b_dbus::PublishFn = Arc::new(move |f| topic.publish(f));
     let state = Arc::new(pp::PowerProfilesState::new(
-        Arc::new(backend),
+        backend,
         Some(publish),
         Arc::new(pp::CommandProfileApplier),
         pp::PowerProfilesPaths::from_env(),
@@ -402,12 +404,29 @@ pub fn start_power_profiles(d: &Daemon) {
     // can't rewrite the store first.
     state.set_saved(&state.read_persisted_profile());
     let s = state.clone();
-    if let Err(e) = login1::watch_properties_changed(pp::PP_PATH, d.quit.clone(), move || {
+    let changed = move || {
         s.publish();
         s.schedule_apply();
         s.maybe_handle_profile_change();
-    }) {
-        eprintln!("toren-shell: power profiles signal match failed: {e}");
+    };
+    if signals {
+        if let Err(e) = login1::watch_properties_changed(pp::PP_PATH, d.quit.clone(), changed) {
+            eprintln!("toren-shell: power profiles signal match failed: {e}");
+        }
+    } else {
+        let (s, quit) = (state.clone(), d.quit.clone());
+        thread::spawn(move || {
+            let look = || (s.active_profile(), s.profiles());
+            let mut last = look();
+            while !quit.load(Ordering::SeqCst) {
+                sleep_unless_quit(&quit, crate::powersounds::POWER_POLL);
+                let now = look();
+                if now != last {
+                    last = now;
+                    changed();
+                }
+            }
+        });
     }
     let s = state.clone();
     d.register_call(
