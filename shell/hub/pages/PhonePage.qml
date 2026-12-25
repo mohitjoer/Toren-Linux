@@ -33,7 +33,8 @@ Item {
     property string pickFor: ""
     property string confirmForget: ""
 
-    readonly property var paired: devices.filter(d => d.paired)
+    // the ones that are here come first
+    readonly property var paired: devices.filter(d => d.paired).sort((a, b) => (b.connected.length > 0) - (a.connected.length > 0))
     readonly property var pairing: devices.filter(d => d.pairing)
 
     function ask(q) {
@@ -398,6 +399,8 @@ Item {
                     id: phone
                     required property var modelData
                     readonly property bool here: modelData.connected.length > 0
+                    // an old phone beside the one in use needs no second set of options
+                    readonly property bool full: here || pg.paired.length === 1
                     readonly property bool busy: pg.sendingTo === modelData.id
                     width: col.width
                     title: I18n.tr("YOUR PHONE")
@@ -406,7 +409,7 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         label: phone.modelData.name
-                        desc: phone.here ? pg.stateOf(phone.modelData) : I18n.tr("Not here right now. It connects by itself when it is near.")
+                        desc: phone.here ? pg.stateOf(phone.modelData) : phone.full ? I18n.tr("Not here right now. It connects by itself when it is near.") : I18n.tr("Not here right now. Its options show when it connects. If you do not use it any more, forget it.")
                     }
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
@@ -452,6 +455,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: phone.busy ? I18n.tr("Sending %1").arg(pg.sending) : I18n.tr("Send a file")
                         desc: phone.busy ? "" : I18n.tr("Files from the phone go to your Downloads folder.")
                         value: phone.busy && pg.size > 0 ? Math.floor(100 * pg.sent / pg.size) + "%" : ""
@@ -467,6 +472,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: I18n.tr("Find my phone")
                         desc: I18n.tr("It rings loudly, even on silent.")
                         controlWidth: ringBtn.width
@@ -481,6 +488,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: I18n.tr("Show the phone's notifications")
                         desc: I18n.tr("Answer messages from here. Dismiss one and it goes away on the phone too.")
                         controlWidth: Tokens.px(60)
@@ -493,6 +502,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: I18n.tr("Calls")
                         desc: I18n.tr("Shows who calls, and pauses the music until the call is over.")
                         controlWidth: Tokens.px(60)
@@ -505,6 +516,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: I18n.tr("Music and volume")
                         desc: I18n.tr("The phone can control the music and the volume here, and you can control the phone's.")
                         controlWidth: Tokens.px(60)
@@ -517,6 +530,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: I18n.tr("Slideshow remote")
                         desc: I18n.tr("The phone can press Page Down and Page Up in the active window. No other key.")
                         controlWidth: Tokens.px(60)
@@ -529,6 +544,8 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        visible: phone.full
+                        height: visible ? implicitHeight : 0
                         label: I18n.tr("Share the clipboard")
                         desc: I18n.tr("Text you copy here goes to the phone. From the phone, tap Send clipboard in the app.")
                         controlWidth: Tokens.px(60)
