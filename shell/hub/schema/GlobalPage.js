@@ -9,11 +9,9 @@
 // exactly one page -- no overlap.
 //
 // Under the default desktop, the language, regional-format and weather rows
-// write shell.json keys that desktop never reads (it keeps its own language
-// and weather settings, on the Desktop page), so GlobalPage shows only these
-// there: the time zone, and the app fonts toren-shell applies. The one list
-// lives here so the page and the Hub's search index filter identically.
-var desktopOnlyRows = ["timezone", "fontFamily", "fontSize"];
+// write shell.json keys that desktop never reads, so no page shows them. The
+// ones that act there are placed by PageRows.js: the time zone on General, and
+// the app fonts toren-shell applies on Appearance.
 
 var rows = [
     {
@@ -46,8 +44,8 @@ var rows = [
         "ctl": "location",
         "src": "shell"
     }, {
-        "tab": "",
-        "group": "LOCATION",
+        "tab": "Basics",
+        "group": "TIME",
         "key": "timezone",
         "label": "Time zone",
         "desc": "The system clock's time zone; applied live.",
@@ -62,7 +60,7 @@ var rows = [
         "src": "shell",
         "opts": ["auto", "celsius", "fahrenheit"]
     }, {
-        "tab": "",
+        "tab": "Fonts",
         "group": "FONT",
         "key": "fontFamily",
         "label": "System font",
@@ -71,7 +69,7 @@ var rows = [
         "src": "shell",
         "opts": []
     }, {
-        "tab": "",
+        "tab": "Fonts",
         "group": "FONT",
         "key": "fontSize",
         "label": "Font size",

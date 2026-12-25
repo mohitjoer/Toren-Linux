@@ -3,64 +3,26 @@ import Quickshell.Io
 import qs.Ui
 import qs.Ui.Singletons
 import ".."
-import "../schema/GlobalPage.js" as GlobalSchema
+import "../schema/PageRows.js" as PageRows
 
-// Global: the cross-cutting preferences that are not tied to one surface -- the
-// interface language, the regional formats used for dates and numbers, the
-// machine location, and the system font. Rendered through the shared SchemaPage;
-// the ledger and action bar belong to the shell.
+// General: the everyday settings. The wallpaper, the time, notifications and
+// sound, the battery, input, screenshots and search. All but the time zone are
+// the desktop's own settings (DesktopStore.qml). Everything applies at once.
 Item {
     id: pg
     property var hub
 
     readonly property string pTitle: I18n.tr("General")
-    readonly property string pEyebrow: I18n.tr("GLOBAL")
-    readonly property string pBlurb: I18n.tr("The time zone, and the font for the desktop, apps and terminal.")
+    readonly property string pEyebrow: I18n.tr("DESKTOP")
+    readonly property string pBlurb: I18n.tr("The wallpaper, time, notifications, sound, battery, input, screenshots and search. Changes apply at once.")
     function focusKey(k) { sp.focusKey(k) }
 
-    // Installed font families, read live so the System font drawer offers exactly
-    // what this machine can render. Injected into the fontFamily row's options,
-    // so the shared "pick" control shows the searchable font list.
-    property var fontList: []
     // the live system time zone, read via timedatectl and injected into the
-    // timezone row (like fontList above); refreshed after an apply.
+    // timezone row; refreshed after an apply.
     property string currentTimezone: ""
-    // The language, regional-format and weather rows
-    // write shell.json keys that desktop never reads (it keeps its own language
-    // and weather settings, on the Desktop page), so only the rows that still act
-    // there are shown: the time zone, and the app fonts toren-shell applies.
-    readonly property var desktopOnlyRows: GlobalSchema.desktopOnlyRows
-    readonly property var schema: {
-        var out = [];
-        for (var i = 0; i < GlobalSchema.rows.length; i++) {
-            var r = GlobalSchema.rows[i];
-            if (pg.desktopOnlyRows.indexOf(r.key) < 0)
-                continue;
-            if (r.key === "fontFamily" || r.key === "timezone") {
-                var c = {};
-                for (var k in r)
-                    c[k] = r[k];
-                if (r.key === "fontFamily") c.opts = pg.fontList;
-                else c.tzCurrent = pg.currentTimezone;
-                out.push(c);
-            } else {
-                out.push(r);
-            }
-        }
-        return out;
-    }
-
-    Process {
-        id: fonts
-        command: ["bash", "-c", "fc-list : family | cut -d, -f1 | sort -u"]
-        stdout: StdioCollector {
-            id: fontsOut
-            onStreamFinished: {
-                var t = ("" + fontsOut.text).trim();
-                pg.fontList = t.length > 0 ? t.split("\n").filter(function (x) { return x.length > 0; }) : [];
-            }
-        }
-    }
+    readonly property var schema: PageRows.general.map(function (r) {
+        return r.key === "timezone" ? Object.assign({}, r, { tzCurrent: pg.currentTimezone }) : r;
+    })
 
     function readTz() { tzRead.running = false; tzRead.running = true; }
     function applyTimezone(z) {
@@ -97,20 +59,21 @@ Item {
         stdout: StdioCollector { onStreamFinished: pg.applyDone() }
         stderr: StdioCollector { }
     }
-    Component.onCompleted: { fonts.running = true; pg.readTz(); }
+    Component.onCompleted: pg.readTz()
 
     SchemaPage {
         id: sp
         anchors.fill: parent
+        anchors.leftMargin: Tokens.s6; anchors.rightMargin: Tokens.s6
         schema: pg.schema
-        draft: pg.hub ? pg.hub.draft : null
-        defaults: pg.hub ? pg.hub.committed : ({})
+        draft: pg.hub ? pg.hub.desktop.draft : null
+        defaults: pg.hub ? pg.hub.desktop.defaults : ({})
         advanced: pg.hub ? pg.hub.advanced : true
         title: pg.pTitle
         eyebrow: pg.pEyebrow
         blurb: pg.pBlurb
         query: pg.hub ? pg.hub.query : ""
-        onEdited: (k, v) => { if (pg.hub) pg.hub.edit(k, v); }
+        onEdited: (k, v) => { if (pg.hub) pg.hub.desktop.edit(k, v); }
         onPickRequested: (r) => { if (pg.hub) pg.hub.openPick(r); }
         onTimezonePickRequested: (r) => tzMap.open()
     }

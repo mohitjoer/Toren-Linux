@@ -14,7 +14,7 @@ local function palette()
 end
 local color = palette()
 
--- Square unless Settings -> Desktop -> Look -> Rounded corners is on. The choice is
+-- Square unless Settings -> Appearance -> Style -> Rounded corners is on. The choice is
 -- the file the GTK stylesheets import; no file means the default, square.
 function TOREN_ROUNDED()
     local config = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")

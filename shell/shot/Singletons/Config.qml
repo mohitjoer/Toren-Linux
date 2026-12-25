@@ -14,7 +14,7 @@ Singleton {
     // what a recording hears: the laptop, and the microphone
     property bool recordSound: true
     property bool recordMic: false
-    // Settings > Desktop > Tools > Screenshot folder, used when none is chosen here
+    // Settings > General > Tools > Screenshot folder, used when none is chosen here
     property string desktopSaveDir: ""
 
     /**

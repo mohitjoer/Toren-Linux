@@ -38,7 +38,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | --- | --- |
 | `toren power status` | Power supply, governor and profile. |
 | `toren power profile [balanced\|performance\|battery]` | Get or set the power profile. |
-| `toren power threshold [PCT\|reset]` | The battery charge limit. Kept in `/etc/toren/charge-limit` and applied again whenever a battery appears (a udev rule), on any laptop whose battery supports it. Also Settings → Desktop → System → Charging. |
+| `toren power threshold [PCT\|reset]` | The battery charge limit. Kept in `/etc/toren/charge-limit` and applied again whenever a battery appears (a udev rule), on any laptop whose battery supports it. Also Settings → General → Battery → Charging. |
 | `toren power sleep [s2idle\|deep]` | The suspend mode. |
 | `toren gpu status\|switch MODE\|run CMD` | GPUs, hybrid/integrated/discrete mode, run one command on the discrete GPU. |
 | `toren hardware ...` | What the machine is and which hardware fixes (quirks) apply. |

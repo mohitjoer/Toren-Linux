@@ -48,7 +48,7 @@ AppButton {
             {
                 text: Translation.tr("Settings"),
                 action: () => {
-                    Quickshell.execDetached(["toren-shell", "hub", "open", "desktop-shell"]); // Toren: the one settings panel
+                    Quickshell.execDetached(["toren-shell", "hub", "open", "global"]); // Toren: the one settings panel
                 }
             },
             {

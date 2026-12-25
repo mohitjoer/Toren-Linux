@@ -387,8 +387,8 @@ Item {
                 buttonIcon: "settings"
                 onClicked: {
                     GlobalStates.sidebarRightOpen = false;
-                    // Toren has one settings panel: the Hub, on the desktop's page.
-                    Quickshell.execDetached(["toren-shell", "hub", "open", "desktop-shell"]);
+                    // Toren has one settings panel: the Hub, on General.
+                    Quickshell.execDetached(["toren-shell", "hub", "open", "global"]);
                 }
                 StyledToolTip {
                     text: Translation.tr("Settings")

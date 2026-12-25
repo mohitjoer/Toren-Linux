@@ -1,8 +1,8 @@
 #!/bin/sh
 # toren-charge-limit-apply BATTERY_SYSFS_DIR
 #
-# The user's own charge limit (`toren power threshold N`, Settings -> Desktop ->
-# System -> Charge limit), kept in /etc/toren/charge-limit. udev runs this for
+# The user's own charge limit (`toren power threshold N`, Settings -> General ->
+# Battery -> Charge limit), kept in /etc/toren/charge-limit. udev runs this for
 # each battery (99-toren-charge-limit.rules); udev runs RUN commands after
 # every rule has set its attributes, so the user's choice lands after Toren's
 # default (99-battery-threshold.rules) and any laptop fix. Without the file the

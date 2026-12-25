@@ -43,7 +43,7 @@ FooterRectangle {
 
         onClicked: {
             GlobalStates.sidebarLeftOpen = false;
-            Quickshell.execDetached(["toren-shell", "hub", "open", "desktop-shell"]); // Toren: the one settings panel
+            Quickshell.execDetached(["toren-shell", "hub", "open", "global"]); // Toren: the one settings panel
         }
 
         contentItem: FluentIcon {

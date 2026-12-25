@@ -683,7 +683,7 @@ pub fn upgrade_store(store: &mut Map<String, Value>) {
     store.insert("defaults".into(), STORE_DEFAULTS.into());
 }
 
-/// Whether Settings -> Desktop -> Look -> Rounded corners is off, which it is until
+/// Whether Settings -> Appearance -> Style -> Rounded corners is off, which it is until
 /// chosen. The GTK stylesheets import the file that holds the choice.
 pub fn square_corners() -> bool {
     fs::read_to_string(crate::paths::config_home().join("gtk-4.0/toren-corners.css"))

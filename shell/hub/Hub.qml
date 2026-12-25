@@ -6,7 +6,6 @@ import Quickshell.Io
 import qs.Ui
 import qs.Ui.Singletons
 import "Singletons"
-import "schema/DesktopShellPage.js" as DesktopShellSchema
 import "schema/WindowSettings.js" as WindowSettingsSchema
 import "schema/InputPage.js" as InputSchema
 import "schema/KeybindsPage.js" as KeybindsSchema
@@ -17,7 +16,7 @@ import "schema/LockscreenPage.js" as LockscreenSchema
 import "schema/WindowRulesPage.js" as WindowRulesSchema
 import "schema/AppOverridesPage.js" as AppOverridesSchema
 import "schema/PerformancePage.js" as PerformanceSchema
-import "schema/GlobalPage.js" as GlobalSchema
+import "schema/PageRows.js" as PageRows
 import "schema/UpdatesPage.js" as UpdatesSchema
 import "ReloadCoverModel.js" as ReloadCoverModel
 import "UserPages.js" as UserPages
@@ -42,10 +41,9 @@ Rectangle {
     focus: true
 
     // ── which page ───────────────────────────────────────────────────────
-    // Opens on the running desktop's own page (homeSection below): naming the
-    // compositor page here flashed it for a frame before the gsettings answer
-    // moved the Hub to the home page on every cold start.
-    property string section: "desktop-shell"
+    // Opens on General (homeSection below): naming another page here would flash
+    // it for a frame on every cold start.
+    property string section: "global"
     // remember the last section so a reopen lands where you left, not the default.
     // Read once at startup by `sectionGet` below; written here on every change.
     onSectionChanged: Quickshell.execDetached(["toren-hubd", "config", "set", "section", hub.section])
@@ -61,8 +59,10 @@ Rectangle {
         // the Toren page held only the idle timeouts, which Lock screen edits
         if (s === "toren") return "lockscreen";
         if (s === "autostart") return "startup";
-        // the older shell's pages are gone: their deep links open the Desktop page
-        if (["bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
+        if (s === "general") return "global";
+        // Appearance keeps the key of the Desktop page it grew out of, and the
+        // older shell's pages, long gone, open it too.
+        if (["appearance", "bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
             return "desktop-shell";
         return s;
     }
@@ -150,10 +150,9 @@ Rectangle {
     property bool navigated: false
     // the last section, read back from hub config, was reopened
     property bool restored: false
-    // The page the Hub opens on when none was asked for: the running
-    // desktop's own settings.
+    // The page the Hub opens on when none was asked for.
     function homeSection() {
-        return "desktop-shell";
+        return "global";
     }
     property string query: ""
 
@@ -175,8 +174,8 @@ Rectangle {
     // saved sections all name pages by these labels.
     readonly property var groups: [
         { name: "DESKTOP", items: [
-            { key: "desktop-shell", name: "Desktop" } ] },
-        { name: "OVERVIEW", items: [ { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
+            { key: "global", name: "General" }, { key: "desktop-shell", name: "Appearance" },
+            { key: "updates", name: "Updates", rail: false } ] },
         { name: "DEVICES", items: [
             { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" }, { key: "phone", name: "Phone" },
             { key: "input", name: "Input" }, { key: "printers", name: "Printers" }, { key: "gpu", name: "Graphics & Power" } ] },
@@ -202,7 +201,7 @@ Rectangle {
     // schema rows (Connections, Agent) and cover synonyms the copy avoids
     // (transparency->opacity, startup->autostart, screensaver->lockscreen).
     readonly property var sectionKeywords: ({
-        "global": "language locale region formats format date time number currency text size font scale location city weather timezone international i18n l10n",
+        "global": "general wallpaper background picture time date timezone clock format 12-hour 24-hour seconds location city notifications popup osd volume sound battery warning suspend charge screenshot screenshots search launcher sidebar corners scroll osk terminal everyday basics",
         "displays": "monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
         "phone": "phone mobile android iphone kde connect kdeconnect pair battery send files share bluetooth",
         "connections": "wifi wi-fi wireless bluetooth network hotspot tether internet ethernet pair pairing device",
@@ -213,7 +212,7 @@ Rectangle {
         "keybinds": "shortcuts hotkeys binds keys browser terminal editor files launch super",
         "gpu": "graphics nvidia amd vram passthrough vfio rendering hybrid performance cpu governor epp frequency thermal battery charge ceiling aspm profile",
         "windowmanager": "compositor window manager wm wayland switch change swap session provider window windows rounding corners softness gaps border borders thickness colour tiling layout opacity transparency transparent dim blur shadow float snap resize animation spread offset",
-        "desktop-shell": "desktop bar dock panel taskbar weather colours colors scheme palette transparency clock time 12-hour 24-hour seconds notifications popup osd battery warning suspend night light warmth blue sound volume overview workspaces rounded corners",
+        "desktop-shell": "appearance look theme desktop bar dock panel taskbar tray colours colors scheme palette transparency transparent rounded corners parallax overview workspaces font fonts text size typeface scale clock night light warmth blue",
         "fastfetch": "fetch neofetch terminal system info logo ascii emblem readout",
         "lockscreen": "lock wallpaper picture background screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
         "windowrules": "window rule float pin size place opacity class title override",
@@ -235,16 +234,13 @@ Rectangle {
     // section -> its schema rows, the one source for both global search and the
     // compositor-driving classification, so the two cannot drift apart.
     readonly property var sectionRows: ({
-        "desktop-shell": DesktopShellSchema.rows, "windowmanager": WindowSettingsSchema.rows,
+        "global": PageRows.general, "desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows,
         "input": InputSchema.rows, "keybinds": KeybindsSchema.rows,
         "displays": DisplaysSchema.rows, "gpu": GpuSchema.rows,
         "fastfetch": FastfetchSchema.rows,
         "lockscreen": LockscreenSchema.rows,
         "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows,
         "performance": PerformanceSchema.rows,
-        // Global's rows are the set its page shows (GlobalPage desktopOnlyRows),
-        // so search never jumps to a row the page hides.
-        "global": GlobalSchema.rows.filter(function (r) { return GlobalSchema.desktopOnlyRows.indexOf(r.key) >= 0; }),
         "updates": UpdatesSchema.rows
     })
     readonly property var searchIndex: {
@@ -324,7 +320,7 @@ Rectangle {
     readonly property var synonyms: ({
         "transparency": "opacity", "transparent": "opacity", "seethrough": "opacity transparency", "opacity": "transparency",
         "darkmode": "dark scheme theme", "lightmode": "light scheme theme", "theme": "appearance scheme palette",
-        "wallpaper": "appearance background", "color": "colour appearance palette", "colour": "color appearance palette", "accent": "appearance colour",
+        "wallpaper": "general background", "color": "colour appearance palette", "colour": "color appearance palette", "accent": "appearance colour",
         "hotkey": "keybind shortcut", "hotkeys": "keybinds shortcuts", "shortcut": "keybind", "shortcuts": "keybinds",
         "wifi": "connections wireless network", "internet": "connections network", "ethernet": "connections network", "bluetooth": "connections", "hotspot": "connections",
         "brightness": "backlight", "backlight": "brightness", "nightlight": "night comfort backlight", "warmth": "night comfort", "bluelight": "night comfort",
@@ -455,7 +451,7 @@ Rectangle {
     // `framed` pages keep the rail + bottom action bar; `ledger` pages also get
     // the right write-ledger column. Everything else is full-bleed.
     readonly property var framedSet: ({
-        "input": true, "global": true, "windowmanager": true,
+        "input": true, "desktop-shell": true, "windowmanager": true,
         "windowrules": true, "appoverrides": true,
         "ai": true, "agent-desktop": true
     })
@@ -535,7 +531,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "DesktopShellPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "AppearancePage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -551,6 +547,10 @@ Rectangle {
     function wmAct(action, args) { Settings.send("wm.act", { action: action, args: args || [] }); }
 
     // ── the store ─────────────────────────────────────────────────────────
+    // The desktop's own settings, which General and Appearance both edit.
+    readonly property alias desktop: desktopStore
+    DesktopStore { id: desktopStore }
+
     // draft is the live full map; committed mirrors disk; defs are factory.
     property var draft: ({})
     property var committed: ({})
@@ -1178,7 +1178,7 @@ Rectangle {
         return null;
     }
     readonly property var sectionIcon: ({
-        "desktop-shell": "desktop_windows", "global": "tune",
+        "desktop-shell": "palette", "global": "tune",
         "updates": "system_update", "displays": "monitor", "connections": "wifi", "phone": "smartphone",
         "input": "mouse", "printers": "print", "users": "group", "firewall": "shield", "gpu": "memory", "lockscreen": "lock",
         "windowmanager": "select_window", "keybinds": "keyboard",
@@ -1187,13 +1187,15 @@ Rectangle {
         "fastfetch": "terminal", "default-apps": "apps", "startup": "rocket_launch", "storage": "hard_drive", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
     })
     readonly property var groupIcon: ({
-        "DESKTOP": "desktop_windows", "OVERVIEW": "home", "DEVICES": "devices",
+        "DESKTOP": "desktop_windows", "DEVICES": "devices",
         "LOOK": "palette", "COMPOSITOR": "select_window",
         "SYSTEM": "settings", "EXTEND": "extension", "AGENTS": "smart_toy", "YOURS": "person"
     })
     readonly property var tabIcon: ({
-        "Bar & dock": "dock_to_bottom", "Look": "palette", "Clock": "schedule",
-        "Tools": "construction", "System": "settings"
+        "Basics": "home", "Alerts & sound": "notifications", "Battery": "battery_full",
+        "Input & apps": "touch_app", "Tools": "construction", "Usage": "monitoring",
+        "Theme": "palette", "Style": "auto_awesome", "Bar & dock": "dock_to_bottom",
+        "Fonts": "text_fields", "Clock & light": "schedule"
     })
     function titleCase(s) {
         s = String(s || "");
@@ -1444,7 +1446,9 @@ Rectangle {
         readonly property bool full: hub.pageFile(hub.section) !== "" && !hub.framedSet[hub.section]
         // these act the moment a switch is flipped: nothing to save or revert,
         // and the bar's Reset would only touch settings from other pages
+        // (on Appearance only the fonts wait for Save)
         readonly property bool live: hub.section === "ai" || hub.section === "agent-desktop"
+            || (hub.section === "desktop-shell" && hub.dirty === 0)
         anchors.top: parent.top
         anchors.bottom: pageArea.full || pageArea.live ? parent.bottom : bar.top
         // The card look gives every page the same breathing room: the title

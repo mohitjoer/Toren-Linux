@@ -391,7 +391,7 @@ impl<R: Runner> MachineMap<R> {
         b.push_str("## Settings files\n\n");
         let mut any = false;
         for (path, what) in [
-            (".config/toren/desktop/config.json", "the desktop's settings (Settings → Desktop)"),
+            (".config/toren/desktop/config.json", "the desktop's settings (Settings → General and Appearance)"),
             (".config/toren/hyprland/user.lua", "your own Hyprland lines"),
             (".config/toren/hyprland/settings.lua", "Window Manager and Input settings (written by Settings)"),
             (".config/toren/hyprland/rebinds.lua", "changed keyboard shortcuts (Settings → Keybinds)"),

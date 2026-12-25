@@ -63,7 +63,8 @@ same file. Useful keys:
 | `sidebar.quickSliders.enable` | volume/brightness sliders in the control menu                            |
 
 Edit it with a JSON tool that keeps the rest of the file (e.g. `jq`), or point
-the user to Settings (Super+,), Desktop page.
+the user to Settings (Super+,): General for everyday settings, Appearance for looks,
+the bar and the dock.
 
 **Looks:** `toren theme set` lists named looks (wallpaper, light or dark,
 colours); `toren theme set NAME` applies one, recolouring the shell, terminal,

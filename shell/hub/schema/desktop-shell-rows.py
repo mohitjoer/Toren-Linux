@@ -61,37 +61,37 @@ row("Bar & dock", "SHAPE", "bar.floatStyleShadow", "sw", "Shadow", "A shadow und
 row("Bar & dock", "DOCK", "dock.enable", "sw", "Dock", "The app dock at the bottom of the screen")
 row("Bar & dock", "DOCK", "dock.pinnedOnStartup", "sw", "Always show", "Keeps the dock on screen instead of hiding it while a window is focused")
 row("Bar & dock", "DOCK", "dock.monochromeIcons", "sw", "Monochrome icons", "Tints the dock's icons to the colour scheme")
-row("Look", "TRANSPARENCY", "appearance.transparency.enable", "sw", "Transparency", "Lets the wallpaper show through panels and menus")
+row("Style", "TRANSPARENCY", "appearance.transparency.enable", "sw", "Transparency", "Lets the wallpaper show through panels and menus")
 
-row("Look", "COLOURS", "appearance.palette.type", "seg", "Colour scheme", "How colours are taken from the wallpaper",
+row("Theme", "COLOURS", "appearance.palette.type", "seg", "Colour scheme", "How colours are taken from the wallpaper",
     opts=["Auto", "Tonal", "Neutral", "Vibrant", "Expressive", "Monochrome"],
     map={"Auto": "auto", "Tonal": "scheme-tonal-spot", "Neutral": "scheme-neutral", "Vibrant": "scheme-rainbow",
          "Expressive": "scheme-expressive", "Monochrome": "scheme-monochrome"})
-row("Look", "SCREEN", "appearance.fakeScreenRounding", "seg", "Rounded screen corners", "Draws rounded corners over the screen's edges",
+row("Style", "SCREEN", "appearance.fakeScreenRounding", "seg", "Rounded screen corners", "Draws rounded corners over the screen's edges",
     opts=["Off", "Always", "Not fullscreen"], map={"Off": 0, "Always": 1, "Not fullscreen": 2})
-row("Look", "CORNERS", "toren.gtkRoundedCorners", "sw", "Rounded corners",
+row("Style", "CORNERS", "toren.gtkRoundedCorners", "sw", "Rounded corners",
     "Windows, panels, menus and apps. Off makes them all square. Apps already open change when reopened",
     store="gtk-corners", **{"def": False})
 
-row("Clock", "TIME", "time.format", "seg", "Time format", "How the bar and lock screen show the time",
+row("Basics", "TIME", "time.format", "seg", "Time format", "How the bar and lock screen show the time",
     opts=["24-hour", "12-hour"], map={"24-hour": "hh:mm", "12-hour": "h:mm ap"})
-row("Clock", "TIME", "time.secondPrecision", "sw", "Seconds", "Shows seconds in the clock")
+row("Basics", "TIME", "time.secondPrecision", "sw", "Seconds", "Shows seconds in the clock")
 
-row("System", "NOTIFICATIONS", "notifications.timeout", "step", "Notification time", "How long a notification stays on screen", unit="ms", **{"from": 1000, "to": 30000})
-row("System", "NOTIFICATIONS", "osd.timeout", "step", "Volume and brightness popup", "How long the volume or brightness popup stays", unit="ms", **{"from": 500, "to": 5000})
+row("Alerts & sound", "NOTIFICATIONS", "notifications.timeout", "step", "Notification time", "How long a notification stays on screen", unit="ms", **{"from": 1000, "to": 30000})
+row("Alerts & sound", "NOTIFICATIONS", "osd.timeout", "step", "Volume and brightness popup", "How long the volume or brightness popup stays", unit="ms", **{"from": 500, "to": 5000})
 
 
-row("System", "WARNINGS", "battery.low", "step", "Low battery warning", "Warns when the battery falls to this level", unit="%", **{"from": 5, "to": 50})
-row("System", "WARNINGS", "battery.critical", "step", "Critical battery warning", "Warns again at this level", unit="%", **{"from": 1, "to": 20})
-row("System", "WARNINGS", "sounds.battery", "sw", "Warning sound", "Plays a sound with the battery warnings")
-row("System", "SUSPEND", "battery.automaticSuspend", "sw", "Suspend when empty", "Suspends the computer when the battery is nearly empty")
+row("Battery", "WARNINGS", "battery.low", "step", "Low battery warning", "Warns when the battery falls to this level", unit="%", **{"from": 5, "to": 50})
+row("Battery", "WARNINGS", "battery.critical", "step", "Critical battery warning", "Warns again at this level", unit="%", **{"from": 1, "to": 20})
+row("Battery", "WARNINGS", "sounds.battery", "sw", "Warning sound", "Plays a sound with the battery warnings")
+row("Battery", "SUSPEND", "battery.automaticSuspend", "sw", "Suspend when empty", "Suspends the computer when the battery is nearly empty")
 
-row("Look", "NIGHT LIGHT", "light.night.automatic", "sw", "Night light on a schedule", "Warms the screen colours between the times below")
-row("Look", "NIGHT LIGHT", "light.night.from", "text", "From", "24-hour time", eg="19:00")
-row("Look", "NIGHT LIGHT", "light.night.to", "text", "To", "24-hour time", eg="06:30")
-row("Look", "NIGHT LIGHT", "light.night.colorTemperature", "step", "Warmth", "Lower is warmer", unit="K", **{"from": 2500, "to": 6500})
+row("Clock & light", "NIGHT LIGHT", "light.night.automatic", "sw", "Night light on a schedule", "Warms the screen colours between the times below")
+row("Clock & light", "NIGHT LIGHT", "light.night.from", "text", "From", "24-hour time", eg="19:00")
+row("Clock & light", "NIGHT LIGHT", "light.night.to", "text", "To", "24-hour time", eg="06:30")
+row("Clock & light", "NIGHT LIGHT", "light.night.colorTemperature", "step", "Warmth", "Lower is warmer", unit="K", **{"from": 2500, "to": 6500})
 
-row("System", "VOLUME", "audio.protection.enable", "sw", "Limit volume jumps", "Stops the volume from jumping up suddenly")
+row("Alerts & sound", "VOLUME", "audio.protection.enable", "sw", "Limit volume jumps", "Stops the volume from jumping up suddenly")
 
 # Moved from the desktop's own Settings app (shell-desktop/settings.qml), so
 # the Hub is the only settings panel.
@@ -100,15 +100,15 @@ row("Bar & dock", "INDICATORS", "bar.indicators.notifications.showUnreadCount", 
 row("Bar & dock", "INDICATORS", "bar.tooltips.clickToShow", "sw", "Tooltips on click", "Shows the bar's tooltips on click instead of on hover")
 row("Bar & dock", "TRAY", "tray.monochromeIcons", "sw", "Monochrome tray icons", "Tints the tray's app icons to the colour scheme")
 
-row("Look", "WALLPAPER", "toren.wallpaperPicker", "action", "Wallpaper", "Pick the wallpaper; the colours follow it",
+row("Basics", "WALLPAPER", "toren.wallpaperPicker", "action", "Wallpaper", "Pick the wallpaper; the colours follow it",
     store="action", actionLabel="Choose", run=["toren-wallpaper", "wallpaper", "ui"])
-row("Look", "WALLPAPER COLOURS", "appearance.wallpaperTheming.enableAppsAndShell", "sw", "Desktop and GTK apps", "Take their colours from the wallpaper")
-row("Look", "WALLPAPER COLOURS", "appearance.wallpaperTheming.enableQtApps", "sw", "Qt apps", "Take their colours from the wallpaper")
-row("Look", "WALLPAPER COLOURS", "appearance.wallpaperTheming.enableTerminal", "sw", "Terminal", "Takes its colours from the wallpaper")
-row("Look", "BACKGROUND", "background.parallax.enableWorkspace", "sw", "Parallax on workspaces", "The wallpaper slides a little as you change workspace")
-row("Look", "BACKGROUND", "background.parallax.workspaceZoom", "slid", "Parallax zoom", "How much the wallpaper is enlarged to slide", **{"lo": 1.0, "hi": 1.5})
-row("Look", "OVERVIEW", "overview.scale", "slid", "Overview size", "Each workspace's size in the overview, against the screen", **{"lo": 0.1, "hi": 0.4})
-row("Look", "OVERVIEW", "overview.centerIcons", "sw", "Centred app icons", "Draws each window's app icon in its middle")
+row("Theme", "WALLPAPER COLOURS", "appearance.wallpaperTheming.enableAppsAndShell", "sw", "Desktop and GTK apps", "Take their colours from the wallpaper")
+row("Theme", "WALLPAPER COLOURS", "appearance.wallpaperTheming.enableQtApps", "sw", "Qt apps", "Take their colours from the wallpaper")
+row("Theme", "WALLPAPER COLOURS", "appearance.wallpaperTheming.enableTerminal", "sw", "Terminal", "Takes its colours from the wallpaper")
+row("Style", "BACKGROUND", "background.parallax.enableWorkspace", "sw", "Parallax on workspaces", "The wallpaper slides a little as you change workspace")
+row("Style", "BACKGROUND", "background.parallax.workspaceZoom", "slid", "Parallax zoom", "How much the wallpaper is enlarged to slide", **{"lo": 1.0, "hi": 1.5})
+row("Style", "OVERVIEW", "overview.scale", "slid", "Overview size", "Each workspace's size in the overview, against the screen", **{"lo": 0.1, "hi": 0.4})
+row("Style", "OVERVIEW", "overview.centerIcons", "sw", "Centred app icons", "Draws each window's app icon in its middle")
 
 row("Tools", "SCREENSHOTS", "screenSnip.savePath", "text", "Screenshot folder", "Where screenshots are saved. Empty: the Print key uses Pictures/Screenshots, and the bar's button only copies", eg="~/Pictures/Screenshots")
 row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.windows", "sw", "Snap to windows", "The region selector offers whole windows")
@@ -125,16 +125,16 @@ row("Tools", "SEARCH PREFIXES", "search.prefix.webSearch", "text", "Web", "Type 
 
 # The lock screen has a page of its own: pages/LockscreenPage.qml.
 
-row("System", "NOTIFICATIONS", "notifications.forceMonitor.enable", "sw", "One screen only", "Shows notifications on the screen named below")
-row("System", "NOTIFICATIONS", "notifications.forceMonitor.name", "text", "Screen", "The screen's name, as Displays lists it", eg="eDP-1")
-row("System", "CHARGING", "toren.chargeLimit", "step", "Charge limit",
+row("Alerts & sound", "NOTIFICATIONS", "notifications.forceMonitor.enable", "sw", "One screen only", "Shows notifications on the screen named below")
+row("Alerts & sound", "NOTIFICATIONS", "notifications.forceMonitor.name", "text", "Screen", "The screen's name, as Displays lists it", eg="eDP-1")
+row("Battery", "CHARGING", "toren.chargeLimit", "step", "Charge limit",
     "Stops charging at this level to keep the battery healthy; kept across reboots. Asks for your password",
     store="charge-limit", unit="%", **{"from": 50, "to": 100, "def": 80})
-row("System", "WARNINGS", "battery.full", "step", "Full battery notice", "Tells you when the battery reaches this level (101 = never)", unit="%", **{"from": 50, "to": 101})
-row("System", "SUSPEND", "battery.suspend", "step", "Suspend at", "The level at which the computer suspends", unit="%", **{"from": 1, "to": 15})
-row("System", "VOLUME", "audio.protection.maxAllowedIncrease", "step", "Largest jump", "The most the volume can rise in one step", unit="%", **{"from": 1, "to": 50})
-row("System", "VOLUME", "audio.protection.maxAllowed", "step", "Highest volume", "The volume never goes above this", unit="%", **{"from": 10, "to": 150})
-row("System", "PERFORMANCE", "resources.updateInterval", "step", "Resource refresh", "How often CPU and memory are read for the bar", unit="ms", **{"from": 1000, "to": 10000})
+row("Battery", "WARNINGS", "battery.full", "step", "Full battery notice", "Tells you when the battery reaches this level (101 = never)", unit="%", **{"from": 50, "to": 101})
+row("Battery", "SUSPEND", "battery.suspend", "step", "Suspend at", "The level at which the computer suspends", unit="%", **{"from": 1, "to": 15})
+row("Alerts & sound", "VOLUME", "audio.protection.maxAllowedIncrease", "step", "Largest jump", "The most the volume can rise in one step", unit="%", **{"from": 1, "to": 50})
+row("Alerts & sound", "VOLUME", "audio.protection.maxAllowed", "step", "Highest volume", "The volume never goes above this", unit="%", **{"from": 10, "to": 150})
+row("Usage", "PERFORMANCE", "resources.updateInterval", "step", "Resource refresh", "How often CPU and memory are read for the bar", unit="ms", **{"from": 1000, "to": 10000})
 
 # Features the desktop has that had no control (settings audit).
 row("Bar & dock", "POSITION", "bar.vertical", "sw", "Vertical bar", "Stands the bar on the left edge, or the right with Bar at the bottom on")
@@ -143,25 +143,25 @@ row("Bar & dock", "POSITION", "bar.autoHide.pushWindows", "sw", "Make room for t
 row("Bar & dock", "POSITION", "bar.autoHide.showWhenPressingSuper.enable", "sw", "Show while holding Super", "The hidden bar comes back while the Super key is held")
 row("Bar & dock", "TRAY", "tray.filterPassive", "sw", "Hide idle tray icons", "Hides tray icons of apps that say they have nothing to show")
 
-row("Look", "DESKTOP CLOCK", "widgets.clockEnabled", "sw", "Clock on the desktop", "Draws a clock on the wallpaper", store="widgets", **{"def": True})
-row("Look", "DESKTOP CLOCK", "widgets.clock24h", "sw", "24-hour", "Shows 14:30 rather than 2:30", store="widgets", **{"def": True})
-row("Look", "DESKTOP CLOCK", "widgets.clockSeconds", "sw", "Seconds", "Adds seconds to the desktop clock", store="widgets", **{"def": False})
-row("Look", "DESKTOP CLOCK", "widgets.dateShow", "sw", "Date", "Shows today's date under the time", store="widgets", **{"def": True})
-row("Look", "DESKTOP CLOCK", "widgets.clockAccent", "seg", "Colour", "Wallpaper follows the colour scheme; Mono stays grey", store="widgets",
+row("Clock & light", "DESKTOP CLOCK", "widgets.clockEnabled", "sw", "Clock on the desktop", "Draws a clock on the wallpaper", store="widgets", **{"def": True})
+row("Clock & light", "DESKTOP CLOCK", "widgets.clock24h", "sw", "24-hour", "Shows 14:30 rather than 2:30", store="widgets", **{"def": True})
+row("Clock & light", "DESKTOP CLOCK", "widgets.clockSeconds", "sw", "Seconds", "Adds seconds to the desktop clock", store="widgets", **{"def": False})
+row("Clock & light", "DESKTOP CLOCK", "widgets.dateShow", "sw", "Date", "Shows today's date under the time", store="widgets", **{"def": True})
+row("Clock & light", "DESKTOP CLOCK", "widgets.clockAccent", "seg", "Colour", "Wallpaper follows the colour scheme; Mono stays grey", store="widgets",
     opts=["Wallpaper", "Toren", "Mono"], map={"Wallpaper": "palette", "Toren": "brand", "Mono": "mono"}, **{"def": "palette"})
-row("Look", "DESKTOP CLOCK", "widgets.clockScale", "slid", "Size", "Scales the desktop clock", store="widgets", **{"lo": 0.5, "hi": 2.0, "def": 1.0})
-row("Look", "DESKTOP CLOCK", "widgets.clockAnchor", "chips", "Position", "Where the desktop clock sits", store="widgets",
+row("Clock & light", "DESKTOP CLOCK", "widgets.clockScale", "slid", "Size", "Scales the desktop clock", store="widgets", **{"lo": 0.5, "hi": 2.0, "def": 1.0})
+row("Clock & light", "DESKTOP CLOCK", "widgets.clockAnchor", "chips", "Position", "Where the desktop clock sits", store="widgets",
     opts=['Top left', 'Top', 'Top right', 'Left', 'Centre', 'Right', 'Bottom left', 'Bottom', 'Bottom right'], map={'Top left': 'top-left', 'Top': 'top', 'Top right': 'top-right', 'Left': 'left', 'Centre': 'center', 'Right': 'right', 'Bottom left': 'bottom-left', 'Bottom': 'bottom', 'Bottom right': 'bottom-right'}, **{"def": "top-left"})
-row("Look", "TRANSPARENCY", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
+row("Style", "TRANSPARENCY", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
 
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Look first")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Appearance first")
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.clickless", "sw", "Open on hover", "Opens the sidebar when the pointer reaches the corner, without a click")
 row("Tools", "SIDEBARS", "sidebar.quickToggles.style", "seg", "Quick settings layout", "Tiles of different sizes, or a row of round buttons",
     opts=["Tiles", "Classic"], map={"Tiles": "android", "Classic": "classic"})
 row("Tools", "SIDEBARS", "sidebar.quickSliders.enable", "sw", "Quick sliders", "Volume and brightness sliders in the right sidebar")
 
-row("System", "SCREEN", "light.antiFlashbang.enable", "sw", "Dim bright screens", "Darkens very bright windows a little so a white page does not dazzle at night")
-row("System", "INPUT", "interactions.scrolling.fasterTouchpadScroll", "sw", "Faster touchpad scrolling", "Scrolls further per swipe in the desktop's panels")
+row("Clock & light", "BRIGHT SCREENS", "light.antiFlashbang.enable", "sw", "Dim bright screens", "Darkens very bright windows a little so a white page does not dazzle at night")
+row("Input & apps", "INPUT", "interactions.scrolling.fasterTouchpadScroll", "sw", "Faster touchpad scrolling", "Scrolls further per swipe in the desktop's panels")
 
 # Second settings audit: Config.qml keys the desktop reads that still had no
 # control. Every key below was checked to be read in shell-desktop (a key
@@ -169,17 +169,17 @@ row("System", "INPUT", "interactions.scrolling.fasterTouchpadScroll", "sw", "Fas
 # gets no control, however tidy the list looks without it).
 row("Bar & dock", "POSITION", "bar.autoHide.hoverRegionWidth", "step", "Reveal strip width", "How close the pointer must be to the edge to reveal the hidden bar", unit="px", **{"from": 1, "to": 10})
 row("Bar & dock", "POSITION", "bar.autoHide.showWhenPressingSuper.delay", "step", "Super hold delay", "How long Super is held before the hidden bar appears", unit="ms", **{"from": 0, "to": 1000})
-row("Bar & dock", "RESOURCES", "bar.resources.cpuWarningThreshold", "step", "CPU warning", "Warns in the resources popup above this load", unit="%", **{"from": 50, "to": 100})
-row("Bar & dock", "RESOURCES", "bar.resources.memoryWarningThreshold", "step", "Memory warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
-row("Bar & dock", "RESOURCES", "bar.resources.swapWarningThreshold", "step", "Swap warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
+row("Usage", "RESOURCES", "bar.resources.cpuWarningThreshold", "step", "CPU warning", "Warns in the resources popup above this load", unit="%", **{"from": 50, "to": 100})
+row("Usage", "RESOURCES", "bar.resources.memoryWarningThreshold", "step", "Memory warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
+row("Usage", "RESOURCES", "bar.resources.swapWarningThreshold", "step", "Swap warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
 row("Bar & dock", "TRAY", "tray.showItemId", "sw", "Show tray item ids", "Adds each tray item's id to its tooltip")
 row("Bar & dock", "TRAY", "tray.invertPinnedItems", "sw", "Invert pinned tray items", "Makes the pinned list a blocklist instead of a whitelist")
 
-row("Look", "BACKGROUND", "appearance.extraBackgroundTint", "sw", "Tinted layers", "Tints the desktop's background layers toward the accent colour")
-row("Look", "BACKGROUND", "background.hideWhenFullscreen", "sw", "Hide widgets over fullscreen apps", "Hides the wallpaper widgets while a fullscreen app is up")
-row("Look", "TRANSPARENCY", "appearance.transparency.backgroundTransparency", "slid", "Wallpaper transparency", "How see-through the wallpaper layer is", **{"lo": 0, "hi": 1})
-row("Look", "TRANSPARENCY", "appearance.transparency.contentTransparency", "slid", "Panel transparency", "How see-through panels and menus are", **{"lo": 0, "hi": 1})
-row("Clock", "TIME", "time.shortDateFormat", "text", "Short date", "The date on the vertical bar; dd is the day and MM the month", eg="dd/MM")
+row("Style", "BACKGROUND", "appearance.extraBackgroundTint", "sw", "Tinted layers", "Tints the desktop's background layers toward the accent colour")
+row("Style", "BACKGROUND", "background.hideWhenFullscreen", "sw", "Hide widgets over fullscreen apps", "Hides the wallpaper widgets while a fullscreen app is up")
+row("Style", "TRANSPARENCY", "appearance.transparency.backgroundTransparency", "slid", "Wallpaper transparency", "How see-through the wallpaper layer is", **{"lo": 0, "hi": 1})
+row("Style", "TRANSPARENCY", "appearance.transparency.contentTransparency", "slid", "Panel transparency", "How see-through panels and menus are", **{"lo": 0, "hi": 1})
+row("Basics", "TIME", "time.shortDateFormat", "text", "Short date", "The date on the vertical bar; dd is the day and MM the month", eg="dd/MM")
 row("Tools", "SEARCH", "search.prefix.action", "text", "Actions", "Type this first to search desktop actions", eg="/")
 row("Tools", "SEARCH", "search.prefix.showDefaultActionsWithoutPrefix", "sw", "Actions without a prefix", "Lists desktop actions in plain search too")
 row("Tools", "SEARCH", "search.nonAppResultDelay", "step", "Result delay", "How long search waits before showing non-app results", unit="ms", **{"from": 0, "to": 500})
@@ -199,15 +199,15 @@ row("Tools", "SIDEBARS", "sidebar.quickSliders.showMic", "sw", "Microphone slide
 row("Tools", "SIDEBARS", "sidebar.quickSliders.showVolume", "sw", "Volume slider", "Shows the volume slider in quick settings")
 row("Tools", "SIDEBARS", "sidebar.quickSliders.showBrightness", "sw", "Brightness slider", "Shows the brightness slider in quick settings")
 
-row("System", "SOUND", "sounds.theme", "text", "Sound theme", "The freedesktop sound theme the desktop plays", eg="freedesktop")
-row("System", "APPS", "apps.terminal", "text", "Terminal", "The terminal shortcuts and shell actions open", eg="kitty -1")
-row("System", "INPUT", "osk.layout", "text", "On-screen keyboard layout", "The keyboard layout the on-screen keyboard starts with", eg="qwerty_full")
-row("System", "INPUT", "osk.pinnedOnStartup", "sw", "Pin the on-screen keyboard", "Shows the on-screen keyboard at login")
-row("System", "INPUT", "interactions.scrolling.mouseScrollDeltaThreshold", "step", "Mouse scroll threshold", "The smallest wheel step treated as a mouse scroll", **{"from": 1, "to": 500})
-row("System", "INPUT", "interactions.scrolling.mouseScrollFactor", "step", "Mouse scroll speed", "How far a mouse wheel step scrolls in the desktop's panels", **{"from": 1, "to": 500})
-row("System", "INPUT", "interactions.scrolling.touchpadScrollFactor", "step", "Touchpad scroll speed", "How far a touchpad scroll moves in the desktop's panels", **{"from": 1, "to": 1000})
-row("System", "INPUT", "interactions.deadPixelWorkaround.enable", "sw", "Dead-pixel workaround", "Keeps a margin off the very edge of the screen for the corner gestures")
-row("System", "PERFORMANCE", "resources.historyLength", "step", "Graph history", "How many samples the resource graphs keep", **{"from": 10, "to": 600})
+row("Alerts & sound", "SOUND", "sounds.theme", "text", "Sound theme", "The freedesktop sound theme the desktop plays", eg="freedesktop")
+row("Input & apps", "APPS", "apps.terminal", "text", "Terminal", "The terminal shortcuts and shell actions open", eg="kitty -1")
+row("Input & apps", "INPUT", "osk.layout", "text", "On-screen keyboard layout", "The keyboard layout the on-screen keyboard starts with", eg="qwerty_full")
+row("Input & apps", "INPUT", "osk.pinnedOnStartup", "sw", "Pin the on-screen keyboard", "Shows the on-screen keyboard at login")
+row("Input & apps", "INPUT", "interactions.scrolling.mouseScrollDeltaThreshold", "step", "Mouse scroll threshold", "The smallest wheel step treated as a mouse scroll", **{"from": 1, "to": 500})
+row("Input & apps", "INPUT", "interactions.scrolling.mouseScrollFactor", "step", "Mouse scroll speed", "How far a mouse wheel step scrolls in the desktop's panels", **{"from": 1, "to": 500})
+row("Input & apps", "INPUT", "interactions.scrolling.touchpadScrollFactor", "step", "Touchpad scroll speed", "How far a touchpad scroll moves in the desktop's panels", **{"from": 1, "to": 1000})
+row("Input & apps", "INPUT", "interactions.deadPixelWorkaround.enable", "sw", "Dead-pixel workaround", "Keeps a margin off the very edge of the screen for the corner gestures")
+row("Usage", "PERFORMANCE", "resources.historyLength", "step", "Graph history", "How many samples the resource graphs keep", **{"from": 10, "to": 600})
 
 # Rows that only act while another setting is on: hidden until it is, so the
 # page never offers a control that does nothing. Values are as the page shows
@@ -250,15 +250,25 @@ for r in R:
     if r["key"] in WHEN:
         r["when"] = WHEN[r["key"]]
 
-# tabs in this order; rows keep their order inside a tab
-TABS = ["Bar & dock", "Look", "Clock", "Tools", "System"]
-R.sort(key=lambda r: TABS.index(r["tab"]))
+# The page each tab is on, by the page's section key, and the tabs' order.
+# General ("global") has the everyday settings, Appearance ("desktop-shell")
+# how the desktop looks. PageRows.js adds the rows kept outside this list.
+PAGES = {
+    "global": ["Basics", "Alerts & sound", "Battery", "Input & apps", "Tools", "Usage"],
+    "desktop-shell": ["Theme", "Style", "Bar & dock", "Clock & light"],
+}
+TABS = [t for tabs in PAGES.values() for t in tabs]
+PAGE_OF = {t: page for page, tabs in PAGES.items() for t in tabs}
+R = [{"page": PAGE_OF[r["tab"]], **r} for r in R]
+# Rows keep their order inside a tab, except that the wallpaper comes first.
+R.sort(key=lambda r: (TABS.index(r["tab"]), r["group"] != "WALLPAPER"))
 
 out = ".pragma library\n\n"
 out += "// The default desktop's settings (~/.config/toren/desktop/config.json),\n"
 out += "// as the Hub shows them. `key` is the dotted path in that file, `def` the\n"
 out += "// desktop's own default (modules/common/Config.qml), and `map`, where\n"
 out += "// present, turns a shown choice into the value the file stores.\n"
+out += "// `page` is the section the row is shown on.\n"
 out += "// Generated from the desktop's Config.qml; regenerate when it changes.\n\n"
 out += "var rows = " + json.dumps(R, indent=4, ensure_ascii=False) + ";\n"
 sys.stdout.write(out)

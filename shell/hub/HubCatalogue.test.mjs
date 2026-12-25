@@ -42,8 +42,8 @@ test("the search index covers the schema-backed pages, Global included", () => {
     for (const key of ["global", "desktop-shell", "windowmanager", "input", "gpu", "displays"]) {
         assert.ok(sectionRows.includes(`"${key}":`), `sectionRows has no ${key} rows for search`);
     }
-    assert.ok(hub.includes('import "schema/GlobalPage.js" as GlobalSchema'),
-        "GlobalSchema is not imported, so its rows cannot be indexed");
+    assert.ok(hub.includes('"global": PageRows.general, "desktop-shell": PageRows.appearance'),
+        "search does not read the rows General and Appearance show");
 });
 
 test("no dead catalogue machinery remains in Hub.qml", () => {
@@ -89,6 +89,40 @@ test("desktop-shell rows cover the audited Config.qml settings, all ranged", () 
             assert.ok(ranged, `${r.key} (${r.ctl}) carries no range`);
         }
         assert.ok(r.label, `row ${r.key} has no label`);
+    }
+});
+
+// PageRows.js as the pages load it, its two imports resolved by hand.
+function loadPageRows() {
+    const source = fs.readFileSync(new URL("schema/PageRows.js", hubDir), "utf8").replace(/^\.(pragma|import) .*$/gm, "");
+    const context = { Desktop: { rows: loadRows("DesktopShellPage.js") }, Global: { rows: loadRows("GlobalPage.js") } };
+    vm.createContext(context);
+    vm.runInContext(source, context);
+    return context;
+}
+
+test("every desktop setting is on exactly one of General and Appearance", () => {
+    const { general, appearance } = loadPageRows();
+    const shown = [...general, ...appearance].map(r => r.key);
+    assert.equal(new Set(shown).size, shown.length, "a setting is on both pages, or twice on one");
+    const wanted = [...loadRows("DesktopShellPage.js").map(r => r.key), "timezone", "fontFamily", "fontSize"];
+    assert.deepEqual([...shown].sort(), wanted.sort());
+    const on = (rows, key) => rows.some(r => r.key === key);
+    for (const key of ["toren.wallpaperPicker", "timezone", "battery.low", "notifications.timeout", "screenSnip.savePath"])
+        assert.ok(on(general, key), `${key} is not on General`);
+    for (const key of ["appearance.palette.type", "bar.bottom", "dock.enable", "fontFamily", "light.night.automatic"])
+        assert.ok(on(appearance, key), `${key} is not on Appearance`);
+    assert.equal(general[0].key, "toren.wallpaperPicker", "the wallpaper is not first on General");
+});
+
+test("every tab of General and Appearance has rows in one run and an icon", () => {
+    const { general, appearance } = loadPageRows();
+    const icons = hub.match(/readonly property var tabIcon: \(\{([\s\S]*?)\}\)/)[1];
+    for (const rows of [general, appearance]) {
+        const runs = rows.map(r => r.tab).filter((t, i, a) => t !== a[i - 1]);
+        assert.equal(new Set(runs).size, runs.length, `a tab is split: ${runs}`);
+        for (const tab of runs)
+            assert.ok(icons.includes(`"${tab}":`), `${tab} has no icon`);
     }
 });
 
