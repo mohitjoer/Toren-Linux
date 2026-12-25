@@ -45,6 +45,60 @@ ShellRoot {
         Quickshell.execDetached(["loginctl", action]);
     }
 
+    // The screensaver. Nothing outside the lock can be drawn above it, so the
+    // lock draws the curtain itself. The desktop holds the lights down, and has
+    // a curtain of its own that would be left behind after unlocking, so it is
+    // told when this one ends.
+    property bool screensaver: false
+    // Until the desktop has said whether its screensaver was already up, the
+    // lock stays black instead of showing itself for a moment first.
+    property bool asking: true
+
+    function endScreensaver() {
+        if (!screensaver)
+            return;
+        screensaver = false;
+        Quickshell.execDetached(["toren", "ipc", "call", "screensaver", "dismiss"]);
+    }
+
+    onLockedChanged: if (!locked) endScreensaver()
+
+    Process {
+        running: true
+        command: ["sh", "-c", "toren ipc call screensaver state 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() === "on")
+                    root.screensaver = true;
+                root.asking = false;
+            }
+        }
+    }
+
+    // A desktop that hangs must not keep the password field away.
+    Timer {
+        interval: 700
+        running: root.asking
+        onTriggered: root.asking = false
+    }
+
+    IpcHandler {
+        target: "screensaver"
+
+        // The same words as the desktop's; toren-cmd-screensaver calls both.
+        function start(): string {
+            if (root.locked)
+                root.screensaver = true;
+            return "started";
+        }
+        function dismiss(): void {
+            root.endScreensaver();
+        }
+        function state(): string {
+            return root.screensaver ? "on" : "off";
+        }
+    }
+
     // The wallpaper is resolved by a shell snippet rather than in QML: readlink
     // and the desktop's config are easier to get right there, and the result is
     // one plain path.
@@ -225,6 +279,7 @@ ShellRoot {
             WlSessionLockSurface {
                 color: "#000000"
                 LockSurface {
+                    id: surface
                     anchors.fill: parent
                     wallpaper: root.wallpaper
                     userName: root.userName
@@ -236,6 +291,19 @@ ShellRoot {
                     canPowerOff: true
                     onUnlockRequested: function (password) { root.submit(password) }
                     onPowerRequested: function (action) { root.power(action) }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    color: "black"
+                    visible: root.asking
+                }
+                Loader {
+                    anchors.fill: parent
+                    active: root.screensaver
+                    sourceComponent: Curtain {
+                        onDismissed: root.endScreensaver()
+                    }
+                    onActiveChanged: if (!active) surface.focusField()
                 }
             }
         }

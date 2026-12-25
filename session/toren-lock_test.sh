@@ -33,7 +33,7 @@ check() {
 # --------------------------------------------------------------- the pieces
 echo "checking the lock surface's pieces"
 
-for f in shell.qml LockSurface.qml Wallpaper.qml run lock_test.qml; do
+for f in shell.qml LockSurface.qml Wallpaper.qml Curtain.qml run lock_test.qml; do
     rc=0; [ -f "$LOCK/$f" ] || rc=$?
     check "$f is shipped" $rc
 done

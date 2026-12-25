@@ -21,6 +21,10 @@ Item {
     readonly property real u: Math.max(1, height / 900)
     readonly property real fieldWidth: Math.min(width - 80 * u, 420 * u)
 
+    function focusField() {
+        field.forceActiveFocus();
+    }
+
     onFailedChanged: {
         if (failed) {
             field.text = "";

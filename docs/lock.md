@@ -85,7 +85,10 @@ leaving a variable unset for a 0. `hypridle.conf` wraps the dim, lock and
 screen-off listeners in `# hyprlang if VAR`, so an unset variable drops that stage.
 `idle-screensaver-seconds` gates a fourth listener, which runs `toren-cmd-screensaver`.
 The desktop draws the screensaver: on the lock surface when the screen is locked,
-because no other window can be above it, and in its own window otherwise. While it is
+because no other window can be above it, and in its own window otherwise.
+`toren-lock` is a separate program, so it draws the screensaver over itself
+(`Curtain.qml`): `toren-cmd-screensaver` tells both, and a lock that starts later asks
+the desktop whether it is already on. While it is
 up, `scripts/screensaver/lights.sh` holds the backlight at 5% and the keyboard light
 off, and puts both back when it ends.
 The dim stage writes `dim` to `$XDG_RUNTIME_DIR/toren-idle`, which the shell's

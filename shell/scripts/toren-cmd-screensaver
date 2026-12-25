@@ -9,8 +9,15 @@
 # curtain with Quickshell instead; dismissing it is a normal exit.
 set -euo pipefail
 
-# Its answer is what counts: the call succeeds for a missing target too.
-if [[ $(toren ipc call screensaver start 2>/dev/null) == *started* ]]; then
+# The answers are what counts: a call succeeds for a missing target too.
+desktop=$(toren ipc call screensaver start 2>/dev/null) || desktop=
+# The separate lock covers the desktop, so it has to draw the screensaver too.
+# It is asked second: a lock that is only now starting asks the desktop itself,
+# and must find it on.
+lock=$("${TOREN_QUICKSHELL:-quickshell}" ipc \
+	-p "${TOREN_LOCK_ENTRY:-/usr/share/toren/session/toren-lock/shell.qml}" \
+	--any-display call screensaver start 2>/dev/null) || lock=
+if [[ $desktop$lock == *started* ]]; then
 	exit 0
 fi
 

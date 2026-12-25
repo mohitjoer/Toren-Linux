@@ -12,6 +12,8 @@ import Quickshell.Wayland
  * keyboard lights turned down for as long as it is up. hypridle and Super+F12
  * start it through toren-cmd-screensaver. On a locked screen the lock surface
  * draws the curtain (LockScreen.qml); this draws it over an unlocked desktop.
+ * The separate lock, session/toren-lock, draws its own over itself and calls
+ * dismiss here when it ends.
  */
 Scope {
     id: root
@@ -85,6 +87,11 @@ Scope {
         }
         function dismiss(): void {
             GlobalStates.screensaverOpen = false;
+        }
+        // The separate lock (session/toren-lock) asks when it comes up, to
+        // carry on with the screensaver on top of itself.
+        function state(): string {
+            return GlobalStates.screensaverOpen ? "on" : "off";
         }
     }
 }
