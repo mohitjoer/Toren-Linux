@@ -1,0 +1,131 @@
+import QtQuick
+import Quickshell
+import qs.Ui.Singletons
+
+// The window Toren Settings (hub.qml) and Toren Tweaks (tweaks.qml) share: the
+// title bar and the Hub under it. A normal floating window, not a layer-shell
+// surface.
+FloatingWindow {
+    id: win
+
+    // "settings" or "tweaks": which of the two apps this window is.
+    property string app: "settings"
+    property string name: "Toren Settings"
+    property alias hub: hubItem
+
+    // The literal, not I18n.tr: the compositor's window rule matches this
+    // exact title, and a translated one would not match.
+    title: win.name
+    // Toren Settings follows the workspace layout rule (tiled on tiling
+    // workspaces, floated on floating workspaces). On floating workspaces
+    // it asks for a comfortable window-sized proportion of the screen rather
+    // than an edge-to-edge slab, while remaining freely resizable.
+    // Guard on a positive width/height, not just a non-null screen: during a
+    // monitor switch Quickshell hides/reshows the window and the screen object
+    // briefly dangles -- still non-null, but reporting size 0. Unguarded, fitW/
+    // fitH go negative and Quickshell forwards them to the compositor as
+    // set_min_size/set_max_size, sizing the toplevel to ~0: invisible, no input
+    // region (click-dead), while qs keeps running and pins the single-instance
+    // lock so reopening no-ops.
+    readonly property int barH: 33
+    readonly property int fitW: (win.screen && win.screen.width > 0) ? win.screen.width : 1200
+    readonly property int fitH: (win.screen && win.screen.height > 0) ? (win.screen.height - barH) : 760
+    implicitWidth: Math.max(Math.min(560, win.fitW), Math.min(1360, Math.round(win.fitW * 0.80)))
+    implicitHeight: Math.max(Math.min(400, win.fitH), Math.min(860, Math.round(win.fitH * 0.85)))
+    minimumSize: Qt.size(Math.min(560, win.fitW), Math.min(400, win.fitH))
+    color: Tokens.paper
+
+    // Honour this monitor's Interface scale (Displays page): scale the whole
+    // settings UI via Tokens. The window fills its screen, so a smaller scale
+    // packs the chrome tighter rather than leaving a margin.
+    // The settings window's own look: card rows and one monospace font
+    // throughout (Tokens.cards); only this process, not the shell.
+    Binding { target: Tokens; property: "cards"; value: true }
+    Binding { target: Tokens; property: "ui"; value: Tokens.mono }
+    Binding { target: Tokens; property: "display"; value: Tokens.mono }
+    // Sharp edges throughout the settings window: cards, fields, buttons
+    // and chrome all square. Switches stay pills, and status dots stay
+    // round. Scoped to this process via the radius overrides; the shell's
+    // own surfaces keep the scaled defaults.
+    Binding { target: Tokens; property: "radiusOverride"; value: 0 }
+    Binding { target: Tokens; property: "radiusCardOverride"; value: 0 }
+
+    Binding {
+        target: Tokens
+        property: "uiScale"
+        value: Tokens.uiScaleFor(win.screen && win.screen.name ? win.screen.name : "")
+    }
+
+    // The launcher guards against a second instance with a lock held for the
+    // life of this process. The in-app dismissals (Escape, close button)
+    // already route requestQuit(); closing the window through the compositor
+    // (Super+Q) only hides it while qs keeps running, which would pin the
+    // lock and make Super+, silently no-op until the orphan is killed. Quit
+    // on every close so the lock always releases -- through requestQuit, so
+    // unsaved live Bar Studio edits are walked back off the desktop first.
+    onClosed: hubItem.requestQuit()
+
+    // Window chrome: a thin top bar with the close button in the
+    // top-right corner, the Settings title centred, and a hairline along
+    // the bottom edge.
+    Rectangle {
+        id: titlebar
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: Tokens.px(36)
+        color: Tokens.tint5
+
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 1
+            color: Tokens.line
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(0, parent.width - Tokens.px(96))
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: I18n.tr(win.name)
+            color: Tokens.inkDim
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.px(12)
+            font.weight: Font.Medium
+        }
+
+        // Close: a quiet X that turns red under the pointer.
+        Rectangle {
+            id: exitBtn
+            anchors { right: parent.right; rightMargin: Tokens.px(4); verticalCenter: parent.verticalCenter }
+            width: Tokens.px(28); height: width
+            radius: Tokens.radius
+            color: exitTap.pressed ? Qt.darker(Tokens.alert, 1.18)
+                : (exitHover.hovered ? Tokens.alert : "transparent")
+            Behavior on color { ColorAnimation { duration: Tokens.snap } }
+            Accessible.role: Accessible.Button
+            Accessible.name: I18n.tr("Exit")
+            Text {
+                anchors.centerIn: parent
+                text: "close"
+                color: Tokens.ink
+                font.family: "Material Symbols Rounded"
+                font.pixelSize: Tokens.px(18)
+            }
+            HoverHandler { id: exitHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { id: exitTap; onTapped: hubItem.requestQuit() }
+        }
+    }
+
+    Hub {
+        id: hubItem
+        app: win.app
+        anchors { left: parent.left; right: parent.right; top: titlebar.bottom; bottom: parent.bottom }
+        // Right-to-left languages (Arabic, Hebrew, Persian) mirror the whole
+        // settings UI from here: Qt flips anchors, rows, layouts and text
+        // alignment for every descendant, so this is the one place that has
+        // to know, instead of every component. Live, like the language
+        // itself, because I18n.rtl is a binding.
+        LayoutMirroring.enabled: I18n.rtl
+        LayoutMirroring.childrenInherit: true
+    }
+}

@@ -38,8 +38,8 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 - `toren/themes.json`: the named looks `toren theme set` offers.
 - `toren/first-run.sh`: the first login's setup.
 
-There is one settings window, Toren Settings (Super+,), whose Desktop section carries this
-desktop's options. Material Symbols Rounded, Space Grotesk and JetBrains Mono NF ship with
+Two apps carry this desktop's options: Toren Settings (Super+,), on its General page, and
+Toren Tweaks, for how it looks. Material Symbols Rounded, Space Grotesk and JetBrains Mono NF ship with
 Toren.
 
 ## Licence

@@ -30,7 +30,7 @@ Item {
     property bool gtkRounded: false
     function cornersCss(v, rounded) {
         return rounded
-            ? "/* Toren: rounded corners are on (Settings -> Appearance -> Style). */\n"
+            ? "/* Toren: rounded corners are on (Toren Tweaks -> Style). */\n"
             : "@import url(\"file:///usr/share/toren/apps/gtk/sharp-gtk" + v + ".css\");\n";
     }
     function setGtkRounded(rounded) {

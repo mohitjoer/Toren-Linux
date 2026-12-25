@@ -2,9 +2,9 @@
 Type=Application
 Name=Toren Settings
 GenericName=Settings
-Comment=Configure the Toren desktop: appearance, bar, inputs, keybinds and more
+Comment=Configure the Toren desktop: time, battery, devices, keybinds and more
 Exec=toren-shell hub open
 Terminal=false
 Icon=preferences-system
 Categories=Settings;DesktopSettings;
-Keywords=hub;settings;preferences;toren;configure;appearance;keybinds;bar;input;toren;
+Keywords=hub;settings;preferences;toren;configure;keybinds;wallpaper;battery;input;

@@ -248,6 +248,10 @@ jobs:
         shell: sh
         run: sh tests/contract/load.sh shell/hub.qml
 
+      - name: Tweaks window loads (shell/tweaks.qml)
+        shell: sh
+        run: sh tests/contract/load.sh shell/tweaks.qml
+
   # ==========================================================================
   # PART 6: Release scripts syntax check
   # ==========================================================================

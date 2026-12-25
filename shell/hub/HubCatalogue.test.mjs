@@ -15,7 +15,7 @@ const hubDir = new URL("./", import.meta.url);
 const hub = fs.readFileSync(new URL("Hub.qml", hubDir), "utf8");
 
 // the rail catalogue: keys and names, in order
-const groupsBlock = hub.match(/readonly property var groups: \[([\s\S]*?)\n    \]\n/)[1];
+const groupsBlock = hub.match(/readonly property var settingsGroups: \[([\s\S]*?)\n    \]\n/)[1];
 const items = [...groupsBlock.matchAll(/\{\s*key:\s*"([^"]+)",\s*name:\s*"([^"]+)"/g)]
     .map(m => ({ key: m[1], name: m[2] }));
 
@@ -38,11 +38,12 @@ test("every rail section has a page file that exists", () => {
 });
 
 test("the search index covers the schema-backed pages, Global included", () => {
-    const sectionRows = hub.match(/readonly property var sectionRows: \(\{([\s\S]*?)\n    \}\)/)[1];
+    const sectionRows = hub.match(/readonly property var sectionRows: hub\.tweaks \? [^\n]* : \(\{([\s\S]*?)\n    \}\)/)[1];
     for (const key of ["global", "desktop-shell", "windowmanager", "input", "gpu", "displays"]) {
         assert.ok(sectionRows.includes(`"${key}":`), `sectionRows has no ${key} rows for search`);
     }
-    assert.ok(hub.includes('"global": PageRows.general, "desktop-shell": PageRows.appearance'),
+    assert.ok(hub.includes('"global": PageRows.general, "desktop-shell": PageRows.appearance')
+        && hub.includes('({ "desktop-shell": PageRows.appearance })'),
         "search does not read the rows General and Appearance show");
 });
 
@@ -115,6 +116,15 @@ test("every desktop setting is on exactly one of General and Appearance", () => 
     assert.equal(general[0].key, "toren.wallpaperPicker", "the wallpaper is not first on General");
 });
 
+test("Appearance is Toren Tweaks' page and not one of Settings'", () => {
+    assert.ok(!items.some(i => i.key === "desktop-shell"), "Settings still lists Appearance");
+    assert.match(hub, /tweaksGroups: \[ \{ name: "", items: \[ \{ key: "desktop-shell", name: "Appearance" \} \] \} \]/);
+    const entry = fs.readFileSync(new URL("../tweaks.qml", hubDir), "utf8");
+    assert.match(entry, /app: "tweaks"\s+name: "Toren Tweaks"/, "the daemon raises the window by this title");
+    const launcher = fs.readFileSync(new URL("../../session/applications/toren-tweaks.desktop", hubDir), "utf8");
+    assert.match(launcher, /^Exec=toren-shell hub open appearance$/m);
+});
+
 test("every tab of General and Appearance has rows in one run and an icon", () => {
     const { general, appearance } = loadPageRows();
     const icons = hub.match(/readonly property var tabIcon: \(\{([\s\S]*?)\}\)/)[1];
@@ -130,7 +140,7 @@ test("the settings window is sharp-edged, other surfaces keep their defaults", (
     const tokens = fs.readFileSync(new URL("../Ui/Singletons/Tokens.qml", hubDir), "utf8");
     assert.ok(tokens.includes("radiusOverride"), "Tokens has no radius override for a sharp surface");
     assert.ok(tokens.includes("radiusCardOverride"), "Tokens has no radiusCard override for a sharp surface");
-    const entry = fs.readFileSync(new URL("../hub.qml", hubDir), "utf8");
+    const entry = fs.readFileSync(new URL("HubWindow.qml", hubDir), "utf8");
     assert.match(entry, /property: "radiusOverride"; value: 0/, "hub.qml does not bind sharp radii");
     assert.match(entry, /property: "radiusCardOverride"; value: 0/, "hub.qml does not bind sharp card radii");
     // Pill corners stay round even when the settings window forces radius 0.
@@ -156,12 +166,12 @@ test("DesktopShellPage.js is what its generator writes", (t) => {
 });
 
 test("the settings window has an X that closes it and no minimise button", () => {
-    const entry = fs.readFileSync(new URL("../hub.qml", hubDir), "utf8");
+    const entry = fs.readFileSync(new URL("HubWindow.qml", hubDir), "utf8");
     assert.match(entry, /id:\s*exitBtn[\s\S]*anchors\s*\{[^}]*right:\s*parent\.right[^}]*verticalCenter:\s*parent\.verticalCenter[\s\S]*text:\s*"close"[\s\S]*onTapped:\s*hubItem\.requestQuit\(\)/,
         "hub.qml has no top-right X button routed through hubItem.requestQuit()");
     assert.match(entry, /Accessible\.name:\s*I18n\.tr\("Exit"\)/,
         "the titlebar close button has no Exit accessible name");
-    assert.match(entry, /id:\s*titlebar[\s\S]*color:\s*Tokens\.tint5[\s\S]*bottom:\s*parent\.bottom[\s\S]*color:\s*Tokens\.line[\s\S]*anchors\.horizontalCenter:\s*parent\.horizontalCenter[\s\S]*text:\s*I18n\.tr\("Toren Settings"\)/,
+    assert.match(entry, /id:\s*titlebar[\s\S]*color:\s*Tokens\.tint5[\s\S]*bottom:\s*parent\.bottom[\s\S]*color:\s*Tokens\.line[\s\S]*anchors\.horizontalCenter:\s*parent\.horizontalCenter[\s\S]*text:\s*I18n\.tr\(win\.name\)/,
         "the settings title bar should centre the title and draw a bottom border");
     assert.doesNotMatch(entry, /minBtn|win\.minimized/,
         "the settings window should not have a minimise button");
@@ -173,7 +183,7 @@ test("settings sheet keeps card/row models stable across draft edits and hub win
         "SettingsSheet must separate structural rows from draft-gated visibility");
     assert.match(sheet, /model:\s*card\.allGroupRows/,
         "SettingRow Repeater must bind to structural group rows, not draft-filtered rows");
-    const entry = fs.readFileSync(new URL("../hub.qml", hubDir), "utf8");
+    const entry = fs.readFileSync(new URL("HubWindow.qml", hubDir), "utf8");
     assert.ok(!entry.includes("maximumSize:"),
         "hub.qml must not lock maximumSize and block compositor/user resizing");
 });

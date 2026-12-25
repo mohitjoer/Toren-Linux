@@ -209,8 +209,8 @@ else
 fi
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 
-# GTK app corners: square unless the user turned rounded corners on (Settings ->
-# Appearance -> Style). ~/.config/gtk-N.0/toren-corners.css holds the choice and the
+# GTK app corners: square unless the user turned rounded corners on (Toren
+# Tweaks -> Style). ~/.config/gtk-N.0/toren-corners.css holds the choice and the
 # GTK stylesheets import it; a missing choice file means the default, square.
 # A stylesheet written before the import existed gets it added in front (in
 # place, so a symlinked gtk.css stays a symlink).

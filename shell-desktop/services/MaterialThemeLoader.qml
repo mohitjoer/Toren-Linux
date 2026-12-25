@@ -56,7 +56,7 @@ Singleton {
         }
     }
 
-    // Settings -> Appearance -> Theme -> Colour scheme writes appearance.palette.type,
+    // Toren Tweaks -> Theme -> Colour scheme writes appearance.palette.type,
     // but switchwall.sh, which turns the wallpaper into colours, reads it only
     // when it runs, and nothing ran it: a new scheme waited for the next
     // wallpaper change. Re-apply the current wallpaper when the scheme really

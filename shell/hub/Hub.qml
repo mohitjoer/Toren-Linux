@@ -41,12 +41,24 @@ Rectangle {
     focus: true
 
     // ── which page ───────────────────────────────────────────────────────
+    // Which app this is: "settings", or "tweaks", which is the Appearance page
+    // alone (tweaks.qml).
+    property string app: "settings"
+    readonly property bool tweaks: hub.app === "tweaks"
+    // Appearance is not in Settings: a link or a search result for it opens Tweaks.
+    function openTweaks(key) {
+        Quickshell.execDetached(["toren-shell", "hub", "open", "appearance" + (key ? ":" + key : "")]);
+    }
+
     // Opens on General (homeSection below): naming another page here would flash
     // it for a frame on every cold start.
-    property string section: "global"
+    property string section: hub.homeSection()
     // remember the last section so a reopen lands where you left, not the default.
     // Read once at startup by `sectionGet` below; written here on every change.
-    onSectionChanged: Quickshell.execDetached(["toren-hubd", "config", "set", "section", hub.section])
+    onSectionChanged: {
+        if (!hub.tweaks)
+            Quickshell.execDetached(["toren-hubd", "config", "set", "section", hub.section]);
+    }
     // A Hub that remembered the retired `windows` section, or a deep link that
     // still names it, lands on the compositor page that now holds those rows
     // rather than a blank pane.
@@ -136,10 +148,21 @@ Rectangle {
         };
     }
 
+    // `target` is a section, or "section:key" to land on one setting.
     function navigate(target) {
-        target = hub.canonicalSection(target);
+        var at = target.indexOf(":");
+        var key = at < 0 ? "" : target.substring(at + 1);
+        target = hub.canonicalSection(at < 0 ? target : target.substring(0, at));
         if (!target)
             return;
+        if (hub.tweaks) {
+            if (key) hub.focusSetting(key);
+            return;
+        }
+        if (target === "desktop-shell") {
+            hub.openTweaks(key);
+            return;
+        }
         if (hub.pageFile(target) === "" || !hub.sectionAvailable(target)) {
             hub.pendingRestoredSection = target;
             return;
@@ -152,7 +175,7 @@ Rectangle {
     property bool restored: false
     // The page the Hub opens on when none was asked for.
     function homeSection() {
-        return "global";
+        return hub.tweaks ? "desktop-shell" : "global";
     }
     property string query: ""
 
@@ -172,10 +195,11 @@ Rectangle {
     // sit together under COMPOSITOR, so a compositor's settings live in one
     // place, not sprinkled through the list. Search results, deep links and
     // saved sections all name pages by these labels.
-    readonly property var groups: [
+    readonly property var groups: hub.tweaks ? hub.tweaksGroups : hub.settingsGroups
+    readonly property var tweaksGroups: [ { name: "", items: [ { key: "desktop-shell", name: "Appearance" } ] } ]
+    readonly property var settingsGroups: [
         { name: "DESKTOP", items: [
-            { key: "global", name: "General" }, { key: "desktop-shell", name: "Appearance" },
-            { key: "updates", name: "Updates", rail: false } ] },
+            { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
         { name: "DEVICES", items: [
             { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" }, { key: "phone", name: "Phone" },
             { key: "input", name: "Input" }, { key: "printers", name: "Printers" }, { key: "gpu", name: "Graphics & Power" } ] },
@@ -194,7 +218,7 @@ Rectangle {
             { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
         { name: "", items: [ { key: "about", name: "About" } ] }
     ]
-    readonly property var navGroups: UserPages.mergeGroups(hub.groups, hub.userPages)
+    readonly property var navGroups: hub.tweaks ? hub.groups : UserPages.mergeGroups(hub.groups, hub.userPages)
 
     // Extra search vocabulary per section: the words a user actually types that
     // the labels never use. This is what lets the search reach a page with no
@@ -233,7 +257,8 @@ Rectangle {
     // anywhere. Ranking is fuzzy: exact word > substring > subsequence.
     // section -> its schema rows, the one source for both global search and the
     // compositor-driving classification, so the two cannot drift apart.
-    readonly property var sectionRows: ({
+    // Settings lists Appearance's rows too, so its search can lead to Tweaks.
+    readonly property var sectionRows: hub.tweaks ? ({ "desktop-shell": PageRows.appearance }) : ({
         "global": PageRows.general, "desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows,
         "input": InputSchema.rows, "keybinds": KeybindsSchema.rows,
         "displays": DisplaysSchema.rows, "gpu": GpuSchema.rows,
@@ -279,6 +304,10 @@ Rectangle {
         // Updates left the rail for the top-right corner button, so it has no
         // page row here; its one setting still surfaces in search, named right.
         nameOf["updates"] = "Updates";
+        if (!hub.tweaks) {
+            nameOf["desktop-shell"] = "Toren Tweaks";
+            out.push({ section: "desktop-shell", sectionName: "Toren Tweaks", group: "", tab: "", label: "Appearance", desc: "", kw: sectionKeywords["desktop-shell"], key: "", isPage: true });
+        }
         for (var k in srcs) {
             // rows on a filtered page never surface either, or the gate is cosmetic.
             if (!hub.sectionAvailable(k)) continue;
@@ -299,7 +328,7 @@ Rectangle {
         // search still reaches a migrated setting (a tiling knob, a plugin toggle,
         // a bezier curve) at the page it now lives on. Each carries its own `page`
         // tag; a row on a filtered page is skipped, the same as the Hub's own rows.
-        var prows = ProviderSchema.rows || [];
+        var prows = hub.tweaks ? [] : (ProviderSchema.rows || []);
         for (var pi = 0; pi < prows.length; pi++) {
             var pr = prows[pi];
             if (!isSetting(pr)) continue;
@@ -806,6 +835,12 @@ Rectangle {
         hub.requestReloadCoverPrune(hub.committed.reloadCover);
     }
     function resetDefaults() {
+        // Tweaks resets only what it shows, not the pages of Settings
+        if (hub.tweaks) {
+            hub.edit("fontFamily", hub.defs.fontFamily);
+            hub.edit("fontSize", hub.defs.fontSize);
+            return;
+        }
         hub.invalidatePageWork();
         hub.pristine = false;
         hub.draft = JSON.parse(JSON.stringify(hub.defs));
@@ -877,9 +912,10 @@ Rectangle {
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
-                if (hub.navigated)
+                if (hub.navigated || hub.tweaks)
                     return;
                 var s = hub.canonicalSection(this.text.trim());
+                if (s === "desktop-shell") return; // in Tweaks now
                 if (s && hub.pageFile(s) !== "" && hub.sectionAvailable(s)) { hub.section = s; hub.restored = true; }
                 else if (s) { hub.pendingRestoredSection = s; }
             }
@@ -1285,7 +1321,7 @@ Rectangle {
                 height: Tokens.px(36)
                 Text {
                     anchors { left: parent.left; leftMargin: Tokens.px(10); verticalCenter: parent.verticalCenter }
-                    text: I18n.tr("Settings")
+                    text: hub.tweaks ? I18n.tr("Tweaks") : I18n.tr("Settings")
                     color: Tokens.ink
                     font.family: Tokens.ui; font.pixelSize: Tokens.px(16); font.weight: Font.Bold
                 }
@@ -1320,7 +1356,7 @@ Rectangle {
                 width: parent.width
                 visible: hub.searchOpen || hub.query !== ""
                 toolbar: true
-                placeholder: I18n.tr("Search settings…")
+                placeholder: hub.tweaks ? I18n.tr("Search tweaks…") : I18n.tr("Search settings…")
                 onEdited: (t) => hub.query = t
                 onAccepted: hub.activateSearch(0)
             }
@@ -1374,7 +1410,7 @@ Rectangle {
 
                         // a thin rule before the last, unnamed group (About)
                         Rectangle {
-                            visible: grp.modelData.name === "" && grp.shownItems.length > 0
+                            visible: !hub.tweaks && grp.modelData.name === "" && grp.shownItems.length > 0
                             width: parent.width; height: visible ? 1 : 0
                             color: Tokens.lineSoft
                         }
@@ -1404,6 +1440,9 @@ Rectangle {
 
                                 RailRow {
                                     id: secRow
+                                    // Tweaks has one page: its tabs are the menu
+                                    visible: !hub.tweaks
+                                    height: visible ? Tokens.px(38) : 0
                                     level: grp.folds ? 1 : 0
                                     icon: sec.modelData.icon || hub.sectionIcon[sec.modelData.key] || "settings"
                                     label: I18n.tr(sec.modelData.name)
@@ -1421,7 +1460,7 @@ Rectangle {
                                     model: sec.tabs
                                     RailRow {
                                         required property string modelData
-                                        level: grp.folds ? 2 : 1
+                                        level: hub.tweaks ? 0 : (grp.folds ? 2 : 1)
                                         icon: hub.tabIcon[modelData] || ""
                                         label: I18n.tr(modelData)
                                         selected: hub.pageSchema !== null && hub.pageSchema.tab === modelData
@@ -1652,7 +1691,7 @@ Rectangle {
         width: ubLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
         // In a narrow tile the page's title needs the room; search finds both
-        visible: hub.width >= rail.width + Tokens.px(330)
+        visible: !hub.tweaks && hub.width >= rail.width + Tokens.px(330)
         readonly property bool here: hub.section === "updates"
         Rectangle {
             anchors.fill: parent
@@ -1695,7 +1734,7 @@ Rectangle {
         anchors { top: parent.top; right: updatesBtn.left }
         anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: Tokens.s3
         z: 60
-        visible: hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
+        visible: !hub.tweaks && hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
         width: fbLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
         Rectangle {
@@ -1782,12 +1821,21 @@ Rectangle {
         // a filtered page never enters searchResults, but guard the jump anyway so
         // the search path can never reach one even if the index changes.
         if (!hub.sectionAvailable(r.section)) return;
-        hub.section = r.section;
-        hub.pendingFocusKey = (r.isPage || !r.key) ? "" : r.key;
+        var key = (r.isPage || !r.key) ? "" : r.key;
         hub.query = "";
         searchField.clear();
         hub.searchOpen = false;
-        if (hub.pendingFocusKey !== "") { focusTimer.tries = 0; focusTimer.restart(); }
+        if (!hub.tweaks && r.section === "desktop-shell") {
+            hub.openTweaks(key);
+            return;
+        }
+        hub.section = r.section;
+        hub.focusSetting(key);
+    }
+    // Scroll to a setting once its page is up.
+    function focusSetting(key) {
+        hub.pendingFocusKey = key;
+        if (key !== "") { focusTimer.tries = 0; focusTimer.restart(); }
     }
     // bold the matched run in a result label (StyledText).
     function hlLabel(text) {

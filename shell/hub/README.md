@@ -4,9 +4,14 @@ Toren Settings: the Hub (a navigation rail in groups, a global search, one page 
 area of the desktop) for the settings the GSettings schemas declare. `session/toren-hub [PAGE]`
 runs `quickshell -p /usr/share/toren/shell/hub.qml`; the
 window is titled exactly `Toren Settings` (its Wayland class is `org.quickshell`), which is what
-the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `keybinds`, `desktop-shell`)
+the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `keybinds`, `global`)
 and reaches the window as `TOREN_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
+
+How the desktop looks is a separate app, **Toren Tweaks** (`../tweaks.qml`): the same window
+(`HubWindow.qml`) with only the Appearance page (`desktop-shell`), whose tabs are its menu.
+`toren-shell hub open appearance[:KEY]` opens it, and so do the older names of that page.
+Settings' search lists its rows too and opens Tweaks on the one chosen.
 
 The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lock screen page; the old
 `toren` section, which showed only those, now opens it. The settings window is sharp-edged
@@ -14,7 +19,7 @@ throughout: `hub.qml` binds `Tokens.radiusOverride`/`radiusCardOverride` to 0 fo
 process (true circles — switch knobs, status dots — stay round).
 
 A Quickshell configuration's root is the directory of the file it is started on, so the entry file,
-`../hub.qml`, is at the shell's root, where `qs.*` resolves. Everything else is here.
+`../hub.qml` (or `../tweaks.qml`), is at the shell's root, where `qs.*` resolves. Everything else is here.
 
 | What                                            | Where                                                                                              |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |

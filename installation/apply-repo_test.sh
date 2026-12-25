@@ -58,6 +58,8 @@ ln -s toren "$T/root/usr/share/toren/shell-desktop/old-link"
 sh "$APPLY" --no-packages --no-build "$REPO_ROOT" "$T/root" >"$T/log" 2>&1 || { cat "$T/log"; exit 1; }
 for f in \
 	usr/share/toren/shell/hub.qml \
+	usr/share/toren/shell/tweaks.qml \
+	usr/share/applications/toren-tweaks.desktop \
 	usr/share/toren/shell-desktop/shell.qml \
 	usr/share/toren/shell-desktop/toren/TorenBridge.qml \
 	usr/share/toren/shell-desktop/matugen/config.toml \

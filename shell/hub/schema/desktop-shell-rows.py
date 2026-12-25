@@ -154,7 +154,7 @@ row("Clock & light", "DESKTOP CLOCK", "widgets.clockAnchor", "chips", "Position"
     opts=['Top left', 'Top', 'Top right', 'Left', 'Centre', 'Right', 'Bottom left', 'Bottom', 'Bottom right'], map={'Top left': 'top-left', 'Top': 'top', 'Top right': 'top-right', 'Left': 'left', 'Centre': 'center', 'Right': 'right', 'Bottom left': 'bottom-left', 'Bottom': 'bottom', 'Bottom right': 'bottom-right'}, **{"def": "top-left"})
 row("Style", "TRANSPARENCY", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
 
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Appearance first")
+row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Toren Tweaks first")
 row("Tools", "SIDEBARS", "sidebar.cornerOpen.clickless", "sw", "Open on hover", "Opens the sidebar when the pointer reaches the corner, without a click")
 row("Tools", "SIDEBARS", "sidebar.quickToggles.style", "seg", "Quick settings layout", "Tiles of different sizes, or a row of round buttons",
     opts=["Tiles", "Classic"], map={"Tiles": "android", "Classic": "classic"})
@@ -251,8 +251,8 @@ for r in R:
         r["when"] = WHEN[r["key"]]
 
 # The page each tab is on, by the page's section key, and the tabs' order.
-# General ("global") has the everyday settings, Appearance ("desktop-shell")
-# how the desktop looks. PageRows.js adds the rows kept outside this list.
+# General ("global") has the everyday settings, Appearance ("desktop-shell",
+# in Toren Tweaks) how the desktop looks. PageRows.js adds the rows kept outside this list.
 PAGES = {
     "global": ["Basics", "Alerts & sound", "Battery", "Input & apps", "Tools", "Usage"],
     "desktop-shell": ["Theme", "Style", "Bar & dock", "Clock & light"],

@@ -506,7 +506,7 @@ var rows = [
         "key": "sidebar.cornerOpen.enable",
         "ctl": "sw",
         "label": "Open from screen corners",
-        "desc": "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Appearance first",
+        "desc": "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Toren Tweaks first",
         "def": true
     },
     {

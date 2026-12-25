@@ -204,7 +204,7 @@ Singleton {
         property color colOnErrorContainer: m3colors.m3onErrorContainer
     }
 
-    // Settings -> Appearance -> Style -> Rounded corners. The choice is the file the GTK
+    // Toren Tweaks -> Style -> Rounded corners. The choice is the file the GTK
     // stylesheets import; Hyprland's decoration.lua reads the same one.
     property bool square: true
     function corner(size) { return root.square ? 0 : size }

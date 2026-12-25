@@ -72,7 +72,7 @@ const KNOWN: &[Known] = &[
     },
     Known {
         id: "kdeconnect",
-        name: "KDE Connect",
+        name: "Phone link",
         about: "Link your phone to this computer",
         tcp: "1714-1764",
         udp: "1714-1764",

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Toren Tweaks
+GenericName=Appearance
+Comment=Change how the desktop looks: themes, colours, the bar and dock, fonts
+Exec=toren-shell hub open appearance
+Terminal=false
+Icon=preferences-desktop-theme
+StartupWMClass=toren-tweaks
+Categories=Settings;DesktopSettings;
+Keywords=tweaks;appearance;look;theme;colours;colors;fonts;bar;dock;corners;transparency;night light;toren;
