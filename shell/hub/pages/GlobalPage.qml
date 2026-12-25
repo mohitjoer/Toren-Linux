@@ -15,7 +15,11 @@ Item {
     readonly property string pTitle: I18n.tr("General")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
     readonly property string pBlurb: I18n.tr("The wallpaper, time zone, notifications, volume, battery, input and search. Changes apply at once.")
-    function focusKey(k) { sp.focusKey(k) }
+    function focusKey(k) {
+        // the battery card is not a row; search finds it by this name
+        if (k === "batteryCard") sp.tab = "Battery";
+        else sp.focusKey(k);
+    }
 
     // the live system time zone, read via timedatectl and injected into the
     // timezone row; refreshed after an apply.
@@ -76,6 +80,14 @@ Item {
         onEdited: (k, v) => { if (pg.hub) pg.hub.desktop.edit(k, v); }
         onPickRequested: (r) => { if (pg.hub) pg.hub.openPick(r); }
         onTimezonePickRequested: (r) => tzMap.open()
+
+        BatteryCard {
+            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+            width: sp.cardWidth
+            active: sp.tab === "Battery"
+            visible: active && present && (pg.hub ? pg.hub.query : "") === ""
+            twelveHour: pg.hub ? pg.hub.desktop.draft["time.format"] === "12-hour" : false
+        }
     }
 
     TimezoneMap {

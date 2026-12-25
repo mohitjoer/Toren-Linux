@@ -169,6 +169,7 @@ Rectangle {
         }
         hub.navigated = true;
         hub.section = target;
+        if (key) hub.focusSetting(key);
     }
     property bool navigated: false
     // the last section, read back from hub config, was reopened
@@ -304,6 +305,9 @@ Rectangle {
         // Updates left the rail for the top-right corner button, so it has no
         // page row here; its one setting still surfaces in search, named right.
         nameOf["updates"] = "Updates";
+        if (!hub.tweaks)
+            out.push({ section: "global", sectionName: "General", group: "Battery", tab: "Battery", label: "Battery health and use",
+                desc: "How long the battery lasts, its health and where the charge went", kw: "battery life history graph usage consumption capacity wear remaining", key: "batteryCard", isPage: false });
         if (!hub.tweaks) {
             nameOf["desktop-shell"] = "Toren Tweaks";
             out.push({ section: "desktop-shell", sectionName: "Toren Tweaks", group: "", tab: "", label: "Appearance", desc: "", kw: sectionKeywords["desktop-shell"], key: "", isPage: true });
