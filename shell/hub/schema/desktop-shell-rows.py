@@ -73,12 +73,12 @@ row("Style", "CORNERS", "toren.gtkRoundedCorners", "sw", "Rounded corners",
     "Windows, panels, menus and apps. Off makes them all square. Apps already open change when reopened",
     store="gtk-corners", **{"def": False})
 
-row("Basics", "TIME", "time.format", "seg", "Time format", "How the bar and lock screen show the time",
+row("Clock & light", "BAR CLOCK", "time.format", "seg", "Time format", "How the bar and lock screen show the time",
     opts=["24-hour", "12-hour"], map={"24-hour": "hh:mm", "12-hour": "h:mm ap"})
-row("Basics", "TIME", "time.secondPrecision", "sw", "Seconds", "Shows seconds in the clock")
+row("Clock & light", "BAR CLOCK", "time.secondPrecision", "sw", "Seconds", "Shows seconds in the clock")
 
-row("Alerts & sound", "NOTIFICATIONS", "notifications.timeout", "step", "Notification time", "How long a notification stays on screen", unit="ms", **{"from": 1000, "to": 30000})
-row("Alerts & sound", "NOTIFICATIONS", "osd.timeout", "step", "Volume and brightness popup", "How long the volume or brightness popup stays", unit="ms", **{"from": 500, "to": 5000})
+row("Popups & sound", "POPUPS", "notifications.timeout", "step", "Notification time", "How long a notification stays on screen", unit="ms", **{"from": 1000, "to": 30000})
+row("Popups & sound", "POPUPS", "osd.timeout", "step", "Volume and brightness popup", "How long the volume or brightness popup stays", unit="ms", **{"from": 500, "to": 5000})
 
 
 row("Battery", "WARNINGS", "battery.low", "step", "Low battery warning", "Warns when the battery falls to this level", unit="%", **{"from": 5, "to": 50})
@@ -111,9 +111,9 @@ row("Style", "OVERVIEW", "overview.scale", "slid", "Overview size", "Each worksp
 row("Style", "OVERVIEW", "overview.centerIcons", "sw", "Centred app icons", "Draws each window's app icon in its middle")
 
 row("Tools", "SCREENSHOTS", "screenSnip.savePath", "text", "Screenshot folder", "Where screenshots are saved. Empty: the Print key uses Pictures/Screenshots, and the bar's button only copies", eg="~/Pictures/Screenshots")
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.windows", "sw", "Snap to windows", "The region selector offers whole windows")
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.layers", "sw", "Snap to panels", "The region selector offers the bar and other panels")
-row("Tools", "SCREENSHOTS", "regionSelector.rect.showAimLines", "sw", "Aim lines", "Guide lines across the screen while selecting")
+row("Screenshots", "SELECTION", "regionSelector.targetRegions.windows", "sw", "Snap to windows", "The region selector offers whole windows")
+row("Screenshots", "SELECTION", "regionSelector.targetRegions.layers", "sw", "Snap to panels", "The region selector offers the bar and other panels")
+row("Screenshots", "SELECTION", "regionSelector.rect.showAimLines", "sw", "Aim lines", "Guide lines across the screen while selecting")
 row("Tools", "SEARCH", "search.engineBaseUrl", "text", "Web search", "The address a web search opens; the query is added at the end", eg="https://duckduckgo.com/?q=")
 row("Tools", "SEARCH", "search.sloppy", "sw", "Forgiving search", "Finds apps even with typos (slower on many apps)")
 row("Tools", "SEARCH PREFIXES", "search.prefix.app", "text", "Apps", "Type this first to search only apps", eg=">")
@@ -134,7 +134,7 @@ row("Battery", "WARNINGS", "battery.full", "step", "Full battery notice", "Tells
 row("Battery", "SUSPEND", "battery.suspend", "step", "Suspend at", "The level at which the computer suspends", unit="%", **{"from": 1, "to": 15})
 row("Alerts & sound", "VOLUME", "audio.protection.maxAllowedIncrease", "step", "Largest jump", "The most the volume can rise in one step", unit="%", **{"from": 1, "to": 50})
 row("Alerts & sound", "VOLUME", "audio.protection.maxAllowed", "step", "Highest volume", "The volume never goes above this", unit="%", **{"from": 10, "to": 150})
-row("Usage", "PERFORMANCE", "resources.updateInterval", "step", "Resource refresh", "How often CPU and memory are read for the bar", unit="ms", **{"from": 1000, "to": 10000})
+row("Bar & dock", "USAGE", "resources.updateInterval", "step", "Resource refresh", "How often CPU and memory are read for the bar", unit="ms", **{"from": 1000, "to": 10000})
 
 # Features the desktop has that had no control (settings audit).
 row("Bar & dock", "POSITION", "bar.vertical", "sw", "Vertical bar", "Stands the bar on the left edge, or the right with Bar at the bottom on")
@@ -154,11 +154,11 @@ row("Clock & light", "DESKTOP CLOCK", "widgets.clockAnchor", "chips", "Position"
     opts=['Top left', 'Top', 'Top right', 'Left', 'Centre', 'Right', 'Bottom left', 'Bottom', 'Bottom right'], map={'Top left': 'top-left', 'Top': 'top', 'Top right': 'top-right', 'Left': 'left', 'Centre': 'center', 'Right': 'right', 'Bottom left': 'bottom-left', 'Bottom': 'bottom', 'Bottom right': 'bottom-right'}, **{"def": "top-left"})
 row("Style", "TRANSPARENCY", "appearance.transparency.automatic", "sw", "Automatic transparency", "Picks how see-through panels are from the wallpaper's brightness")
 
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Toren Tweaks first")
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.clickless", "sw", "Open on hover", "Opens the sidebar when the pointer reaches the corner, without a click")
-row("Tools", "SIDEBARS", "sidebar.quickToggles.style", "seg", "Quick settings layout", "Tiles of different sizes, or a row of round buttons",
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.enable", "sw", "Open from screen corners", "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Style first")
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.clickless", "sw", "Open on hover", "Opens the sidebar when the pointer reaches the corner, without a click")
+row("Side panels", "QUICK SETTINGS", "sidebar.quickToggles.style", "seg", "Quick settings layout", "Tiles of different sizes, or a row of round buttons",
     opts=["Tiles", "Classic"], map={"Tiles": "android", "Classic": "classic"})
-row("Tools", "SIDEBARS", "sidebar.quickSliders.enable", "sw", "Quick sliders", "Volume and brightness sliders in the right sidebar")
+row("Side panels", "QUICK SETTINGS", "sidebar.quickSliders.enable", "sw", "Quick sliders", "Volume and brightness sliders in the right sidebar")
 
 row("Clock & light", "BRIGHT SCREENS", "light.antiFlashbang.enable", "sw", "Dim bright screens", "Darkens very bright windows a little so a white page does not dazzle at night")
 row("Input & apps", "INPUT", "interactions.scrolling.fasterTouchpadScroll", "sw", "Faster touchpad scrolling", "Scrolls further per swipe in the desktop's panels")
@@ -169,9 +169,9 @@ row("Input & apps", "INPUT", "interactions.scrolling.fasterTouchpadScroll", "sw"
 # gets no control, however tidy the list looks without it).
 row("Bar & dock", "POSITION", "bar.autoHide.hoverRegionWidth", "step", "Reveal strip width", "How close the pointer must be to the edge to reveal the hidden bar", unit="px", **{"from": 1, "to": 10})
 row("Bar & dock", "POSITION", "bar.autoHide.showWhenPressingSuper.delay", "step", "Super hold delay", "How long Super is held before the hidden bar appears", unit="ms", **{"from": 0, "to": 1000})
-row("Usage", "RESOURCES", "bar.resources.cpuWarningThreshold", "step", "CPU warning", "Warns in the resources popup above this load", unit="%", **{"from": 50, "to": 100})
-row("Usage", "RESOURCES", "bar.resources.memoryWarningThreshold", "step", "Memory warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
-row("Usage", "RESOURCES", "bar.resources.swapWarningThreshold", "step", "Swap warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
+row("Bar & dock", "USAGE", "bar.resources.cpuWarningThreshold", "step", "CPU warning", "Warns in the resources popup above this load", unit="%", **{"from": 50, "to": 100})
+row("Bar & dock", "USAGE", "bar.resources.memoryWarningThreshold", "step", "Memory warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
+row("Bar & dock", "USAGE", "bar.resources.swapWarningThreshold", "step", "Swap warning", "Warns in the resources popup above this use", unit="%", **{"from": 50, "to": 100})
 row("Bar & dock", "TRAY", "tray.showItemId", "sw", "Show tray item ids", "Adds each tray item's id to its tooltip")
 row("Bar & dock", "TRAY", "tray.invertPinnedItems", "sw", "Invert pinned tray items", "Makes the pinned list a blocklist instead of a whitelist")
 
@@ -179,27 +179,27 @@ row("Style", "BACKGROUND", "appearance.extraBackgroundTint", "sw", "Tinted layer
 row("Style", "BACKGROUND", "background.hideWhenFullscreen", "sw", "Hide widgets over fullscreen apps", "Hides the wallpaper widgets while a fullscreen app is up")
 row("Style", "TRANSPARENCY", "appearance.transparency.backgroundTransparency", "slid", "Wallpaper transparency", "How see-through the wallpaper layer is", **{"lo": 0, "hi": 1})
 row("Style", "TRANSPARENCY", "appearance.transparency.contentTransparency", "slid", "Panel transparency", "How see-through panels and menus are", **{"lo": 0, "hi": 1})
-row("Basics", "TIME", "time.shortDateFormat", "text", "Short date", "The date on the vertical bar; dd is the day and MM the month", eg="dd/MM")
+row("Clock & light", "BAR CLOCK", "time.shortDateFormat", "text", "Short date", "The date on the vertical bar; dd is the day and MM the month", eg="dd/MM")
 row("Tools", "SEARCH", "search.prefix.action", "text", "Actions", "Type this first to search desktop actions", eg="/")
 row("Tools", "SEARCH", "search.prefix.showDefaultActionsWithoutPrefix", "sw", "Actions without a prefix", "Lists desktop actions in plain search too")
 row("Tools", "SEARCH", "search.nonAppResultDelay", "step", "Result delay", "How long search waits before showing non-app results", unit="ms", **{"from": 0, "to": 500})
 row("Tools", "SEARCH", "search.excludedSites", "multi", "Excluded sites", "Sites web search never opens")
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.showLabel", "sw", "Label regions", "Names the region being selected")
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.opacity", "slid", "Region shade", "How dark the area outside the selection is", **{"lo": 0, "hi": 1})
-row("Tools", "SCREENSHOTS", "regionSelector.targetRegions.selectionPadding", "step", "Selection padding", "Gap kept around a whole-window selection", unit="px", **{"from": 0, "to": 20})
-row("Tools", "SCREENSHOTS", "regionSelector.circle.padding", "step", "Circle padding", "Gap around a circular selection", unit="px", **{"from": 0, "to": 40})
-row("Tools", "SCREENSHOTS", "regionSelector.circle.strokeWidth", "step", "Circle outline", "Thickness of a circular selection's outline", unit="px", **{"from": 1, "to": 20})
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.bottom", "sw", "Bottom corners open sidebars too", "The bottom corners open the sidebars like the top ones")
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.cornerRegionWidth", "step", "Corner width", "How wide a screen corner's clickable area is", unit="px", **{"from": 50, "to": 500})
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.cornerRegionHeight", "step", "Corner height", "How tall a screen corner's clickable area is", unit="px", **{"from": 1, "to": 20})
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.visualize", "sw", "Show corner hints", "Marks the corners that open sidebars")
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.clicklessCornerEnd", "sw", "Open at the very edge", "Pushing the pointer against the screen edge at a corner opens the sidebar")
-row("Tools", "SIDEBARS", "sidebar.cornerOpen.valueScroll", "sw", "Scroll on corners", "Scrolling over a left corner changes brightness, over a right corner the volume")
-row("Tools", "SIDEBARS", "sidebar.quickSliders.showMic", "sw", "Microphone slider", "Shows the microphone slider in quick settings")
-row("Tools", "SIDEBARS", "sidebar.quickSliders.showVolume", "sw", "Volume slider", "Shows the volume slider in quick settings")
-row("Tools", "SIDEBARS", "sidebar.quickSliders.showBrightness", "sw", "Brightness slider", "Shows the brightness slider in quick settings")
+row("Screenshots", "SELECTION", "regionSelector.targetRegions.showLabel", "sw", "Label regions", "Names the region being selected")
+row("Screenshots", "SELECTION", "regionSelector.targetRegions.opacity", "slid", "Region shade", "How dark the area outside the selection is", **{"lo": 0, "hi": 1})
+row("Screenshots", "SELECTION", "regionSelector.targetRegions.selectionPadding", "step", "Selection padding", "Gap kept around a whole-window selection", unit="px", **{"from": 0, "to": 20})
+row("Screenshots", "CIRCLE", "regionSelector.circle.padding", "step", "Circle padding", "Gap around a circular selection", unit="px", **{"from": 0, "to": 40})
+row("Screenshots", "CIRCLE", "regionSelector.circle.strokeWidth", "step", "Circle outline", "Thickness of a circular selection's outline", unit="px", **{"from": 1, "to": 20})
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.bottom", "sw", "Bottom corners open sidebars too", "The bottom corners open the sidebars like the top ones")
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.cornerRegionWidth", "step", "Corner width", "How wide a screen corner's clickable area is", unit="px", **{"from": 50, "to": 500})
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.cornerRegionHeight", "step", "Corner height", "How tall a screen corner's clickable area is", unit="px", **{"from": 1, "to": 20})
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.visualize", "sw", "Show corner hints", "Marks the corners that open sidebars")
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.clicklessCornerEnd", "sw", "Open at the very edge", "Pushing the pointer against the screen edge at a corner opens the sidebar")
+row("Side panels", "SCREEN CORNERS", "sidebar.cornerOpen.valueScroll", "sw", "Scroll on corners", "Scrolling over a left corner changes brightness, over a right corner the volume")
+row("Side panels", "QUICK SETTINGS", "sidebar.quickSliders.showMic", "sw", "Microphone slider", "Shows the microphone slider in quick settings")
+row("Side panels", "QUICK SETTINGS", "sidebar.quickSliders.showVolume", "sw", "Volume slider", "Shows the volume slider in quick settings")
+row("Side panels", "QUICK SETTINGS", "sidebar.quickSliders.showBrightness", "sw", "Brightness slider", "Shows the brightness slider in quick settings")
 
-row("Alerts & sound", "SOUND", "sounds.theme", "text", "Sound theme", "The freedesktop sound theme the desktop plays", eg="freedesktop")
+row("Popups & sound", "SOUND", "sounds.theme", "text", "Sound theme", "The freedesktop sound theme the desktop plays", eg="freedesktop")
 row("Input & apps", "APPS", "apps.terminal", "text", "Terminal", "The terminal shortcuts and shell actions open", eg="kitty -1")
 row("Input & apps", "INPUT", "osk.layout", "text", "On-screen keyboard layout", "The keyboard layout the on-screen keyboard starts with", eg="qwerty_full")
 row("Input & apps", "INPUT", "osk.pinnedOnStartup", "sw", "Pin the on-screen keyboard", "Shows the on-screen keyboard at login")
@@ -207,7 +207,7 @@ row("Input & apps", "INPUT", "interactions.scrolling.mouseScrollDeltaThreshold",
 row("Input & apps", "INPUT", "interactions.scrolling.mouseScrollFactor", "step", "Mouse scroll speed", "How far a mouse wheel step scrolls in the desktop's panels", **{"from": 1, "to": 500})
 row("Input & apps", "INPUT", "interactions.scrolling.touchpadScrollFactor", "step", "Touchpad scroll speed", "How far a touchpad scroll moves in the desktop's panels", **{"from": 1, "to": 1000})
 row("Input & apps", "INPUT", "interactions.deadPixelWorkaround.enable", "sw", "Dead-pixel workaround", "Keeps a margin off the very edge of the screen for the corner gestures")
-row("Usage", "PERFORMANCE", "resources.historyLength", "step", "Graph history", "How many samples the resource graphs keep", **{"from": 10, "to": 600})
+row("Bar & dock", "USAGE", "resources.historyLength", "step", "Graph history", "How many samples the resource graphs keep", **{"from": 10, "to": 600})
 
 # Rows that only act while another setting is on: hidden until it is, so the
 # page never offers a control that does nothing. Values are as the page shows
@@ -254,8 +254,8 @@ for r in R:
 # General ("global") has the everyday settings, Appearance ("desktop-shell",
 # in Toren Tweaks) how the desktop looks. PageRows.js adds the rows kept outside this list.
 PAGES = {
-    "global": ["Basics", "Alerts & sound", "Battery", "Input & apps", "Tools", "Usage"],
-    "desktop-shell": ["Theme", "Style", "Bar & dock", "Clock & light"],
+    "global": ["Basics", "Alerts & sound", "Battery", "Input & apps", "Tools"],
+    "desktop-shell": ["Theme", "Style", "Bar & dock", "Side panels", "Clock & light", "Popups & sound", "Screenshots"],
 }
 TABS = [t for tabs in PAGES.values() for t in tabs]
 PAGE_OF = {t: page for page, tabs in PAGES.items() for t in tabs}

@@ -6,7 +6,8 @@ import ".."
 import "../schema/PageRows.js" as PageRows
 
 // Appearance: how the desktop looks. Colours and named looks, transparency and
-// corners, the bar and the dock, fonts, the desktop clock and night light.
+// corners, the bar and the dock, side panels, fonts, the clocks, night light,
+// popups, the sound theme and the screenshot selector.
 // These are the desktop's own settings and apply at once (DesktopStore.qml);
 // the two font rows are Toren's (shell.json) and wait for Save.
 Item {
@@ -15,7 +16,7 @@ Item {
 
     readonly property string pTitle: I18n.tr("Appearance")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
-    readonly property string pBlurb: I18n.tr("Colours, transparency, corners, the bar and dock, fonts, the desktop clock and night light.")
+    readonly property string pBlurb: I18n.tr("Colours, corners, the bar and dock, side panels, fonts, clocks, popups and sounds.")
     function focusKey(k) { sp.focusKey(k) }
 
     readonly property var fontKeys: ["fontFamily", "fontSize"]

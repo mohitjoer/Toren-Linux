@@ -26,76 +26,6 @@ var rows = [
     },
     {
         "page": "global",
-        "tab": "Basics",
-        "group": "TIME",
-        "key": "time.format",
-        "ctl": "seg",
-        "label": "Time format",
-        "desc": "How the bar and lock screen show the time",
-        "def": "hh:mm",
-        "opts": [
-            "24-hour",
-            "12-hour"
-        ],
-        "map": {
-            "24-hour": "hh:mm",
-            "12-hour": "h:mm ap"
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Basics",
-        "group": "TIME",
-        "key": "time.secondPrecision",
-        "ctl": "sw",
-        "label": "Seconds",
-        "desc": "Shows seconds in the clock",
-        "def": false
-    },
-    {
-        "page": "global",
-        "tab": "Basics",
-        "group": "TIME",
-        "key": "time.shortDateFormat",
-        "ctl": "text",
-        "label": "Short date",
-        "desc": "The date on the vertical bar; dd is the day and MM the month",
-        "def": "dd/MM",
-        "eg": "dd/MM",
-        "when": {
-            "bar.vertical": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Alerts & sound",
-        "group": "NOTIFICATIONS",
-        "key": "notifications.timeout",
-        "ctl": "step",
-        "label": "Notification time",
-        "desc": "How long a notification stays on screen",
-        "def": 7000,
-        "unit": "ms",
-        "from": 1000,
-        "to": 30000
-    },
-    {
-        "page": "global",
-        "tab": "Alerts & sound",
-        "group": "NOTIFICATIONS",
-        "key": "osd.timeout",
-        "ctl": "step",
-        "label": "Volume and brightness popup",
-        "desc": "How long the volume or brightness popup stays",
-        "def": 1000,
-        "unit": "ms",
-        "from": 500,
-        "to": 5000
-    },
-    {
-        "page": "global",
         "tab": "Alerts & sound",
         "group": "VOLUME",
         "key": "audio.protection.enable",
@@ -165,17 +95,6 @@ var rows = [
                 true
             ]
         }
-    },
-    {
-        "page": "global",
-        "tab": "Alerts & sound",
-        "group": "SOUND",
-        "key": "sounds.theme",
-        "ctl": "text",
-        "label": "Sound theme",
-        "desc": "The freedesktop sound theme the desktop plays",
-        "def": "freedesktop",
-        "eg": "freedesktop"
     },
     {
         "page": "global",
@@ -385,36 +304,6 @@ var rows = [
     {
         "page": "global",
         "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.windows",
-        "ctl": "sw",
-        "label": "Snap to windows",
-        "desc": "The region selector offers whole windows",
-        "def": true
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.layers",
-        "ctl": "sw",
-        "label": "Snap to panels",
-        "desc": "The region selector offers the bar and other panels",
-        "def": false
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.rect.showAimLines",
-        "ctl": "sw",
-        "label": "Aim lines",
-        "desc": "Guide lines across the screen while selecting",
-        "def": true
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
         "group": "SEARCH",
         "key": "search.engineBaseUrl",
         "ctl": "text",
@@ -502,63 +391,6 @@ var rows = [
     {
         "page": "global",
         "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.enable",
-        "ctl": "sw",
-        "label": "Open from screen corners",
-        "desc": "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Toren Tweaks first",
-        "def": true
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.clickless",
-        "ctl": "sw",
-        "label": "Open on hover",
-        "desc": "Opens the sidebar when the pointer reaches the corner, without a click",
-        "def": false,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.quickToggles.style",
-        "ctl": "seg",
-        "label": "Quick settings layout",
-        "desc": "Tiles of different sizes, or a row of round buttons",
-        "def": "android",
-        "opts": [
-            "Tiles",
-            "Classic"
-        ],
-        "map": {
-            "Tiles": "android",
-            "Classic": "classic"
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.quickSliders.enable",
-        "ctl": "sw",
-        "label": "Quick sliders",
-        "desc": "Volume and brightness sliders in the right sidebar",
-        "def": true
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
         "group": "SEARCH",
         "key": "search.prefix.action",
         "ctl": "text",
@@ -602,296 +434,6 @@ var rows = [
             "quora.com",
             "facebook.com"
         ]
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.showLabel",
-        "ctl": "sw",
-        "label": "Label regions",
-        "desc": "Names the region being selected",
-        "def": false
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.opacity",
-        "ctl": "slid",
-        "label": "Region shade",
-        "desc": "How dark the area outside the selection is",
-        "def": 0.3,
-        "lo": 0,
-        "hi": 1
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.targetRegions.selectionPadding",
-        "ctl": "step",
-        "label": "Selection padding",
-        "desc": "Gap kept around a whole-window selection",
-        "def": 5,
-        "unit": "px",
-        "from": 0,
-        "to": 20
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.circle.padding",
-        "ctl": "step",
-        "label": "Circle padding",
-        "desc": "Gap around a circular selection",
-        "def": 10,
-        "unit": "px",
-        "from": 0,
-        "to": 40
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SCREENSHOTS",
-        "key": "regionSelector.circle.strokeWidth",
-        "ctl": "step",
-        "label": "Circle outline",
-        "desc": "Thickness of a circular selection's outline",
-        "def": 6,
-        "unit": "px",
-        "from": 1,
-        "to": 20
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.bottom",
-        "ctl": "sw",
-        "label": "Bottom corners open sidebars too",
-        "desc": "The bottom corners open the sidebars like the top ones",
-        "def": false,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.cornerRegionWidth",
-        "ctl": "step",
-        "label": "Corner width",
-        "desc": "How wide a screen corner's clickable area is",
-        "def": 250,
-        "unit": "px",
-        "from": 50,
-        "to": 500,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.cornerRegionHeight",
-        "ctl": "step",
-        "label": "Corner height",
-        "desc": "How tall a screen corner's clickable area is",
-        "def": 5,
-        "unit": "px",
-        "from": 1,
-        "to": 20,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.visualize",
-        "ctl": "sw",
-        "label": "Show corner hints",
-        "desc": "Marks the corners that open sidebars",
-        "def": false,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.clicklessCornerEnd",
-        "ctl": "sw",
-        "label": "Open at the very edge",
-        "desc": "Pushing the pointer against the screen edge at a corner opens the sidebar",
-        "def": true,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.cornerOpen.valueScroll",
-        "ctl": "sw",
-        "label": "Scroll on corners",
-        "desc": "Scrolling over a left corner changes brightness, over a right corner the volume",
-        "def": true,
-        "when": {
-            "appearance.fakeScreenRounding": [
-                "Always",
-                "Not fullscreen"
-            ],
-            "sidebar.cornerOpen.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.quickSliders.showMic",
-        "ctl": "sw",
-        "label": "Microphone slider",
-        "desc": "Shows the microphone slider in quick settings",
-        "def": false,
-        "when": {
-            "sidebar.quickSliders.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.quickSliders.showVolume",
-        "ctl": "sw",
-        "label": "Volume slider",
-        "desc": "Shows the volume slider in quick settings",
-        "def": true,
-        "when": {
-            "sidebar.quickSliders.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Tools",
-        "group": "SIDEBARS",
-        "key": "sidebar.quickSliders.showBrightness",
-        "ctl": "sw",
-        "label": "Brightness slider",
-        "desc": "Shows the brightness slider in quick settings",
-        "def": true,
-        "when": {
-            "sidebar.quickSliders.enable": [
-                true
-            ]
-        }
-    },
-    {
-        "page": "global",
-        "tab": "Usage",
-        "group": "PERFORMANCE",
-        "key": "resources.updateInterval",
-        "ctl": "step",
-        "label": "Resource refresh",
-        "desc": "How often CPU and memory are read for the bar",
-        "def": 3000,
-        "unit": "ms",
-        "from": 1000,
-        "to": 10000
-    },
-    {
-        "page": "global",
-        "tab": "Usage",
-        "group": "RESOURCES",
-        "key": "bar.resources.cpuWarningThreshold",
-        "ctl": "step",
-        "label": "CPU warning",
-        "desc": "Warns in the resources popup above this load",
-        "def": 90,
-        "unit": "%",
-        "from": 50,
-        "to": 100
-    },
-    {
-        "page": "global",
-        "tab": "Usage",
-        "group": "RESOURCES",
-        "key": "bar.resources.memoryWarningThreshold",
-        "ctl": "step",
-        "label": "Memory warning",
-        "desc": "Warns in the resources popup above this use",
-        "def": 95,
-        "unit": "%",
-        "from": 50,
-        "to": 100
-    },
-    {
-        "page": "global",
-        "tab": "Usage",
-        "group": "RESOURCES",
-        "key": "bar.resources.swapWarningThreshold",
-        "ctl": "step",
-        "label": "Swap warning",
-        "desc": "Warns in the resources popup above this use",
-        "def": 85,
-        "unit": "%",
-        "from": 50,
-        "to": 100
-    },
-    {
-        "page": "global",
-        "tab": "Usage",
-        "group": "PERFORMANCE",
-        "key": "resources.historyLength",
-        "ctl": "step",
-        "label": "Graph history",
-        "desc": "How many samples the resource graphs keep",
-        "def": 60,
-        "from": 10,
-        "to": 600
     },
     {
         "page": "desktop-shell",
@@ -1252,6 +794,19 @@ var rows = [
     {
         "page": "desktop-shell",
         "tab": "Bar & dock",
+        "group": "USAGE",
+        "key": "resources.updateInterval",
+        "ctl": "step",
+        "label": "Resource refresh",
+        "desc": "How often CPU and memory are read for the bar",
+        "def": 3000,
+        "unit": "ms",
+        "from": 1000,
+        "to": 10000
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Bar & dock",
         "group": "POSITION",
         "key": "bar.vertical",
         "ctl": "sw",
@@ -1351,6 +906,45 @@ var rows = [
     {
         "page": "desktop-shell",
         "tab": "Bar & dock",
+        "group": "USAGE",
+        "key": "bar.resources.cpuWarningThreshold",
+        "ctl": "step",
+        "label": "CPU warning",
+        "desc": "Warns in the resources popup above this load",
+        "def": 90,
+        "unit": "%",
+        "from": 50,
+        "to": 100
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Bar & dock",
+        "group": "USAGE",
+        "key": "bar.resources.memoryWarningThreshold",
+        "ctl": "step",
+        "label": "Memory warning",
+        "desc": "Warns in the resources popup above this use",
+        "def": 95,
+        "unit": "%",
+        "from": 50,
+        "to": 100
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Bar & dock",
+        "group": "USAGE",
+        "key": "bar.resources.swapWarningThreshold",
+        "ctl": "step",
+        "label": "Swap warning",
+        "desc": "Warns in the resources popup above this use",
+        "def": 85,
+        "unit": "%",
+        "from": 50,
+        "to": 100
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Bar & dock",
         "group": "TRAY",
         "key": "tray.showItemId",
         "ctl": "sw",
@@ -1367,6 +961,268 @@ var rows = [
         "label": "Invert pinned tray items",
         "desc": "Makes the pinned list a blocklist instead of a whitelist",
         "def": true
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Bar & dock",
+        "group": "USAGE",
+        "key": "resources.historyLength",
+        "ctl": "step",
+        "label": "Graph history",
+        "desc": "How many samples the resource graphs keep",
+        "def": 60,
+        "from": 10,
+        "to": 600
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.enable",
+        "ctl": "sw",
+        "label": "Open from screen corners",
+        "desc": "Clicking a top corner opens that side's sidebar. Turn on Rounded screen corners in Style first",
+        "def": true
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.clickless",
+        "ctl": "sw",
+        "label": "Open on hover",
+        "desc": "Opens the sidebar when the pointer reaches the corner, without a click",
+        "def": false,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "QUICK SETTINGS",
+        "key": "sidebar.quickToggles.style",
+        "ctl": "seg",
+        "label": "Quick settings layout",
+        "desc": "Tiles of different sizes, or a row of round buttons",
+        "def": "android",
+        "opts": [
+            "Tiles",
+            "Classic"
+        ],
+        "map": {
+            "Tiles": "android",
+            "Classic": "classic"
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "QUICK SETTINGS",
+        "key": "sidebar.quickSliders.enable",
+        "ctl": "sw",
+        "label": "Quick sliders",
+        "desc": "Volume and brightness sliders in the right sidebar",
+        "def": true
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.bottom",
+        "ctl": "sw",
+        "label": "Bottom corners open sidebars too",
+        "desc": "The bottom corners open the sidebars like the top ones",
+        "def": false,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.cornerRegionWidth",
+        "ctl": "step",
+        "label": "Corner width",
+        "desc": "How wide a screen corner's clickable area is",
+        "def": 250,
+        "unit": "px",
+        "from": 50,
+        "to": 500,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.cornerRegionHeight",
+        "ctl": "step",
+        "label": "Corner height",
+        "desc": "How tall a screen corner's clickable area is",
+        "def": 5,
+        "unit": "px",
+        "from": 1,
+        "to": 20,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.visualize",
+        "ctl": "sw",
+        "label": "Show corner hints",
+        "desc": "Marks the corners that open sidebars",
+        "def": false,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.clicklessCornerEnd",
+        "ctl": "sw",
+        "label": "Open at the very edge",
+        "desc": "Pushing the pointer against the screen edge at a corner opens the sidebar",
+        "def": true,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "SCREEN CORNERS",
+        "key": "sidebar.cornerOpen.valueScroll",
+        "ctl": "sw",
+        "label": "Scroll on corners",
+        "desc": "Scrolling over a left corner changes brightness, over a right corner the volume",
+        "def": true,
+        "when": {
+            "appearance.fakeScreenRounding": [
+                "Always",
+                "Not fullscreen"
+            ],
+            "sidebar.cornerOpen.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "QUICK SETTINGS",
+        "key": "sidebar.quickSliders.showMic",
+        "ctl": "sw",
+        "label": "Microphone slider",
+        "desc": "Shows the microphone slider in quick settings",
+        "def": false,
+        "when": {
+            "sidebar.quickSliders.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "QUICK SETTINGS",
+        "key": "sidebar.quickSliders.showVolume",
+        "ctl": "sw",
+        "label": "Volume slider",
+        "desc": "Shows the volume slider in quick settings",
+        "def": true,
+        "when": {
+            "sidebar.quickSliders.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Side panels",
+        "group": "QUICK SETTINGS",
+        "key": "sidebar.quickSliders.showBrightness",
+        "ctl": "sw",
+        "label": "Brightness slider",
+        "desc": "Shows the brightness slider in quick settings",
+        "def": true,
+        "when": {
+            "sidebar.quickSliders.enable": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Clock & light",
+        "group": "BAR CLOCK",
+        "key": "time.format",
+        "ctl": "seg",
+        "label": "Time format",
+        "desc": "How the bar and lock screen show the time",
+        "def": "hh:mm",
+        "opts": [
+            "24-hour",
+            "12-hour"
+        ],
+        "map": {
+            "24-hour": "hh:mm",
+            "12-hour": "h:mm ap"
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Clock & light",
+        "group": "BAR CLOCK",
+        "key": "time.secondPrecision",
+        "ctl": "sw",
+        "label": "Seconds",
+        "desc": "Shows seconds in the clock",
+        "def": false
     },
     {
         "page": "desktop-shell",
@@ -1573,5 +1429,149 @@ var rows = [
         "label": "Dim bright screens",
         "desc": "Darkens very bright windows a little so a white page does not dazzle at night",
         "def": false
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Clock & light",
+        "group": "BAR CLOCK",
+        "key": "time.shortDateFormat",
+        "ctl": "text",
+        "label": "Short date",
+        "desc": "The date on the vertical bar; dd is the day and MM the month",
+        "def": "dd/MM",
+        "eg": "dd/MM",
+        "when": {
+            "bar.vertical": [
+                true
+            ]
+        }
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Popups & sound",
+        "group": "POPUPS",
+        "key": "notifications.timeout",
+        "ctl": "step",
+        "label": "Notification time",
+        "desc": "How long a notification stays on screen",
+        "def": 7000,
+        "unit": "ms",
+        "from": 1000,
+        "to": 30000
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Popups & sound",
+        "group": "POPUPS",
+        "key": "osd.timeout",
+        "ctl": "step",
+        "label": "Volume and brightness popup",
+        "desc": "How long the volume or brightness popup stays",
+        "def": 1000,
+        "unit": "ms",
+        "from": 500,
+        "to": 5000
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Popups & sound",
+        "group": "SOUND",
+        "key": "sounds.theme",
+        "ctl": "text",
+        "label": "Sound theme",
+        "desc": "The freedesktop sound theme the desktop plays",
+        "def": "freedesktop",
+        "eg": "freedesktop"
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "SELECTION",
+        "key": "regionSelector.targetRegions.windows",
+        "ctl": "sw",
+        "label": "Snap to windows",
+        "desc": "The region selector offers whole windows",
+        "def": true
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "SELECTION",
+        "key": "regionSelector.targetRegions.layers",
+        "ctl": "sw",
+        "label": "Snap to panels",
+        "desc": "The region selector offers the bar and other panels",
+        "def": false
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "SELECTION",
+        "key": "regionSelector.rect.showAimLines",
+        "ctl": "sw",
+        "label": "Aim lines",
+        "desc": "Guide lines across the screen while selecting",
+        "def": true
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "SELECTION",
+        "key": "regionSelector.targetRegions.showLabel",
+        "ctl": "sw",
+        "label": "Label regions",
+        "desc": "Names the region being selected",
+        "def": false
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "SELECTION",
+        "key": "regionSelector.targetRegions.opacity",
+        "ctl": "slid",
+        "label": "Region shade",
+        "desc": "How dark the area outside the selection is",
+        "def": 0.3,
+        "lo": 0,
+        "hi": 1
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "SELECTION",
+        "key": "regionSelector.targetRegions.selectionPadding",
+        "ctl": "step",
+        "label": "Selection padding",
+        "desc": "Gap kept around a whole-window selection",
+        "def": 5,
+        "unit": "px",
+        "from": 0,
+        "to": 20
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "CIRCLE",
+        "key": "regionSelector.circle.padding",
+        "ctl": "step",
+        "label": "Circle padding",
+        "desc": "Gap around a circular selection",
+        "def": 10,
+        "unit": "px",
+        "from": 0,
+        "to": 40
+    },
+    {
+        "page": "desktop-shell",
+        "tab": "Screenshots",
+        "group": "CIRCLE",
+        "key": "regionSelector.circle.strokeWidth",
+        "ctl": "step",
+        "label": "Circle outline",
+        "desc": "Thickness of a circular selection's outline",
+        "def": 6,
+        "unit": "px",
+        "from": 1,
+        "to": 20
     }
 ];

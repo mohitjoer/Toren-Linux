@@ -225,7 +225,7 @@ Rectangle {
     // schema rows (Connections, Agent) and cover synonyms the copy avoids
     // (transparency->opacity, startup->autostart, screensaver->lockscreen).
     readonly property var sectionKeywords: ({
-        "global": "general wallpaper background picture time date timezone clock format 12-hour 24-hour seconds location city notifications popup osd volume sound battery warning suspend charge screenshot screenshots search launcher sidebar corners scroll osk terminal everyday basics",
+        "global": "general wallpaper background picture timezone location city notifications volume battery warning suspend charge screenshot folder search launcher scroll osk keyboard terminal everyday basics",
         "displays": "monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
         "phone": "phone mobile android iphone kde connect kdeconnect pair battery send files share bluetooth",
         "connections": "wifi wi-fi wireless bluetooth network hotspot tether internet ethernet pair pairing device",
@@ -236,7 +236,7 @@ Rectangle {
         "keybinds": "shortcuts hotkeys binds keys browser terminal editor files launch super",
         "gpu": "graphics nvidia amd vram passthrough vfio rendering hybrid performance cpu governor epp frequency thermal battery charge ceiling aspm profile",
         "windowmanager": "compositor window manager wm wayland switch change swap session provider window windows rounding corners softness gaps border borders thickness colour tiling layout opacity transparency transparent dim blur shadow float snap resize animation spread offset",
-        "desktop-shell": "appearance look theme desktop bar dock panel taskbar tray colours colors scheme palette transparency transparent rounded corners parallax overview workspaces font fonts text size typeface scale clock night light warmth blue",
+        "desktop-shell": "appearance look theme tweaks desktop bar dock panel taskbar tray colours colors scheme palette transparency transparent rounded corners parallax overview workspaces font fonts text size typeface scale clock time format 12-hour 24-hour seconds date night light warmth blue sidebar quick settings sliders popup osd sound theme screenshot selection cpu memory usage",
         "fastfetch": "fetch neofetch terminal system info logo ascii emblem readout",
         "lockscreen": "lock wallpaper picture background screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
         "windowrules": "window rule float pin size place opacity class title override",
@@ -1229,7 +1229,8 @@ Rectangle {
     })
     readonly property var tabIcon: ({
         "Basics": "home", "Alerts & sound": "notifications", "Battery": "battery_full",
-        "Input & apps": "touch_app", "Tools": "construction", "Usage": "monitoring",
+        "Input & apps": "touch_app", "Tools": "construction", "Side panels": "right_panel_open",
+        "Popups & sound": "notifications_active", "Screenshots": "screenshot_region",
         "Theme": "palette", "Style": "auto_awesome", "Bar & dock": "dock_to_bottom",
         "Fonts": "text_fields", "Clock & light": "schedule"
     })

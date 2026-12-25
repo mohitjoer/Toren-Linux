@@ -5,8 +5,8 @@ import qs.Ui.Singletons
 import ".."
 import "../schema/PageRows.js" as PageRows
 
-// General: the everyday settings. The wallpaper, the time, notifications and
-// sound, the battery, input, screenshots and search. All but the time zone are
+// General: the everyday settings. The wallpaper, the time zone, where
+// notifications show, volume limits, the battery, input and search. All but the time zone are
 // the desktop's own settings (DesktopStore.qml). Everything applies at once.
 Item {
     id: pg
@@ -14,7 +14,7 @@ Item {
 
     readonly property string pTitle: I18n.tr("General")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
-    readonly property string pBlurb: I18n.tr("The wallpaper, time, notifications, sound, battery, input, screenshots and search. Changes apply at once.")
+    readonly property string pBlurb: I18n.tr("The wallpaper, time zone, notifications, volume, battery, input and search. Changes apply at once.")
     function focusKey(k) { sp.focusKey(k) }
 
     // the live system time zone, read via timedatectl and injected into the

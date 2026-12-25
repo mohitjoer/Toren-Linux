@@ -2,7 +2,7 @@
 Type=Application
 Name=Toren Tweaks
 GenericName=Appearance
-Comment=Change how the desktop looks: themes, colours, the bar and dock, fonts
+Comment=Change how the desktop looks: themes, colours, the bar and dock, side panels, fonts
 Exec=toren-shell hub open appearance
 Terminal=false
 Icon=preferences-desktop-theme

@@ -109,9 +109,10 @@ test("every desktop setting is on exactly one of General and Appearance", () => 
     const wanted = [...loadRows("DesktopShellPage.js").map(r => r.key), "timezone", "fontFamily", "fontSize"];
     assert.deepEqual([...shown].sort(), wanted.sort());
     const on = (rows, key) => rows.some(r => r.key === key);
-    for (const key of ["toren.wallpaperPicker", "timezone", "battery.low", "notifications.timeout", "screenSnip.savePath"])
+    for (const key of ["toren.wallpaperPicker", "timezone", "battery.low", "audio.protection.enable", "screenSnip.savePath"])
         assert.ok(on(general, key), `${key} is not on General`);
-    for (const key of ["appearance.palette.type", "bar.bottom", "dock.enable", "fontFamily", "light.night.automatic"])
+    for (const key of ["appearance.palette.type", "bar.bottom", "dock.enable", "fontFamily", "light.night.automatic",
+        "time.format", "notifications.timeout", "sounds.theme", "bar.resources.cpuWarningThreshold", "sidebar.quickToggles.style", "regionSelector.rect.showAimLines"])
         assert.ok(on(appearance, key), `${key} is not on Appearance`);
     assert.equal(general[0].key, "toren.wallpaperPicker", "the wallpaper is not first on General");
 });

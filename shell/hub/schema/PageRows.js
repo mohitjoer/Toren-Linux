@@ -20,6 +20,6 @@ function page(name) {
 }
 
 var general = insertBefore(page("global"), globalRows(["timezone"]),
-    function (r) { return r.group === "TIME"; });
+    function (r) { return r.tab !== "Basics"; });
 var appearance = insertBefore(page("desktop-shell"), globalRows(["fontFamily", "fontSize"]),
     function (r) { return r.tab === "Clock & light"; });
