@@ -18,6 +18,8 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren theme current` | The palette in use. |
 | `toren brightness get\|set V\|up\|down [--device panel\|kbd\|external\|ddc-N]` | Screen, keyboard backlight, and DDC/CI external monitors. |
 | `toren ipc call toren FUNCTION [ARGS]` | Call the desktop the way a keybinding does (see [`desktop.md`](desktop.md)). |
+| `toren clipboard list\|clear\|pin\|unpin\|delete` | The clipboard history. |
+| `toren greeter enable\|disable\|test` | The login screen: `test` previews it, the others print the command that switches it. |
 | `toren binds` | The keybinding catalogue as JSON (what the cheatsheet and the Keybinds page show). |
 | `toren wm status` / `toren wm act ID [ARGS]` | The compositor seam: version, capabilities, one action. |
 | `toren refresh` | Apply installed changes to the running session (services, Hyprland, the shell, the daemons). |
@@ -28,9 +30,9 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren-agent desktop` | Open apps, manage windows, set volume, brightness, theme and layout for the user, when they have allowed it: [`control.md`](control.md). |
 | `toren-agent keys [--json]` | Which AI API key variables are set, and the file and line that set them (never the value). |
 | `toren-prowl search\|read\|files\|wire\|status` | Masked project search for coding agents, over the CLI and MCP: [`prowl.md`](prowl.md). The session wires it at login. |
-| `toren-agent diagnose` | First-boot / crash triage: doctor report plus recent logs, to the default agent. |
+| `toren-agent diagnose` | First-boot / crash triage: doctor report plus recent logs, to the default agent. Opens a terminal window at once, also with `--help`. |
 | `toren-agent vault` | Write the missing documents of the resident agent knowledge vault and its engine config; existing ones are kept. |
-| `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open keybinds`. |
+| `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open keybinds`; `appearance` opens Toren Tweaks. Sections: [`settings.md`](settings.md). |
 
 ## Power and hardware
 
@@ -45,6 +47,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren hibernate status\|setup\|remove` | Hibernation (Btrfs swapfile, resume, GRUB, dracut; snapshot first). |
 | `toren fingerprint status\|enroll\|verify\|enable\|disable` | Fingerprint login. |
 | `toren firewall [--json]`, `sudo toren firewall allow\|block NAME\|PORT[/tcp\|/udp]` | What may connect to this machine. Ask before opening anything; `--anywhere` also opens it to the internet. |
+| `toren-connect` | Phones: files, notifications, find my phone. [`phone.md`](phone.md) |
 | `toren printer [--json]`, `sudo toren printer scan\|add\|remove\|resume\|discovery on` | Printers. Also Settings > Printers. |
 | `toren user [--json]`, `sudo toren user add\|admin\|remove NAME` | People who can sign in. Never pass a password as an argument; `remove --delete-files` cannot be undone. |
 | `toren kernel list\|set NAME\|remove NAME` | Void kernel series (`linux`, `linux-lts`, `linux-mainline`). |

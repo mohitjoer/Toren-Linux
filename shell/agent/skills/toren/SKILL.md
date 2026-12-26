@@ -4,7 +4,8 @@ description: >
   Help with a Toren Linux machine: Void Linux (glibc, runit) with Hyprland and
   the primary Quickshell desktop. Use for anything about this desktop or system:
   the bar, the dock, workspaces, the sidebars, the overview/launcher, settings,
-  keybinds, windows and monitors in Hyprland, wallpaper and colours, updates
+  keybinds and shortcuts, windows and monitors in Hyprland, wallpaper and colours,
+  connecting a phone, updates
   (toren update), installing apps, themes and plugins (toren-store), services
   and logs (runit), and diagnosing problems (toren doctor). Read the system's
   state first; act through Toren's commands and the user's own files, never by
@@ -31,8 +32,8 @@ changing anything about the bar, dock or panels.
 
 1. **Never edit shipped files.** `/usr/share/toren/` is replaced on every
    `toren update`. Change things through the user's files:
-   - the desktop settings: `~/.config/toren/desktop/config.json` (or the
-     settings window, Super+, → Desktop; the desktop reloads the file on change),
+   - the desktop settings: `~/.config/toren/desktop/config.json` (or Toren Tweaks
+     and Settings, see [`settings.md`](settings.md); the desktop reloads the file on change),
    - Hyprland: `~/.config/toren/hyprland/user.lua` (loaded after Toren's
      config, so it wins; `user.conf` only on a Hyprland older than 0.57),
    - Toren's settings: `toren config get|set SCHEMA KEY [VALUE]`.
@@ -58,8 +59,11 @@ changing anything about the bar, dock or panels.
 | Guide                                                              | Read it for                                                                                                                                       |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`desktop.md`](desktop.md)                                         | The default desktop: bar, dock, workspaces, sidebars, overview, settings, Hyprland look, keybind functions, and how Toren manages overlays.       |
+| [`settings.md`](settings.md)                                       | Which page of Settings (Super+,) or Toren Tweaks has a setting. |
+| [`shortcuts.md`](shortcuts.md)                                     | The keyboard shortcuts, and adding one. |
+| [`phone.md`](phone.md)                                             | Toren Connect: connecting an Android phone or an iPhone, and when it does not work. |
 | [`commands.md`](commands.md)                                       | Every `toren` command in one table: layouts, power and charge limit, GPU, kernels, services, packages, repair. |
-| [`update.md`](update.md)                                           | `toren update`: how a machine follows dev-unstable, the CI gate, `--check`/`--wait`/`--force`, system packages, refreshing the desktop, rollback. |
+| [`update.md`](update.md)                                           | `toren update`: how a machine follows its channel (stable or unstable), the CI gate, `--check`/`--wait`/`--force`, system packages, refreshing the desktop, rollback. |
 | [`store.md`](store.md)                                             | Installing and removing apps, themes and plugins with `toren-store`.                                                                  |
 | [`diagnostics.md`](diagnostics.md)                                 | Something is broken: `toren doctor` (and `--json`), logs, services, a desktop that will not load.                                                 |
 | [`control.md`](control.md)                                         | Doing something on the desktop for the user: open an app, manage windows, volume, brightness, theme, layout. |
@@ -77,7 +81,7 @@ in its `README.md`; run `toren map` to refresh it.
 ```sh
 cat ~/.local/share/toren/machine/README.md
 toren doctor --json          # every check, machine-readable
-toren version -v             # edition and the dev-unstable commit applied
+toren version -v             # edition and the commit applied
 toren update --check         # is a newer Toren available?
 tail -n 50 ~/.local/state/toren/quickshell.log
 ```

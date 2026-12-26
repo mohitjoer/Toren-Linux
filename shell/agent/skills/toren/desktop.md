@@ -33,23 +33,18 @@ and switching away tiles back the ones it floated. The quick settings'
 layout row passes `--workspace all`, so its pick sets the layout for every
 workspace.
 
-## The settings window
+## The settings windows
 
-There is **one** settings window: Super+, (or the control menu's gear, or
-`toren-shell hub open [SECTION]`, or `toren-hub`). The desktop's own upstream
-Settings app is not shipped. A sidebar lists the sections with icons; groups
-of several fold open and shut, and the open page's tabs are rows under it. The
-**Desktop** section holds the desktop's options in six parts: Bar & dock, Look,
-Clock, Lock screen, Tools and System (system includes the battery charge limit).
-Other sections: Devices (Displays, Connections, Input, Graphics & Power),
-Lockscreen, Window Manager (gaps, borders, animations, default layout),
-Keys & apps (Keybinds, App Overrides, Window Rules), System (Performance,
-Session), About. Changes preview live; Save writes them, Revert drops them.
+**Settings** (Super+,, the quick settings' gear, or `toren-shell hub open
+[SECTION]`) is for the machine; **Toren Tweaks** (`toren-shell hub open
+appearance`, or the launcher) is for how the desktop looks: theme, bar and dock,
+side panels, fonts, clock. [`settings.md`](settings.md) lists every page. Changes
+preview live; Save writes them, Revert drops them.
 
 ## Changing it
 
 **User settings** live in `~/.config/toren/desktop/config.json`, which the
-desktop watches and reloads. The settings window's Desktop section edits the
+desktop watches and reloads. Settings (General) and Toren Tweaks edit the
 same file. Useful keys:
 
 | Key                           | What it does                                                             |
@@ -63,8 +58,7 @@ same file. Useful keys:
 | `sidebar.quickSliders.enable` | volume/brightness sliders in the control menu                            |
 
 Edit it with a JSON tool that keeps the rest of the file (e.g. `jq`), or point
-the user to Settings (Super+,), General page, for everyday settings, or to the Toren Tweaks
-app for looks, the bar and the dock.
+the user to the page in [`settings.md`](settings.md).
 
 **Looks:** `toren theme set` lists named looks (wallpaper, light or dark,
 colours); `toren theme set NAME` applies one, recolouring the shell, terminal,

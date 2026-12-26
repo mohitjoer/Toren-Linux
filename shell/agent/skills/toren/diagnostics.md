@@ -20,7 +20,7 @@ sv status ~/.config/service/quickshell
 - `Reload failed` / `Failed to load configuration` names a QML file and line:
   that file in `/usr/share/toren/shell-desktop/` is broken. Do not edit it in
   place (an update overwrites it); `toren update` brings the fixed version once
-  it is on dev-unstable, and `toren rollback` returns to the previous one.
+  it is on the machine's channel, and `toren rollback` returns to the previous one.
 - After a fix, clear the crash guard and restart:
   `rm -f ~/.local/state/toren/desktop-quick-exits; sv restart ~/.config/service/quickshell`.
 - A setting that "does nothing": check `~/.config/toren/desktop/config.json`
@@ -54,6 +54,40 @@ quickshell -p /usr/share/toren/shell/hub.qml   # start it by hand: its errors pr
 - Opening it by hand works but Super+, does not: the difference is the
   service's environment; compare `cat /proc/$(pgrep -f 'toren-shell daemon')/environ | tr '\0' '\n'`
   with the terminal's.
+
+### No sound, or the microphone is silent
+
+- Super + Shift + A (`toren-restart-audio`) restarts the sound services.
+- `wpctl status` lists outputs and inputs; the one with `*` is in use.
+- The microphone's volume and mute are in Settings, General, Alerts & sound.
+
+### Wi-Fi or the internet does not work
+
+- Settings, Connections shows the networks and asks for the password again.
+- `nmcli device status` shows whether the Wi-Fi card is there and connected;
+  `rfkill list` shows whether it is switched off ("Soft blocked: yes" is undone
+  with `rfkill unblock wifi`, "Hard blocked" by a key or switch on the laptop).
+- `sudo sv restart NetworkManager` starts the network service again.
+- Connected, but pages do not open: `ping -c 3 1.1.1.1` answering means that only
+  the name lookup (DNS) fails.
+
+### Slow, hot, or the battery drains
+
+- Ctrl + Shift + Escape opens the resource monitor: sort by CPU or memory.
+- `toren power status` shows the power profile; `toren power profile battery`
+  saves power. Settings, Performance turns effects off.
+- `toren gpu status`: a dedicated graphics card that never sleeps drains a laptop.
+
+### The disk is full
+
+`toren storage` shows what takes the space; `toren clean` removes old packages
+and `toren storage clean trash` empties the trash for good.
+
+### A crash was reported
+
+Reports are in `~/.local/state/toren/crashes/`, one text file per crash. A
+notification is shown only for a crash that matters. A report with a `Quiet:`
+line gives the reason it was not shown (a sandbox, a test, an app that was closing).
 
 The rest of this playbook (sections 1-3) covers runit services and logs.
 

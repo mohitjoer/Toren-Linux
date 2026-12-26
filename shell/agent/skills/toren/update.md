@@ -1,8 +1,10 @@
 # Updating Toren
 
 `toren update` brings the machine to the newest Toren. "The newest" means the
-newest commit on the `dev-unstable` branch **that passed CI**, not simply the
-newest commit.
+newest commit on the machine's channel **that passed CI**, not simply the
+newest commit. The channel is `stable` (the `main` branch, where releases are
+cut) unless the user chose `unstable` (`dev-unstable`, where every change
+arrives first).
 
 ## Commands
 
@@ -10,6 +12,7 @@ newest commit.
 toren update --check        # report only: "up to date" or "update available: old -> new"
 toren update                # Toren (no root needed; sudo is asked for when it installs)
 sudo toren update           # also the Void system packages (XBPS), with a Btrfs snapshot
+sudo toren update --unstable # this once, from dev-unstable
 toren update --wait         # wait for CI still running on the newest commit
 toren update --force        # take the newest commit without checking CI (risky)
 toren version --commit      # the commit this machine runs
@@ -23,7 +26,7 @@ toren version --commit      # the commit this machine runs
 -Su`. When a third-party repository lags a library change ("broken,
    unresolvable shlib"), the affected packages are held for that run and
    released afterwards; everything else updates.
-2. **Toren**: fetch `dev-unstable` (30 s limit; offline it uses the last
+2. **Toren**: fetch the channel's branch (30 s limit; offline it uses the last
    fetch), choose the newest commit whose GitHub checks all passed, and apply
    it with `installation/apply-repo.sh` (files, Go tools, new packages). A
    file Toren no longer ships is removed from `/usr/share/toren/shell` and
@@ -43,12 +46,15 @@ toren version --commit      # the commit this machine runs
   stays on the last good commit. `--force` would install the broken one.
 - "could not read CI results from GitHub" — offline or rate-limited; nothing is
   applied. `GITHUB_TOKEN` raises the rate limit.
-- "the installed Toren (X) is newer than Y" — nothing to do.
+- "the installed Toren (X) is newer than Y" — nothing to do. Seen after
+  `--unstable` on a machine that follows stable.
+- "Could not resolve host" — no internet, often right after starting up. Check
+  the connection and run it again.
 
 ## Channels, firmware, cleanup
 
 - `toren channel get`; `sudo toren channel set stable` follows releases
-  (main), `unstable` follows dev-unstable (the default). Both only take
+  (`main`, the default), `unstable` follows `dev-unstable`. Both only take
   commits that passed CI.
 - `toren firmware` lists firmware updates (fwupd); `toren firmware update`
   installs them.
@@ -63,6 +69,10 @@ toren version --commit      # the commit this machine runs
 for shipped files that were deleted or edited by hand.
 
 ## Going back
+
+To undo a whole update, packages included, go back to its snapshot: `toren
+snapshot` lists them, `sudo toren rollback --system NAME` picks one, then restart.
+Plain `toren rollback` brings back only the desktop's configuration.
 
 - `toren rollback` — the previous config revision (Toren keeps the three newest
   in `~/.local/state/toren/revisions/`).
