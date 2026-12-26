@@ -114,6 +114,14 @@
       "action": "toren-welcome"
     },
     {
+      "id": "assistant",
+      "category": "desktop",
+      "label": "Ask the assistant",
+      "chord": "SUPER + Z",
+      "kind": "app",
+      "action": "toren-assistant"
+    },
+    {
       "id": "wallpaper",
       "category": "desktop",
       "label": "Choose a wallpaper",

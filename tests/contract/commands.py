@@ -143,7 +143,7 @@ def providers():
                 bins.add(entry)
     bins.update(["os-ctl", "toren-installer", "void-installer", "toren-user-services",
                  "toren-prowl", "toren-yazi", "toren-viewer",
-                 "toren-connect"])
+                 "toren-connect", "toren-assistant"])
 
     runit_dir = os.path.join(ROOT, "session", "runit")
     if os.path.isdir(runit_dir):

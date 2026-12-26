@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Toren Assistant
+GenericName=AI chat
+Comment=Chat with the AI tools on this computer
+Exec=toren-assistant
+TryExec=toren-assistant
+Terminal=false
+Icon=toren-assistant
+Categories=Utility;
+Keywords=ai;chat;assistant;ask;claude;opencode;grok;antigravity;toren;

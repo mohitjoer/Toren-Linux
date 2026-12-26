@@ -21,6 +21,7 @@ changed; Settings, Keybinds changes them. This is Toren's default set.
 | Super + W | Choose a wallpaper |
 | Super + Shift + W | A random wallpaper |
 | Super + F1 | The welcome tour |
+| Super + Z | Toren Assistant: chat with an AI |
 
 ## Clipboard and screenshots
 

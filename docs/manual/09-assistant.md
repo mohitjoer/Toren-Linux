@@ -1,5 +1,15 @@
 # The AI assistant
 
+**Super + Z** opens **Toren Assistant**, a small chat panel. It uses the AI tools
+on this computer with your own account in them: OpenCode, which comes with Toren,
+and Claude Code, Antigravity or Grok if you install them. Pick the AI at the bottom
+of the panel. It knows how Toren works, but it can only talk: it cannot run
+commands or read your files. If it says **Connect an AI first**, open OpenCode, type
+`/connect` and sign in to a provider; OpenRouter has free models. What you type is
+sent to the company of the AI you picked.
+
+## In a terminal
+
 Toren installs **OpenCode**, a coding and system assistant that runs in the
 terminal, and gives it Toren's own knowledge: how this desktop works, how to
 update, install, theme and fix it. Open **OpenCode** from the launcher

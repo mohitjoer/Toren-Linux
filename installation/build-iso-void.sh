@@ -431,7 +431,7 @@ if [ -f "$REPO_ROOT/shell/assets/toren-installer.svg" ]; then
 fi
 
 # Core desktop application icons
-for icon_name in toren-settings preferences-system preferences-system-network computer utilities-terminal utilities-system-monitor opencode; do
+for icon_name in toren-assistant toren-settings preferences-system preferences-system-network computer utilities-terminal utilities-system-monitor opencode; do
 	if [ -f "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" ]; then
 		cp "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" "$INCLUDE_DIR/usr/share/icons/hicolor/scalable/apps/"
 		cp "$REPO_ROOT/shell-desktop/assets/icons/${icon_name}.svg" "$INCLUDE_DIR/usr/share/pixmaps/"
@@ -735,6 +735,9 @@ echo "build-iso-void: building Toren control binaries..."
 	# phone. It stays off until it is turned on in Settings > Phone.
 	TOREN_APP_APK=$INCLUDE_DIR/usr/share/toren-connect/toren-connect.apk \
 		sh "$REPO_ROOT/packaging/xbps/build-app.sh" connect "$INCLUDE_DIR/usr/bin"
+	# Toren Assistant (https://github.com/Toren-Linux/Toren-assistant): the chat
+	# panel on Super+Z, which uses the AI tools of this computer.
+	sh "$REPO_ROOT/packaging/xbps/build-app.sh" assistant "$INCLUDE_DIR/usr/bin"
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks

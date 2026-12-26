@@ -60,6 +60,8 @@ for f in \
 	usr/share/toren/shell/hub.qml \
 	usr/share/toren/shell/tweaks.qml \
 	usr/share/applications/toren-tweaks.desktop \
+	usr/share/applications/toren-assistant.desktop \
+	usr/share/icons/hicolor/scalable/apps/toren-assistant.svg \
 	usr/share/toren/shell-desktop/shell.qml \
 	usr/share/toren/shell-desktop/toren/TorenBridge.qml \
 	usr/share/toren/shell-desktop/matugen/config.toml \

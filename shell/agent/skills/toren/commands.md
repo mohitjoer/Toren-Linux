@@ -29,6 +29,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren-agent agent [use NAME]` | List or choose the default assistant that explains crashes (OpenCode unless changed; also in Settings, Agents). |
 | `toren-agent desktop` | Open apps, manage windows, set volume, brightness, theme and layout for the user, when they have allowed it: [`control.md`](control.md). |
 | `toren-agent keys [--json]` | Which AI API key variables are set, and the file and line that set them (never the value). |
+| `toren-assistant` | The chat panel on Super+Z. It uses the AI tools on the machine and their sign-in, and can only talk. |
 | `toren-prowl search\|read\|files\|wire\|status` | Masked project search for coding agents, over the CLI and MCP: [`prowl.md`](prowl.md). The session wires it at login. |
 | `toren-agent diagnose` | First-boot / crash triage: doctor report plus recent logs, to the default agent. Opens a terminal window at once, also with `--help`. |
 | `toren-agent vault` | Write the missing documents of the resident agent knowledge vault and its engine config; existing ones are kept. |

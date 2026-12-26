@@ -124,6 +124,12 @@ if [ ! -s "$TARGET_ROOT/usr/share/toren-connect/toren-connect.apk" ]; then
 	failed=$((failed + 1))
 fi
 
+# The chat panel on Super+Z
+if [ ! -x "$TARGET_ROOT/usr/bin/toren-assistant" ] || [ ! -f "$TARGET_ROOT/usr/share/applications/toren-assistant.desktop" ]; then
+	echo "::error::Toren Assistant (toren-assistant) is missing: Super+Z does nothing!"
+	failed=$((failed + 1))
+fi
+
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then
 	echo "::error::Plymouth label.so is missing from /usr/lib/plymouth!"

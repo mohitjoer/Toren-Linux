@@ -36,6 +36,7 @@ for f in \
 	usr/bin/toren-yazi \
 	usr/bin/toren-viewer \
 	usr/bin/toren-connect \
+	usr/bin/toren-assistant \
 	usr/share/toren/session/toren-activate \
 	usr/share/toren/shell-desktop/shell.qml \
 	usr/share/toren/hyprland/hyprland.lua \
@@ -46,7 +47,7 @@ for f in \
 		exit 1
 	fi
 done
-for f in usr/bin/toren usr/bin/toren-session usr/bin/toren-prowl usr/bin/toren-yazi usr/bin/toren-viewer usr/bin/toren-connect usr/share/toren/session/toren-activate; do
+for f in usr/bin/toren usr/bin/toren-session usr/bin/toren-prowl usr/bin/toren-yazi usr/bin/toren-viewer usr/bin/toren-connect usr/bin/toren-assistant usr/share/toren/session/toren-activate; do
 	[ -x "$STAGE/$f" ] || { echo "build-repo: $f is not executable" >&2; exit 1; }
 done
 

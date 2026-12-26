@@ -46,7 +46,7 @@ adds the stack repository to machines installed before it existed.
    tree. The control binaries, `toren-store` and `toren-prowl` are built from
    their Rust sources (the workspace, the mirrored store crate at
    `desktop/cmd/toren-store/`, and Toren-prowl's own repository), and `toren-yazi`,
-   `toren-viewer` and `toren-connect` are downloaded as the binaries their
+   `toren-viewer`, `toren-connect` and `toren-assistant` are downloaded as the binaries their
    repositories publish. All must be in the stage for the package build to
    proceed.
 2. `packaging/xbps/build-repo.sh OUT STAGE` (in a Void container) checks the

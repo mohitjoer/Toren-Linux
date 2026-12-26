@@ -3,8 +3,8 @@
 # binary, or a build from source.
 #
 # Usage: packaging/xbps/build-app.sh APP OUT_DIR [SRC]
-#   APP      yazi (Toren Files), viewer (Toren Viewer) or connect (the phone
-#            service)
+#   APP      yazi (Toren Files), viewer (Toren Viewer), connect (the phone
+#            service) or assistant (Toren Assistant)
 #   OUT_DIR  directory the toren-APP binary is written to
 #   SRC      Toren-APP checkout to build instead of downloading (default:
 #            $TOREN_APP_SRC, or a checkout beside this repository)
@@ -37,6 +37,7 @@ case $APP in
 yazi) CRATE=yazi-gui MANIFEST=yazi-gui/Cargo.toml ;;
 viewer) CRATE=toren-viewer MANIFEST=src/player.rs ;;
 connect) CRATE=toren-connect MANIFEST=pc/Cargo.toml WORKSPACE=pc ;;
+assistant) CRATE=toren-assistant MANIFEST=panel/Chat.qml ;;
 *) echo "build-app: unknown app: $APP" >&2; exit 2 ;;
 esac
 BIN=toren-$APP
