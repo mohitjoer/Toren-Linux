@@ -226,7 +226,7 @@ Rectangle {
     // schema rows (Connections, Agent) and cover synonyms the copy avoids
     // (transparency->opacity, startup->autostart, screensaver->lockscreen).
     readonly property var sectionKeywords: ({
-        "global": "general wallpaper background picture timezone location city notifications volume battery warning suspend charge screenshot folder search launcher scroll osk keyboard terminal everyday basics",
+        "global": "general wallpaper background picture timezone location city notifications volume sound audio microphone mic battery warning suspend charge screenshot folder search launcher scroll osk keyboard terminal everyday basics",
         "displays": "monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
         "phone": "phone mobile android iphone kde connect kdeconnect pair battery send files share bluetooth",
         "connections": "wifi wi-fi wireless bluetooth network hotspot tether internet ethernet pair pairing device",
@@ -305,9 +305,12 @@ Rectangle {
         // Updates left the rail for the top-right corner button, so it has no
         // page row here; its one setting still surfaces in search, named right.
         nameOf["updates"] = "Updates";
-        if (!hub.tweaks)
+        if (!hub.tweaks) {
+            out.push({ section: "global", sectionName: "General", group: "Microphone", tab: "Alerts & sound", label: "Microphone volume",
+                desc: "How loud others hear you, on or off, and which one", kw: "mic input record recording voice mute call gain sound audio", key: "micCard", isPage: false });
             out.push({ section: "global", sectionName: "General", group: "Battery", tab: "Battery", label: "Battery health and use",
                 desc: "How long the battery lasts, its health and where the charge went", kw: "battery life history graph usage consumption capacity wear remaining", key: "batteryCard", isPage: false });
+        }
         if (!hub.tweaks) {
             nameOf["desktop-shell"] = "Toren Tweaks";
             out.push({ section: "desktop-shell", sectionName: "Toren Tweaks", group: "", tab: "", label: "Appearance", desc: "", kw: sectionKeywords["desktop-shell"], key: "", isPage: true });

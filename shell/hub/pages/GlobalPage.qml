@@ -6,7 +6,7 @@ import ".."
 import "../schema/PageRows.js" as PageRows
 
 // General: the everyday settings. The wallpaper, the time zone, where
-// notifications show, volume limits, the battery, input and search. All but the time zone are
+// notifications show, the microphone, volume limits, the battery, input and search. All but the time zone are
 // the desktop's own settings (DesktopStore.qml). Everything applies at once.
 Item {
     id: pg
@@ -14,10 +14,11 @@ Item {
 
     readonly property string pTitle: I18n.tr("General")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
-    readonly property string pBlurb: I18n.tr("The wallpaper, time zone, notifications, volume, battery, input and search. Changes apply at once.")
+    readonly property string pBlurb: I18n.tr("The wallpaper, time zone, notifications, sound, battery, input and search. Changes apply at once.")
     function focusKey(k) {
-        // the battery card is not a row; search finds it by this name
+        // these cards are not rows; search finds them by these names
         if (k === "batteryCard") sp.tab = "Battery";
+        else if (k === "micCard") sp.tab = "Alerts & sound";
         else sp.focusKey(k);
     }
 
@@ -87,6 +88,14 @@ Item {
             active: sp.tab === "Battery"
             visible: active && present && (pg.hub ? pg.hub.query : "") === ""
             twelveHour: pg.hub ? pg.hub.desktop.draft["time.format"] === "12-hour" : false
+        }
+        // loaded only where it shows, as it follows the sound devices
+        Loader {
+            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+            width: sp.cardWidth
+            active: sp.tab === "Alerts & sound" && (pg.hub ? pg.hub.query : "") === ""
+            visible: active
+            sourceComponent: MicCard {}
         }
     }
 
