@@ -256,8 +256,8 @@ impl Daemon {
             return;
         }
         if cmd.starts_with("call ") {
-            let conn = reader.into_inner();
-            self.serve_calls(conn, &cmd);
+            // The reader itself: it may already hold the calls sent after this one.
+            self.serve_calls(reader, &cmd);
             return;
         }
         if cmd.starts_with("clip-ingest ") {
@@ -323,10 +323,10 @@ impl Daemon {
         }
     }
 
-    pub fn serve_calls(&self, mut conn: UnixStream, first: &str) {
+    pub fn serve_calls(&self, mut reader: BufReader<UnixStream>, first: &str) {
+        let Ok(mut conn) = reader.get_ref().try_clone() else { return };
         let _ = conn.set_read_timeout(None);
         let mut line = first.to_string();
-        let mut reader = BufReader::new(conn.try_clone().unwrap());
         loop {
             if line.starts_with("call ") {
                 if writeln!(conn, "{}", self.handle_call(&line)).is_err() {
@@ -1085,6 +1085,19 @@ mod tests {
         served.join().unwrap();
         assert!(!*kp.enabled.lock().unwrap());
         let _ = topic;
+    }
+
+    #[test]
+    fn calls_sent_in_one_write_are_all_answered() {
+        let d = Arc::new(Daemon::new_for_test());
+        let (server, mut client) = UnixStream::pair().unwrap();
+        // Settings saves every changed value this way
+        client.write_all(b"call a {}\ncall b {}\ncall c {}\n").unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        d.handle(server);
+        let mut replies = String::new();
+        client.read_to_string(&mut replies).unwrap();
+        assert_eq!(replies.lines().count(), 3, "{replies}");
     }
 
     #[test]
