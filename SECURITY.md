@@ -130,14 +130,14 @@ File these as normal issues, using the hardware support form where it applies:
 
 | Toren release                                                     | Status            | Security fixes |
 | ----------------------------------------------------------------- | ----------------- | -------------- |
-| `0.2.5-beta.1` (tag `v0.2.5-beta.1`)                              | Current           | Yes            |
-| Earlier beta tags (`0.2.0-beta.1`, `0.1.0-beta.x`)                | Superseded        | No             |
+| `0.3.0-beta.1` (tag `v0.3.0-beta.1`)                              | Current           | Yes            |
+| Earlier beta tags (`0.2.x-beta.1`, `0.1.0-beta.x`)                | Superseded        | No             |
 
-`v0.2.5-beta.1` is the latest tagged release. Installed machines do not all follow the same
+`v0.3.0-beta.1` is the latest tagged release. Installed machines do not all follow the same
 branch: `toren update` follows `main` by default, and follows `dev-unstable` only when the
 machine selects it (`toren update --unstable`, `--channel unstable`, or
-`toren channel set unstable` — see `desktop/cmd/toren/usage.go` and
-`desktop/cmd/toren/update.go`). On either branch, the update takes the newest commit whose
+`toren channel set unstable` — see `desktop/cmd/toren/src/lib.rs` and
+`desktop/cmd/toren/src/update.rs`). On either branch, the update takes the newest commit whose
 CI passed on the official repository, `https://github.com/mohitjoer/Toren-Linux`, unless
 the user explicitly passes `--force` (take the branch tip without checking CI); a fix
 therefore reaches a machine as soon as it is merged to the branch that machine follows and

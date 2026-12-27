@@ -109,4 +109,37 @@ gpu b 0x10de 0
 second_gpu || { echo "apply-repo_test: the second card's driver is still in the initramfs" >&2; exit 1; }
 gpu a 0x8086 0; gpu b 0x10de 1
 if second_gpu; then echo "apply-repo_test: the driver of the card that drives the screen was left out" >&2; exit 1; fi
+
+# toren update builds the tools on the machine, so what they need is installed first.
+# A 0.2.5 system has no cargo.
+pk=$(grep -n 'xbps-install -Sy' "$APPLY" | head -1 | cut -d: -f1)
+bl=$(grep -n 'cargo build --release' "$APPLY" | head -1 | cut -d: -f1)
+[ "$pk" -lt "$bl" ] || { echo "apply-repo_test: the tools are built before cargo is installed" >&2; exit 1; }
+for p in cargo gcc pkg-config dbus-devel gdk-pixbuf-devel zlib-devel; do
+	grep -qx "    - $p" "$REPO_ROOT/system/packages-void.yaml" || { echo "apply-repo_test: $p is not in the package list; the tools do not build on a machine" >&2; exit 1; }
+done
+
+# The system's name follows toren's version: 0.3.0-beta.1 is "Toren Linux 0.3.0 Beta".
+ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO_ROOT/desktop/cmd/toren/Cargo.toml" | head -1)
+grep -qF "VERSION: &str = \"$ver\"" "$REPO_ROOT/desktop/cmd/toren/src/helpers.rs" || { echo "apply-repo_test: helpers.rs is not version $ver" >&2; exit 1; }
+case $ver in *-beta*) name="Toren Linux ${ver%%-*} Beta" ;; *) name="Toren Linux ${ver%%-*}" ;; esac
+for f in build-iso-void.sh toren-installer.sh; do
+	if grep -E 'PRETTY_NAME=|Toren Linux (Beta|[0-9])' "$REPO_ROOT/installation/$f" | grep -vF "$name"; then
+		echo "apply-repo_test: $f does not name the system $name" >&2
+		exit 1
+	fi
+done
+
+# An installed system gets the new name; one with another name keeps it.
+MIG="$REPO_ROOT/migrations/system/1798361258.sh"
+mkdir -p "$T/name/usr/lib" "$T/name/etc"
+printf 'NAME="Toren Linux"\nPRETTY_NAME="Toren Linux Beta 001"\nID=toren\nVERSION_ID="0.1"\nVERSION_CODENAME=beta-001\n' >"$T/name/usr/lib/os-release"
+echo '  #   Toren Linux Beta 001 (\m)' >"$T/name/etc/issue"
+ROOT="$T/name" sh "$MIG" >/dev/null
+ROOT="$T/name" sh "$MIG" >/dev/null
+grep -qx 'PRETTY_NAME="Toren Linux 0.3.0 Beta"' "$T/name/usr/lib/os-release" && grep -qx 'VERSION_ID="0.3.0"' "$T/name/usr/lib/os-release" &&
+	grep -qxF '  #   Toren Linux 0.3.0 Beta (\m)' "$T/name/etc/issue" || { echo "apply-repo_test: the system kept its old name" >&2; exit 1; }
+printf 'PRETTY_NAME="Void Linux"\nID=void\n' >"$T/name/usr/lib/os-release"
+ROOT="$T/name" sh "$MIG" >/dev/null
+grep -qx 'PRETTY_NAME="Void Linux"' "$T/name/usr/lib/os-release" || { echo "apply-repo_test: a Void system was renamed" >&2; exit 1; }
 echo "apply-repo_test: ok"

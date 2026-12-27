@@ -156,11 +156,11 @@ EOF
 # Setup OS identity
 cat >"$INCLUDE_DIR/etc/os-release" <<'EOF'
 NAME="Toren Linux"
-PRETTY_NAME="Toren Linux Beta 001"
+PRETTY_NAME="Toren Linux 0.3.0 Beta"
 ID=toren
 ID_LIKE="void linux"
-VERSION_ID="0.1"
-VERSION_CODENAME=beta-001
+VERSION_ID="0.3.0"
+VERSION_CODENAME=beta
 HOME_URL="https://github.com/mohitjoer/Toren-Linux"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
@@ -172,7 +172,7 @@ fi
 printf 'toren-linux\n' >"$INCLUDE_DIR/etc/hostname"
 
 cat >"$INCLUDE_DIR/etc/issue" <<'EOF'
-       #                    #         Toren Linux Beta 001 (\m)
+       #                    #         Toren Linux 0.3.0 Beta (\m)
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -195,7 +195,7 @@ cat >"$INCLUDE_DIR/etc/issue" <<'EOF'
 EOF
 
 cat >"$INCLUDE_DIR/etc/issue.net" <<'EOF'
-       #                    #         Toren Linux Beta 001
+       #                    #         Toren Linux 0.3.0 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -218,7 +218,7 @@ cat >"$INCLUDE_DIR/etc/issue.net" <<'EOF'
 EOF
 
 cat >"$INCLUDE_DIR/etc/motd" <<'EOF'
-       #                    #         Toren Linux Beta 001
+       #                    #         Toren Linux 0.3.0 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -1485,11 +1485,11 @@ fi
 # Overwrite OS identity inside ROOTFS
 cat >"$ROOTFS/etc/os-release" <<'OSREL'
 NAME="Toren Linux"
-PRETTY_NAME="Toren Linux Beta 001"
+PRETTY_NAME="Toren Linux 0.3.0 Beta"
 ID=toren
 ID_LIKE="void linux"
-VERSION_ID="0.1"
-VERSION_CODENAME=beta-001
+VERSION_ID="0.3.0"
+VERSION_CODENAME=beta
 HOME_URL="https://github.com/mohitjoer/Toren-Linux"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
@@ -1549,7 +1549,7 @@ fi
 
 # Update all TTY greeting messages (/etc/issue, /etc/issue.net, /etc/motd) to show Toren Linux wordmark and logo
 cat >"$ROOTFS/etc/issue" <<'ISSUE'
-       #                    #         Toren Linux Beta 001 (\m)
+       #                    #         Toren Linux 0.3.0 Beta (\m)
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -1572,7 +1572,7 @@ cat >"$ROOTFS/etc/issue" <<'ISSUE'
 ISSUE
 
 cat >"$ROOTFS/etc/issue.net" <<'ISSUENET'
-       #                    #         Toren Linux Beta 001
+       #                    #         Toren Linux 0.3.0 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -1595,7 +1595,7 @@ cat >"$ROOTFS/etc/issue.net" <<'ISSUENET'
 ISSUENET
 
 cat >"$ROOTFS/etc/motd" <<'MOTD'
-       #                    #         Toren Linux Beta 001
+       #                    #         Toren Linux 0.3.0 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.

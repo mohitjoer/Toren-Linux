@@ -13,7 +13,7 @@ pub const EXIT_FAIL: i32 = 1;
 pub const EXIT_USAGE: i32 = 2;
 pub const EXIT_NO_MATCH: i32 = 3;
 
-pub const VERSION: &str = "0.2.5-beta.1";
+pub const VERSION: &str = "0.3.0-beta.1";
 pub const APPLIED_COMMIT_FILE: &str = "/usr/share/toren/applied-commit";
 pub const XBPS_REPO_CONF: &str = "/etc/xbps.d/toren.conf";
 
