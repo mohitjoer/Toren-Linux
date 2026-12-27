@@ -723,8 +723,9 @@ Rectangle {
         for (var k in defs) {
             if (draft[k] === undefined || committed[k] === undefined) continue;
             if (JSON.stringify(draft[k]) !== JSON.stringify(committed[k])) n++;
+            else if (hub.liveChanges.indexOf(k) >= 0) n++; // applied already, not saved
         }
-        return n + hub.hyprChanges().length + (hub.pageDirty ? 1 : 0) + hub.liveChanges.length;
+        return n + hub.hyprChanges().length + (hub.pageDirty ? 1 : 0);
     }
 
     // ── Bar Studio live-apply ────────────────────────────────────────────
