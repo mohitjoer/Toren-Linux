@@ -25,6 +25,7 @@ Singleton {
     }
 
     function cancel() {
+        root.interactionAvailable = false
         root.flow.cancelAuthenticationRequest()
     }
 
@@ -43,6 +44,9 @@ Singleton {
     PolkitAgent {
         id: polkitAgent
         onAuthenticationRequestStarted: {
+            // The prompt empties and focuses its field when this turns true, so
+            // it has to turn: a request that ended without an answer left it on.
+            root.interactionAvailable = false;
             root.interactionAvailable = true;
         }
     }
