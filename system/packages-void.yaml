@@ -90,6 +90,7 @@ desktop:
     - xdg-desktop-portal-hyprland
     - xdg-desktop-portal-gtk
     - xdg-desktop-portal-lxqt
+    - qrencode # the Wi-Fi password as a code to scan (Network.qml)
     - wl-clipboard
     - wlr-randr
     - gammastep

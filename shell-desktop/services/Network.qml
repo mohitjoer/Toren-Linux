@@ -32,6 +32,15 @@ Singleton {
     })
     property string wifiStatus: "disconnected"
 
+    // Networks this computer has joined before: SSID -> { uuid, keyMgmt }.
+    property var savedNetworks: ({})
+    // The one network whose password is on screen. The password and its QR code
+    // are held only while it is.
+    property string sharedSsid: ""
+    property string sharedPassword: ""
+    property string sharedQr: ""
+    property bool sharedFailed: false
+
     property string networkName: ""
     property int networkStrength
     property string materialSymbol: root.ethernet
@@ -76,6 +85,44 @@ Singleton {
 
     }
 
+    function isSaved(ssid: string): bool {
+        return savedNetworks[ssid] !== undefined;
+    }
+
+    // Only a password everyone shares can be passed on: not a company login.
+    function canShare(ssid: string): bool {
+        return ["wpa-psk", "sae"].includes(savedNetworks[ssid]?.keyMgmt);
+    }
+
+    function sharePassword(ssid: string): void {
+        stopSharing();
+        if (!canShare(ssid)) return;
+        sharedSsid = ssid;
+        passwordProc.exec(["nmcli", "-s", "-e", "no", "-g", "connection.uuid,802-11-wireless-security.psk", "connection", "show", "uuid", savedNetworks[ssid].uuid]);
+    }
+
+    function stopSharing(): void {
+        passwordProc.running = false;
+        qrProc.running = false;
+        sharedSsid = "";
+        sharedPassword = "";
+        sharedQr = "";
+        sharedFailed = false;
+    }
+
+    // What phone cameras read; these characters carry meaning in it.
+    function wifiCode(ssid: string, password: string): string {
+        const esc = s => s.replace(/([\\;,:"])/g, "\\$1");
+        return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;`;
+    }
+
+    // wl-copy's --sensitive keeps it out of the clipboard history.
+    function copySharedPassword(): void {
+        copyProc.running = false;
+        copyProc.stdinEnabled = true;
+        copyProc.running = true;
+    }
+
     function disconnectWifiNetwork(): void {
         if (active) disconnectProc.exec(["nmcli", "connection", "down", active.ssid]);
     }
@@ -98,6 +145,69 @@ Singleton {
 
     Process {
         id: enableWifiProc
+    }
+
+    Process {
+        id: savedProc
+        running: true
+        environment: ({
+            LANG: "C",
+            LC_ALL: "C"
+        })
+        command: ["sh", "-c", `nmcli -t -f UUID,TYPE connection show | sed -n 's/:802-11-wireless$//p' | while read -r u; do echo "$u"; nmcli -e no -g 802-11-wireless.ssid connection show uuid "$u"; echo "$(nmcli -g 802-11-wireless-security.key-mgmt connection show uuid "$u")"; done`]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.split("\n");
+                const saved = {};
+                for (let i = 0; i + 2 < lines.length; i += 3)
+                    saved[lines[i + 1]] = { uuid: lines[i], keyMgmt: lines[i + 2] };
+                root.savedNetworks = saved;
+            }
+        }
+    }
+
+    Process {
+        id: passwordProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.sharedSsid === "") return;
+                const [uuid, password] = text.split("\n");
+                // An answer about another network came late.
+                if (uuid && uuid !== root.savedNetworks[root.sharedSsid]?.uuid) return;
+                root.sharedPassword = password ?? "";
+                root.sharedFailed = root.sharedPassword === "";
+                if (root.sharedFailed) return;
+                qrProc.ssid = root.sharedSsid;
+                qrProc.stdinEnabled = true;
+                qrProc.running = true;
+            }
+        }
+    }
+
+    // The password goes in on stdin: anyone can read a command line.
+    Process {
+        id: qrProc
+        property string ssid
+        command: ["sh", "-c", "command -v qrencode >/dev/null && qrencode -t PNG -s 8 -m 2 -o - | base64 -w0"]
+        onStarted: {
+            write(root.wifiCode(root.sharedSsid, root.sharedPassword));
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.sharedSsid !== "" && root.sharedSsid === qrProc.ssid && text.length > 0)
+                    root.sharedQr = "data:image/png;base64," + text;
+            }
+        }
+    }
+
+    Process {
+        id: copyProc
+        command: ["wl-copy", "--sensitive"]
+        onStarted: {
+            write(root.sharedPassword);
+            stdinEnabled = false;
+        }
     }
 
     Process {
@@ -157,6 +267,7 @@ Singleton {
     function update() {
         updateConnectionType.startCheck();
         wifiStatusProcess.running = true
+        savedProc.running = true;
         updateNetworkName.running = true;
         updateNetworkStrength.running = true;
     }

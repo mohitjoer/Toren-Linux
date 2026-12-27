@@ -10,6 +10,8 @@ import Quickshell
 WindowDialog {
     id: root
     backgroundHeight: 600
+    onShowChanged: if (!show) Network.stopSharing()
+    Component.onDestruction: Network.stopSharing()
 
     WindowDialogTitle {
         text: Translation.tr("Connect to Wi-Fi")
@@ -41,6 +43,9 @@ WindowDialog {
         }
         delegate: WifiNetworkItem {
             required property WifiAccessPoint modelData
+            required property int index
+            // Keep an opened row on screen as it grows.
+            onHeightChanged: if (sharing) ListView.view.positionViewAtIndex(index, ListView.Contain)
             wifiNetwork: modelData
             width: ListView.view.width
         }
