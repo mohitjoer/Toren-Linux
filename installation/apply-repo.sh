@@ -251,6 +251,33 @@ for svc in "$REPO"/system/runit/services/*; do
 	[ -f "$ROOT/etc/sv/$name/run" ] && chmod +x "$ROOT/etc/sv/$name/run"
 done
 
+# ── Packages new in the manifest ────────────────────────────────────────────
+# Before the control binaries: a machine from before they were written in Rust gets
+# cargo and the libraries they build against here.
+if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null 2>&1; then
+	missing=""
+	# One listing of what is installed, not one xbps-query per package (the
+	# manifest has a few hundred).
+	installed=$(xbps-query -l 2>/dev/null | awk '{ n = $2; sub(/-[^-]*$/, "", n); print n }')
+	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*\(#.*\)\?$/\1/p' "$REPO/system/packages-void.yaml"); do
+		# The ISO brings Brave; a machine installed before that keeps its browser.
+		[ "$p" != brave-browser ] || continue
+		if [ -n "$installed" ]; then
+			printf '%s\n' "$installed" | grep -qxF "$p" && continue
+			# a virtual package or alternative provider: ask xbps itself
+			xbps-query "$p" >/dev/null 2>&1 && continue
+		elif xbps-query "$p" >/dev/null 2>&1; then
+			continue
+		fi
+		missing="$missing $p"
+	done
+	if [ -n "$missing" ]; then
+		log "installing packages new in the manifest:$missing"
+		# shellcheck disable=SC2086
+		xbps-install -Sy $missing || warn "some packages could not be installed:$missing"
+	fi
+fi
+
 # ── The control binaries ───────────────────────────────────────────────────
 # Rebuilding the whole Rust workspace from nothing took minutes on every
 # update. On a running system the build directory is kept under
@@ -268,6 +295,8 @@ rust_unchanged() {
 	git -c safe.directory='*' -C "$REPO" diff --quiet "$prev" HEAD -- \
 		Cargo.toml Cargo.lock desktop rust-toolchain.toml 2>/dev/null
 }
+# 0 when a tool that should have been rebuilt was not
+tools_ok=1
 if [ "$BUILD" -eq 1 ]; then
 	out=$(mktemp -d)
 	if [ "$ROOT" = "" ]; then
@@ -293,6 +322,7 @@ if [ "$BUILD" -eq 1 ]; then
 					[ -f "$target/release/$b" ] && cp -f "$target/release/$b" "$out/$b"
 				done
 			else
+				tools_ok=0
 				warn "the Rust control-tool build failed; those tools are unchanged"
 			fi
 		else
@@ -306,13 +336,15 @@ if [ "$BUILD" -eq 1 ]; then
 				[ -f "$target/release/toren-store" ]; then
 				cp -f "$target/release/toren-store" "$out/toren-store"
 			else
+				tools_ok=0
 				warn "the toren-store build failed; the installed one is unchanged"
 			fi
 		else
 			log "desktop/cmd/toren-store/Cargo.toml is missing; toren-store is unchanged"
 		fi
 	else
-		log "cargo is not installed; control binaries are unchanged"
+		tools_ok=0
+		warn "cargo is not installed; control binaries are unchanged"
 	fi
 	# toren-prowl lives in its own repository (Toren-Linux/Toren-prowl), as in
 	# the ISO build, so a commit here says nothing about it. The helper finds
@@ -365,31 +397,6 @@ if [ "$BUILD" -eq 1 ]; then
 	done
 fi
 
-# ── Packages new in the manifest ────────────────────────────────────────────
-if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null 2>&1; then
-	missing=""
-	# One listing of what is installed, not one xbps-query per package (the
-	# manifest has a few hundred).
-	installed=$(xbps-query -l 2>/dev/null | awk '{ n = $2; sub(/-[^-]*$/, "", n); print n }')
-	for p in $(sed -n 's/^[[:space:]]\{4\}- \([A-Za-z0-9][A-Za-z0-9._+-]*\)[[:space:]]*\(#.*\)\?$/\1/p' "$REPO/system/packages-void.yaml"); do
-		# The ISO brings Brave; a machine installed before that keeps its browser.
-		[ "$p" != brave-browser ] || continue
-		if [ -n "$installed" ]; then
-			printf '%s\n' "$installed" | grep -qxF "$p" && continue
-			# a virtual package or alternative provider: ask xbps itself
-			xbps-query "$p" >/dev/null 2>&1 && continue
-		elif xbps-query "$p" >/dev/null 2>&1; then
-			continue
-		fi
-		missing="$missing $p"
-	done
-	if [ -n "$missing" ]; then
-		log "installing packages new in the manifest:$missing"
-		# shellcheck disable=SC2086
-		xbps-install -Sy $missing || warn "some packages could not be installed:$missing"
-	fi
-fi
-
 # ── Beta system services ─────────────────────────────────────────────────────
 if [ "$ROOT" = "" ]; then
 	mkdir -p /etc/runit/runsvdir/default
@@ -405,8 +412,11 @@ if [ "$ROOT" = "" ]; then
 fi
 
 # ── Which commit this system now runs ───────────────────────────────────────
-# toren update compares it with the branch: nothing new, nothing rebuilt.
-if commit=$(git -c safe.directory='*' -C "$REPO" rev-parse HEAD 2>/dev/null); then
+# toren update compares it with the branch: nothing new, nothing rebuilt. When the
+# tools were not built the old commit stays, so the next update tries again.
+if [ "$ROOT" = "" ] && [ "$tools_ok" -eq 0 ]; then
+	warn "the tools are older than the desktop; run toren update again"
+elif commit=$(git -c safe.directory='*' -C "$REPO" rev-parse HEAD 2>/dev/null); then
 	printf '%s\n' "$commit" >"$ROOT/usr/share/toren/applied-commit"
 	# And where it came from: toren update follows that checkout next time
 	# instead of searching for one.
