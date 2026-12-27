@@ -4,6 +4,10 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+// The tabs are loaded by path; without these their own parts are not found.
+import qs.modules.ii.sidebarRight.calendar
+import qs.modules.ii.sidebarRight.todo
+import qs.modules.ii.sidebarRight.pomodoro
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
