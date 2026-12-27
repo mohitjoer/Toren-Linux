@@ -104,8 +104,47 @@ Singleton {
             }
         }
 
-        processedBody = processedBody.replace(/<img/gi, '\n\n<img');
-        
-        return processedBody
+        return safeMarkup(processedBody).replace(/<img/gi, '\n\n<img')
+    }
+
+    /**
+     * Keeps the few tags a notification may use (b, i, u, br, a, img) and drops
+     * every other one, with all attributes but a web link's address and the path
+     * of a picture on this computer. The text parts load whatever a tag names,
+     * so a picture from the web would tell its sender when and where from the
+     * message was read.
+     * @param { string } body
+     * @returns { string }
+     */
+    function safeMarkup(body) {
+        return String(body ?? "").replace(/<[\/!?a-z][^<>]*>|[<>]/gi, tag => {
+            const m = tag.match(/^<(\/?)\s*([a-z]+)(?=[\s\/>])([^]*)>$/i)
+            if (!m)
+                return tag === "<" ? "&lt;" : tag === ">" ? "&gt;" : ""
+            const name = m[2].toLowerCase()
+            if (["b", "i", "u"].includes(name))
+                return `<${m[1]}${name}>`
+            if (name === "br")
+                return "<br>"
+            const value = attr => {
+                // exec, as Qt's JavaScript has no matchAll
+                const each = /([^\s=\/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))?/g
+                for (let a = each.exec(m[3]); a; a = each.exec(m[3]))
+                    if (a[1].toLowerCase() === attr)
+                        return (a[2] ?? a[3] ?? a[4] ?? "").replace(/[\x00-\x1f]/g, "").trim().replace(/"/g, "&quot;")
+                return ""
+            }
+            if (name === "a") {
+                if (m[1])
+                    return "</a>"
+                const href = value("href")
+                return /^(https?:\/\/|mailto:)/i.test(href) ? `<a href="${href}">` : "<a>"
+            }
+            if (name === "img" && !m[1]) {
+                const src = value("src")
+                return /^(file:\/\/)?\/(?![\/\\])/i.test(src) && !src.includes("&#") ? `<img src="${src}">` : ""
+            }
+            return ""
+        })
     }
 }
