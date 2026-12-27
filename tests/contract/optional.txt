@@ -8,7 +8,6 @@ toren-clamshell       # gated by command -v in session/hyprland/lid.conf
 toren-power           # unbuilt helper, gated by PATH check in cputune.rs and CONTRACT.md
 toren-docker          # gated by Stash.dockerState and stash-cobalt-server.sh
 toren-cursor-track    # gated by command -v in toren-cmd-studiorecord
-snapper                # Btrfs/snapper rollback in import_apply.rs
 steamcmd               # Steam workshop downloads in wallpaper-ui
 checkupdates           # Arch checkupdates fallback in Updates.qml
 kitty                  # terminal emulator fallback in qsbar

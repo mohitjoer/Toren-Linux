@@ -18,11 +18,6 @@ pub mod gpumux;
 pub mod gpupreset;
 pub mod gputune;
 pub mod hwcaps;
-pub mod import;
-pub mod import_apply;
-pub mod import_parse;
-pub mod import_types;
-pub mod import_undo;
 pub mod keybinds;
 pub mod lighting;
 pub mod lightingfx;
@@ -86,7 +81,6 @@ pub fn run(args: &[String]) -> i32 {
         "fastfetch" => finish(fastfetch::run_fastfetch(&args[1..])),
         "profile" => finish(profile::run_profile(&args[1..])),
         "reload-cover" => finish(reloadcover::run_reload_cover(&args[1..])),
-        "import" => finish(import::run_import(&args[1..])),
         "palette-bridge" => finish(palettebridge::run_palette_bridge(&args[1..])),
         "share" => finish(sharestatus::run_share(&args[1..])),
         "clipboard" => finish(clipboard::run_clipboard(&args[1..])),
@@ -161,9 +155,6 @@ fn usage() {
     eprintln!("  toren-hubd env [list|check|set|remove]");
     eprintln!("  toren-hubd look [list|set|remove|mode|wallpapers]");
     eprintln!("  toren-hubd updates [status|check|channel|snapshots]");
-    eprintln!("  toren-hubd import scan <path|url>");
-    eprintln!("  toren-hubd import apply <decisions.json|->");
-    eprintln!("  toren-hubd import undo [<ts>]");
 }
 
 #[cfg(test)]
@@ -172,7 +163,7 @@ mod tests {
 
     #[test]
     fn phase2_commands_are_wired() {
-        for cmd in ["lighting", "rice", "fastfetch", "import"] {
+        for cmd in ["lighting", "rice", "fastfetch"] {
             let code = run(&[cmd.into(), "bogus-subcommand".into()]);
             assert_eq!(code, 1, "{cmd} should reject bogus subcommand");
         }

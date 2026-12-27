@@ -477,36 +477,6 @@ pub fn fresh_caps() -> Result<toren_hubd_wm::Caps> {
     Ok(Client::open_named(&d.name).caps()?)
 }
 
-#[derive(Clone, Debug)]
-#[allow(dead_code)]
-pub struct PendingWrite {
-    pub path: PathBuf,
-    pub content: Vec<u8>,
-}
-
-#[allow(dead_code)]
-pub fn generated_config_writes() -> Vec<PendingWrite> {
-    let Ok(caps) = fresh_caps() else {
-        return Vec::new();
-    };
-    let base = crate::util::config_home();
-    let mut out = Vec::new();
-    for rel in caps.generated_files {
-        let path = base.join(rel);
-        let data = fs::read(&path).unwrap_or_default();
-        out.push(PendingWrite {
-            path,
-            content: data,
-        });
-    }
-    out
-}
-
-#[allow(dead_code)]
-pub fn clear_generated_config() {
-    toren_hubd_wm::clear_generated();
-}
-
 // silence unused import if Mutex isn't needed
 #[allow(dead_code)]
 fn _mutex_marker() -> Mutex<()> {
