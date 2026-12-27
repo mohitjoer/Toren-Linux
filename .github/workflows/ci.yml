@@ -254,6 +254,11 @@ jobs:
         shell: sh
         run: sh tests/contract/load.sh shell/tweaks.qml
 
+      # Plugins import qs.PluginKit; the desktop itself does not.
+      - name: The plugin kit loads
+        shell: sh
+        run: sh tests/contract/kit.sh
+
   # ==========================================================================
   # PART 6: Release scripts syntax check
   # ==========================================================================

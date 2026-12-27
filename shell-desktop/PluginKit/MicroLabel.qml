@@ -1,6 +1,5 @@
 import QtQuick
 import "Singletons"
-import qs.Ui.Singletons
 
 // section eyebrow, dossier idiom: vermilion reg dot then a mono uppercase
 // letterspaced label. scales with `s`.
@@ -22,7 +21,7 @@ Row {
 
     Text {
         anchors.verticalCenter: parent.verticalCenter
-        text: I18n.tr(ml.label)
+        text: ml.label
         color: Theme.faint
         font.family: Theme.mono
         font.pixelSize: 10 * ml.s
