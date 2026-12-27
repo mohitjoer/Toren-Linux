@@ -35,8 +35,8 @@ root; the rest, except list, need root (sudo).
 
 const PICTURES: &str = "/var/lib/AccountsService/icons";
 /// What the desktop needs: the seat, graphics, sound, disks and the network.
-/// `input` (reading every keyboard) and `docker` (root by another name) are the
-/// administrator's.
+/// Nobody is put in `input` (any program of theirs could read every key typed)
+/// or `docker` (root without a password; `toren enable docker` adds it).
 const GROUPS: &[&str] = &[
     "_seatd",
     "video",
@@ -46,7 +46,9 @@ const GROUPS: &[&str] = &[
     "bluetooth",
     "toren-hw",
 ];
-const ADMIN_GROUPS: &[&str] = &["wheel", "input", "docker"];
+const ADMIN_GROUPS: &[&str] = &["wheel"];
+/// Taken away with the administrator's rights, whoever gave them.
+const POWERFUL_GROUPS: &[&str] = &["wheel", "input", "docker"];
 const PICTURE_SIDE: u32 = 512;
 
 fn valid_name(name: &str) -> Result<(), String> {
@@ -315,7 +317,7 @@ fn set_admin(name: &str, on: bool) -> Result<String, String> {
             "{name} is the only administrator; make someone else one first"
         ));
     }
-    for g in ADMIN_GROUPS {
+    for g in POWERFUL_GROUPS {
         if members(&have, g).iter().any(|m| m == name) {
             run("gpasswd", &["-d", name, g], None)?;
         }

@@ -276,4 +276,32 @@ printf 'wheel:x:10:anon,anon2\naudio:x:12:anon\nanon:x:1000:\n' >"$again/etc/gro
 }
 rm -rf "$again"
 
+# Nobody is put in a group that reads every key typed or is root by another name
+if grep -nE '(-G|-aG) [^ ]*(input|docker)' "$INSTALLER" "$(dirname "$INSTALLER")/build-iso-void.sh"; then
+	echo "toren-installer_test: an account is put in the input or docker group" >&2
+	exit 1
+fi
+
+# Accounts leave both groups on an update; docker stays where its service is on
+MIGRATION=$(dirname "$INSTALLER")/../migrations/system/1798379600.sh
+groups=$(mktemp -d)
+mkdir -p "$groups/bin" "$groups/etc/runit/runsvdir/default"
+printf '#!/bin/sh\necho "$*" >>"%s/calls"\n' "$groups" >"$groups/bin/gpasswd"
+chmod +x "$groups/bin/gpasswd"
+printf 'root:x:0:0::/root:/bin/sh\n_svc:x:300:300::/:/bin/false\nana:x:1000:1000::/home/ana:/bin/zsh\nben:x:1001:1001::/home/ben:/bin/zsh\n' >"$groups/etc/passwd"
+printf 'wheel:x:10:ana\ninput:x:24:_svc,ana,ben\ndocker:x:999:ana\n' >"$groups/etc/group"
+left() {
+	: >"$groups/calls"
+	ROOT=$groups PATH="$groups/bin:$PATH" sh "$MIGRATION" >/dev/null
+	sed "s|-Q $groups -d ||" "$groups/calls" | tr '\n' ' '
+}
+all=$(left)
+ln -s /etc/sv/docker "$groups/etc/runit/runsvdir/default/docker"
+kept=$(left)
+rm -rf "$groups"
+[ "$all" = "ana input ben input ana docker " ] && [ "$kept" = "ana input ben input " ] || {
+	echo "toren-installer_test: wrong groups were left: '$all' and '$kept'" >&2
+	exit 1
+}
+
 echo "toren-installer_test: ok"

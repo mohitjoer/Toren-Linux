@@ -508,6 +508,8 @@ reinstall_accounts() {
 		hash=$(awk -F: -v u="$who" '$1 == u { print $2; exit }' "$RS_DIR/shadow")
 		[ -z "$hash" ] || chroot "$TARGET_DIR" usermod -p "$hash" "$who"
 		for g in $(awk -F: -v u="$who" '{ n = split($4, m, ","); for (i = 1; i <= n; i++) if (m[i] == u) print $1 }' "$RS_DIR/group"); do
+			# earlier versions put everybody in these (see migrations/system)
+			case "$g" in input | docker) continue ;; esac
 			! chroot "$TARGET_DIR" getent group "$g" >/dev/null 2>&1 || chroot "$TARGET_DIR" usermod -aG "$g" "$who"
 		done
 	done <"$RS_DIR/people"
@@ -1932,9 +1934,9 @@ done
 
 # User account creation on target
 if ! chroot "$TARGET_DIR" id -u "$USERNAME_INPUT" >/dev/null 2>&1; then
-	chroot "$TARGET_DIR" useradd -m -s /bin/zsh -G wheel,_seatd,video,audio,input,storage,network,toren-hw,docker "$USERNAME_INPUT"
+	chroot "$TARGET_DIR" useradd -m -s /bin/zsh -G wheel,_seatd,video,audio,storage,network,toren-hw "$USERNAME_INPUT"
 else
-	chroot "$TARGET_DIR" usermod -aG wheel,_seatd,video,audio,input,storage,network,toren-hw,docker "$USERNAME_INPUT"
+	chroot "$TARGET_DIR" usermod -aG wheel,_seatd,video,audio,storage,network,toren-hw "$USERNAME_INPUT"
 fi
 if chroot "$TARGET_DIR" getent group bluetooth >/dev/null 2>&1; then
 	chroot "$TARGET_DIR" usermod -aG bluetooth "$USERNAME_INPUT" || true

@@ -1146,10 +1146,10 @@ if [ -f "$MKLIVE_DIR/lib.sh" ]; then
 	sed -i "s|https://repo-default.voidlinux.org/current|$MIRROR|g" "$MKLIVE_DIR/lib.sh"
 fi
 
-# Patch dracut vmklive module to use toren-os hostname, toren user, and include _seatd/input/toren-hw groups
+# Patch dracut vmklive module to use toren-os hostname, toren user, and include _seatd/toren-hw groups
 if [ -f "$MKLIVE_DIR/dracut/vmklive/adduser.sh" ]; then
 	sed -i 's/echo void-live >/echo toren-linux >/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
-	sed -i 's/-G audio,video,wheel/-G audio,video,wheel,_seatd,input,tty,storage,network,toren-hw/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
+	sed -i 's/-G audio,video,wheel/-G audio,video,wheel,_seatd,tty,storage,network,toren-hw/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
 	sed -i 's/USERNAME=anon/USERNAME=toren/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
 	sed -i 's/voidlinux/toren/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
 	sed -i 's/99-void-live/99-toren-live/g' "$MKLIVE_DIR/dracut/vmklive/adduser.sh"
@@ -1285,7 +1285,7 @@ chroot "$ROOTFS" getent group toren-hw >/dev/null 2>&1 || chroot "$ROOTFS" group
 chroot "$ROOTFS" getent group docker >/dev/null 2>&1 || chroot "$ROOTFS" groupadd -r docker || true
 for user in anon toren; do
 	if chroot "$ROOTFS" id "$user" >/dev/null 2>&1; then
-		chroot "$ROOTFS" usermod -aG _seatd,video,audio,input,wheel,storage,network,toren-hw,docker "$user" || true
+		chroot "$ROOTFS" usermod -aG _seatd,video,audio,wheel,storage,network,toren-hw "$user" || true
 		if chroot "$ROOTFS" getent group bluetooth >/dev/null 2>&1; then
 			chroot "$ROOTFS" usermod -aG bluetooth "$user" || true
 		fi
@@ -1294,9 +1294,9 @@ done
 
 # Ensure user toren exists with zsh login shell and configure autologin
 if ! chroot "$ROOTFS" id toren >/dev/null 2>&1; then
-	chroot "$ROOTFS" useradd -m -s /bin/zsh -U -G _seatd,video,audio,input,wheel,storage,network,toren-hw,docker toren || true
+	chroot "$ROOTFS" useradd -m -s /bin/zsh -U -G _seatd,video,audio,wheel,storage,network,toren-hw toren || true
 else
-	chroot "$ROOTFS" usermod -aG toren-hw,docker -s /bin/zsh toren || true
+	chroot "$ROOTFS" usermod -aG toren-hw -s /bin/zsh toren || true
 fi
 if chroot "$ROOTFS" getent group bluetooth >/dev/null 2>&1; then
 	chroot "$ROOTFS" usermod -aG bluetooth toren || true
