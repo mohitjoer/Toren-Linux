@@ -18,14 +18,6 @@ DialogListItem {
     onClicked: expanded = !expanded
     altAction: () => expanded = !expanded
     
-    component ActionButton: DialogButton {
-        colBackground: enabled ? Appearance.colors.colPrimary : Appearance.colors.colLayer2
-        colBackgroundHover: Appearance.colors.colPrimaryHover
-        colRipple: Appearance.colors.colPrimaryActive
-        colEnabled: Appearance.colors.colOnPrimary
-        colDisabled: Appearance.colors.colSubtext
-    }
-
     contentItem: ColumnLayout {
         anchors {
             fill: parent
@@ -99,17 +91,11 @@ DialogListItem {
             Item {
                 Layout.fillWidth: true
             }
-            ActionButton {
+            DialogButton {
                 readonly property bool p: root.device?.paired ?? false
                 enabled: !root.busy
                 opacity: enabled ? 1 : 0.6
-                colBackground: !enabled
-                    ? Appearance.colors.colLayer2
-                    : (p ? Appearance.colors.colError : Appearance.colors.colLayer2)
-                colBackgroundHover: p ? Appearance.colors.colErrorHover : Appearance.colors.colLayer2Hover
-                colRipple: p ? Appearance.colors.colErrorActive : Appearance.colors.colLayer2Active
-                colEnabled: p ? Appearance.colors.colOnError : Appearance.colors.colOnLayer2
-                colDisabled: Appearance.colors.colSubtext
+                colEnabled: p ? Appearance.colors.colError : Appearance.colors.colPrimary
 
                 buttonText: p ? Translation.tr("Forget") : Translation.tr("Always connect")
                 onClicked: {
@@ -120,9 +106,9 @@ DialogListItem {
                     }
                 }
             }
-            ActionButton {
+            DialogButton {
                 enabled: !root.busy
-                opacity: enabled ? 1 : 0.5
+                opacity: enabled ? 1 : 0.6
                 buttonText: root.disconnecting
                     ? Translation.tr("Disconnecting...")
                     : root.connecting
