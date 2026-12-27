@@ -397,7 +397,7 @@ fn generated_settings_are_valid_hyprlang() {
     let file = sb.dir.join("settings.conf");
     fs::write(&file, &got).unwrap();
     for want in [
-        "gaps_in = 7",
+        "gaps_in = 5",
         "tap-to-click",
         "env = FOO,a##b",
         "windowrule {",
@@ -708,15 +708,21 @@ fn defaults_match_the_shipped_decoration() {
     for (section, key, ours) in [
         (general, "gaps_in", a.gaps_in as f64),
         (general, "gaps_out", a.gaps_out as f64),
+        (general, "gaps_workspaces", a.gaps_workspaces as f64),
         (general, "border_size", a.border_size as f64),
         (deco, "rounding_power", a.rounding_power),
         (deco, "active_opacity", a.active_opacity),
         (deco, "inactive_opacity", a.inactive_opacity),
+        (deco, "dim_strength", a.dim_strength),
+        (deco, "dim_special", a.dim_special),
         (shadow, "range", a.shadow_range as f64),
         (shadow, "render_power", a.shadow_power as f64),
         (blur, "size", a.blur_size as f64),
         (blur, "passes", a.blur_passes as f64),
+        (blur, "brightness", a.blur_brightness),
+        (blur, "contrast", a.blur_contrast),
         (blur, "vibrancy", a.blur_vibrancy),
+        (blur, "vibrancy_darkness", a.blur_vibrancy_darkness),
         (blur, "noise", a.blur_noise),
         ("    dwindle", "force_split", crate::settings::dwindle_force_split(&d.dwindle.force_split) as f64),
         ("    master", "mfact", d.master.mfact),
@@ -725,10 +731,27 @@ fn defaults_match_the_shipped_decoration() {
     }
     assert_eq!(value(deco, "rounding"), format!("TOREN_ROUNDED() and {} or 0", a.rounding));
     assert_eq!(value(general, "layout"), a.layout);
+    assert_eq!(value(deco, "dim_inactive"), a.dim_inactive.to_string());
+    assert_eq!(value(blur, "xray"), a.blur_xray.to_string());
+    // The desktop's own rules load later: a value there would win over this one.
+    let rules = include_str!("../../../../shell-desktop/toren/hyprland.lua");
+    assert!(!rules.contains("hl.config("), "window settings belong in decoration.lua");
     assert_eq!(value("    dwindle", "preserve_split"), d.dwindle.preserve_split.to_string());
     assert_eq!(value("    dwindle", "smart_split"), d.dwindle.smart_split.to_string());
     assert_eq!(value("    master", "new_status"), d.master.new_status);
     assert_eq!(value("    master", "new_on_top"), d.master.new_on_top.to_string());
+}
+
+#[test]
+fn a_version_2_store_loses_the_defaults_that_never_applied() {
+    let mut old = serde_json::json!({
+        "defaults": 2,
+        "desktop": { "appearance": { "gapsIn": 6, "gapsOut": 30, "borderSize": 1, "blurSize": 8, "shadowRange": 20 } }
+    });
+    let map = old.as_object_mut().unwrap();
+    crate::store::upgrade_store(map);
+    assert_eq!(map["desktop"]["appearance"], serde_json::json!({ "gapsOut": 30, "shadowRange": 20 }));
+    assert_eq!(map["defaults"], crate::store::STORE_DEFAULTS);
 }
 
 #[test]

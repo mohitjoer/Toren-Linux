@@ -1,4 +1,3 @@
-mod hypr;
 mod quote;
 
 use serde::de::DeserializeOwned;
@@ -281,24 +280,8 @@ impl UserDaemon {
             ],
         );
 
-        // Apply dynamic Hyprland settings inside a Wayland session.
-        if !env_value("WAYLAND_DISPLAY").is_empty() {
-            run_quiet(
-                "hyprctl",
-                &["eval", &hypr::keyword_to_lua("general:gaps_in", &config.gaps_in.to_string())],
-            );
-            run_quiet(
-                "hyprctl",
-                &["eval", &hypr::keyword_to_lua("general:gaps_out", &config.gaps_out.to_string())],
-            );
-            run_quiet(
-                "hyprctl",
-                &[
-                    "eval",
-                    &hypr::keyword_to_lua("decoration:rounding", &config.border_radius.to_string()),
-                ],
-            );
-        }
+        // Gaps and corners are not sent to Hyprland from here: decoration.lua and
+        // Settings own them, and this would undo the user's choice on every change.
 
         // Forward power mode asynchronously, as the Go daemon does.
         let socket_path = self.sys_socket_path.clone();

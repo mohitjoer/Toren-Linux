@@ -75,9 +75,10 @@ Toren's is `/usr/share/toren/hyprland/hyprland.lua`, which then loads, from
 `layouts.lua` (`toren layout`), `rebinds.lua`, `toren.lua`, `user.lua` and
 `vm-perf.lua`, in that order; the last one wins. Put the user's own changes in
 `user.lua` (Lua, e.g. `hl.config({ general = { gaps_out = 8 } })`). The
-desktop's look (blur, animations, layer rules) is
-`/usr/share/toren/shell-desktop/toren/hyprland.lua`, loaded through `shell.lua`
-while desktop is the shell. Apply with `hyprctl reload` or `toren refresh`. The
+look (gaps, borders, blur, shadows) starts from
+`/usr/share/toren/hyprland/decoration.lua`; the desktop's animations and layer
+rules are `/usr/share/toren/shell-desktop/toren/hyprland.lua`, loaded through
+`shell.lua` while desktop is the shell. Apply with `hyprctl reload` or `toren refresh`. The
 `.conf` files are only for a Hyprland older than 0.57. Commands to a running
 Hyprland are Lua too (rule 6 in [`SKILL.md`](SKILL.md)).
 

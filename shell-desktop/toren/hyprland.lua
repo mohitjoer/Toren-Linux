@@ -1,53 +1,6 @@
--- The desktop's look, for Hyprland 0.57. A Toren file, not vendored.
-
-hl.config({
-    general = {
-        gaps_in = 4,
-        gaps_out = 5,
-        gaps_workspaces = 50,
-        border_size = 2,
-        col = {
-            active_border = "rgba(0DB7D455)",
-            inactive_border = "rgba(31313600)",
-        },
-    },
-    decoration = {
-        -- decoration.lua defines this from Toren Tweaks -> Style -> Rounded corners
-        rounding = TOREN_ROUNDED and TOREN_ROUNDED() and 12 or 0,
-        active_opacity = 1.0,
-        inactive_opacity = 1.0,
-        dim_inactive = true,
-        dim_strength = 0.05,
-        dim_special = 0.2,
-        blur = {
-            enabled = true,
-            xray = true,
-            special = false,
-            new_optimizations = true,
-            size = 10,
-            passes = 3,
-            brightness = 1,
-            noise = 0.05,
-            contrast = 0.89,
-            vibrancy = 0.5,
-            vibrancy_darkness = 0.5,
-            popups = false,
-            popups_ignorealpha = 0.6,
-            input_methods = true,
-            input_methods_ignorealpha = 0.8,
-        },
-        shadow = {
-            enabled = true,
-            range = 20,
-            offset = "0 2",
-            render_power = 4,
-            color = "rgba(00000020)",
-        },
-    },
-    animations = {
-        enabled = true,
-    },
-})
+-- The desktop's motion and panel rules, for Hyprland 0.57. A Toren file, not
+-- vendored. Gaps, borders, blur and shadows are in session/hyprland/decoration.lua
+-- and only there: this file loads after it and would win on every reload.
 
 hl.curve("expressiveFastSpatial", { type = "bezier", points = { {0.42, 1.67}, {0.21, 0.90} } })
 hl.curve("expressiveSlowSpatial", { type = "bezier", points = { {0.39, 1.29}, {0.35, 0.98} } })

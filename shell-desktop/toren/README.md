@@ -32,8 +32,8 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 - `toren/TorenBridge.qml`: the keybinding calls above.
 - `toren/HyprDispatch.qml`: turns the desktop's compositor commands into Hyprland 0.57's Lua
   dispatchers.
-- `toren/hyprland.lua` (and `hyprland.conf` for an older Hyprland): the desktop's look in the
-  compositor (blur, animations, layer rules), loaded through
+- `toren/hyprland.lua` (and `hyprland.conf` for an older Hyprland): the desktop's animations
+  and layer rules in the compositor, loaded through
   `~/.config/toren/hyprland/shell.lua` while this is the desktop.
 - `toren/themes.json`: the named looks `toren theme set` offers.
 - `toren/first-run.sh`: the first login's setup.

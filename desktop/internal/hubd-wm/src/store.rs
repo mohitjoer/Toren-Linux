@@ -437,24 +437,24 @@ impl Overrides {
 pub fn default_overrides() -> Overrides {
     Overrides {
         appearance: Appearance {
-            gaps_in: 6,
-            gaps_out: 12,
-            border_size: 1,
+            gaps_in: 4,
+            gaps_out: 5,
+            border_size: 2,
             rounding: 12,
             rounding_power: 2.0,
-            active_opacity: 0.98,
-            inactive_opacity: 0.92,
-            dim_inactive: false,
-            dim_strength: 0.5,
+            active_opacity: 1.0,
+            inactive_opacity: 1.0,
+            dim_inactive: true,
+            dim_strength: 0.05,
             blur_enabled: true,
-            blur_size: 8,
+            blur_size: 10,
             blur_passes: 3,
-            blur_xray: false,
-            blur_vibrancy: 0.22,
-            blur_noise: 0.015,
+            blur_xray: true,
+            blur_vibrancy: 0.5,
+            blur_noise: 0.05,
             shadow_enabled: true,
-            shadow_range: 28,
-            shadow_power: 3,
+            shadow_range: 20,
+            shadow_power: 4,
             glow_enabled: false,
             glow_range: 10,
             glow_color: "#ffffff".into(),
@@ -474,13 +474,13 @@ pub fn default_overrides() -> Overrides {
             dim_around: 0.4,
             dim_modal: true,
             border_part_of_window: true,
-            blur_contrast: 0.8916,
+            blur_contrast: 0.89,
             blur_brightness: 1.0,
             blur_special: false,
             blur_popups: false,
             blur_ignore_opacity: true,
             blur_new_optimizations: true,
-            blur_vibrancy_darkness: 0.0,
+            blur_vibrancy_darkness: 0.5,
             shadow_sharp: false,
             shadow_scale: 1.0,
             shadow_color: "#000000".into(),
@@ -488,7 +488,7 @@ pub fn default_overrides() -> Overrides {
             hover_icon_on_border: true,
             no_focus_fallback: false,
             resize_corner: 0,
-            gaps_workspaces: 0,
+            gaps_workspaces: 50,
         },
         dwindle: Dwindle {
             preserve_split: true,
@@ -645,16 +645,25 @@ fn merge_value(base: &mut Value, over: &Value) {
     }
 }
 
-pub const STORE_DEFAULTS: u64 = 2;
+pub const STORE_DEFAULTS: u64 = 3;
 
-/// Settings saves every value, and up to version 1 its defaults were not the ones
+/// Settings saves every value, and up to version 2 its defaults were not the ones
 /// the desktop ships. A stored value equal to such a default was never written to
 /// Hyprland, so drop it: what the user sees stays, and Settings now shows it.
 pub fn upgrade_store(store: &mut Map<String, Value>) {
-    if store.get("defaults").and_then(Value::as_u64).unwrap_or(0) >= STORE_DEFAULTS {
+    let saved_against = store.get("defaults").and_then(Value::as_u64).unwrap_or(0);
+    if saved_against >= STORE_DEFAULTS {
         return;
     }
-    let old = serde_json::json!({
+    let version_2 = serde_json::json!({
+        "/desktop/appearance": {
+            "gapsIn": 6, "gapsOut": 12, "gapsWorkspaces": 0, "borderSize": 1,
+            "activeOpacity": 0.98, "inactiveOpacity": 0.92, "dimInactive": false, "dimStrength": 0.5,
+            "blurSize": 8, "blurXray": false, "blurVibrancy": 0.22, "blurVibrancyDarkness": 0,
+            "blurNoise": 0.015, "blurContrast": 0.8916, "shadowRange": 28, "shadowPower": 3
+        }
+    });
+    let version_1 = serde_json::json!({
         "/desktop/appearance": {
             "gapsIn": 12, "gapsOut": 18, "borderSize": 2, "rounding": 0, "roundingPower": 4,
             "activeOpacity": 1, "inactiveOpacity": 0.94, "blurSize": 4, "blurPasses": 1,
@@ -663,6 +672,7 @@ pub fn upgrade_store(store: &mut Map<String, Value>) {
         "/wm/hyprland/dwindle": { "preserveSplit": false, "forceSplit": "follow" },
         "/wm/hyprland/master": { "newStatus": "slave", "newOnTop": false }
     });
+    let old = if saved_against == 2 { version_2 } else { version_1 };
     let mut root = Value::Object(std::mem::take(store));
     for (path, fields) in old.as_object().into_iter().flatten() {
         let Some(section) = root.pointer_mut(path).and_then(Value::as_object_mut) else {
