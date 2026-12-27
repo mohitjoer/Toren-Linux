@@ -87,8 +87,8 @@ PanelWindow {
     }
     function copyShot() { Quickshell.execDetached(["toren-shell", "clip-copy", "image/png", entry.path]); }
     function copyLink() {
-        Quickshell.execDetached(["sh", "-c", "printf %s \"$1\" > \"$2\"; toren-shell clip-copy text/plain \"$2\"",
-            "sh", entry.path, "/tmp/toren-pin-path.txt"]);
+        Quickshell.execDetached(["sh", "-c", "f=${XDG_RUNTIME_DIR:?}/toren-pin-path.txt; printf %s \"$1\" > \"$f\"; toren-shell clip-copy text/plain \"$f\"",
+            "sh", entry.path]);
     }
     function closeSelf() { pin.closed(entry.path); }
 
