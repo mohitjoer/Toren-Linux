@@ -11,7 +11,7 @@ anyone gets to log in. Report accordingly.
 **Do not open a public issue, and do not open a pull request.** A public report gives an
 attacker a development timeline.
 
-Send it to **security@torenos.dev** — `conduct@torenos.dev` if the issue is about a person rather
+Send it to **security@torenlinux.dev** — `conduct@torenlinux.dev` if the issue is about a person rather
 than a machine.
 
 Include:

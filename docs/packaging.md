@@ -36,7 +36,7 @@ The build workflow is driven by `packaging/xbps/build-repo.sh`.
    - `pkgver`: `toren-0.1.<commits>_1` (`0.1.` plus the number of commits on the branch, revision `1`). `TOREN_PKG_VERSION` overrides the `0.1.<commits>` part.
    - `maintainer`: `mohitjoer <mohitjoe.r@gmail.com>`
    - `license`: `GPL-3.0-only`
-   - `homepage`: `https://github.com/mohitjoer/Toren-Linux`
+   - `homepage`: `https://torenlinux.dev`
    - `short_desc`: `Toren Linux: the desktop, its tools, and its system configuration`
    - depends: `hyprland>=0.57`, `hyprland-guiutils>=0`, `quickshell>=0`, `seatd>=0`, `turnstile>=0`
 4. **Package Creation**:

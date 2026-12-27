@@ -749,20 +749,20 @@ fn xbps_channel_cases() {
     let cases = [
         (
             "channel key",
-            "channel=stable\nrepository=https://repo.torenos.dev/current\n",
+            "channel=stable\nrepository=https://repo.torenlinux.dev/current\n",
             "stable",
             "",
         ),
         (
             "repository key",
-            "repository=https://repo.torenos.dev/current\n",
-            "https://repo.torenos.dev/current",
+            "repository=https://repo.torenlinux.dev/current\n",
+            "https://repo.torenlinux.dev/current",
             "",
         ),
         (
             "comment and spacing",
-            "# Toren OS\n  repository = https://repo.torenos.dev/testing  \n",
-            "https://repo.torenos.dev/testing",
+            "# Toren OS\n  repository = https://repo.torenlinux.dev/testing  \n",
+            "https://repo.torenlinux.dev/testing",
             "",
         ),
         ("empty file", "# Only comments\n\n", "", "names no channel or repository"),

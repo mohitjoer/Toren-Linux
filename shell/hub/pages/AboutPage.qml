@@ -195,6 +195,19 @@ Item {
                 SettingRow {
                     anchors.left: parent.left; anchors.right: parent.right
                     divider: false
+                    label: I18n.tr("Website")
+                    value: "Toren Linux"
+                    desc: "torenlinux.dev"
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.openUrlExternally("https://torenlinux.dev")
+                    }
+                }
+
+                SettingRow {
+                    anchors.left: parent.left; anchors.right: parent.right
+                    divider: true
                     label: I18n.tr("Source Code")
                     value: "GitHub"
                     desc: "github.com/mohitjoer/Toren-Linux"

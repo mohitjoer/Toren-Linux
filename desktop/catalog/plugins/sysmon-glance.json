@@ -4,7 +4,7 @@
   "category": "plugins",
   "summary": "Compact CPU, memory, and thermal telemetry HUD for the bar and desktop",
   "description": "Native status monitoring plugin that connects with toren-sysmon to display real-time processor load, RAM allocation, GPU telemetry, and thermal gauges.",
-  "author": "Toren Linux Core Team <core@torenlinux.org>",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
   "version": "1.0.0",
   "license": "GPL-3.0",
   "kind": "bar",

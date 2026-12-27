@@ -105,7 +105,7 @@ say "packaging Brave $version"
 	cd "$repo"
 	xbps-create -q -A x86_64 -n "$PKGVER" \
 		-s "Brave: a web browser that blocks ads and trackers" \
-		-m "Toren Linux <dev@torenos.dev>" \
+		-m "Toren Linux <dev@torenlinux.dev>" \
 		-l "MPL-2.0" \
 		-H "https://brave.com" \
 		-D "alsa-lib>=0 at-spi2-core>=0 at-spi2-atk>=0 atk>=0 cairo>=0 ca-certificates>=0 dbus-libs>=0 eudev-libudev>=0 expat>=0 glib>=0 gtk+3>=0 hicolor-icon-theme>=0 liberation-fonts-ttf>=0 libcups>=0 libgbm>=0 libgcc>=0 libX11>=0 libxcb>=0 libXcomposite>=0 libXdamage>=0 libXext>=0 libXfixes>=0 libxkbcommon>=0 libXrandr>=0 nspr>=0 nss>=0 pango>=0 vulkan-loader>=0 xdg-utils>=0" \

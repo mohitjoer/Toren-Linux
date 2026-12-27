@@ -47,8 +47,8 @@ MD047: false
 MD051: false
 
 # Bare URLs.
-# The house style for a contact address is the plain address: `conduct@torenos.dev`
-# in CODE_OF_CONDUCT.md, `security@torenos.dev` in SECURITY.md. Wrapping them in
+# The house style for a contact address is the plain address: `conduct@torenlinux.dev`
+# in CODE_OF_CONDUCT.md, `security@torenlinux.dev` in SECURITY.md. Wrapping them in
 # angle brackets would be noise for a reader who is looking for the address.
 MD034: false
 

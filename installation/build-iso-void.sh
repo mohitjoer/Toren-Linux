@@ -161,7 +161,7 @@ ID=toren
 ID_LIKE="void linux"
 VERSION_ID="0.3.0"
 VERSION_CODENAME=beta
-HOME_URL="https://github.com/mohitjoer/Toren-Linux"
+HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 EOF
@@ -1492,7 +1492,7 @@ ID=toren
 ID_LIKE="void linux"
 VERSION_ID="0.3.0"
 VERSION_CODENAME=beta
-HOME_URL="https://github.com/mohitjoer/Toren-Linux"
+HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 OSREL

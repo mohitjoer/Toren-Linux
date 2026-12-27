@@ -1867,7 +1867,7 @@ ID=toren
 ID_LIKE="void linux"
 VERSION_ID="0.3.0"
 VERSION_CODENAME=beta
-HOME_URL="https://github.com/mohitjoer/Toren-Linux"
+HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 EOF
@@ -2128,7 +2128,7 @@ fi
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
        #                    #         Toren Linux 0.3.0 Beta
-     %##                    ##%       https://torenos.dev
+     %##                    ##%       https://torenlinux.dev
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
 %###########% %%%%%%%%  ###########%
@@ -2153,7 +2153,7 @@ cat >"$TARGET_DIR/etc/issue" <<'ISSUE'
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
-%###########% %%%%%%%%  ###########%  https://torenos.dev
+%###########% %%%%%%%%  ###########%  https://torenlinux.dev
  %###########          ###########%
      ########  @@@@@@  ########
    %% ########%      %######## %%%
