@@ -229,17 +229,6 @@ Scope {
 
                 Loader {
                     Layout.alignment: Qt.AlignHCenter
-                    active: SessionWarnings.downloadRunning
-                    visible: active
-                    sourceComponent: DescriptionLabel {
-                        text: Translation.tr("There might be a download in progress. Check your Downloads folder.")
-                        textColor: Appearance.m3colors.m3onErrorContainer
-                        color: Appearance.m3colors.m3errorContainer
-                    }
-                }
-
-                Loader {
-                    Layout.alignment: Qt.AlignHCenter
                     active: SessionWarnings.packageManagerRunning
                     visible: active
                     sourceComponent: DescriptionLabel {

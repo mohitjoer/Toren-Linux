@@ -10,15 +10,11 @@ Singleton {
     id: root
 
     property bool packageManagerRunning: false
-    property bool downloadRunning: false
 
     function refresh() {
         packageManagerRunning = false;
-        downloadRunning = false;
         detectPackageManagerProc.running = false;
         detectPackageManagerProc.running = true;
-        detectDownloadProc.running = false;
-        detectDownloadProc.running = true;
     }
 
     Process {
@@ -26,14 +22,6 @@ Singleton {
         command: ["bash", "-c", "pidof xbps-install xbps-remove yay paru dnf zypper apt apx snap apk yum epsi pikman || ls /var/lib/pacman/db.lck"]
         onExited: (exitCode, exitStatus) => {
             root.packageManagerRunning = (exitCode === 0);
-        }
-    }
-
-    Process {
-        id: detectDownloadProc
-        command: ["bash", "-c", "pidof curl wget aria2c yt-dlp || ls ~/Downloads | grep -E '\.crdownload$|\.part$'"]
-        onExited: (exitCode, exitStatus) => {
-            root.downloadRunning = (exitCode === 0);
         }
     }
 }
