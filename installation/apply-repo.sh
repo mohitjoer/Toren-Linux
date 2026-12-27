@@ -96,6 +96,9 @@ done
 put_mirror desktop/catalog /usr/share/toren/store/catalog
 # `toren update` keeps a Brave the ISO installed current with it.
 put packaging/xbps/build-brave.sh /usr/share/toren/packaging
+# It also updates Toren's own apps when there is no new Toren.
+put packaging/xbps/build-app.sh /usr/share/toren/packaging
+put packaging/xbps/update-apps.sh /usr/share/toren/packaging
 put system/runit/user-services /usr/share/toren/runit/services
 put system/hardware/models /usr/share/toren/hardware/models
 put system/hardware/components /usr/share/toren/hardware/components
@@ -354,34 +357,15 @@ if [ "$BUILD" -eq 1 ]; then
 		sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
 			warn "toren-prowl did not build; the installed one is unchanged"
 	fi
-	# Toren Files, Viewer, Connect and Assistant are published as ready-made binaries, so
-	# they need no cargo. A running system records the commit it installed, so
-	# an update downloads one only when it changed.
-	[ "$ROOT" != "" ] || mkdir -p /var/cache/toren
-	for app in yazi viewer connect assistant; do
-		stamp=""
-		if [ "$ROOT" = "" ]; then
-			stamp=/var/cache/toren/toren-$app.commit
-			rm -f "$stamp.new"
-			if [ ! -x "/usr/bin/toren-$app" ] || [ "${TOREN_FORCE_BUILD:-0}" = 1 ]; then
-				rm -f "$stamp"
-			fi
-		fi
-		TOREN_APP_STAMP=$stamp TOREN_APP_APK=$ROOT/usr/share/toren-connect/toren-connect.apk \
-			sh "$REPO/packaging/xbps/build-app.sh" "$app" "$out" ||
-			warn "toren-$app could not be downloaded or built; the installed one is unchanged"
-	done
+	# Toren Files, Viewer, Connect and Assistant are published as ready-made
+	# binaries, so they need no cargo.
+	sh "$REPO/packaging/xbps/update-apps.sh" "$ROOT" ||
+		warn "not every Toren app could be updated; the installed ones are unchanged"
 	if [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
 		for b in "$out"/*; do
 			# Replace by rename: a running daemon keeps its old binary until it restarts.
 			install -m 0755 "$b" "$ROOT/usr/bin/.$(basename "$b").new"
 			mv -f "$ROOT/usr/bin/.$(basename "$b").new" "$ROOT/usr/bin/$(basename "$b")"
-		done
-		for app in yazi viewer connect assistant; do
-			stamp=/var/cache/toren/toren-$app.commit
-			if [ "$ROOT" = "" ] && [ -f "$stamp.new" ]; then
-				mv -f "$stamp.new" "$stamp"
-			fi
 		done
 	else
 		log "no control binaries were built; the installed tools are unchanged"

@@ -57,7 +57,7 @@ it also updates all base system packages (XBPS) and creates a Btrfs snapshot.
                    taking the last one that passed
 
 Order: system packages (as root), then Toren from its branch (main by
-default), Flatpaks, and a refresh of the running desktop.
+default) and its apps, Flatpaks, and a refresh of the running desktop.
 
 Toren follows the branch safely: the fetch is bounded and never prompts (offline,
 the copy fetched before is used); the target is the newest commit whose GitHub
@@ -217,7 +217,12 @@ pub fn toren_update(args: &[String]) -> i32 {
             }
             ui_ref.begin(&format!("Toren ({target_branch})"));
             match pull_git_updates(&target_branch, &root) {
-                Ok(()) => ui_ref.end(None, ""),
+                Ok(applied) => {
+                    if !applied && root.is_empty() {
+                        update_apps();
+                    }
+                    ui_ref.end(None, "");
+                }
                 Err(err) => {
                     *toren_err.borrow_mut() = Some(err.clone());
                     ui_ref.end(Some(&format!("Toren was not updated: {err}")), "");
@@ -397,6 +402,43 @@ fn update_brave() -> Result<(), String> {
     } else {
         Err("Brave was not updated; the next update tries again".into())
     }
+}
+
+/// Updates Toren Files, Viewer, Connect and Assistant.
+const APPS_SCRIPT: &str = "/usr/share/toren/packaging/update-apps.sh";
+
+/// Toren's apps have repositories of their own, so a new version of one does
+/// not wait for the next Toren commit. A failure is only noted: Toren itself is
+/// as it should be, and the next update tries again.
+fn update_apps() {
+    if !Path::new(APPS_SCRIPT).is_file() {
+        return;
+    }
+    if euid() != 0 && unsafe { libc::isatty(libc::STDIN_FILENO) } != 1 {
+        // nobody is there to give sudo a password
+        return;
+    }
+    let mut cmd = elevate("sh", &[APPS_SCRIPT]);
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    match run_echoed(&mut cmd) {
+        Ok((out, status)) => {
+            for app in updated_apps(&out) {
+                tell(&format!("    {app} was updated"));
+            }
+            if !status.success() {
+                tell("    not every Toren app could be updated; the next update tries again");
+            }
+        }
+        Err(err) => tell(&format!("    Toren's apps were not updated: {err}")),
+    }
+}
+
+/// The apps update-apps.sh says it replaced.
+pub fn updated_apps(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter_map(|l| l.strip_prefix("update-apps: updated "))
+        .map(str::trim)
+        .collect()
 }
 
 fn run_sysd_pkg_update() -> Result<(), String> {
@@ -703,12 +745,13 @@ fn follow_branch(repo_dir: &str, branch: &str) -> Result<String, String> {
     }
 }
 
-fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
+/// Whether a new Toren was applied, which also updates its apps.
+fn pull_git_updates(branch: &str, root: &str) -> Result<bool, String> {
     let repo_dir = find_or_clone_repo(branch).map_err(|e| format!("locating Toren repository: {e}"))?;
     println!("    source: {repo_dir} ({branch})");
     let target = follow_branch(&repo_dir, branch)?;
     if target.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let applied = applied_commit(root);
     if !applied.is_empty()
@@ -722,7 +765,7 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
                 short(&applied)
             );
             summarize(&format!("up to date ({})", short(&applied)));
-            return Ok(());
+            return Ok(false);
         }
         if is_ancestor_in(&repo_dir, &target, &applied) {
             tell(&format!(
@@ -730,7 +773,7 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
                 short(&applied),
                 short(&target)
             ));
-            return Ok(());
+            return Ok(false);
         }
     }
     let (head, note) = sync_to_target(&repo_dir, branch, &target)?;
@@ -740,7 +783,7 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
     if head == applied && !update_force() {
         println!("    Toren is already at {}", short(&head));
         summarize(&format!("up to date ({})", short(&head)));
-        return Ok(());
+        return Ok(false);
     }
     if !applied.is_empty() && applied != head {
         let log = git_out(
@@ -770,7 +813,7 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<(), String> {
     } else {
         format!("{} → {}", short(&applied), short(&head))
     });
-    apply_repo(&repo_dir, root)
+    apply_repo(&repo_dir, root).map(|()| true)
 }
 
 fn check_for_update(branch: &str, root: &str) -> i32 {

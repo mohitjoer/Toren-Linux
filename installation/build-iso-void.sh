@@ -606,6 +606,8 @@ BRAVE_REPO="$BUILD_DIR/brave-repo"
 sh "$REPO_ROOT/packaging/xbps/build-brave.sh" "$BRAVE_REPO"
 mkdir -p "$INCLUDE_DIR/usr/share/toren/packaging"
 cp "$REPO_ROOT/packaging/xbps/build-brave.sh" "$INCLUDE_DIR/usr/share/toren/packaging/"
+cp "$REPO_ROOT/packaging/xbps/build-app.sh" "$INCLUDE_DIR/usr/share/toren/packaging/"
+cp "$REPO_ROOT/packaging/xbps/update-apps.sh" "$INCLUDE_DIR/usr/share/toren/packaging/"
 
 # Compatibility symlinks for software that links libsystemd
 mkdir -p "$INCLUDE_DIR/usr/lib"

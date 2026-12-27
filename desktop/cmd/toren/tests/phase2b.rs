@@ -1738,6 +1738,12 @@ fn toren_update_dry_run_unprivileged() {
 }
 
 #[test]
+fn updated_apps_are_named() {
+    let out = "build-app: toren-yazi is unchanged since the last update\nupdate-apps: updated toren-assistant\nupdate-apps: toren-viewer could not be installed\n";
+    assert_eq!(toren::update::updated_apps(out), ["toren-assistant"]);
+}
+
+#[test]
 fn apply_repo_args_include_root() {
     let mut args = apply_repo_args("/src/toren", "/");
     let want = Path::new("/src/toren").join("installation/apply-repo.sh");

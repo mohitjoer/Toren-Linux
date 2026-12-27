@@ -16,6 +16,9 @@ programs print goes to `~/.cache/toren/update.log`, and a step that fails shows
 the end of it. `TOREN_UPDATE_PLAIN=1 toren update` prints it all on the screen
 instead.
 
+Toren Files, Viewer, Connect and Assistant are updated too, also when there is no
+new Toren.
+
 ## Channels
 
 ```sh
