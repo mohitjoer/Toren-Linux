@@ -309,7 +309,6 @@ Item { // Bar content region
                     }
 
                     MaterialSymbol { // Power profile: click for the next one
-                        id: powerProfileIcon
                         Layout.alignment: Qt.AlignVCenter
                         readonly property int profile: PowerProfileService.profile
                         text: profile === PowerProfile.PowerSaver ? "energy_savings_leaf"
@@ -326,13 +325,6 @@ Item { // Bar content region
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: PowerProfileService.cycle()
-                        }
-                        StyledToolTip {
-                            extraVisibleCondition: powerProfileMouse.containsMouse
-                            text: Translation.tr("Power profile: %1. Click to change").arg(
-                                powerProfileIcon.profile === PowerProfile.PowerSaver ? Translation.tr("Battery saver")
-                                : powerProfileIcon.profile === PowerProfile.Performance ? Translation.tr("Performance")
-                                : Translation.tr("Balanced"))
                         }
                     }
 
