@@ -1,12 +1,11 @@
 //! `toren reinstall` — re-apply Toren files for the currently installed commit.
 
-use std::path::Path;
 use std::sync::Mutex;
 
 use crate::flags::{new_flags, parse_flags};
 use crate::helpers::{applied_commit, EXIT_FAIL, EXIT_OK, EXIT_USAGE};
 use crate::sys::{git_out, repo_git, short};
-use crate::update::{apply_repo, apply_repo_args, find_or_clone_repo};
+use crate::update::{apply_repo, apply_repo_args, install_source};
 
 pub const REINSTALL_USAGE: &str = r#"Usage: toren reinstall [flags]
 
@@ -54,17 +53,11 @@ pub fn toren_reinstall(args: &[String]) -> i32 {
             return EXIT_FAIL;
         }
     }
-    let mut repo_dir = match find_or_clone_repo("main") {
+    let mut repo_dir = match install_source("main") {
         Ok(p) => p,
         Err(err) => {
-            if Path::new("installation/apply-repo.sh").exists() {
-                std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_else(|_| ".".into())
-            } else {
-                eprintln!("toren reinstall: {err}");
-                return EXIT_FAIL;
-            }
+            eprintln!("toren reinstall: {err}");
+            return EXIT_FAIL;
         }
     };
     if git_out(&repo_dir, &["cat-file", "-t", &commit]) != "commit" {

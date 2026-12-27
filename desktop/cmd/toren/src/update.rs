@@ -31,7 +31,7 @@ use crate::snapshot::{
     create_btrfs_snapshot, is_btrfs_root, prune_btrfs_snapshots, KEEP_UPDATE_SNAPSHOTS,
 };
 use crate::status::overlay_paths;
-use crate::sys::{check_applyable, euid, git_out, self_path, short};
+use crate::sys::{check_applyable, euid, git_out, only_root_writes, self_path, short, SYSTEM_SOURCE};
 use crate::updateui::{summarize, tell, UpdateUi, UI_DIM, UI_RESET};
 use crate::upkeep::report_reboot_needed;
 
@@ -62,8 +62,10 @@ default) and its apps, Flatpaks, and a refresh of the running desktop.
 Toren follows the branch safely: the fetch is bounded and never prompts (offline,
 the copy fetched before is used); the target is the newest commit whose GitHub
 checks all passed, not the tip; a target older than the applied commit is never
-applied; the update's own clone resets to the target, while a developer's
-checkout is only fast-forwarded and keeps local work. What changed is listed and
+applied. The update keeps its own clone in /var/cache/toren/source, which only
+root can change, because its scripts run as root. To install a checkout of your
+own instead, name it: sudo TOREN_SRC_DIR=DIR toren update. It is only
+fast-forwarded and keeps local work. What changed is listed and
 the checkout is applied by installation/apply-repo.sh, which records the commit
 and the checkout it came from. Nothing new means nothing is rebuilt.
 "#;
@@ -747,7 +749,7 @@ fn follow_branch(repo_dir: &str, branch: &str) -> Result<String, String> {
 
 /// Whether a new Toren was applied, which also updates its apps.
 fn pull_git_updates(branch: &str, root: &str) -> Result<bool, String> {
-    let repo_dir = find_or_clone_repo(branch).map_err(|e| format!("locating Toren repository: {e}"))?;
+    let repo_dir = install_source(branch).map_err(|e| format!("locating Toren repository: {e}"))?;
     println!("    source: {repo_dir} ({branch})");
     let target = follow_branch(&repo_dir, branch)?;
     if target.is_empty() {
@@ -917,6 +919,53 @@ pub fn apply_repo(repo_dir: &str, root: &str) -> Result<(), String> {
     }
 }
 
+/// The checkout an update or a reinstall runs as root: the one TOREN_SRC_DIR
+/// names, else the system's own clone of the official repository. Nothing in a
+/// home directory is picked up by itself.
+pub fn install_source(branch: &str) -> Result<String, String> {
+    if let Ok(dir) = env::var("TOREN_SRC_DIR") {
+        if !dir.is_empty() {
+            return is_toren_repo(&dir)
+                .then(|| dir.clone())
+                .ok_or_else(|| format!("TOREN_SRC_DIR ({dir}) is not a Toren checkout"));
+        }
+    }
+    let parent = Path::new(SYSTEM_SOURCE).parent().unwrap_or(Path::new("/")).to_string_lossy().into_owned();
+    let run = |prog: &str, args: &[&str]| -> Result<(), String> {
+        match elevate(prog, args).status() {
+            Ok(s) if s.success() => Ok(()),
+            Ok(s) => Err(format!("{prog}: exit {}", s.code().unwrap_or(1))),
+            Err(err) => Err(format!("{prog}: {err}")),
+        }
+    };
+    if !Path::new(&parent).exists() {
+        run("install", &["-d", "-m", "0755", &parent])?;
+    }
+    if !only_root_writes(&parent) {
+        return Err(format!("{parent} can be changed by others than root, so nothing in it is installed"));
+    }
+    if fs::symlink_metadata(SYSTEM_SOURCE).is_ok() {
+        let git = format!("{SYSTEM_SOURCE}/.git");
+        if is_toren_repo(SYSTEM_SOURCE) && only_root_writes(SYSTEM_SOURCE) && only_root_writes(&git) {
+            return Ok(SYSTEM_SOURCE.into());
+        }
+        // a clone that was cut off, or one that is not root's: take a new one
+        run("rm", &["-rf", "--", SYSTEM_SOURCE])?;
+    }
+    println!("==> Cloning Toren Linux repository ({branch}) into {SYSTEM_SOURCE}...");
+    // everybody may read it, whatever the umask, so that looking needs no root
+    run(
+        "sh",
+        &[
+            "-c", "umask 022; exec git \"$@\"", "sh", "-c", "credential.helper=", "-c", "core.askPass=true", "clone", "--depth", "50",
+            "--branch", branch, DEFAULT_GIT_REPO_URL, SYSTEM_SOURCE,
+        ],
+    )?;
+    Ok(SYSTEM_SOURCE.into())
+}
+
+/// The checkout to look in for news (`toren update --check`): nothing in it is
+/// run, so it needs no root and may be the user's own.
 pub fn find_or_clone_repo(branch: &str) -> Result<String, String> {
     if let Ok(env) = env::var("TOREN_SRC_DIR") {
         if !env.is_empty() && is_toren_repo(&env) {

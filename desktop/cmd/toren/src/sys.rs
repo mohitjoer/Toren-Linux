@@ -103,8 +103,19 @@ pub fn git_out(repo_dir: &str, args: &[&str]) -> String {
     }
 }
 
+/// The copy of Toren an update installs from. Its scripts run as root, so only
+/// root can write it: a copy in someone's home could be changed by any program
+/// they run.
+pub const SYSTEM_SOURCE: &str = "/var/cache/toren/source";
+
 pub fn is_update_cache(repo_dir: &str) -> bool {
-    repo_dir.ends_with(".cache/toren/source") || repo_dir == "/var/cache/toren/source"
+    repo_dir.ends_with(".cache/toren/source") || repo_dir == SYSTEM_SOURCE
+}
+
+/// Whether PATH is a real directory that only root can change.
+pub fn only_root_writes(path: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && m.uid() == 0 && m.mode() & 0o022 == 0)
 }
 
 pub fn short(sha: &str) -> String {
@@ -128,6 +139,19 @@ pub fn repo_git(repo_dir: &str, args: &[&str]) -> Command {
                 return cmd;
             }
         }
+    }
+    let changes = matches!(args.first(), Some(&("fetch" | "checkout" | "reset" | "merge")));
+    if euid() != 0 && repo_dir == SYSTEM_SOURCE && changes {
+        // sudo passes no environment on, so the settings that keep git from
+        // asking for an account are given here; and what root runs cannot be
+        // killed from here, so it has a time limit of its own
+        let mut cmd = Command::new("sudo");
+        cmd.args(["timeout", "300", "git", "-c", "credential.helper=", "-c", "core.askPass=true"]);
+        if args[0] == "fetch" {
+            cmd.args(["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20"]);
+        }
+        cmd.args(&full);
+        return cmd;
     }
     let mut cmd = Command::new("git");
     cmd.args(&full);

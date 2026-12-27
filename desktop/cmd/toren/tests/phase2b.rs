@@ -51,7 +51,7 @@ use toren::snapshot::{
 };
 use toren::sys::{capture_stdout, git_out, set_pkg_sudo_pick};
 use toren::update::{
-    apply_repo, apply_repo_args, find_or_clone_repo, is_toren_repo, parse_broken_shlibs,
+    apply_repo, apply_repo_args, find_or_clone_repo, install_source, is_toren_repo, parse_broken_shlibs,
     resolve_update_branch, toren_update, xbps_summary,
 };
 use toren::upkeep::{
@@ -1291,7 +1291,10 @@ fn reinstall_execution() {
     fs::write(&commit_file, format!("{head}\n")).unwrap();
     REINSTALL_ROOT.lock().unwrap().clear();
     set_reinstall_apply(Some(reinstall_apply_stub));
+    // this checkout, not a clone from the network
+    std::env::set_var("TOREN_SRC_DIR", git_out(".", &["rev-parse", "--show-toplevel"]));
     let code = toren_reinstall(&s(&["--root", tmp.to_str().unwrap()]));
+    std::env::remove_var("TOREN_SRC_DIR");
     assert_eq!(code, EXIT_OK);
     assert_eq!(*REINSTALL_ROOT.lock().unwrap(), tmp.to_string_lossy());
     reset_seams();
@@ -1720,7 +1723,23 @@ fn find_or_clone_repo_from_env() {
     std::env::set_var("TOREN_SRC_DIR", &tmp);
     let repo = find_or_clone_repo("main").unwrap();
     assert_eq!(repo, tmp.to_string_lossy());
+    assert_eq!(install_source("main").unwrap(), tmp.to_string_lossy());
+    // a name that is wrong is said, not quietly replaced by another checkout
+    std::env::set_var("TOREN_SRC_DIR", tmp.join("nowhere"));
+    assert!(install_source("main").unwrap_err().contains("not a Toren checkout"));
     std::env::remove_var("TOREN_SRC_DIR");
+}
+
+#[test]
+fn only_roots_own_folders_are_installed_from() {
+    use toren::sys::only_root_writes;
+    let tmp = tempdir();
+    assert!(only_root_writes("/usr"));
+    assert!(!only_root_writes(tmp.to_str().unwrap()));
+    assert!(!only_root_writes("/tmp"));
+    assert!(!only_root_writes(tmp.join("nowhere").to_str().unwrap()));
+    std::os::unix::fs::symlink("/usr", tmp.join("link")).unwrap();
+    assert!(!only_root_writes(tmp.join("link").to_str().unwrap()));
 }
 
 #[test]
