@@ -410,6 +410,8 @@ Singleton {
             property JsonObject overview: JsonObject {
                 property real scale: 0.18 // Relative to screen size
                 property bool centerIcons: true
+                // Super+Tab: the largest a workspace is drawn, against the screen's width
+                property real tileSize: 0.42
             }
 
             property JsonObject regionSelector: JsonObject {

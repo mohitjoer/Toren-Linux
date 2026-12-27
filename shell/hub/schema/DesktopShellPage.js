@@ -563,23 +563,13 @@ var rows = [
         "page": "desktop-shell",
         "tab": "Style",
         "group": "OVERVIEW",
-        "key": "overview.scale",
+        "key": "overview.tileSize",
         "ctl": "slid",
         "label": "Overview size",
-        "desc": "Each workspace's size in the overview, against the screen",
-        "def": 0.18,
-        "lo": 0.1,
-        "hi": 0.4
-    },
-    {
-        "page": "desktop-shell",
-        "tab": "Style",
-        "group": "OVERVIEW",
-        "key": "overview.centerIcons",
-        "ctl": "sw",
-        "label": "Centred app icons",
-        "desc": "Draws each window's app icon in its middle",
-        "def": true
+        "desc": "How large Super+Tab draws each workspace; they shrink to fit when there are many",
+        "def": 0.42,
+        "lo": 0.15,
+        "hi": 0.6
     },
     {
         "page": "desktop-shell",

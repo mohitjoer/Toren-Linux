@@ -210,8 +210,9 @@ PanelWindow {
             const rows = Math.ceil(Math.max(1, n) / c);
             const w = Math.min((areaWidth - gap * (c - 1)) / c,
                                ((areaHeight - gap * (rows - 1)) / rows - titleSpace) * aspect,
-                               switcher.width * 0.42);
-            if (w > best.w) best = { cols: c, w: w };
+                               switcher.width * Config.options.overview.tileSize);
+            // as large either way: side by side, not stacked
+            if (w >= best.w) best = { cols: c, w: w };
         }
         return { cols: best.cols, w: best.w, h: best.w / aspect };
     }
