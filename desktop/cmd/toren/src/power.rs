@@ -254,41 +254,49 @@ fn set_battery_threshold(arg: &str) -> i32 {
             return EXIT_USAGE;
         }
     };
-    let mut applied = false;
     let val = pct.to_string();
-    let nodes = [
+    let mut writes: Vec<(String, &str)> = [
         "/sys/class/power_supply/BAT0/charge_control_end_threshold",
         "/sys/class/power_supply/BAT1/charge_control_end_threshold",
         "/sys/class/power_supply/BAT0/charge_stop_threshold",
         "/sys/class/power_supply/BAT1/charge_stop_threshold",
         "/sys/devices/platform/lg-laptop/battery_care_limit",
-    ];
-    for n in nodes {
-        if Path::new(n).exists() {
-            let _ = privileged(&["sh", "-c", &format!("echo {val} > {n}")]);
-            applied = true;
-        }
-    }
+    ]
+    .iter()
+    .filter(|n| Path::new(n).exists())
+    .map(|n| (n.to_string(), val.as_str()))
+    .collect();
     if let Ok(paths) = glob("/sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode") {
         for p in paths.flatten() {
-            let mode = if pct > 90 { "0" } else { "1" };
-            let n = p.to_string_lossy();
-            let _ = privileged(&["sh", "-c", &format!("echo {mode} > {n}")]);
-            applied = true;
+            writes.push((p.to_string_lossy().into_owned(), if pct > 90 { "0" } else { "1" }));
         }
     }
-    let _ = privileged(&[
+    if writes.is_empty() {
+        println!("This machine has no battery charge limit to set; nothing was changed.");
+        return EXIT_OK;
+    }
+    // Some machines list a node and refuse it, so one that took the limit is enough.
+    let mut set = 0;
+    let mut last_err = String::new();
+    for (node, v) in &writes {
+        match privileged(&["sh", "-c", &format!("echo {v} > {node}")]) {
+            Ok(()) => set += 1,
+            Err(err) => last_err = format!("{node}: {err}"),
+        }
+    }
+    if set == 0 {
+        eprintln!("toren power threshold: the limit was not set: {last_err}");
+        return EXIT_FAIL;
+    }
+    if let Err(err) = privileged(&[
         "sh",
         "-c",
         &format!("mkdir -p /etc/toren && echo {val} > {CHARGE_LIMIT_FILE}"),
-    ]);
-    if applied {
-        println!("Battery charge limit set to {pct}%");
-    } else {
-        println!(
-            "Battery charge limit requested ({pct}%), no compatible sysfs node found on this machine."
-        );
+    ]) {
+        eprintln!("toren power threshold: set to {pct}% until the next boot; saving it failed: {err}");
+        return EXIT_FAIL;
     }
+    println!("Battery charge limit set to {pct}%");
     EXIT_OK
 }
 
@@ -320,7 +328,10 @@ fn set_sleep_mode(mode: &str) -> i32 {
         eprintln!("toren power sleep: invalid mode {mode:?} (must be 's2idle' or 'deep')");
         return EXIT_USAGE;
     }
-    let _ = privileged(&["sh", "-c", &format!("echo {mode} > /sys/power/mem_sleep")]);
+    if let Err(err) = privileged(&["sh", "-c", &format!("echo {mode} > /sys/power/mem_sleep")]) {
+        eprintln!("toren power sleep: {mode} was not set: {err}");
+        return EXIT_FAIL;
+    }
     println!("Sleep mode set to {mode}");
     EXIT_OK
 }

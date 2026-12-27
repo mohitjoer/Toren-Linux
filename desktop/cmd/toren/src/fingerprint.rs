@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use regex::Regex;
 
 use crate::helpers::{EXIT_FAIL, EXIT_OK, EXIT_USAGE};
+use crate::pamblock::{block_position, read_pam_file, vendor_pam_file};
 use crate::sys::{run_privileged, sv_installed, SV_DEFINITIONS, SV_ENABLED};
 
 pub const FINGERPRINT_USAGE: &str = r#"Usage: toren fingerprint [status | enroll | verify | enable | disable]
@@ -106,13 +107,6 @@ fn fprint_installed(pkg: &str) -> bool {
     sv_installed(pkg)
 }
 
-fn pam_password_line_re() -> Regex {
-    Regex::new(
-        r#"(?m)^([ \t]*(?:auth\s+(?:(?:sufficient|required|requisite|include)\s+\S+|\[[^\]]+\]\s+pam_unix\.so)|@include\s+(?:common-auth|system-auth)).*)$"#,
-    )
-    .expect("pam password line")
-}
-
 pub struct PamBlock {
     pub begin: &'static str,
     pub end: &'static str,
@@ -129,11 +123,8 @@ impl PamBlock {
         if content.contains(self.begin) {
             return content.to_string();
         }
-        if let Some(m) = pam_password_line_re().find(content) {
-            format!("{}{}{}", &content[..m.start()], self.text(), &content[m.start()..])
-        } else {
-            format!("{}{content}", self.text())
-        }
+        let at = block_position(content);
+        format!("{}{}{}", &content[..at], self.text(), &content[at..])
     }
 
     pub fn remove(&self, content: &str) -> String {
@@ -150,10 +141,8 @@ impl PamBlock {
     }
 
     pub fn apply(&self, path: &str) -> Result<(), String> {
-        let data = match fs::read(path) {
-            Ok(d) => d,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(err) => return Err(err.to_string()),
+        let Some((data, from_package)) = read_pam_file(path)? else {
+            return Ok(());
         };
         let orig = String::from_utf8_lossy(&data).into_owned();
         if orig.contains(self.begin) {
@@ -162,7 +151,7 @@ impl PamBlock {
         let tmp_dir = env::temp_dir().join(format!("toren-pam-{}", std::process::id()));
         fs::create_dir_all(&tmp_dir).map_err(|e| format!("creating staging dir: {e}"))?;
         let backup = format!("{path}{}", self.backup_suffix);
-        if !Path::new(&backup).exists() {
+        if !from_package && !Path::new(&backup).exists() {
             if fs::write(&backup, &data).is_err() {
                 let tmp_bak = tmp_dir.join(Path::new(&backup).file_name().unwrap_or_default());
                 if fs::write(&tmp_bak, &data).is_ok() {
@@ -197,6 +186,11 @@ impl PamBlock {
                 let _ = fprint_privileged(&["rm", "-f", &backup]);
                 return Ok(());
             }
+        }
+        // The copy made from the package's file has nothing left to say.
+        if vendor_pam_file(path).as_deref() == Some(cleaned.as_bytes()) {
+            fprint_privileged(&["rm", "-f", path, &backup]).map_err(|e| format!("removing {path}: {e}"))?;
+            return Ok(());
         }
         let tmp_dir = env::temp_dir().join(format!("toren-pam-revert-{}", std::process::id()));
         fs::create_dir_all(&tmp_dir).map_err(|e| format!("creating staging dir: {e}"))?;

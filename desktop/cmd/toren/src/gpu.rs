@@ -137,7 +137,10 @@ fn run_gpu_switch(args: &[String]) -> i32 {
         "hybrid" | "auto" => {
             if let Some(g) = &dgpu {
                 let ctrl = format!("/sys/bus/pci/devices/{}/power/control", g.address);
-                let _ = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]);
+                if let Err(err) = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]) {
+                    eprintln!("toren gpu switch: the mode was not changed: {err}");
+                    return EXIT_FAIL;
+                }
                 println!("GPU mode switched to hybrid: dGPU will enter D3cold dynamically when idle.");
             } else {
                 println!("GPU mode set to hybrid.");
@@ -146,7 +149,10 @@ fn run_gpu_switch(args: &[String]) -> i32 {
         "discrete" | "performance" => {
             if let Some(g) = &dgpu {
                 let ctrl = format!("/sys/bus/pci/devices/{}/power/control", g.address);
-                let _ = gpu_privileged(&["sh", "-c", &format!("echo on > {ctrl}")]);
+                if let Err(err) = gpu_privileged(&["sh", "-c", &format!("echo on > {ctrl}")]) {
+                    eprintln!("toren gpu switch: the mode was not changed: {err}");
+                    return EXIT_FAIL;
+                }
                 println!("GPU mode switched to discrete: dGPU kept awake in D0.");
             } else {
                 println!("GPU mode set to discrete.");
@@ -155,7 +161,10 @@ fn run_gpu_switch(args: &[String]) -> i32 {
         "integrated" => {
             if let Some(g) = &dgpu {
                 let ctrl = format!("/sys/bus/pci/devices/{}/power/control", g.address);
-                let _ = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]);
+                if let Err(err) = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]) {
+                    eprintln!("toren gpu switch: the mode was not changed: {err}");
+                    return EXIT_FAIL;
+                }
                 println!("GPU mode switched to integrated: dGPU dynamic power management active.");
             } else {
                 println!("GPU mode set to integrated.");

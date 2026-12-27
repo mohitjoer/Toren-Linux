@@ -34,6 +34,31 @@ fn privileged(args: &[&str]) -> Result<(), String> {
     run_privileged(args)
 }
 
+/// Where a new block goes: above the password line, and above any block Toren
+/// already added, never inside it (its own line looks like a password line).
+pub fn block_position(content: &str) -> usize {
+    let line = pam_password_line_re().find(content).map_or(0, |m| m.start());
+    content.find("# BEGIN TOREN").map_or(line, |b| b.min(line))
+}
+
+/// The package's copy of a PAM file, which libpam reads when /etc/pam.d has none.
+/// Void ships polkit-1 only there.
+pub fn vendor_pam_file(path: &str) -> Option<Vec<u8>> {
+    let (root, name) = path.rsplit_once("/etc/pam.d/")?;
+    fs::read(format!("{root}/usr/lib/pam.d/{name}")).ok()
+}
+
+/// A PAM file's content and whether it came from the package's copy.
+pub fn read_pam_file(path: &str) -> Result<Option<(Vec<u8>, bool)>, String> {
+    match fs::read(path) {
+        Ok(d) => Ok(Some((d, false))),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok(vendor_pam_file(path).map(|d| (d, true)))
+        }
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 pub fn pam_password_line_re() -> Regex {
     Regex::new(
         r#"(?m)^([ \t]*(?:auth\s+(?:(?:sufficient|required|requisite|include)\s+\S+|\[[^\]]+\]\s+pam_unix\.so)|@include\s+(?:common-auth|system-auth)).*)$"#,
@@ -67,11 +92,8 @@ impl PamBlock {
         if content.contains(&self.begin) {
             return content.to_string();
         }
-        if let Some(m) = pam_password_line_re().find(content) {
-            format!("{}{}{}", &content[..m.start()], self.text(), &content[m.start()..])
-        } else {
-            format!("{}{content}", self.text())
-        }
+        let at = block_position(content);
+        format!("{}{}{}", &content[..at], self.text(), &content[at..])
     }
 
     pub fn remove(&self, content: &str) -> String {
@@ -94,10 +116,8 @@ impl PamBlock {
     }
 
     pub fn apply(&self, path: &str) -> Result<(), String> {
-        let data = match fs::read(path) {
-            Ok(d) => d,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(err) => return Err(err.to_string()),
+        let Some((data, from_package)) = read_pam_file(path)? else {
+            return Ok(());
         };
         let orig = String::from_utf8_lossy(&data).into_owned();
         if orig.contains(&self.begin) {
@@ -113,7 +133,7 @@ impl PamBlock {
         ));
         fs::create_dir_all(&tmp_dir).map_err(|e| format!("creating staging dir: {e}"))?;
         let backup = format!("{path}{}", self.backup_suffix);
-        if !Path::new(&backup).exists() {
+        if !from_package && !Path::new(&backup).exists() {
             if fs::write(&backup, &data).is_err() {
                 let tmp_bak = tmp_dir.join(Path::new(&backup).file_name().unwrap_or_default());
                 if fs::write(&tmp_bak, &data).is_ok() {
@@ -149,6 +169,11 @@ impl PamBlock {
                 let _ = privileged(&["rm", "-f", &backup]);
                 return Ok(());
             }
+        }
+        // The copy made from the package's file has nothing left to say.
+        if vendor_pam_file(path).as_deref() == Some(cleaned.as_bytes()) {
+            privileged(&["rm", "-f", path, &backup]).map_err(|e| format!("removing {path}: {e}"))?;
+            return Ok(());
         }
         let tmp_dir = std::env::temp_dir().join(format!(
             "toren-pam-{}-{}",

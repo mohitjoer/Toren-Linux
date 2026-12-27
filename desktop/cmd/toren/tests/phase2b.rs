@@ -12,7 +12,10 @@ use std::thread;
 use std::time::Duration;
 
 use toren::doctor::{installed_compositor_config, report_migration_state};
-use toren::fingerprint::{fprint_block_line, inject_pam_block, remove_pam_block};
+use toren::fingerprint::{
+    apply_pam_to_target, fprint_block_line, inject_pam_block, remove_pam_block, revert_pam_from_target,
+    set_fprint_privileged,
+};
 use toren::helpers::{applied_commit, checkout_root, EXIT_FAIL, EXIT_NO_MATCH, EXIT_OK, EXIT_USAGE, TEST_LOCK};
 use toren::manual::{manual_chapters, set_manual_dir, set_manual_pager, toren_manual};
 use toren::menu::toren_menu;
@@ -614,6 +617,38 @@ fn passkey_login_is_opt_in_and_disable_restores_bytes() {
     reset_seams();
 }
 
+/// Void ships polkit-1 only under /usr/lib/pam.d, so there is no /etc file to edit.
+#[test]
+fn sign_in_blocks_start_from_the_packages_polkit_file() {
+    let _g = lock();
+    reset_seams();
+    let (home, etc) = passkey_fixture();
+    let root = tempdir();
+    let (lib, over) = (root.join("usr/lib/pam.d"), root.join("etc/pam.d"));
+    fs::create_dir_all(&lib).unwrap();
+    fs::create_dir_all(&over).unwrap();
+    let vendor = "auth required pam_env.so\nauth required pam_unix.so\n";
+    fs::write(lib.join("polkit-1"), vendor).unwrap();
+    let polkit = over.join("polkit-1");
+    let polkit = polkit.to_str().unwrap();
+    set_passkey_pam_paths(etc.join("sudo").to_str().unwrap(), polkit, etc.join("greetd").to_str().unwrap());
+    save_passkeys(home.join(".config/Yubico/u2f_keys").to_str().unwrap(), "alice:K1,p,es256,+presence\n").unwrap();
+    assert_eq!(toren_passkey(&s(&["enable"])), EXIT_OK);
+    assert!(current_passkey_state().polkit);
+    let body = fs::read_to_string(polkit).unwrap();
+    assert!(body.contains(passkey_block_line()) && body.ends_with(vendor), "{body}");
+
+    // With fingerprint sign-in on too, taking both away leaves only the package's file.
+    set_fprint_privileged(Some(passkey_priv));
+    apply_pam_to_target(polkit).unwrap();
+    assert_eq!(toren_passkey(&s(&["disable"])), EXIT_OK);
+    assert!(fs::read_to_string(polkit).unwrap().contains("pam_fprintd"));
+    revert_pam_from_target(polkit).unwrap();
+    assert_eq!(fs::read_dir(&over).unwrap().count(), 0);
+    assert_eq!(fs::read_to_string(lib.join("polkit-1")).unwrap(), vendor);
+    reset_seams();
+}
+
 #[test]
 fn passkey_enable_refuses_without_a_key() {
     let _g = lock();
@@ -647,6 +682,12 @@ fn fingerprint_and_passkey_blocks_coexist() {
     assert!(both.contains(fprint_block_line()));
     assert!(both.contains(passkey_block_line()));
     assert_eq!(remove_pam_block(&passkey_pam_block().remove(&both)), orig);
+    // Either one can go first, whichever was added last.
+    let other = inject_pam_block(&passkey_pam_block().inject(orig));
+    for both in [both, other] {
+        assert_eq!(passkey_pam_block().remove(&both), inject_pam_block(orig));
+        assert_eq!(remove_pam_block(&both), passkey_pam_block().inject(orig));
+    }
 }
 
 // --- pkg ---
@@ -671,11 +712,11 @@ fn pkg_argv_xbps() {
             "the repository rides first",
             "install",
             &["cpu"],
-            "https://torenos.dev/xbps/unstable",
+            "https://torenlinux.dev/xbps/unstable",
             &[
                 "xbps-install",
                 "-R",
-                "https://torenos.dev/xbps/unstable",
+                "https://torenlinux.dev/xbps/unstable",
                 "-S",
                 "-y",
                 "cpu",
@@ -890,6 +931,24 @@ fn power_subcommand() {
     assert_eq!(toren_power(&s(&["sleep", "s2idle"])), EXIT_OK);
     assert_eq!(toren_power(&s(&["sleep", "invalid"])), EXIT_USAGE);
     assert_eq!(toren_power(&s(&["unknown"])), EXIT_USAGE);
+    reset_seams();
+}
+
+#[test]
+fn power_reports_a_write_that_failed() {
+    let _g = lock();
+    reset_seams();
+    sandbox_home();
+    set_power_privileged(Some(|_| Err("denied".into())));
+    assert_eq!(toren_power(&s(&["sleep", "s2idle"])), EXIT_FAIL);
+    let limit = ["BAT0", "BAT1"].iter().any(|b| {
+        ["charge_control_end_threshold", "charge_stop_threshold"]
+            .iter()
+            .any(|n| Path::new(&format!("/sys/class/power_supply/{b}/{n}")).exists())
+    });
+    if limit {
+        assert_eq!(toren_power(&s(&["threshold", "80"])), EXIT_FAIL);
+    }
     reset_seams();
 }
 

@@ -80,7 +80,7 @@ fn enable_gamer_role() -> i32 {
 fn enable_hacker_role() -> i32 {
     println!("[*] Provisioning Toren Linux Security Researcher & BlackArch Tool Bridge...");
     if look_path("xbps-install").is_some() {
-        let _ = run_cmd(
+        if let Err(err) = run_cmd(
             "sudo",
             &[
                 "xbps-install",
@@ -91,11 +91,14 @@ fn enable_hacker_role() -> i32 {
                 "wireshark-qt",
                 "aircrack-ng",
             ],
-        );
+        ) {
+            eprintln!("toren role: failed to install the security packages: {err}");
+            return EXIT_FAIL;
+        }
     }
     if look_path("distrobox").is_some() {
         println!("[*] Initializing BlackArch container bridge via Distrobox + Podman...");
-        let _ = run_cmd(
+        if let Err(err) = run_cmd(
             "distrobox",
             &[
                 "create",
@@ -105,7 +108,10 @@ fn enable_hacker_role() -> i32 {
                 "docker.io/archlinux/archlinux:latest",
                 "--yes",
             ],
-        );
+        ) {
+            eprintln!("toren role: failed to create the container blackarch: {err}");
+            return EXIT_FAIL;
+        }
         println!("[+] Container 'blackarch' ready. Enter via: distrobox enter blackarch");
     }
     println!("[+] Security tool bridge provisioned with native kernel performance.");
@@ -115,7 +121,7 @@ fn enable_hacker_role() -> i32 {
 fn enable_dev_role() -> i32 {
     println!("[*] Provisioning Toren Linux Developer Toolchain & AUR Bridge...");
     if look_path("xbps-install").is_some() {
-        let _ = run_cmd(
+        if let Err(err) = run_cmd(
             "sudo",
             &[
                 "xbps-install",
@@ -129,11 +135,14 @@ fn enable_dev_role() -> i32 {
                 "rustup",
                 "lazygit",
             ],
-        );
+        ) {
+            eprintln!("toren role: failed to install the developer packages: {err}");
+            return EXIT_FAIL;
+        }
     }
     if look_path("distrobox").is_some() {
         println!("[*] Initializing developer container bridge (aur-box)...");
-        let _ = run_cmd(
+        if let Err(err) = run_cmd(
             "distrobox",
             &[
                 "create",
@@ -143,7 +152,10 @@ fn enable_dev_role() -> i32 {
                 "docker.io/archlinux/archlinux:latest",
                 "--yes",
             ],
-        );
+        ) {
+            eprintln!("toren role: failed to create the container aur-box: {err}");
+            return EXIT_FAIL;
+        }
         println!("[+] Container 'aur-box' ready. Enter via: distrobox enter aur-box");
     }
     println!("[+] Developer toolchain and AUR bridge enabled.");
