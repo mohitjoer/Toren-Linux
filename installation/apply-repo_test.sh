@@ -142,4 +142,32 @@ grep -qx 'PRETTY_NAME="Toren Linux 0.3.0 Beta"' "$T/name/usr/lib/os-release" && 
 printf 'PRETTY_NAME="Void Linux"\nID=void\n' >"$T/name/usr/lib/os-release"
 ROOT="$T/name" sh "$MIG" >/dev/null
 grep -qx 'PRETTY_NAME="Void Linux"' "$T/name/usr/lib/os-release" || { echo "apply-repo_test: a Void system was renamed" >&2; exit 1; }
+
+# An installed system points at the website; an address the user changed stays.
+MIG="$REPO_ROOT/migrations/system/1798378000.sh"
+printf 'ID=toren\nHOME_URL="https://github.com/mohitjoer/Toren-Linux"\nSUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"\n' >"$T/name/usr/lib/os-release"
+echo '  ##%   https://torenos.dev' >"$T/name/etc/motd"
+ROOT="$T/name" sh "$MIG" >/dev/null
+ROOT="$T/name" sh "$MIG" >/dev/null
+grep -qx 'HOME_URL="https://torenlinux.dev"' "$T/name/usr/lib/os-release" && grep -qx 'SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"' "$T/name/usr/lib/os-release" &&
+	grep -qx '  ##%   https://torenlinux.dev' "$T/name/etc/motd" || { echo "apply-repo_test: the system keeps its old address" >&2; exit 1; }
+printf 'ID=void\nHOME_URL="https://github.com/mohitjoer/Toren-Linux"\n' >"$T/name/usr/lib/os-release"
+ROOT="$T/name" sh "$MIG" >/dev/null
+if grep -q torenlinux.dev "$T/name/usr/lib/os-release"; then echo "apply-repo_test: a Void system got Toren's address" >&2; exit 1; fi
+
+# hyprland-guiutils owns hyprland-dialog. Toren's script over it had no buttons; an
+# installed system gets the package's file back, and is asked again if that failed.
+[ ! -e "$T/root/usr/bin/hyprland-dialog" ] && ! find "$REPO_ROOT/system/helpers" -name hyprland-dialog | grep -q . ||
+	{ echo "apply-repo_test: Toren installs its own hyprland-dialog" >&2; exit 1; }
+MIG="$REPO_ROOT/migrations/system/1798373175.sh"
+mkdir -p "$T/dlg/usr/bin" "$T/dlgbin"
+printf '#!/bin/sh\necho "$*" >>"%s/dlg.log"\n[ ! -f "%s/dlg.ok" ] || echo real >"%s/dlg/usr/bin/hyprland-dialog"\n' "$T" "$T" "$T" >"$T/dlgbin/xbps-install"
+chmod +x "$T/dlgbin/xbps-install"
+printf '#!/bin/sh\n# hyprland-dialog fallback for Toren Linux\n' >"$T/dlg/usr/bin/hyprland-dialog"
+if PATH="$T/dlgbin:$PATH" ROOT="$T/dlg" sh "$MIG" >/dev/null 2>&1; then echo "apply-repo_test: the dialog was not restored, but the migration says it was" >&2; exit 1; fi
+: >"$T/dlg.ok"
+PATH="$T/dlgbin:$PATH" ROOT="$T/dlg" sh "$MIG" >/dev/null
+PATH="$T/dlgbin:$PATH" ROOT="$T/dlg" sh "$MIG" >/dev/null
+grep -qx real "$T/dlg/usr/bin/hyprland-dialog" && [ "$(grep -c hyprland-guiutils "$T/dlg.log")" = 2 ] ||
+	{ echo "apply-repo_test: Hyprland's dialog was not put back once" >&2; exit 1; }
 echo "apply-repo_test: ok"

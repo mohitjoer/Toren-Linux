@@ -57,8 +57,7 @@ adds the stack repository to machines installed before it existed.
      update.
    - `/etc/nftables.conf` and `/etc/turnstile/turnstile.conf` belong to other
      Void packages, so they stay out of the package; `apply-repo.sh` still
-     installs Toren's copies. `/usr/bin/hyprland-dialog` is removed for the
-     same reason: `hyprland-guiutils` owns it (`system/packages-void.yaml`).
+     installs Toren's copies.
 3. The package is installed in a clean Void container with both
    repositories, so a broken package fails CI. Until the stack repository is
    published, the job builds the stack (`packaging/xbps/build-stack.sh`) into

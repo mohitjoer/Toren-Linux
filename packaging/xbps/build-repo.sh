@@ -53,7 +53,7 @@ done
 
 # Files another Void package owns cannot be in this one (xbps refuses the
 # install); apply-repo.sh keeps installing Toren's copies of them.
-for f in etc/nftables.conf etc/turnstile/turnstile.conf usr/bin/hyprland-dialog; do
+for f in etc/nftables.conf etc/turnstile/turnstile.conf; do
 	rm -f "$STAGE/$f"
 done
 
@@ -73,7 +73,7 @@ echo "build-repo: creating $PKGVER"
 		-s "Toren Linux: the desktop, its tools, and its system configuration" \
 		-m "mohitjoer <mohitjoe.r@gmail.com>" \
 		-l "GPL-3.0-only" \
-		-H "https://github.com/mohitjoer/Toren-Linux" \
+		-H "https://torenlinux.dev" \
 		-D "hyprland>=0.57 hyprland-guiutils>=0 quickshell>=0 seatd>=0 turnstile>=0" \
 		-F "$conf_files" \
 		"$STAGE"
