@@ -199,3 +199,13 @@ fn cdata_is_captured_as_text() {
     let schema = parse(xml.as_bytes()).unwrap();
     assert_eq!(schema.keys[0].default, "'a > b'");
 }
+
+#[test]
+fn escaped_characters_in_texts_are_kept() {
+    let schema = parse(
+        br#"<schemalist><schema id="a.b" path="/a/b/"><key name="k" type="s"><default>'a &lt;b&gt; &amp; &#99;'</default><summary>Up &amp; down</summary><description>x</description></key></schema></schemalist>"#,
+    )
+    .unwrap();
+    assert_eq!(schema.keys[0].default, "'a <b> & c'");
+    assert_eq!(schema.keys[0].summary, "Up & down");
+}

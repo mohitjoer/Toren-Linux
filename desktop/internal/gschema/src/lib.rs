@@ -12,7 +12,7 @@
 //! without linking GLib.
 
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::Reader;
+use quick_xml::{Reader, XmlVersion};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
@@ -174,7 +174,7 @@ fn attribute(start: &BytesStart<'_>, wanted: &[u8]) -> Result<Option<String>, Er
     for attribute in start.attributes() {
         let attribute = attribute.map_err(xml_error)?;
         if attribute.key.local_name().as_ref() == wanted {
-            let value = attribute.unescape_value().map_err(xml_error)?;
+            let value = attribute.normalized_value(XmlVersion::Implicit1_0).map_err(xml_error)?;
             return Ok(Some(value.into_owned()));
         }
     }
@@ -326,8 +326,15 @@ pub fn parse(data: &[u8]) -> Result<Schema, Error> {
             }
             Event::Text(ref text) => {
                 if let Some((_, _, captured)) = capture.as_mut() {
-                    let unescaped = text.unescape().map_err(xml_error)?;
-                    captured.push_str(&unescaped);
+                    captured.push_str(&text.decode().map_err(xml_error)?);
+                }
+            }
+            // &lt; and the like come apart from the text around them
+            Event::GeneralRef(ref name) => {
+                if let Some((_, _, captured)) = capture.as_mut() {
+                    let name = name.decode().map_err(xml_error)?;
+                    let text = format!("&{name};");
+                    captured.push_str(&quick_xml::escape::unescape(&text).map_err(xml_error)?);
                 }
             }
             Event::CData(ref text) => {

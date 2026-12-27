@@ -4,7 +4,7 @@ use crate::binds::{check_binds, read_compositor_config};
 use crate::inherited::{is_vendored, OVERLAY_FILES};
 use crate::path::{base as path_base, join as path_join, rel as path_rel};
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::Reader;
+use quick_xml::{Reader, XmlVersion};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -112,7 +112,7 @@ fn xml_attribute(start: &BytesStart<'_>, wanted: &[u8]) -> Result<Option<String>
     for attribute in start.attributes() {
         let attribute = attribute.map_err(xml_error)?;
         if attribute.key.local_name().as_ref() == wanted {
-            let value = attribute.unescape_value().map_err(xml_error)?;
+            let value = attribute.normalized_value(XmlVersion::Implicit1_0).map_err(xml_error)?;
             return Ok(Some(value.into_owned()));
         }
     }
