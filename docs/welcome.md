@@ -19,8 +19,8 @@ Otherwise `--if-first-run` exits at once when `~/.local/state/toren/welcome-done
 exists, and the wrapper writes that file when the tour closes cleanly. Delete the file to see the
 tour again, or run `toren-welcome`. `session/hyprland/hyprland.lua` loads
 `window-rules.lua`, which floats and centres the literal title `Welcome to Toren`.
-The same title rule is copied in `window-rules.conf` and `fragments/W14.conf`; the Lua
-config does not load those files.
+The same title rule is copied in `window-rules.conf`; the Lua config does not load that
+file.
 
 The tour is one file, `shell-desktop/welcome.qml`, drawn with the desktop's own widgets and
 colours. Its look step writes the bar's edge and style through `Config`, and every other
