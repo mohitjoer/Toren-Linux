@@ -129,7 +129,7 @@ MouseArea { // Notification group area
         id: background
         anchors.left: parent.left
         width: parent.width
-        color: popup ? Appearance.colors.colLayer0Base : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.95)
+        color: popup ? Appearance.colors.colLayer0 : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.95)
         // A pop-up is a solid rounded card with a thin edge, like the quick
         // settings panel; in that panel a group is a flat tile. A
         // critical one has a red edge in both.

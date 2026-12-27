@@ -90,7 +90,7 @@ Scope {
                 implicitWidth: 380
                 implicitHeight: cardContentLayout.implicitHeight + 32
                 radius: Appearance.rounding.large
-                color: Appearance.colors.colLayer0Base
+                color: Appearance.colors.colLayer0
                 border.width: 1
                 border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
                 clip: true

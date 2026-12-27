@@ -59,8 +59,8 @@ Item {
         anchors.fill: parent
         implicitHeight: parent.height - Appearance.sizes.hyprlandGapsOut * 2
         implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
-        // Solid: the window behind must not show through the controls.
-        color: Appearance.colors.colLayer0Base
+        // Solid, unless Toren Tweaks -> Style -> Transparency is on.
+        color: Appearance.colors.colLayer0
         border.width: 1
         border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
         radius: Appearance.corner(12)

@@ -108,7 +108,7 @@ Item { // Player instance
         id: background
         anchors.fill: parent
         anchors.margins: Appearance.sizes.elevationMargin
-        color: Appearance.colors.colLayer0Base
+        color: Appearance.colors.colLayer0
         border.width: 1
         border.color: blendedColors.colLayer0Border ?? Appearance.colors.colLayer0Border
         radius: root.radius

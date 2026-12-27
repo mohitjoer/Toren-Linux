@@ -14,7 +14,7 @@ import Quickshell.Io
 StyledPopup {
     id: root
 
-    backgroundColor: Appearance.colors.colLayer0Base
+    backgroundColor: Appearance.colors.colLayer0
     borderColor: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.88)
     borderWidth: 1
     backgroundRadius: Appearance.rounding.large
