@@ -64,7 +64,7 @@ var rows = [
         "group": "FONT",
         "key": "fontFamily",
         "label": "System font",
-        "desc": "One font for the shell, apps and terminal.",
+        "desc": "One font for the desktop and apps. The terminal keeps its own.",
         "ctl": "pick",
         "src": "shell",
         "opts": []
@@ -73,7 +73,7 @@ var rows = [
         "group": "FONT",
         "key": "fontSize",
         "label": "Font size",
-        "desc": "Base text size in points for apps and the terminal.",
+        "desc": "Base text size in points for apps.",
         "ctl": "step",
         "src": "shell",
         "lo": 8,

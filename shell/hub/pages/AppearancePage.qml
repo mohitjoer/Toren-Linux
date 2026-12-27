@@ -34,7 +34,7 @@ Item {
     // what this machine can render.
     property var fontList: []
     readonly property var schema: PageRows.appearance.map(function (r) {
-        return r.key === "fontFamily" ? Object.assign({}, r, { opts: pg.fontList }) : r;
+        return r.key === "fontFamily" ? Object.assign({}, r, { opts: [""].concat(pg.fontList), labels: { "": I18n.tr("Default") } }) : r;
     })
     Process {
         running: true

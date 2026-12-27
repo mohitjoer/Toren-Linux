@@ -234,7 +234,7 @@ Item {
     }
     function labelsFor(r) {
         if (r.set === "languages") return I18n.pickerLabels;
-        return ({});
+        return r.labels || ({});
     }
 
     // ── list control: a record-array editor ─────────────────────────────────

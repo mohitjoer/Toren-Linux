@@ -16,6 +16,22 @@ Singleton {
     property QtObject sizes
     property string syntaxHighlightingTheme
 
+    // Toren Tweaks -> Fonts -> System font, kept in shell.json. Empty: the fonts
+    // in the desktop's own config.
+    property string systemFont: ""
+    FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/shell.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const font = JSON.parse(text()).fontFamily;
+                root.systemFont = typeof font === "string" ? font : "";
+            } catch (e) {} // caught mid-write: the next change brings the whole file
+        }
+    }
+
     // Transparency. The quadratic functions were derived from analysis of hand-picked transparency values.
     ColorQuantizer {
         id: wallColorQuant
@@ -240,15 +256,15 @@ Singleton {
 
     font: QtObject {
         property QtObject family: QtObject {
-            property string main: Config.options.appearance.fonts.main
-            property string numbers: Config.options.appearance.fonts.numbers
-            property string title: Config.options.appearance.fonts.title
+            property string main: root.systemFont || Config.options.appearance.fonts.main
+            property string numbers: root.systemFont || Config.options.appearance.fonts.numbers
+            property string title: root.systemFont || Config.options.appearance.fonts.title
             property string iconMaterial: "Material Symbols Rounded"
             property string iconNerd: Config.options.appearance.fonts.iconNerd
             property string monospace: Config.options.appearance.fonts.monospace
             property string mono: monospace
-            property string reading: Config.options.appearance.fonts.reading
-            property string expressive: Config.options.appearance.fonts.expressive
+            property string reading: root.systemFont || Config.options.appearance.fonts.reading
+            property string expressive: root.systemFont || Config.options.appearance.fonts.expressive
         }
         property QtObject variableAxes: QtObject {
             property var main: ({

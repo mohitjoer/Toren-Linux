@@ -597,7 +597,7 @@ Rectangle {
         "frameSmoothing": 8, "frameOpacity": 1, "shadowStrength": 0.63, "shadowSize": 12,
         "frameThickness": 2, "frameCorner": 8,
         "surfaceColor": "#0f1115", "osdRadius": 28, "osdOpacity": 1,
-        "fontFamily": "Space Grotesk", "fontSize": 11, "fontScale": 1.3,
+        "fontFamily": "", "fontSize": 10, "fontScale": 1.3,
         "frameBars": FrameBars.defaultConfig(),
         "frameBars.menus.quick-settings.anchor": "left",
         "frameBars.menus.quick-settings.expansion": "always",
@@ -1811,7 +1811,7 @@ Rectangle {
                     : pickState.row.set === "locales" ? I18n.localeOptions
                     : (pickState.row.opts || []))
                 : []
-            labels: pickState.row && pickState.row.set === "languages" ? I18n.pickerLabels : ({})
+            labels: pickState.row ? (pickState.row.set === "languages" ? I18n.pickerLabels : (pickState.row.labels || ({}))) : ({})
             current: pickState.row ? String(hub.val(pickState.row.key)) : ""
             onChose: (k) => { if (pickState.row) hub.edit(pickState.row.key, k); picker.close(); }
             onDismissed: picker.close()
