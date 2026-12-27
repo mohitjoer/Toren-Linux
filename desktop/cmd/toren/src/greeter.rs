@@ -2,7 +2,7 @@
 
 use std::env;
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -393,7 +393,7 @@ fn greeter_wallpaper_set(path: &str) -> i32 {
         ));
         return EXIT_FAIL;
     }
-    if let Err(err) = greeter_install_wallpaper(&abs_s, "custom") {
+    if let Err(err) = greeter_open_image(&abs_s).and_then(|file| greeter_install_wallpaper(&abs_s, file, "custom")) {
         gerr(&format!("toren greeter wallpaper: {err}\n"));
         return EXIT_FAIL;
     }
@@ -421,7 +421,7 @@ fn greeter_wallpaper_sync() -> i32 {
             return EXIT_FAIL;
         }
     };
-    if let Err(err) = greeter_install_wallpaper(&src, "sync") {
+    if let Err(err) = greeter_open_image(&src).and_then(|file| greeter_install_wallpaper(&src, file, "sync")) {
         gerr(&format!("toren greeter wallpaper: {err}\n"));
         return EXIT_FAIL;
     }
@@ -441,11 +441,11 @@ fn greeter_wallpaper_follow() -> i32 {
             _ => {}
         }
     }
-    let src = match greeter_follow_wallpaper() {
-        Ok(s) => s,
+    let (src, file) = match greeter_follow_wallpaper() {
+        Ok(found) => found,
         Err(_) => return EXIT_OK,
     };
-    if let Err(err) = greeter_install_wallpaper(&src, "sync") {
+    if let Err(err) = greeter_install_wallpaper(&src, file, "sync") {
         gerr(&format!("toren greeter wallpaper: {err}\n"));
         return EXIT_FAIL;
     }
@@ -455,7 +455,36 @@ fn greeter_wallpaper_follow() -> i32 {
     EXIT_OK
 }
 
-fn greeter_follow_wallpaper() -> Result<String, String> {
+/// Runs WORK with the file rights of ACCOUNT when this is root, so that a path
+/// the account names opens only what the account can reach. The rights belong to
+/// one thread, which ends with the work.
+fn as_account<T: Send>(account: &GreeterAccount, work: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
+    if euid() != 0 {
+        return work();
+    }
+    let (uid, gid) = (account.uid as libc::uid_t, account.gid as libc::gid_t);
+    thread::scope(|s| {
+        s.spawn(move || {
+            // the plain system calls: libc's own would change every thread
+            unsafe {
+                if libc::syscall(libc::SYS_setgroups, 1usize, &gid as *const libc::gid_t) != 0 {
+                    return Err("could not take the account's groups".into());
+                }
+                libc::setfsgid(gid);
+                libc::setfsuid(uid);
+                // each returns the value before it, so asking again tells
+                if libc::setfsgid(gid) as u32 != gid || libc::setfsuid(uid) as u32 != uid {
+                    return Err("could not take the account's rights".into());
+                }
+            }
+            work()
+        })
+        .join()
+        .unwrap_or_else(|_| Err("reading the wallpaper failed".into()))
+    })
+}
+
+fn greeter_follow_wallpaper() -> Result<(String, File), String> {
     let accounts = greeter_accounts()?;
     let mut by_name = std::collections::HashMap::new();
     for account in &accounts {
@@ -485,23 +514,25 @@ fn greeter_follow_wallpaper() -> Result<String, String> {
         if account.home.is_empty() {
             continue;
         }
-        let Ok(src) = greeter_desktop_wallpaper(&account.home) else {
+        let found = as_account(&account, || {
+            let src = greeter_desktop_wallpaper(&account.home)?;
+            greeter_open_image(&src).map(|file| (src, file))
+        });
+        let Ok((src, file)) = found else {
             continue;
         };
-        if greeter_safe_wallpaper_source(&src, &account) {
-            return Ok(src);
+        if greeter_safe_wallpaper_source(&file, &account) {
+            return Ok((src, file));
         }
     }
     Err("no desktop wallpaper found for an account".into())
 }
 
-fn greeter_safe_wallpaper_source(path: &str, account: &GreeterAccount) -> bool {
-    let Ok(info) = fs::metadata(path) else {
+/// Whether the account itself may read this open file.
+fn greeter_safe_wallpaper_source(file: &File, account: &GreeterAccount) -> bool {
+    let Ok(info) = file.metadata() else {
         return false;
     };
-    if !info.is_file() {
-        return false;
-    }
     let perm = info.permissions().mode();
     if perm & 0o004 != 0 {
         return true;
@@ -597,7 +628,7 @@ struct DesktopSettings {
 
 fn greeter_desktop_wallpaper(home: &str) -> Result<String, String> {
     let mut settings = DesktopSettings::default();
-    if let Ok(b) = fs::read_to_string(Path::new(home).join(".config/toren/desktop/config.json")) {
+    if let Ok(b) = greeter_read_text(&Path::new(home).join(".config/toren/desktop/config.json")) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&b) {
             settings.wallpaper_path = v
                 .pointer("/background/wallpaperPath")
@@ -651,7 +682,7 @@ fn greeter_desktop_wallpaper(home: &str) -> Result<String, String> {
             }
         }
     }
-    if let Ok(b) = fs::read_to_string(Path::new(home).join(".local/state/toren-wallpaper")) {
+    if let Ok(b) = greeter_read_text(&Path::new(home).join(".local/state/toren-wallpaper")) {
         let line = b.lines().next().unwrap_or("").trim();
         if let Ok(path) = still(line) {
             if let Some(path) = accept(&path) {
@@ -669,7 +700,43 @@ fn greeter_desktop_wallpaper(home: &str) -> Result<String, String> {
     ))
 }
 
-fn greeter_install_wallpaper(src: &str, mode: &str) -> Result<(), String> {
+/// Opens a regular file; anything else, a pipe that would wait for ever above
+/// all, is refused.
+fn greeter_open_file(path: &Path) -> Result<File, String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    Ok(file)
+}
+
+fn greeter_read_text(path: &Path) -> Result<String, String> {
+    let mut text = String::new();
+    greeter_open_file(path)?
+        .take(4 << 20)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    Ok(text)
+}
+
+/// Opens a picture to copy. What is checked and what is copied is this one open
+/// file: looking at the path twice would let its owner swap the file in between
+/// for one only root can read.
+fn greeter_open_image(path: &str) -> Result<File, String> {
+    let mut file = greeter_open_file(Path::new(path))?;
+    if !greeter_image_head(&mut file) {
+        return Err(format!("{path} is not a picture"));
+    }
+    file.rewind().map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+fn greeter_install_wallpaper(src: &str, mut input: File, mode: &str) -> Result<(), String> {
     let dir = greeter_path(GREETER_WALLPAPER_DIR);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let tmp = Path::new(&dir).join(format!(
@@ -680,7 +747,6 @@ fn greeter_install_wallpaper(src: &str, mode: &str) -> Result<(), String> {
             .unwrap_or(0)
     ));
     let result = (|| {
-        let mut input = File::open(src).map_err(|e| e.to_string())?;
         let mut output = File::create(&tmp).map_err(|e| e.to_string())?;
         io::copy(&mut input, &mut output).map_err(|e| e.to_string())?;
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())?;
@@ -705,9 +771,10 @@ fn greeter_write_file(path: &str, body: &str) -> Result<(), String> {
 }
 
 pub fn greeter_image_file(path: &str) -> bool {
-    let Ok(mut f) = File::open(path) else {
-        return false;
-    };
+    greeter_open_file(Path::new(path)).is_ok_and(|mut f| greeter_image_head(&mut f))
+}
+
+fn greeter_image_head(f: &mut File) -> bool {
     let mut head = [0u8; 12];
     let n = f.read(&mut head).unwrap_or(0);
     if n >= 3 && head[0] == 0xff && head[1] == 0xd8 && head[2] == 0xff {
@@ -1244,4 +1311,29 @@ fn greeter_strip_field_codes(token: &str) -> String {
         i += 1;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wallpaper_swapped_after_the_check_is_not_copied() {
+        let dir = env::temp_dir().join(format!("toren-greeter-swap-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (picture, secret, pipe) = (dir.join("a.png"), dir.join("secret"), dir.join("pipe"));
+        fs::write(&picture, b"\x89PNG\r\n\x1a\nthe picture").unwrap();
+        fs::write(&secret, "root's secret").unwrap();
+        let mut file = greeter_open_image(picture.to_str().unwrap()).unwrap();
+        fs::remove_file(&picture).unwrap();
+        std::os::unix::fs::symlink(&secret, &picture).unwrap();
+        let mut got = Vec::new();
+        file.read_to_end(&mut got).unwrap();
+        assert_eq!(got, b"\x89PNG\r\n\x1a\nthe picture");
+        assert!(greeter_open_image(picture.to_str().unwrap()).is_err());
+        assert!(greeter_open_image(dir.to_str().unwrap()).is_err());
+        assert!(Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        assert!(greeter_open_image(pipe.to_str().unwrap()).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
