@@ -341,7 +341,7 @@ jobs:
         run: sha256sum "${{ steps.iso.outputs.iso }}" | tee "${{ steps.iso.outputs.iso }}.sha256"
       - name: Upload QEMU Boot Artifacts (Screenshot & Serial Log)
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: toren-boot-test-artifacts
           path: |
@@ -350,7 +350,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload ISO artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: toren-linux-iso
           path: |
@@ -393,7 +393,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 cryptsetup parted
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: toren-linux-iso
           path: iso
@@ -421,7 +421,7 @@ jobs:
           done
       - name: Upload the install log and serial console
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: installer-e2e-${{ matrix.mode }}
           path: ${{ runner.temp }}/installer-e2e/
