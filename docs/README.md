@@ -79,6 +79,7 @@ Short pages for someone at the machine. The command is `toren manual`.
 
 ## Releases & journal
 
+- [`releases/v0.3.0-beta.1.md`](releases/v0.3.0-beta.1.md): Notes for the 0.3.0-beta.1 release.
 - [`releases/v0.1.0-beta.1.md`](releases/v0.1.0-beta.1.md): Notes for the 0.1.0-beta.1 release.
 - [`journal/README.md`](journal/README.md): How dated investigation notes in this directory are written.
 - [`journal/2026-10-23.md`](journal/2026-10-23.md): Notes from bringing the desktop up to the shell baseline.
