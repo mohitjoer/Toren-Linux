@@ -142,11 +142,6 @@ Item {
         cfgA.reduceMotion = pg.draft.reduceMotion;
         cfgA.disableBlur = pg.draft.disableBlur;
         cfgA.disableShadows = pg.draft.disableShadows;
-        cfgA.liveWallpaper60 = pg.draft.liveWallpaper60;
-        cfgA.pauseLiveWallpaperWhenFullscreen = pg.draft.pauseLiveWallpaperWhenFullscreen;
-        cfgA.unloadWidgetsWhenCovered = pg.draft.unloadWidgetsWhenCovered;
-        cfgA.unloadLauncherWhenIdle = pg.draft.unloadLauncherWhenIdle;
-        cfgA.unloadOverviewWhenIdle = pg.draft.unloadOverviewWhenIdle;
         cfg.writeAdapter();
         pg.committed = pg.clone(pg.draft);
         // reload once the write is on disk, not here: writeAdapter() completes
