@@ -88,40 +88,7 @@ rm -f "$f"
     Process {
         id: desktopEntryWatch
         running: true
-        command: ["bash", "-c", `
-set -eu
-data_home="\${XDG_DATA_HOME:-$HOME/.local/share}"
-paths="$data_home/applications
-$data_home/flatpak/exports/share/applications"
-if [ -n "\${XDG_DATA_DIRS:-}" ]; then
-    oldifs=$IFS
-    IFS=:
-    for d in $XDG_DATA_DIRS; do
-        paths="$paths
-$d/applications"
-    done
-    IFS=$oldifs
-else
-    paths="$paths
-/usr/local/share/applications
-/usr/share/applications"
-fi
-signature() {
-    printf '%s\\n' "$paths" | while IFS= read -r dir; do
-        [ -n "$dir" ] && [ -d "$dir" ] || continue
-        find "$dir" -name '*.desktop' -printf '%p %s %T@\\n' 2>/dev/null
-    done | sort
-}
-prev=$(signature)
-while kill -0 "$PPID" 2>/dev/null; do
-    sleep 1
-    cur=$(signature)
-    if [ "$cur" != "$prev" ]; then
-        prev=$cur
-        printf 'changed\\n'
-    fi
-done
-`]
+        command: ["bash", `${Directories.scriptPath}/launcher/watch-desktop-entries.sh`]
         stdout: SplitParser {
             onRead: () => root.nudgeDesktopEntries()
         }
