@@ -75,6 +75,32 @@ DialogListItem {
             id: passwordPrompt
             Layout.topMargin: 8
             visible: root.wifiNetwork?.askingPassword ?? false
+            readonly property bool enterprise: root.wifiNetwork?.isEnterprise ?? false
+            property string method: "peap"
+            function submit() {
+                if (enterprise)
+                    Network.signIn(root.wifiNetwork, usernameField.text, passwordField.text, method, serverField.text);
+                else
+                    Network.changePassword(root.wifiNetwork, passwordField.text);
+            }
+
+            StyledText {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: root.wifiNetwork?.loginError ?? ""
+                wrapMode: Text.Wrap
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: Appearance.colors.colError
+            }
+
+            MaterialTextField {
+                id: usernameField
+                Layout.fillWidth: true
+                visible: passwordPrompt.enterprise
+                placeholderText: Translation.tr("Username")
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onAccepted: passwordField.forceActiveFocus()
+            }
 
             MaterialTextField {
                 id: passwordField
@@ -85,13 +111,37 @@ DialogListItem {
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData
 
-                onAccepted: {
-                    Network.changePassword(root.wifiNetwork, passwordField.text);
-                }
+                onAccepted: passwordPrompt.submit()
+            }
+
+            MaterialTextField {
+                id: serverField
+                Layout.fillWidth: true
+                visible: passwordPrompt.enterprise
+                placeholderText: Translation.tr("Server name (recommended)")
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onAccepted: passwordPrompt.submit()
+            }
+            StyledText {
+                Layout.fillWidth: true
+                visible: passwordPrompt.enterprise && serverField.text.trim() === ""
+                text: Translation.tr("Without the server name, a fake network with this name could read your password. Your IT department has it.")
+                wrapMode: Text.Wrap
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
             }
 
             RowLayout {
                 Layout.fillWidth: true
+
+                DialogButton { // Most networks use PEAP; a click changes to the other
+                    visible: passwordPrompt.enterprise
+                    buttonText: passwordPrompt.method === "peap" ? "PEAP" : "TTLS"
+                    onClicked: passwordPrompt.method = passwordPrompt.method === "peap" ? "ttls" : "peap"
+                    StyledToolTip {
+                        text: Translation.tr("Sign-in type. Most networks use PEAP")
+                    }
+                }
 
                 Item {
                     Layout.fillWidth: true
@@ -106,9 +156,8 @@ DialogListItem {
 
                 DialogButton {
                     buttonText: Translation.tr("Connect")
-                    onClicked: {
-                        Network.changePassword(root.wifiNetwork, passwordField.text);
-                    }
+                    enabled: passwordField.text !== "" && (!passwordPrompt.enterprise || usernameField.text.trim() !== "")
+                    onClicked: passwordPrompt.submit()
                 }
             }
         }

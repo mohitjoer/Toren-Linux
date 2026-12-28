@@ -1,0 +1,63 @@
+#!/bin/sh
+# Join a Wi-Fi network that asks for a username (WPA Enterprise: companies,
+# universities, eduroam). The Wi-Fi list and Settings > Connections run it.
+#
+# Usage: toren-wifi-login SSID USERNAME [peap|ttls] [SERVER]    (password on stdin)
+#   peap    PEAP with MSCHAPv2, what most networks use (default)
+#   ttls    TTLS with PAP
+#   SERVER  the name the network's certificate must carry, such as
+#           radius.example.edu. Without it the network's identity is not checked,
+#           and a fake access point with the same name could take the password.
+#
+# Exit: 0 joined, 2 the username or password was refused, 1 anything else. Nothing
+# is saved unless it worked. The password never goes on a command line, which
+# every program on the computer can read; NetworkManager keeps it, for root only.
+set -eu
+export LC_ALL=C
+
+ssid=${1:-}
+user=${2:-}
+method=${3:-peap}
+server=${4:-}
+if [ -z "$ssid" ] || [ -z "$user" ]; then
+	echo "usage: toren-wifi-login SSID USERNAME [peap|ttls] [SERVER]    (password on stdin)" >&2
+	exit 1
+fi
+case $method in
+peap) phase2=mschapv2 ;;
+ttls) phase2=pap ;;
+*) echo "toren-wifi-login: the method is peap or ttls, not $method" >&2; exit 1 ;;
+esac
+password=""
+IFS= read -r password || [ -n "$password" ] || { echo "toren-wifi-login: no password on stdin" >&2; exit 1; }
+
+# nmcli's passwd-file reads backslashes as escapes and drops spaces at the ends.
+escape() { printf '%s' "$1" | sed 's/\\/\\134/g; s/ /\\040/g'; }
+
+set -- connection add type wifi ifname '*' con-name "$ssid" ssid "$ssid" \
+	wifi-sec.key-mgmt wpa-eap 802-1x.eap "$method" 802-1x.phase2-auth "$phase2" 802-1x.identity "$user"
+[ -z "$server" ] || set -- "$@" 802-1x.system-ca-certs yes 802-1x.domain-suffix-match "$server"
+
+# Logins this computer already has for the network; replaced only by one that works.
+old=$(nmcli -t -f UUID,TYPE connection show | sed -n 's/:802-11-wireless$//p' | while IFS= read -r u; do
+	[ "$(nmcli -e no -g 802-11-wireless.ssid connection show uuid "$u" 2>/dev/null)" = "$ssid" ] || continue
+	[ "$(nmcli -g 802-11-wireless-security.key-mgmt connection show uuid "$u" 2>/dev/null)" = wpa-eap ] && echo "$u" || true
+done)
+
+said=$(nmcli "$@" 2>&1) || { echo "$said" >&2; exit 1; }
+new=$(printf '%s\n' "$said" | sed -n 's/.*(\([0-9a-f-]\{36\}\)) successfully added.*/\1/p' | tail -n 1)
+[ -n "$new" ] || { echo "$said" >&2; exit 1; }
+trap 'nmcli connection delete uuid "$new" >/dev/null 2>&1 || true' EXIT
+trap 'exit 1' INT TERM HUP
+
+if said=$(printf '802-1x.identity:%s\n802-1x.password:%s\n' "$(escape "$user")" "$(escape "$password")" |
+	nmcli --wait 45 connection up uuid "$new" passwd-file /dev/stdin 2>&1); then
+	trap - EXIT
+	for u in $old; do nmcli connection delete uuid "$u" >/dev/null 2>&1 || true; done
+	exit 0
+fi
+echo "$said" >&2
+case $said in
+*[Ss]ecrets\ were\ required* | *802.1X* | *802.1x*) exit 2 ;;
+esac
+exit 1

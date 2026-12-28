@@ -19,7 +19,7 @@ Singleton {
 
     property bool wifiEnabled: false
     property bool wifiScanning: false
-    property bool wifiConnecting: connectProc.running
+    property bool wifiConnecting: connectProc.running || loginProc.running
     property WifiAccessPoint wifiConnectTarget
     readonly property list<WifiAccessPoint> wifiNetworks: []
     readonly property WifiAccessPoint active: wifiNetworks.find(n => n.active) ?? null
@@ -79,6 +79,12 @@ Singleton {
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
         accessPoint.askingPassword = false;
+        accessPoint.loginError = "";
+        // nmcli cannot join these by name: they need a username first.
+        if (accessPoint.isEnterprise && !accessPoint.active && !isSaved(accessPoint.ssid)) {
+            accessPoint.askingPassword = true;
+            return;
+        }
         root.wifiConnectTarget = accessPoint;
         // We use this instead of `nmcli connection up SSID` because this also creates a connection profile
         connectProc.exec(["nmcli", "dev", "wifi", "connect", accessPoint.ssid])
@@ -131,8 +137,19 @@ Singleton {
         Quickshell.execDetached(["xdg-open", "https://nmcheck.gnome.org/"]) // From some StackExchange thread, seems to work
     }
 
-    function changePassword(network: WifiAccessPoint, password: string, username = ""): void {
-        // TODO: enterprise wifi with username
+    // method is peap or ttls; server is the name the network must prove it has.
+    function signIn(network: WifiAccessPoint, username: string, password: string, method: string, server: string): void {
+        if (loginProc.running || username.trim() === "" || password === "") return;
+        network.askingPassword = false;
+        network.loginError = "";
+        root.wifiConnectTarget = network;
+        loginProc.target = network;
+        loginProc.password = password;
+        loginProc.stdinEnabled = true;
+        loginProc.exec(["toren-wifi-login", network.ssid, username.trim(), method, server.trim()]);
+    }
+
+    function changePassword(network: WifiAccessPoint, password: string): void {
         network.askingPassword = false;
         changePasswordProc.exec({
             "environment": {
@@ -234,6 +251,27 @@ Singleton {
             if (root.wifiConnectTarget)
                 root.wifiConnectTarget.askingPassword = (exitCode !== 0)
             root.wifiConnectTarget = null
+        }
+    }
+
+    Process {
+        id: loginProc
+        property WifiAccessPoint target
+        property string password
+        onStarted: {
+            write(password + "\n");
+            password = "";
+            stdinEnabled = false;
+        }
+        onExited: exitCode => {
+            if (target && exitCode !== 0) {
+                target.loginError = exitCode === 2 ? Translation.tr("The username or password was refused") : Translation.tr("Could not connect to this network");
+                target.askingPassword = true;
+            }
+            target = null;
+            root.wifiConnectTarget = null;
+            root.update();
+            getNetworks.running = true;
         }
     }
 

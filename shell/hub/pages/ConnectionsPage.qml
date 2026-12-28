@@ -367,6 +367,50 @@ Item {
         }
     }
 
+    component LoginField: Rectangle {
+        id: lf
+        property alias text: lfInput.text
+        property string hint: ""
+        signal textEdited()
+        signal accepted()
+        signal focused()
+        function forceActiveFocus() { lfInput.forceActiveFocus(); }
+        height: 32
+        radius: Tokens.radius
+        color: "transparent"
+        border.width: lfInput.activeFocus ? 2 : Tokens.border
+        border.color: lfInput.activeFocus ? Tokens.ink : Tokens.line
+
+        TextInput {
+            id: lfInput
+            anchors.fill: parent
+            anchors.leftMargin: Tokens.s3
+            anchors.rightMargin: Tokens.s3
+            verticalAlignment: TextInput.AlignVCenter
+            clip: true
+            color: Tokens.ink
+            font.family: Tokens.ui
+            font.pixelSize: Tokens.fSmall
+            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+            selectByMouse: true
+            selectionColor: Tokens.ink
+            selectedTextColor: Tokens.inkOnBone
+            onTextEdited: lf.textEdited()
+            onAccepted: lf.accepted()
+            onActiveFocusChanged: if (activeFocus) lf.focused()
+
+            Text {
+                anchors.fill: parent
+                visible: lfInput.text === ""
+                text: lf.hint
+                color: Tokens.inkMuted
+                font: lfInput.font
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     // ── Wi-Fi subtab ────────────────────────────────────────────────────────
 
     // master on/off, rescan (spins ~10s), live list sorted by signal. security
@@ -415,6 +459,12 @@ Item {
         // NM rescan = fresh model array, so the delegate tears down mid-typing.
         // draft lives on the body; the password field re-fills from it on rebuild.
         property string pwDraft: ""
+        property string userDraft: ""
+        property string serverDraft: ""
+        property string eapMethod: "peap"
+        // the field being typed in, so a rebuilt row puts the cursor back there
+        property string loginFocus: ""
+        property bool loginRefused: false
         property string pendingPw: ""
         property string attemptSsid: ""
         property bool attemptWasKnown: false
@@ -424,6 +474,26 @@ Item {
         function isSecured(ssid) {
             var sec = wifi.securityMap[ssid];
             return sec !== undefined && sec !== "" && sec !== "--";
+        }
+
+        // a network that asks for a username as well (companies, universities).
+        function isEnterprise(ssid) {
+            return (wifi.securityMap[ssid] || "").indexOf("802.1X") !== -1;
+        }
+
+        // toren-wifi-login makes the profile and keeps it only when it works;
+        // the password goes in on stdin, as in connectWithPassword.
+        function connectEnterprise(ssid) {
+            if (connProc.running || !wifi.userDraft.trim().length || !wifi.pwDraft.length)
+                return;
+            wifi.connecting = true;
+            wifi.connectFailed = false;
+            wifi.loginRefused = false;
+            wifi.attemptSsid = ssid;
+            wifi.attemptWasKnown = true;   // the script cleans up after itself
+            wifi.pendingPw = wifi.pwDraft;
+            connProc.command = ["toren-wifi-login", ssid, wifi.userDraft.trim(), wifi.eapMethod, wifi.serverDraft.trim()];
+            connProc.running = true;
         }
 
         function refresh() {
@@ -538,7 +608,12 @@ Item {
                 return;
             }
             wifi.connectFailed = false;
+            wifi.loginRefused = false;
             wifi.pwDraft = "";
+            wifi.userDraft = "";
+            wifi.serverDraft = "";
+            wifi.eapMethod = "peap";
+            wifi.loginFocus = "user";
             wifi.expandedSsid = ssid;
         }
 
@@ -549,6 +624,7 @@ Item {
                 return;
             wifi.connecting = true;
             wifi.connectFailed = false;
+            wifi.loginRefused = false;
             wifi.attemptSsid = ssid;
             wifi.attemptWasKnown = wifi.knownProfiles[ssid] === true;
             wifi.pendingPw = pw;
@@ -690,6 +766,7 @@ Item {
                     wifi.refresh();
                 } else {
                     wifi.connectFailed = true;
+                    wifi.loginRefused = exitCode === 2 && connProc.command[0] === "toren-wifi-login";
                     if (!wifi.attemptWasKnown && wifi.attemptSsid.length) {
                         cleanupProc.command = ["nmcli", "connection", "delete", "id", wifi.attemptSsid];
                         cleanupProc.running = true;
@@ -875,6 +952,7 @@ Item {
                             readonly property string ssid: (modelData && modelData.name) ? modelData.name : ""
                             readonly property bool isActive: modelData ? modelData.connected === true : false
                             readonly property bool secured: wifi.isSecured(ssid)
+                            readonly property bool enterprise: wifi.isEnterprise(ssid)
                             readonly property bool known: wifi.knownProfiles[ssid] === true
                             readonly property bool expanded: ssid.length > 0 && wifi.expandedSsid === ssid
                             // Quickshell reports signalStrength as a 0..1 ratio;
@@ -887,7 +965,14 @@ Item {
                             function syncPwField() {
                                 pwField.text = wifi.pwDraft;
                                 pwField.cursorPosition = pwField.text.length;
-                                pwField.forceActiveFocus();
+                                userField.text = wifi.userDraft;
+                                serverField.text = wifi.serverDraft;
+                                if (netItem.enterprise && wifi.loginFocus === "user")
+                                    userField.forceActiveFocus();
+                                else if (netItem.enterprise && wifi.loginFocus === "server")
+                                    serverField.forceActiveFocus();
+                                else
+                                    pwField.forceActiveFocus();
                             }
 
                             onExpandedChanged: if (expanded) Qt.callLater(syncPwField)
@@ -1052,6 +1137,65 @@ Item {
                                 }
                             }
 
+                            // what a company or university network asks for besides
+                            // the password.
+                            Column {
+                                x: Tokens.s4
+                                width: parent.width - Tokens.s4 * 2
+                                visible: netItem.expanded && netItem.enterprise
+                                topPadding: Tokens.s2
+                                spacing: Tokens.s2
+
+                                LoginField {
+                                    id: userField
+                                    width: parent.width
+                                    hint: I18n.tr("Username")
+                                    onFocused: wifi.loginFocus = "user"
+                                    onTextEdited: wifi.userDraft = text
+                                    onAccepted: serverField.forceActiveFocus()
+                                }
+                                LoginField {
+                                    id: serverField
+                                    width: parent.width
+                                    hint: I18n.tr("Server name, such as radius.example.edu")
+                                    onFocused: wifi.loginFocus = "server"
+                                    onTextEdited: wifi.serverDraft = text
+                                    onAccepted: pwField.forceActiveFocus()
+                                }
+                                Text {
+                                    width: parent.width
+                                    visible: !wifi.serverDraft.trim().length
+                                    text: I18n.tr("Without the server name, a fake network with this name could read your password. Your IT department has it.")
+                                    color: Tokens.inkMuted
+                                    font.family: Tokens.ui
+                                    font.pixelSize: Tokens.fMicro
+                                    font.weight: Font.Medium
+                                    wrapMode: Text.WordWrap
+                                }
+                                Row {
+                                    spacing: Tokens.s2
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: I18n.tr("Sign-in type")
+                                        color: Tokens.inkMuted
+                                        font.family: Tokens.ui
+                                        font.pixelSize: Tokens.fMicro
+                                        font.weight: Font.Medium
+                                    }
+                                    Repeater {
+                                        model: [{ id: "peap", name: "PEAP" }, { id: "ttls", name: "TTLS" }]
+                                        delegate: Btn {
+                                            required property var modelData
+                                            compact: true
+                                            text: modelData.name
+                                            primary: wifi.eapMethod === modelData.id
+                                            armed: !wifi.connecting
+                                            onAct: wifi.eapMethod = modelData.id
+                                        }
+                                    }
+                                }
+                            }
+
                             // password row. secured + unknown only.
                             Item {
                                 width: parent.width
@@ -1089,8 +1233,9 @@ Item {
                                         selectByMouse: true
                                         selectionColor: Tokens.ink
                                         selectedTextColor: Tokens.inkOnBone
+                                        onActiveFocusChanged: if (activeFocus) wifi.loginFocus = "password"
                                         onTextEdited: wifi.pwDraft = text
-                                        onAccepted: wifi.connectWithPassword(netItem.ssid, text)
+                                        onAccepted: netItem.enterprise ? wifi.connectEnterprise(netItem.ssid) : wifi.connectWithPassword(netItem.ssid, text)
 
                                         Text {
                                             anchors.fill: parent
@@ -1130,8 +1275,8 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: I18n.tr("Connect")
                                         primary: true
-                                        armed: !wifi.connecting && pwField.text.length > 0
-                                        onAct: wifi.connectWithPassword(netItem.ssid, pwField.text)
+                                        armed: !wifi.connecting && pwField.text.length > 0 && (!netItem.enterprise || wifi.userDraft.trim().length > 0)
+                                        onAct: netItem.enterprise ? wifi.connectEnterprise(netItem.ssid) : wifi.connectWithPassword(netItem.ssid, pwField.text)
                                     }
                                 }
                             }
@@ -1147,7 +1292,7 @@ Item {
                                     anchors.left: parent.left
                                     anchors.leftMargin: Tokens.s4
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: I18n.tr("Connection failed")
+                                    text: wifi.loginRefused ? I18n.tr("The username or password was refused") : I18n.tr("Connection failed")
                                 }
                             }
                         }
@@ -1692,6 +1837,7 @@ Item {
         property string hsPw: ""
         property bool hsActive: false
         property bool hsBusy: false
+        property string hsError: ""
         property string hsEdit: ""
         property string hsDraft: ""
 
@@ -1699,8 +1845,9 @@ Item {
             if (hs.hsBusy || hs.hsPw.length < 8)
                 return;
             hs.hsBusy = true;
+            hs.hsError = "";
             hsApplyProc.command = ["sh", "-c",
-                'command -v dnsmasq >/dev/null 2>&1 || exit 1; '
+                'command -v dnsmasq >/dev/null 2>&1 || exit 3; '
                 + 'c="' + hs.hsCon + '"; '
                 + 'if nmcli -t connection show "$c" >/dev/null 2>&1; then '
                 +   'nmcli connection modify "$c" 802-11-wireless.ssid "$1" 802-11-wireless-security.key-mgmt wpa-psk 802-11-wireless-security.psk "$2"; '
@@ -1754,8 +1901,13 @@ Item {
 
         Process {
             id: hsApplyProc
-            onExited: {
+            stderr: StdioCollector { id: hsSaid }
+            onExited: function(exitCode) {
                 hs.hsBusy = false;
+                if (exitCode === 3)
+                    hs.hsError = I18n.tr("The hotspot needs dnsmasq, which is not installed. Run toren update.");
+                else if (exitCode !== 0)
+                    hs.hsError = I18n.tr("The hotspot did not start.") + " " + hsSaid.text.trim().split("\n").pop().replace(/^Error: /, "");
                 hs.refreshHotspot();
             }
         }
@@ -1800,6 +1952,7 @@ Item {
 
             Text {
                 text: I18n.tr("Share this machine's connection as a Wi-Fi hotspot. NetworkManager owns the profile (named %1); changes to the network name or password apply at once when the hotspot is live.").arg(hs.hsCon)
+                    + " " + I18n.tr("While it is on, this computer leaves its own Wi-Fi network, so the internet has to come from a cable or a phone.")
                 color: Tokens.inkMuted
                 font.family: Tokens.ui
                 font.pixelSize: Tokens.fSmall
@@ -1877,6 +2030,17 @@ Item {
                         }
                     }
                 }
+            }
+
+            Text {
+                visible: hs.hsError.length > 0
+                width: parent.width
+                text: hs.hsError
+                color: Tokens.ink
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
+                font.weight: Font.Medium
+                wrapMode: Text.WordWrap
             }
 
             // credentials.
