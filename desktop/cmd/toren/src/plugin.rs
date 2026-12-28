@@ -649,6 +649,10 @@ pub fn plugin_install(
 
 pub fn plugin_turn_on(id: &str, host: &str) -> Result<(), String> {
     plugin_place(&[id, "enabled", "true"])?;
+    // Turning it on already put it where its manifest says.
+    if host.is_empty() {
+        return Ok(());
+    }
     plugin_place(&[id, "host", host])
 }
 

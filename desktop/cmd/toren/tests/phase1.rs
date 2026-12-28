@@ -1352,6 +1352,10 @@ fn plugin_runtime_round_trip() {
     assert_eq!(discovered(Some("--all")).len(), 1);
     run(&["enable", "demo", "--bar"]);
     assert_eq!(discovered(None).len(), 1);
+    // without a host it goes where it was
+    run(&["disable", "demo"]);
+    run(&["enable", "demo"]);
+    assert_eq!(discovered(None)[0]["placement"]["host"], "topbarGlyph");
     let (mut io, _, _) = pio();
     assert_ne!(
         plugin_dispatch(
