@@ -231,6 +231,7 @@ bolted-on instead of native.
 ```
 
 - **Installed** to `~/.local/share/toren/plugins/<id>/`.
+- **A desktop example** is `plugins/github-graph/`.
 - **Shipped examples** live in the repo at `plugins/media-hud/` and
   `plugins/sysmon-glance/` (both `topbarGlyph` + `desktopWidget`, `official: false`,
   panel width 320) — read their `manifest.json` and `content/` for working shapes.
@@ -253,7 +254,8 @@ It sits on the wallpaper next to the clock and weather, and behaves **exactly
 like them**, because Toren gives it the identical host code:
 
 - **Left-drag** to move it anywhere (snaps to a grid).
-- **Right-click** it for its menu (Lock to freeze it, Hide to turn it off).
+- **Right-click** it for its menu: its `toggle` and `choice` settings, Lock to
+  freeze it, Hide to turn it off.
 - **Drag the bottom-right corner** to resize (scales 50%–250%, live).
 - It's drawn on a **card** (rounded, translucent, soft shadow) matching the
   clock/weather.

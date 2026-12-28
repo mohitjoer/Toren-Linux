@@ -119,7 +119,17 @@ Variants {
             path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/widgets.json"
             watchChanges: true
             printErrors: false
+            atomicWrites: true
             onFileChanged: reload()
+
+            // Where the clock was dropped. The file's other settings stay.
+            function moveClock(x, y) {
+                let kept = {};
+                try {
+                    kept = JSON.parse(text()) ?? {};
+                } catch (e) {}
+                setText(JSON.stringify(Object.assign(kept, { "clockAnchor": "free", "clockX": x, "clockY": y }), null, 2) + "\n");
+            }
 
             JsonAdapter {
                 id: torenWidgetsAdapter
@@ -323,17 +333,43 @@ Variants {
                         readonly property real marginX: 72
                         readonly property real marginY: 64
 
-                        x: {
+                        readonly property real placedX: {
                             if (anchor === "free") return Math.max(0, Math.min(torenWidgetsAdapter.clockX, bgRoot.screen.width - width));
                             if (anchor.indexOf("right") >= 0) return bgRoot.screen.width - width - marginX;
                             if (anchor.indexOf("center") >= 0 || anchor === "top" || anchor === "bottom") return (bgRoot.screen.width - width) / 2;
                             return marginX;
                         }
-                        y: {
+                        readonly property real placedY: {
                             if (anchor === "free") return Math.max(0, Math.min(torenWidgetsAdapter.clockY, bgRoot.screen.height - height));
                             if (anchor.indexOf("bottom") >= 0) return bgRoot.screen.height - height - marginY;
                             if (anchor === "center" || anchor === "left" || anchor === "right") return (bgRoot.screen.height - height) / 2;
                             return marginY;
+                        }
+
+                        x: placedX
+                        y: placedY
+
+                        MouseArea {
+                            id: clockDrag
+                            anchors.fill: parent
+                            enabled: !torenWidgetsAdapter.clockLocked && !GlobalStates.screenLocked
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            drag.target: clockWidget
+                            drag.minimumX: 0
+                            drag.minimumY: 0
+                            drag.maximumX: bgRoot.screen.width - clockWidget.width
+                            drag.maximumY: bgRoot.screen.height - clockWidget.height
+                            property bool moved: false
+                            onPressed: moved = false
+                            onPositionChanged: moved = moved || drag.active
+                            onReleased: {
+                                if (!moved)
+                                    return;
+                                torenWidgetsFile.moveClock(Math.round(clockWidget.x / 8) * 8, Math.round(clockWidget.y / 8) * 8);
+                                // dragging took the place of the bindings
+                                clockWidget.x = Qt.binding(() => clockWidget.placedX);
+                                clockWidget.y = Qt.binding(() => clockWidget.placedY);
+                            }
                         }
 
                         property var now: new Date()
@@ -521,6 +557,16 @@ Variants {
                                 }
                             }
                         }
+                    }
+                }
+
+                // Plugins the user put on the desktop
+                Repeater {
+                    model: GlobalStates.screenLocked || !DisplayPrefs.showsWidgets(bgRoot.screen.name) ? [] : DesktopPlugins.ids
+                    delegate: DesktopPluginTile {
+                        required property string modelData
+                        pluginId: modelData
+                        screen: bgRoot.screen
                     }
                 }
             }
