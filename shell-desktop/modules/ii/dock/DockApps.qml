@@ -34,7 +34,7 @@ Item {
 
     StyledListView {
         id: listView
-        spacing: 2
+        spacing: Config.options.dock.style === "bubbles" ? 8 : 2
         orientation: ListView.Horizontal
         anchors {
             top: parent.top

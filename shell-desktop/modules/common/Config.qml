@@ -303,6 +303,7 @@ Singleton {
 
             property JsonObject dock: JsonObject {
                 property bool enable: true
+                property string style: "island" // island | shelf | bubbles | frame
                 property bool monochromeIcons: false
                 property real height: 60
                 property bool pinnedOnStartup: false

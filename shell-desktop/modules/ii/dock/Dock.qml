@@ -26,6 +26,12 @@ import Quickshell.Wayland
 Scope {
     id: root
 
+    // The styles (Toren Store > Themes > Dock styles): "island" is a card,
+    // "shelf" a plate the icons stand on, "bubbles" a circle for each icon and
+    // no card, "frame" a square outline in the theme's colour.
+    readonly property string style: Config.options?.dock.style ?? "island"
+    readonly property bool shelf: style === "shelf"
+    readonly property bool frame: style === "frame"
     // The island: lifted this far off the edge, with these rounded ends.
     readonly property int islandLift: 10
     readonly property int islandRadius: 18
@@ -142,18 +148,20 @@ Scope {
                 }
 
                 StyledRectangularShadow {
+                    visible: dockVisualBackground.visible && !root.frame
                     target: dockVisualBackground
                 }
                 Rectangle { // The real rectangle that is visible
                     id: dockVisualBackground
                     property real margin: Appearance.sizes.elevationMargin
                     anchors.fill: parent
-                    anchors.topMargin: Appearance.sizes.elevationMargin
+                    anchors.topMargin: root.shelf ? parent.height - anchors.bottomMargin - 24 : Appearance.sizes.elevationMargin
                     anchors.bottomMargin: Appearance.sizes.hyprlandGapsOut + root.islandLift
-                    color: Qt.rgba(Appearance.colors.colLayer0.r, Appearance.colors.colLayer0.g, Appearance.colors.colLayer0.b, 0.78)
-                    border.width: 1
-                    border.color: Qt.rgba(Appearance.colors.colLayer0Border.r, Appearance.colors.colLayer0Border.g, Appearance.colors.colLayer0Border.b, 0.60)
-                    radius: root.islandRadius
+                    visible: root.style !== "bubbles"
+                    color: Qt.rgba(Appearance.colors.colLayer0.r, Appearance.colors.colLayer0.g, Appearance.colors.colLayer0.b, root.frame ? 0.45 : 0.78)
+                    border.width: root.frame ? 2 : 1
+                    border.color: root.frame ? Appearance.colors.colPrimary : Qt.rgba(Appearance.colors.colLayer0Border.r, Appearance.colors.colLayer0Border.g, Appearance.colors.colLayer0Border.b, 0.60)
+                    radius: root.frame ? 0 : root.shelf ? 8 : root.islandRadius
                 }
 
                 RowLayout {

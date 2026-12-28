@@ -8,6 +8,8 @@ Item {
     id: root
     property bool vertical: false
     property real padding: 5
+    // Without a bar behind them the groups are the bar: islands on the wallpaper.
+    readonly property bool island: !Config.options.bar.borderless && !Config.options.bar.showBackground
     implicitWidth: vertical ? Appearance.sizes.baseVerticalBarWidth : (gridLayout.implicitWidth + padding * 2)
     implicitHeight: vertical ? (gridLayout.implicitHeight + padding * 2) : Appearance.sizes.baseBarHeight
     default property alias items: gridLayout.children
@@ -21,8 +23,8 @@ Item {
             leftMargin: root.vertical ? 4 : 0
             rightMargin: root.vertical ? 4 : 0
         }
-        color: Config.options?.bar.borderless ? "transparent" : Appearance.colors.colLayer1
-        radius: Appearance.corner(4) // Toren: crisp, near-square groups on the plain bar
+        color: root.island ? Appearance.colors.colLayer0 : Config.options?.bar.borderless ? "transparent" : Appearance.colors.colLayer1
+        radius: root.island ? Math.min(width, height) / 2 : Appearance.corner(4) // Toren: crisp, near-square groups on the plain bar
     }
 
     GridLayout {
