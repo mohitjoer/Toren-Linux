@@ -20,6 +20,7 @@ Item {
     property real high: 2.5
     property bool shown: false
     property var rows: []
+    property bool overPanel: false
     readonly property bool hinted: over.hovered || shown
 
     signal scaled(real value)
@@ -38,7 +39,7 @@ Item {
     // The panel can reach past the widget, so crossing over to it takes a moment.
     Timer {
         interval: 500
-        running: root.shown && !over.hovered && !overPanel.hovered
+        running: root.shown && !over.hovered && !root.overPanel
         onTriggered: root.shown = false
     }
 
@@ -75,106 +76,110 @@ Item {
         }
     }
 
-    Rectangle {
-        id: panel
-        visible: root.shown
-        // Placed once, on the screen: the size buttons stay under the pointer
-        // while the widget grows.
-        onVisibleChanged: {
-            x = Math.max(-root.target.x, Math.min(root.width - width - 8, root.screen.width - root.target.x - width));
-            const top = Config.options.bar.vertical || Config.options.bar.bottom ? 0 : Appearance.sizes.barHeight;
-            y = Math.max(top - root.target.y, Math.min(8, root.screen.height - root.target.y - height));
-        }
-        width: column.width + 8
-        height: column.height + 8
-        radius: Appearance.rounding.small
-        color: Appearance.m3colors.m3surfaceContainerHigh
-        border.width: 1
-        border.color: Appearance.colors.colLayer0Border
+    // Built when it is opened: it is closed nearly always.
+    Loader {
+        active: root.shown
+        sourceComponent: Rectangle {
+            id: panel
+            // Placed once, on the screen: the size buttons stay under the pointer
+            // while the widget grows.
+            Component.onCompleted: {
+                x = Math.max(-root.target.x, Math.min(root.width - width - 8, root.screen.width - root.target.x - width));
+                const top = Config.options.bar.vertical || Config.options.bar.bottom ? 0 : Appearance.sizes.barHeight;
+                y = Math.max(top - root.target.y, Math.min(8, root.screen.height - root.target.y - height));
+            }
+            width: column.width + 8
+            height: column.height + 8
+            radius: Appearance.rounding.small
+            color: Appearance.m3colors.m3surfaceContainerHigh
+            border.width: 1
+            border.color: Appearance.colors.colLayer0Border
 
-        HoverHandler {
-            id: overPanel
-        }
-        // A press between the rows is not a drag of the widget.
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-        }
-
-        Column {
-            id: column
-            x: 4
-            y: 4
-
-            Item {
-                visible: !root.locked
-                width: 230
-                height: 34
-                MaterialSymbol {
-                    x: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconSize: 18
-                    color: Appearance.colors.colOnLayer2
-                    text: "open_in_full"
-                }
-                StyledText {
-                    x: 42
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Appearance.colors.colOnLayer2
-                    text: Translation.tr("Size")
-                }
-                Row {
-                    anchors {
-                        right: parent.right
-                        rightMargin: 4
-                        verticalCenter: parent.verticalCenter
-                    }
-                    Glyph {
-                        symbol: "remove"
-                        onClicked: root.step(-0.1)
-                    }
-                    StyledText {
-                        width: 46
-                        anchors.verticalCenter: parent.verticalCenter
-                        horizontalAlignment: Text.AlignHCenter
-                        color: Appearance.colors.colOnLayer2
-                        text: Math.round(root.current * 100) + "%"
-                    }
-                    Glyph {
-                        symbol: "add"
-                        onClicked: root.step(0.1)
-                    }
-                }
+            HoverHandler {
+                onHoveredChanged: root.overPanel = hovered
+            }
+            Component.onDestruction: root.overPanel = false
+            // A press between the rows is not a drag of the widget.
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
             }
 
-            Repeater {
-                model: root.rows.concat([
-                    { icon: root.locked ? "lock_open" : "lock", label: root.locked ? Translation.tr("Unlock") : Translation.tr("Lock in place"), picked: () => {
-                        root.shown = false; // the rows move: Hide would be under the pointer
-                        root.lockToggled();
-                    } },
-                    { icon: "visibility_off", label: Translation.tr("Hide"), picked: () => root.hidden() }
-                ])
-                delegate: RippleButton {
-                    id: row
-                    required property var modelData
+            Column {
+                id: column
+                x: 4
+                y: 4
+
+                Item {
+                    visible: !root.locked
                     width: 230
-                    implicitHeight: 34
-                    buttonRadius: Appearance.rounding.verysmall
-                    onClicked: modelData.picked()
-                    contentItem: Row {
-                        leftPadding: 8
-                        spacing: 8
-                        MaterialSymbol {
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconSize: 18
-                            color: Appearance.colors.colOnLayer2
-                            text: row.modelData.icon
+                    height: 34
+                    MaterialSymbol {
+                        x: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconSize: 18
+                        color: Appearance.colors.colOnLayer2
+                        text: "open_in_full"
+                    }
+                    StyledText {
+                        x: 42
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Appearance.colors.colOnLayer2
+                        text: Translation.tr("Size")
+                    }
+                    Row {
+                        anchors {
+                            right: parent.right
+                            rightMargin: 4
+                            verticalCenter: parent.verticalCenter
+                        }
+                        Glyph {
+                            symbol: "remove"
+                            onClicked: root.step(-0.1)
                         }
                         StyledText {
+                            width: 46
                             anchors.verticalCenter: parent.verticalCenter
+                            horizontalAlignment: Text.AlignHCenter
                             color: Appearance.colors.colOnLayer2
-                            text: row.modelData.label
+                            text: Math.round(root.current * 100) + "%"
+                        }
+                        Glyph {
+                            symbol: "add"
+                            onClicked: root.step(0.1)
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: root.rows.concat([
+                        { icon: root.locked ? "lock_open" : "lock", label: root.locked ? Translation.tr("Unlock") : Translation.tr("Lock in place"), picked: () => {
+                            root.shown = false; // the rows move: Hide would be under the pointer
+                            root.lockToggled();
+                        } },
+                        { icon: "visibility_off", label: Translation.tr("Hide"), picked: () => root.hidden() }
+                    ])
+                    delegate: RippleButton {
+                        id: row
+                        required property var modelData
+                        width: 230
+                        implicitHeight: 34
+                        buttonRadius: Appearance.rounding.verysmall
+                        onClicked: modelData.picked()
+                        contentItem: Row {
+                            leftPadding: 8
+                            spacing: 8
+                            MaterialSymbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconSize: 18
+                                color: Appearance.colors.colOnLayer2
+                                text: row.modelData.icon
+                            }
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Appearance.colors.colOnLayer2
+                                text: row.modelData.label
+                            }
                         }
                     }
                 }
