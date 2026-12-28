@@ -1932,6 +1932,11 @@ fi
 	fi
 done
 
+# The OS age counts from the first install: a reinstall keeps @home and makes a
+# new /.
+[ "$FS_TYPE" != btrfs ] || sed -i '/"OS AGE"/,/}/ s|"folders": "/"|"folders": "/home"|' \
+	"$TARGET_DIR/etc/skel/.config/fastfetch/config.jsonc" 2>/dev/null || true
+
 # User account creation on target
 if ! chroot "$TARGET_DIR" id -u "$USERNAME_INPUT" >/dev/null 2>&1; then
 	chroot "$TARGET_DIR" useradd -m -s /bin/zsh -G wheel,_seatd,video,audio,storage,network,toren-hw "$USERNAME_INPUT"
