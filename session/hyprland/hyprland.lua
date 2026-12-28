@@ -79,9 +79,10 @@ if TOREN_WORKSPACE_SWIPE ~= false then
     hl.gesture({ fingers = TOREN_WORKSPACE_SWIPE_FINGERS or 3, direction = "horizontal", action = "workspace" })
 end
 
--- Three fingers up: the launcher, like Super+Space; down closes it, and does
--- nothing when it is not open. TOREN_LAUNCHER_SWIPE = false in user.lua turns
--- both off, to use those swipes for something else.
+-- Three fingers up: the launcher, like Super+Space; down closes it. With
+-- the launcher closed, down opens the assistant and closes it again, like
+-- Super+Z. TOREN_LAUNCHER_SWIPE = false in user.lua turns both swipes off, to
+-- use them for something else.
 if TOREN_LAUNCHER_SWIPE ~= false then
     hl.gesture({
         fingers = 3,
@@ -94,7 +95,11 @@ if TOREN_LAUNCHER_SWIPE ~= false then
         fingers = 3,
         direction = "down",
         action = function()
-            hl.exec_cmd("toren ipc call search close")
+            if #hl.get_layers({ namespace = "quickshell:overview" }) > 0 then
+                hl.exec_cmd("toren ipc call search close")
+            else
+                hl.exec_cmd("toren-assistant")
+            end
         end,
     })
 end

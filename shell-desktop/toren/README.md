@@ -20,6 +20,7 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 | ---------------------------- | -------------------------------------- | --------------------------------- |
 | Super+Space, 3 fingers up    | `togglePopover launcher`               | overview with search              |
 | Super+Escape, Super+N        | `togglePopover quick`                  | right sidebar                     |
+| 3 fingers down               | `search close`, or `toren-assistant`   | closes the launcher, else opens or closes the assistant |
 | Super+Tab                    | `toggleOverview`                       | workspace grid                    |
 | Alt+Tab, Alt+Shift+Tab       | `advanceSwitcher` / `reverseSwitcher`  | cycle windows                     |
 | Ctrl+Alt+Delete              | `session`                              | session menu                      |
