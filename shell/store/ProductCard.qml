@@ -25,12 +25,13 @@ Rectangle {
 
     readonly property bool tile: layout === "tile"
     readonly property bool row: layout === "row"
+    readonly property bool pictured: !row && StoreLogic.hasPicture(item)
     readonly property int iconSize: tile ? 64 : (row ? 40 : 52)
     readonly property string key: StoreLogic.itemKey(item)
     readonly property bool busy: busyKey !== "" && busyKey === key
     readonly property bool failed: !busy && installErrorKey !== "" && installErrorKey === key
     readonly property string action: StoreLogic.primaryAction(item)
-    readonly property bool actionable: action === "INSTALL" || action === "UPDATE"
+    readonly property bool actionable: ["INSTALL", "UPDATE", "APPLY"].indexOf(action) >= 0
     readonly property bool blocked: StoreLogic.isUnavailable(item) || StoreLogic.isDownloadPaused(item)
 
     radius: Tokens.radiusCard
@@ -59,18 +60,18 @@ Rectangle {
 
     ProductCover {
         id: icon
-        x: Tokens.s4
-        y: card.row ? Math.round((card.height - height) / 2) : Tokens.s4
-        width: card.iconSize
-        height: card.iconSize
+        x: card.pictured ? Tokens.s2 : Tokens.s4
+        y: card.pictured ? Tokens.s2 : (card.row ? Math.round((card.height - height) / 2) : Tokens.s4)
+        width: card.pictured ? card.width - 2 * x : card.iconSize
+        height: card.pictured ? card.height - (card.tile ? 108 : 104) : card.iconSize
         item: card.item
         opacity: card.blocked ? 0.45 : 1
     }
 
     Column {
         id: words
-        x: card.tile ? Tokens.s4 : icon.x + icon.width + Tokens.s4
-        y: card.tile ? icon.y + icon.height + Tokens.s3 : (card.row ? Math.round((card.height - height) / 2) : icon.y)
+        x: card.tile || card.pictured ? Tokens.s4 : icon.x + icon.width + Tokens.s4
+        y: card.tile || card.pictured ? icon.y + icon.height + Tokens.s3 : (card.row ? Math.round((card.height - height) / 2) : icon.y)
         width: card.row ? Math.round(card.width * 0.5) : card.width - x - Tokens.s4
         spacing: card.row ? 1 : Tokens.s1
 
@@ -92,7 +93,7 @@ Rectangle {
             font.family: Tokens.ui
             font.pixelSize: Tokens.fSmall
             wrapMode: Text.Wrap
-            maximumLineCount: card.row ? 1 : 2
+            maximumLineCount: card.row || card.pictured ? 1 : 2
             elide: Text.ElideRight
         }
     }

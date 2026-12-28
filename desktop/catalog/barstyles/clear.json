@@ -1,0 +1,36 @@
+{
+  "id": "clear",
+  "name": "Clear",
+  "category": "barstyles",
+  "summary": "No bar behind it, only the words and icons",
+  "description": "The clock, the workspaces and the icons lie straight on the wallpaper. It suits a dark look with a calm wallpaper.\n\nApply changes only the bar. Your dock, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Top edge",
+    "No background"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/clear.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/clear.jpg"
+  ],
+  "tags": [
+    "bar",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "bar": {
+        "cornerStyle": 2,
+        "showBackground": false,
+        "borderless": true,
+        "vertical": false,
+        "bottom": false
+      }
+    }
+  }
+}

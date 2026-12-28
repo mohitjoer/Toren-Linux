@@ -2,17 +2,37 @@
   "id": "sysmon-glance",
   "name": "Sysmon Glance",
   "category": "plugins",
-  "summary": "Compact CPU, memory, and thermal telemetry HUD for the bar and desktop",
-  "description": "Native status monitoring plugin that connects with toren-sysmon to display real-time processor load, RAM allocation, GPU telemetry, and thermal gauges.",
+  "summary": "Processor, memory and temperature at a glance",
+  "description": "How busy your processor is now and over the last minute, how much memory is in use, and how warm the processor is where the computer has a sensor for it.\n\nIt reads these straight from the system, so watching costs next to nothing. Open monitor starts Toren's full resource monitor.\n\nDrag it anywhere on the desktop. The button in its corner changes its size, locks it in place or hides it.",
   "author": "Toren Linux Core Team <core@torenlinux.dev>",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "released": "2026-12-28",
+  "size": "117 KB",
   "license": "GPL-3.0",
-  "kind": "bar",
+  "kind": "desktop",
+  "compatibility": "Toren Linux desktop",
   "verificationStatus": "verified",
-  "tags": ["monitoring", "telemetry", "sysmon", "hardware", "toren-native"],
-  "upstream": "https://github.com/mohitjoer/Toren-Linux",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/sysmon-glance/1.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/sysmon-glance/1.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/sysmon-glance/2.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/together.jpg"
+  ],
+  "tags": [
+    "system",
+    "cpu",
+    "memory",
+    "temperature",
+    "monitoring",
+    "desktop",
+    "widget"
+  ],
+  "upstream": "https://github.com/Toren-Linux/Toren-store",
   "metadata": {
-    "hosts": ["topbarGlyph", "desktopWidget"],
+    "hosts": [
+      "desktopWidget"
+    ],
+    "path": "plugins/sysmon-glance",
     "verified": true,
     "provider": "Toren Core"
   }

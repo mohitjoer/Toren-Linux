@@ -1,0 +1,33 @@
+{
+  "id": "bubbles",
+  "name": "Bubbles",
+  "category": "dockstyles",
+  "summary": "A coloured circle for every app",
+  "description": "No card at all: each app sits in its own round bubble in your theme's colour, with the wallpaper between them.\n\nApply changes only the dock. Your bar, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Circles",
+    "Theme colour"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/bubbles.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/bubbles.jpg"
+  ],
+  "tags": [
+    "dock",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "dock": {
+        "enable": true,
+        "style": "bubbles"
+      }
+    }
+  }
+}

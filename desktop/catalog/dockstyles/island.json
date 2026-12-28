@@ -1,0 +1,33 @@
+{
+  "id": "island",
+  "name": "Island",
+  "category": "dockstyles",
+  "summary": "A see-through card with soft corners",
+  "description": "Toren's own dock: one rounded card floating above the edge, with all your apps on it.\n\nApply changes only the dock. Your bar, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Rounded card"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/island.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/island.jpg"
+  ],
+  "tags": [
+    "dock",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "dock": {
+        "enable": true,
+        "style": "island"
+      }
+    },
+    "default": true
+  }
+}

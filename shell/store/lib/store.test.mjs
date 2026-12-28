@@ -77,6 +77,10 @@ eq(
 );
 
 eq(Store.primaryAction({ installed: false }), "INSTALL", "available action");
+eq(Store.primaryAction({ category: "themes", installed: true }), "APPLY", "a theme is put on, not installed");
+eq(Store.primaryAction({ category: "themes", installed: true, active: true }), "INSTALLED", "the theme that is on has no action");
+eq(Store.statusTag({ category: "themes", installed: true }), "", "a theme that is not on has no chip");
+eq(Store.statusTag({ category: "themes", installed: true, active: true }), "ACTIVE", "the theme that is on says so");
 eq(Store.primaryAction({ installed: true }), "INSTALLED", "installed action");
 eq(Store.primaryAction({ installed: true, updateAvailable: true }), "UPDATE", "installed update action");
 eq(Store.primaryAction({ installed: false, busy: true }), "INSTALLING", "busy action");
@@ -87,6 +91,10 @@ eq(Store.competingActionLabel("lockscreens:clock", "lockscreens:broken", "FETCHI
 eq(Store.competingActionLabel("lockscreens:clock", "lockscreens:clock", "FETCHING"), "", "the active product keeps its own progress stage");
 eq(Store.competingActionLabel("lockscreens:clock", "lockscreens:broken", "REMOVING"), "REMOVING ANOTHER ITEM", "another product explains a removal");
 eq(Store.competingActionLabel("", "lockscreens:broken", ""), "", "idle actions keep their ordinary label");
+eq(Store.hasPicture({ category: "themes", art: "a.jpg" }), true, "a theme shows its picture");
+eq(Store.primaryAction({ category: "dockstyles", installed: true }), "APPLY", "a style is put on like a theme");
+eq(Store.hasPicture({ category: "themes" }), false, "no picture, no space for one");
+eq(Store.hasPicture({ category: "apps", art: "a.jpg" }), false, "an app shows its icon");
 eq(Store.statusTag({ installed: false }), "", "AVAILABLE never becomes a chip");
 eq(Store.statusTag({ installed: true }), "INSTALLED", "installed chip");
 eq(Store.initials({ name: "Pomodoro Timer" }), "PT", "initials from first and last word");
@@ -221,7 +229,7 @@ eq(Store.sourceLabel({ id: "x", category: "themes", categoryName: "Themes" }), "
 // Home: new things first, small categories share a row, nothing twice in a row.
 const shelf = [
     { id: "own", category: "apps", installed: true }, { id: "new", category: "apps" }, { id: "alt", category: "apps", metadata: { topic: "games", rank: 7 } },
-    { id: "bar", category: "barstyles", installed: true }, { id: "dark", category: "themes" }
+    { id: "bar", category: "plugins", installed: true }, { id: "dark", category: "themes" }
 ];
 const front = Store.home(shelf, 3);
 eq(front.slides.concat(front.tiles).slice().sort(), shelf.map(Store.itemKey).sort(), "five picks, each product once");
@@ -233,7 +241,7 @@ eq(
     front.shelves.map(s => [s.title, s.route, s.keys]),
     [["Most popular", "apps", ["apps:alt", "apps:new"]],
      ["Games", "apps:games", ["apps:alt"]],
-     ["Make it yours", "", ["barstyles:bar", "themes:dark"]],
+     ["Make it yours", "", ["plugins:bar", "themes:dark"]],
      ["On this computer", "library", ["apps:own"]]],
     "home shelves"
 );

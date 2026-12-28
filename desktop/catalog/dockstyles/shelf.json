@@ -1,0 +1,32 @@
+{
+  "id": "shelf",
+  "name": "Shelf",
+  "category": "dockstyles",
+  "summary": "Icons standing on a glass plate",
+  "description": "A slim plate runs along the bottom and your apps stand on it, rising above its edge.\n\nApply changes only the dock. Your bar, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Slim plate"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/shelf.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/shelf.jpg"
+  ],
+  "tags": [
+    "dock",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "dock": {
+        "enable": true,
+        "style": "shelf"
+      }
+    }
+  }
+}

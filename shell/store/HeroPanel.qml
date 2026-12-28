@@ -20,7 +20,7 @@ Rectangle {
 
     readonly property bool busy: busyKey !== "" && busyKey === StoreLogic.itemKey(item)
     readonly property string action: StoreLogic.primaryAction(item)
-    readonly property bool actionable: action === "INSTALL" || action === "UPDATE"
+    readonly property bool actionable: ["INSTALL", "UPDATE", "APPLY"].indexOf(action) >= 0
     readonly property int pad: compact ? Tokens.s4 : Tokens.s6
 
     radius: Tokens.radiusCard

@@ -1,0 +1,33 @@
+{
+  "id": "frame",
+  "name": "Frame",
+  "category": "dockstyles",
+  "summary": "A sharp outline in your theme's colour",
+  "description": "Straight lines and square corners: a thin coloured frame around your apps, with the wallpaper showing through.\n\nApply changes only the dock. Your bar, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Square outline",
+    "Theme colour"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/frame.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/dockstyles/frame.jpg"
+  ],
+  "tags": [
+    "dock",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "dock": {
+        "enable": true,
+        "style": "frame"
+      }
+    }
+  }
+}

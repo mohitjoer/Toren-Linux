@@ -15,7 +15,7 @@ CI parity is checked by `.github/workflows/store-sync.yml` on pushes and pull re
 | ----------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `toren-store` (`toren-store`) | `desktop/cmd/toren-store` (binary `/usr/bin/toren-store`)       | The Rust data plane: catalogue, search, check, install, remove, open, settings.            |
 | Store Window                  | `shell/store.qml`, `shell/store/` (`/usr/share/toren/shell/store.qml`, `/usr/share/toren/shell/store/`) | Quickshell showroom window: discover stage, search shelf, product overlays. The launcher and `toren-store open` both start `/usr/share/toren/shell/store.qml`. |
-| Catalog                       | `desktop/catalog/` (`/usr/share/toren/store/catalog/`)          | Local catalogue JSON (`plugins/`, `themes/`). Updated without recompilation. |
+| Catalog                       | `desktop/catalog/` (`/usr/share/toren/store/catalog/`)          | Local catalogue JSON (`plugins/`, `barstyles/`, `dockstyles/`). Updated without recompilation. |
 | Launcher                      | `session/toren-store` (`/usr/share/toren/session/toren-store`)  | Starts the store window under a single-instance lock.                                      |
 
 ## How an Install Happens
@@ -47,12 +47,13 @@ Plugins extend Toren Linux capabilities:
 2. The store runs `toren plugin install <upstream> --yes` (removal runs `toren plugin remove <id>`).
 3. Installed plugins reside in `~/.local/share/toren/plugins`.
 
-### 3. Themes (`themes`)
+### 3. Themes (`barstyles`, `dockstyles`)
 
-Themes modify desktop styling and colors:
+The Themes page holds the styles of the bar and of the dock:
 
-1. Installing an existing theme writes its identifier into `~/.config/toren/current/theme.name`, picked up live by the shell.
-2. Removal protects the currently active theme, refusing to delete active configurations.
+1. Each entry in `desktop/catalog/barstyles/` and `desktop/catalog/dockstyles/` names the desktop settings it stands for (`metadata.settings`).
+2. Apply (`toren-store install barstyles ID`) writes those, and only those, into `~/.config/toren/desktop/config.json`, which the desktop follows live.
+3. Styles are part of the desktop, so they cannot be removed. Wallpaper looks are not in the store: they are in Toren Tweaks and `toren theme`.
 
 ## CLI Commands
 
@@ -71,8 +72,8 @@ toren-store --version                              the version the About page sh
 ### Catalog Categories
 
 - `apps`: Curated desktop applications, native packages and Flatpak ids, with summaries, descriptions, and install status from `xbps-query -l` or `flatpak list`.
-- `plugins`: Toren Linux plugins whose catalogue entries name an upstream repository. The two entries shipped in `desktop/catalog/plugins/` are `media-hud` and `sysmon-glance`.
-- `themes`: Local and curated desktop themes.
+- `plugins`: Toren Linux plugins whose catalogue entries name an upstream repository. The shipped entries are `github-graph`, `media-hud` and `sysmon-glance`; the plugins themselves live in the `toren-store` repository. A plugin with a desktop view is turned on once it is installed.
+- `barstyles`, `dockstyles`: How the bar and the dock look. Pictures come from the `images` branch of the `toren-store` repository.
 
 ### App Details
 
@@ -101,8 +102,8 @@ Every freshly built catalog computes a deterministic revision hash (SHA-256 over
 
 ## Deep Links & Settings Navigation
 
-- `toren-store open SECTION` starts `session/toren-store` (the single-instance lock drops a second start) and then calls `quickshell ipc` `nav open` on that section. The section is required. Accepted names include `discover`, `library`, `apps`, `themes`, and `plugins`.
-- `toren-store settings CATEGORY [ID]` runs `toren-shell hub open` on the Hub page for that category: `themes` and `rices` open `appearance`, `plugins` and `bundles` open `addons`, and `fastfetch` opens `fastfetch`. The optional id is accepted and left unused. Any other category is rejected.
+- `toren-store open SECTION` starts `session/toren-store` (the single-instance lock drops a second start) and then calls `quickshell ipc` `nav open` on that section. The section is required. Accepted names include `discover`, `library`, `apps`, `themes` (the bar and dock styles), and `plugins`.
+- `toren-store settings CATEGORY [ID]` runs `toren-shell hub open` on the Hub page for that category: `barstyles`, `dockstyles`, `themes` and `rices` open `appearance`, `plugins` and `bundles` open `addons`, and `fastfetch` opens `fastfetch`. The optional id is accepted and left unused. Any other category is rejected.
 
 ## Test Suite
 

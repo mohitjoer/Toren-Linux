@@ -8,10 +8,9 @@ use crate::catalogdir::catalog_dir_for;
 use crate::crashenv::scrub_quickshell_crash_env;
 use crate::helpers::{format_unix_utc, Context};
 use crate::model::{Catalog, Category, Item, SourceState};
-use crate::provider_bars::BarProvider;
 use crate::provider_flatpak::{is_flatpak_id, SEED_APPS_FLATPAK};
 use crate::provider_plugins::{get_installed_plugins, plugin_dir, plugin_id_re, PluginProvider};
-use crate::provider_themes::{get_current_theme, installed_theme_ids, theme_id_re, ThemeProvider};
+use crate::provider_styles::StyleProvider;
 use crate::provider_xbps::{rank_xbps_search, xbps_pkg_name, XbpsProvider, SEED_APPS_XBPS};
 use crate::routing::{
     clear_store_wrapper, has_settings_section, run_open, run_settings, set_store_wrapper,
@@ -1035,24 +1034,6 @@ fn plugin_id_grammar() {
 }
 
 #[test]
-fn theme_id_grammar() {
-    for id in ["a", "toren-dark", "mocha.luna", "n-2_o.1"] {
-        assert!(theme_id_re().is_match(id), "{:?} should match", id);
-    }
-    for id in [
-        "",
-        ".hidden",
-        "-lead",
-        "UPPER",
-        "has space",
-        "esc/slash",
-        "../escape",
-    ] {
-        assert!(!theme_id_re().is_match(id), "{:?} should not match", id);
-    }
-}
-
-#[test]
 fn plugin_provider_installed() {
     let _lock = lock_env();
     let mut env = EnvGuard::new();
@@ -1216,126 +1197,110 @@ fn plugin_provider_install_monorepo_subdir() {
 }
 
 #[test]
-fn theme_provider_installed_and_active() {
+fn a_desktop_widget_is_shown_once_installed() {
     let _lock = lock_env();
     let mut env = EnvGuard::new();
     let tmp = TempDir::new();
     env.set("XDG_DATA_HOME", tmp.path());
-    let cfg = tmp.path().join("config");
-    env.set("XDG_CONFIG_HOME", &cfg);
-    env.set("TOREN_CATALOG_DIR", tmp.path().join("catalog"));
-    env.set("HOME", tmp.path());
-
-    fs::create_dir_all(tmp.path().join("toren").join("themes").join("obsidian")).unwrap();
-    fs::create_dir_all(cfg.join("toren").join("current")).unwrap();
-    fs::write(
-        cfg.join("toren").join("current").join("theme.name"),
-        "obsidian\n",
-    )
-    .unwrap();
-
-    let p = ThemeProvider::new();
-    let (items, _state, err) = p.load(&Context::new(), false);
-    assert!(err.is_none());
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].id, "obsidian");
-    assert!(items[0].installed);
-    assert!(items[0].active);
-    for item in &items {
-        match item.id.as_str() {
-            "toren-dark" | "toren-cyber" | "catppuccin-mocha" | "tokyo-night" | "nord-aurora" => {
-                panic!("phantom theme {} is offered nowhere in the shell", item.id)
-            }
-            _ => {}
-        }
+    env.set("TOREN_CATALOG_DIR", tmp.path());
+    env.set("PATH", tmp.path().join("bin"));
+    fs::create_dir_all(tmp.path().join("plugins")).unwrap();
+    fs::create_dir_all(tmp.path().join("bin")).unwrap();
+    for (id, hosts) in [
+        ("graph", r#"["desktopWidget"]"#),
+        ("mark", r#"["topbarGlyph"]"#),
+    ] {
+        fs::write(
+            tmp.path().join("plugins").join(format!("{id}.json")),
+            format!(
+                r#"{{"id":"{id}","name":"{id}","upstream":"https://example.com/{id}.git","metadata":{{"hosts":{hosts}}}}}"#
+            ),
+        )
+        .unwrap();
     }
-
-    let err = p.install(&Context::new(), "not-on-disk").unwrap_err();
-    assert_eq!(
-        err,
-        "theme \"not-on-disk\" is not installed; install its files first"
+    let calls = tmp.path().join("calls");
+    write_script(
+        &tmp.path().join("bin"),
+        "toren",
+        &format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", calls.display()),
     );
 
-    // The legacy bare theme.name is honoured as a fallback, never over the
-    // current-theme file.
-    fs::create_dir_all(tmp.path().join(".config").join("toren")).unwrap();
-    fs::write(
-        tmp.path().join(".config").join("toren").join("theme.name"),
-        "elsewhere\n",
-    )
-    .unwrap();
-    let (items, _state, err) = p.load(&Context::new(), false);
-    assert!(err.is_none());
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].id, "obsidian");
-    assert!(items[0].active);
-    assert_eq!(get_current_theme(), "obsidian");
+    let p = PluginProvider::new();
+    p.install(&Context::new(), "graph").unwrap();
+    p.install(&Context::new(), "mark").unwrap();
+    // Tests that run at the same time may call this toren for other things.
+    let calls = fs::read_to_string(&calls).unwrap();
+    let calls: Vec<&str> = calls.lines().filter(|c| c.starts_with("plugin ")).collect();
+    assert_eq!(
+        calls.join("\n") + "\n",
+        "plugin install https://example.com/graph.git --yes\n\
+         plugin enable graph --desktop\n\
+         plugin install https://example.com/mark.git --yes\n"
+    );
 }
 
 #[test]
-fn theme_provider_install_remove_and_catalog_sort() {
+fn a_style_changes_only_its_own_settings() {
     let _lock = lock_env();
     let mut env = EnvGuard::new();
     let tmp = TempDir::new();
-    let cfg = tmp.path().join("config");
-    env.set("XDG_DATA_HOME", tmp.path());
-    env.set("XDG_CONFIG_HOME", &cfg);
-    env.set("TOREN_CATALOG_DIR", tmp.path());
-    env.set("HOME", tmp.path());
-    env.remove("ASURA_CATALOG_DIR");
+    env.set("XDG_CONFIG_HOME", tmp.path());
+    env.set("TOREN_CATALOG_DIR", tmp.path().join("catalog"));
+    let bars = tmp.path().join("catalog").join("barstyles");
+    fs::create_dir_all(&bars).unwrap();
+    for (id, more) in [
+        (
+            "plain",
+            r#""default":true,"settings":{"bar":{"cornerStyle":2,"vertical":false}}"#,
+        ),
+        (
+            "side",
+            r#""settings":{"bar":{"cornerStyle":2,"vertical":true},"dock":{"enable":false}}"#,
+        ),
+        ("stray", r#""settings":{"dock":{"enable":false}}"#),
+    ] {
+        fs::write(
+            bars.join(format!("{id}.json")),
+            format!(r#"{{"id":"{id}","name":"{id}","metadata":{{{more}}}}}"#),
+        )
+        .unwrap();
+    }
+    let active = || -> Vec<(String, bool)> {
+        let (items, _state, _err) = StyleProvider::bar().load(&Context::new(), false);
+        items.into_iter().map(|i| (i.id, i.active)).collect()
+    };
+    let p = StyleProvider::bar();
+    let file = tmp.path().join("toren").join("desktop").join("config.json");
+    assert!(p.install(&Context::new(), "side").is_err());
+    assert!(!file.exists(), "no settings file is made up");
 
-    let theme_cat = tmp.path().join("themes");
-    fs::create_dir_all(&theme_cat).unwrap();
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "{ broken").unwrap();
+    assert!(p.install(&Context::new(), "side").is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{ broken");
+
     fs::write(
-        theme_cat.join("b.json"),
-        r#"{"id":"zeta","name":"Beta","category":"themes"}"#,
+        &file,
+        r#"{"bar":{"cornerStyle":2,"borderless":true},"dock":{"enable":true},"time":{"pi":3.5}}"#,
     )
     .unwrap();
-    fs::write(
-        theme_cat.join("a.json"),
-        r#"{"id":"alpha","name":"Beta","category":"themes"}"#,
-    )
-    .unwrap();
-    fs::write(
-        theme_cat.join("bad.json"),
-        r#"{"id":"../bad","name":"Bad"}"#,
-    )
-    .unwrap();
-
-    fs::create_dir_all(tmp.path().join("toren").join("themes").join("alpha")).unwrap();
-    fs::create_dir_all(cfg.join("toren").join("themes").join("installed-only")).unwrap();
-    let p = ThemeProvider::new();
-    let (items, _state, err) = p.load(&Context::new(), false);
-    assert!(err.is_none());
-    let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
-    // sorted by Name then ID: all named Beta/installed-only lower-case? The
-    // installed-only item's Name is its id, so "Beta" sorts before "installed-only".
-    assert_eq!(ids, vec!["alpha", "zeta", "installed-only"]);
-    assert!(items[0].installed);
-    assert!(!items[1].installed);
-    assert!(items[2].installed);
-    assert!(installed_theme_ids().contains_key("alpha"));
-
-    let err = p.remove(&Context::new(), "Bad").unwrap_err();
-    assert_eq!(err, "invalid theme id \"Bad\"");
-    p.install(&Context::new(), "alpha").unwrap();
     assert_eq!(
-        fs::read_to_string(cfg.join("toren").join("current").join("theme.name")).unwrap(),
-        "alpha\n"
+        active(),
+        vec![("plain".to_string(), true), ("side".to_string(), false)]
     );
-    assert_eq!(get_current_theme(), "alpha");
-    let err = p.remove(&Context::new(), "alpha").unwrap_err();
+    p.install(&Context::new(), "side").unwrap();
+    let now: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     assert_eq!(
-        err,
-        "theme \"alpha\" is active; activate another theme first"
+        now,
+        serde_json::json!({"bar":{"cornerStyle":2,"borderless":true,"vertical":true},
+            "dock":{"enable":true},"time":{"pi":3.5}})
     );
-
-    p.remove(&Context::new(), "installed-only").unwrap();
-    assert!(!cfg
-        .join("toren")
-        .join("themes")
-        .join("installed-only")
-        .exists());
+    assert_eq!(
+        active(),
+        vec![("plain".to_string(), false), ("side".to_string(), true)]
+    );
+    assert!(p.install(&Context::new(), "stray").is_err());
+    assert!(p.remove(&Context::new(), "plain").is_err());
 }
 
 // ---------------------------------------------------------------------------
@@ -1397,7 +1362,7 @@ fn providers_registry_and_seed_counts() {
     assert_eq!(SEED_APPS_FLATPAK.len(), 158);
     let provs = providers();
     let ids: Vec<String> = provs.iter().map(|p| p.category().id).collect();
-    assert_eq!(ids, vec!["apps", "barstyles", "plugins", "themes"]);
+    assert_eq!(ids, vec!["apps", "plugins", "barstyles", "dockstyles"]);
     assert!(provider_for(&provs, "plugins").is_some());
     assert!(provider_for(&provs, "nope").is_none());
     assert!(is_builtin_catalog_item(&Item {
@@ -1513,9 +1478,10 @@ fn settings_section_routes_store_categories() {
     let cases = [
         ("rices", "appearance"),
         ("themes", "appearance"),
+        ("barstyles", "appearance"),
+        ("dockstyles", "appearance"),
         ("plugins", "addons"),
         ("bundles", "addons"),
-        ("barstyles", "bar-studio"),
         ("fastfetch", "fastfetch"),
     ];
     for (category, want) in cases {
@@ -1542,7 +1508,6 @@ fn store_section_includes_showroom_routes_and_every_category() {
         "apps",
         "rices",
         "lockscreens",
-        "barstyles",
         "fastfetch",
         "plugins",
         "bundles",
@@ -1741,61 +1706,6 @@ fn install_respects_window_manager_gate() {
     if let Err(payload) = result {
         std::panic::resume_unwind(payload);
     }
-}
-
-// ---------------------------------------------------------------------------
-// provider_bars tests
-// ---------------------------------------------------------------------------
-
-#[test]
-fn bar_provider_builtins_and_selection() {
-    let _lock = lock_env();
-    let mut env = EnvGuard::new();
-    let tmp = TempDir::new();
-    env.set("XDG_CONFIG_HOME", tmp.path());
-    let p = BarProvider::new();
-    let cat = p.category();
-    assert_eq!(cat.id, "barstyles");
-    assert_eq!(cat.name, "Bar styles");
-    assert_eq!(cat.group, "wear");
-
-    let (items, _state, err) = p.load(&Context::new(), false);
-    assert!(err.is_none());
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0].id, "top");
-    assert_eq!(items[0].name, "Top");
-    assert_eq!(items[0].summary, "The default top bar");
-    assert_eq!(items[0].tags, vec!["top", "horizontal", "built-in"]);
-    assert_eq!(items[1].id, "side");
-    assert_eq!(items[1].name, "Side");
-    assert_eq!(items[1].summary, "Ink spine");
-    assert_eq!(items[1].tags, vec!["rail", "vertical", "built-in"]);
-    for item in &items {
-        assert_eq!(item.category, "barstyles");
-        assert!(item.installed);
-        assert_eq!(item.metadata.get("core"), Some(&Value::Bool(true)));
-    }
-    assert!(items[0].active);
-    assert!(!items[1].active);
-
-    fs::create_dir_all(tmp.path().join("toren")).unwrap();
-    fs::write(
-        tmp.path().join("toren").join("shell.json"),
-        r#"{"barStyle":"side"}"#,
-    )
-    .unwrap();
-    let (items, _state, _err) = p.load(&Context::new(), false);
-    assert!(!items[0].active);
-    assert!(items[1].active);
-
-    assert_eq!(
-        p.install(&Context::new(), "top").unwrap_err(),
-        "the top bar style is built in and already installed"
-    );
-    assert_eq!(
-        p.remove(&Context::new(), "side").unwrap_err(),
-        "the side bar style is built in and cannot be removed"
-    );
 }
 
 // ---------------------------------------------------------------------------

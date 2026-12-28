@@ -19,7 +19,6 @@ Rectangle {
     property string categoryID: ""
     property string query: ""
     property bool searchOpen: false
-    property string providerFilter: ""
     property string pluginFilter: ""
     property string topicFilter: ""
     property string selectedKey: ""
@@ -55,7 +54,7 @@ Rectangle {
     // catalogue's categories load, with nothing to validate the route against;
     // stash it and apply once the categories arrive so the store lands right.
     property string pendingRoute: ""
-    onNavigationCategoriesChanged: if (app.pendingRoute !== "" && app.validRoute(app.pendingRoute.split(":")[0])) app.openRoute(app.pendingRoute)
+    onNavigationCategoriesChanged: if (app.pendingRoute !== "" && app.validRoute(app.pendingRoute.split(":")[0].replace(/^themes$/, app.themeFamily[0]))) app.openRoute(app.pendingRoute)
 
     // The catalogue plus whatever search found for the typed query that the shelf
     // does not already hold.
@@ -72,9 +71,13 @@ Rectangle {
     // categories because they install into different folders, but the header
     // shows one plate and the subtab strip switches between them.
     readonly property var decorFamily: ["decors", "launcher-images", "fastfetch-emblems"]
+    // The styles of the bar and of the dock share one page, Themes.
+    readonly property var themeFamily: ["barstyles", "dockstyles"]
     readonly property var navigationCategories: StoreLogic.sortCategories(Store.categories)
             .filter(category => Number(category.count || 0) > 0
-                    && app.decorFamily.indexOf(String(category.id || "")) <= 0)
+                    && app.decorFamily.indexOf(String(category.id || "")) <= 0
+                    && app.themeFamily.indexOf(String(category.id || "")) <= 0)
+            .map(category => category.id === app.themeFamily[0] ? Object.assign({}, category, { name: "Themes" }) : category)
     // Discover rotates daily: the day number seeds the hero pick and the order in
     // StoreLogic.collection, so the landing holds still while you browse but
     // changes each day. Absent on category/search/library views, which ignore it.
@@ -84,12 +87,12 @@ Rectangle {
     readonly property var collection: app.view === "library" && !app.searching
             ? app.listed.filter(item => item.updateAvailable === true).concat(app.listed.filter(item => item.updateAvailable !== true))
             : app.listed
-    readonly property var listed: StoreLogic.collection(searchableItems, {
+    readonly property var listed: StoreLogic.collection(app.view === "library" && !app.searching
+            // Styles come with the desktop; the library is what was added to it.
+            ? searchableItems.filter(item => !StoreLogic.isTheme(item)) : searchableItems, {
         view: app.searching ? "discover" : view,
         categoryID: app.searching ? "" : (app.view === "library" ? app.libraryFilter : categoryID),
         query: query,
-        provider: app.themesBrowse && app.providerFilter !== "" && app.providerFilter !== "__mine__" ? app.providerFilter : "",
-        installedOnly: app.themesBrowse && app.providerFilter === "__mine__",
         topic: app.appsBrowse ? app.topicFilter : "",
         pluginKind: app.pluginsBrowse ? app.pluginFilter : "",
         seed: app.discoverSeed
@@ -111,25 +114,17 @@ Rectangle {
         const category = Store.category(app.categoryID);
         return category ? I18n.tr(String(category.name || category.id)) : "";
     }
-    // The Themes category browses per provider through a subtab strip; the filter
-    // narrows the collection to one provider or to the installed library.
-    // The backend calls it "themes"; "colorschemes" is kept as an alias so a mixed catalogue still browses.
-    readonly property bool themesBrowse: (app.categoryID === "themes" || app.categoryID === "colorschemes") && app.view === "discover" && !app.searching
+    // A plate of the Themes page is a category too.
+    readonly property bool themesBrowse: app.themeFamily.indexOf(app.categoryID) >= 0
+            && app.view === "discover" && !app.searching
     // The Decor tab browses its three catalogues through the same strip; here a
     // plate is a category, so picking one simply routes to it.
     readonly property bool decorBrowse: app.decorFamily.indexOf(app.categoryID) >= 0
             && app.view === "discover" && !app.searching
-    readonly property var decorTabs: {
-        var out = [];
-        var cats = Store.categories;
-        for (var i = 0; i < app.decorFamily.length; i++) {
-            for (var j = 0; j < cats.length; j++) {
-                if (String(cats[j].id) !== app.decorFamily[i] || Number(cats[j].count || 0) <= 0)
-                    continue;
-                out.push({ "key": String(cats[j].id), "label": String(cats[j].name || cats[j].id) });
-            }
-        }
-        return out;
+    function familyTabs(family) {
+        return family.map(id => Store.category(id))
+                .filter(category => category && Number(category.count || 0) > 0)
+                .map(category => ({ "key": String(category.id), "label": I18n.tr(String(category.name || category.id)) }));
     }
     // The Plugins category browses through the same strip: ALL / BAR / DESKTOP,
     // where BAR is the plugins hosted on the bar (topbarGlyph) and DESKTOP is
@@ -138,7 +133,7 @@ Rectangle {
     readonly property var pluginTabs: [
         { "key": "bar", "label": I18n.tr("Bar") },
         { "key": "desktop", "label": I18n.tr("Desktop") }
-    ]
+    ].filter(tab => Store.items.some(item => item.category === "plugins" && StoreLogic.pluginKind(item) === tab.key))
     // Apps browse by topic, only those that have any.
     readonly property bool appsBrowse: app.categoryID === "apps" && app.view === "discover" && !app.searching
     readonly property var topicTabs: StoreLogic.appTopics()
@@ -146,37 +141,9 @@ Rectangle {
             .map(topic => ({ "key": topic.key, "label": I18n.tr(topic.label) }))
     readonly property bool libraryBrowse: app.view === "library" && !app.searching
     readonly property var libraryTabs: app.navigationCategories
-            .filter(category => Store.items.some(item => item.category === category.id && StoreLogic.isInstalled(item)))
+            .filter(category => app.themeFamily.indexOf(category.id) < 0
+                    && Store.items.some(item => item.category === category.id && StoreLogic.isInstalled(item)))
             .map(category => ({ "key": String(category.id), "label": I18n.tr(String(category.name || category.id)) }))
-    readonly property var themeProviders: {
-        var seen = ({});
-        var out = [];
-        var its = Store.items;
-        for (var i = 0; i < its.length; i++) {
-            if (its[i].category !== "themes" && its[i].category !== "colorschemes")
-                continue;
-            var pv = (its[i].metadata && its[i].metadata.provider) ? its[i].metadata.provider : "Community";
-            if (!seen[pv]) { seen[pv] = true; out.push(pv); }
-        }
-        out.sort();
-        return out;
-    }
-    readonly property int themeInstallable: {
-        if (!app.themesBrowse || app.providerFilter === "" || app.providerFilter === "__mine__")
-            return 0;
-        var n = 0;
-        var its = Store.items;
-        for (var i = 0; i < its.length; i++) {
-            var it = its[i];
-            if (it.category !== "themes" && it.category !== "colorschemes")
-                continue;
-            var pv = (it.metadata && it.metadata.provider) ? it.metadata.provider : "Community";
-            if (pv === app.providerFilter && it.installed !== true && it.downloadPaused !== true
-                    && it.unavailable !== true)
-                n++;
-        }
-        return n;
-    }
 
     function itemForKey(key, items) {
         const source = Array.isArray(items) ? items : [];
@@ -192,19 +159,6 @@ Rectangle {
             if (StoreLogic.itemKey(source[i]) === key)
                 return i;
         return -1;
-    }
-    function providerItems(provider) {
-        var out = [];
-        var its = Store.items;
-        for (var i = 0; i < its.length; i++) {
-            var it = its[i];
-            if (it.category !== "themes" && it.category !== "colorschemes")
-                continue;
-            var pv = (it.metadata && it.metadata.provider) ? it.metadata.provider : "Community";
-            if (pv === provider)
-                out.push(it);
-        }
-        return out;
     }
 
     function reconcileSelection(fallbackIndex) {
@@ -256,14 +210,14 @@ Rectangle {
 
     // A route is a page, or "apps:games" for one topic of the Apps page.
     function openRoute(target) {
-        const route = String(target).split(":")[0];
+        const page = String(target).split(":")[0];
+        const route = page === "themes" ? app.themeFamily[0] : page;
         if (!validRoute(route)) {
             app.pendingRoute = target;
             return;
         }
         app.topicFilter = String(target).split(":")[1] || "";
         app.pendingRoute = "";
-        app.providerFilter = "";
         app.pluginFilter = "";
         app.libraryFilter = "";
         detailClear.stop();
@@ -448,7 +402,7 @@ Rectangle {
         anchors { left: parent.left; top: header.bottom; bottom: parent.bottom }
         width: implicitWidth
         view: app.view
-        categoryID: app.categoryID
+        categoryID: app.themeFamily.indexOf(app.categoryID) >= 0 ? app.themeFamily[0] : app.categoryID
         categories: app.navigationCategories
         updateCount: app.updateCount
         searchActive: app.searching
@@ -529,23 +483,19 @@ Rectangle {
         id: providerTabs
         objectName: "toren-store-provider-tabs"
         anchors { left: sheet.left; top: pageHead.bottom; right: sheet.right }
-        readonly property bool shown: app.themesBrowse || app.decorBrowse || app.pluginsBrowse || app.libraryBrowse || app.appsBrowse
+        readonly property bool shown: app.themesBrowse || app.decorBrowse || app.pluginsBrowse && app.pluginTabs.length > 1 || app.libraryBrowse || app.appsBrowse
         height: shown ? implicitHeight : 0
         visible: shown
-        providers: app.themesBrowse ? app.themeProviders
-                   : (app.appsBrowse ? app.topicTabs : app.libraryBrowse ? app.libraryTabs : (app.pluginsBrowse ? app.pluginTabs : app.decorTabs))
-        active: app.themesBrowse ? app.providerFilter
+        providers: app.themesBrowse ? app.familyTabs(app.themeFamily)
+                   : (app.appsBrowse ? app.topicTabs : app.libraryBrowse ? app.libraryTabs : (app.pluginsBrowse ? app.pluginTabs : app.familyTabs(app.decorFamily)))
+        active: app.themesBrowse ? app.categoryID
                 : (app.appsBrowse ? app.topicFilter : app.libraryBrowse ? app.libraryFilter : (app.pluginsBrowse ? app.pluginFilter : app.categoryID))
         // Themes and Plugins each browse one catalogue, so both offer an All
-        // plate; Themes also offers the installed library, while Decor's plates
-        // are whole catalogues so it offers neither.
-        allLabel: !app.decorBrowse ? I18n.tr("All") : ""
-        trailingLabel: app.themesBrowse ? I18n.tr("My themes") : ""
-        trailingKey: app.themesBrowse ? "__mine__" : ""
-        installableCount: app.themesBrowse ? app.themeInstallable : 0
+        // plate; Decor's plates are whole catalogues, so it offers none.
+        allLabel: !app.decorBrowse && !app.themesBrowse ? I18n.tr("All") : ""
         busy: Store.busyKey !== ""
         onPicked: filter => {
-            if (app.decorBrowse) {
+            if (app.decorBrowse || app.themesBrowse) {
                 app.openRoute(filter);
                 Qt.callLater(function() { app.focusPage(); });
                 return;
@@ -568,11 +518,7 @@ Rectangle {
                 Qt.callLater(function() { app.focusPage(); });
                 return;
             }
-            app.providerFilter = filter;
-            app.reconcileSelection(0);
-            Qt.callLater(function() { app.focusPage(); });
         }
-        onInstallAll: Store.installAll(app.providerItems(app.providerFilter))
     }
 
     ProductGrid {

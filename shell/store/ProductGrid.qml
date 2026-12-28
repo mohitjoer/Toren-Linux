@@ -29,7 +29,8 @@ FocusScope {
     // about 340px for a two-line description to be worth reading.
     readonly property int columns: grid.list ? 1 : Math.max(1, Math.floor(view.width / 330))
     readonly property real cellW: Math.floor(view.width / grid.columns)
-    readonly property real cellH: grid.list ? 72 : 134
+    readonly property bool pictures: !grid.list && grid.items.length > 0 && grid.items.every(item => StoreLogic.hasPicture(item))
+    readonly property real cellH: grid.list ? 72 : (grid.pictures ? Math.round(grid.cellW * 0.56) + 104 : 134)
     readonly property int gap: grid.list ? Tokens.s1 : Tokens.s3
     property alias contentY: view.contentY
     property bool restoring: false
@@ -75,6 +76,10 @@ FocusScope {
             return Qt.rect(0, 0, 0, 0);
         var row = Math.floor(index / grid.columns);
         var col = index % grid.columns;
+        if (grid.pictures)
+            return Qt.rect(view.x + col * grid.cellW + grid.gap / 2 + Tokens.s2,
+                           row * grid.cellH - view.contentY + grid.gap / 2 + Tokens.s2,
+                           grid.cellW - grid.gap - 2 * Tokens.s2, grid.cellH - grid.gap - 104);
         var size = grid.list ? 40 : 52;
         return Qt.rect(view.x + col * grid.cellW + grid.gap / 2 + Tokens.s4,
                        row * grid.cellH - view.contentY + (grid.list ? (grid.cellH - size) / 2 : grid.gap / 2 + Tokens.s4),

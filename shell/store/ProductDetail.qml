@@ -493,7 +493,7 @@ FocusScope {
                     width: parent.width
                     objectName: "toren-store-detail-remove"
                     text: I18n.tr("REMOVE")
-                    visible: StoreLogic.isInstalled(detail.actionItem)
+                    visible: StoreLogic.isInstalled(detail.actionItem) && !(detail.actionItem.metadata && detail.actionItem.metadata.core === true)
                     armed: visible && detail.busyKey === ""
                     Accessible.role: Accessible.Button
                     Accessible.name: text

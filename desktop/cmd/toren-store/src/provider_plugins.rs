@@ -122,11 +122,13 @@ impl Provider for PluginProvider {
         // folder is not a plugin -- so refuse rather than claim success.
         let mut upstream = String::new();
         let mut meta_path = None;
+        let mut for_desktop = false;
         let cat_dir = catalog_dir_for("plugins");
         if !cat_dir.is_empty() {
             let path = PathBuf::from(&cat_dir).join(format!("{}.json", id));
             if let Ok(data) = fs::read(path) {
                 if let Ok(it) = serde_json::from_slice::<Item>(&data) {
+                    for_desktop = has_desktop_view(&it);
                     if !it.upstream.is_empty() {
                         upstream = it.upstream;
                     }
@@ -164,7 +166,7 @@ impl Provider for PluginProvider {
         match run_command(ctx, "toren", &args, true) {
             Ok(_) => {
                 emit_stage("APPLYING", 100);
-                Ok(())
+                put_on_desktop(ctx, id, for_desktop)
             }
             Err(failure) => {
                 let output_str = trimmed_output(&failure.output);
@@ -179,7 +181,7 @@ impl Provider for PluginProvider {
                     if let Some(res) =
                         install_from_monorepo_subdir(ctx, id, &upstream, meta_path.as_deref())
                     {
-                        return res;
+                        return res.and_then(|()| put_on_desktop(ctx, id, for_desktop));
                     }
                 }
                 Err(orig_err)
@@ -203,6 +205,26 @@ impl Provider for PluginProvider {
         }
         let dest = plugin_dir().join(id);
         remove_path_all(&dest).map_err(|err| err.to_string())
+    }
+}
+
+fn has_desktop_view(item: &Item) -> bool {
+    let hosts = item.metadata.get("hosts").and_then(|v| v.as_array());
+    hosts.is_some_and(|hosts| hosts.iter().any(|host| host == "desktopWidget"))
+}
+
+/// Shows a desktop widget once it is installed. `toren plugin install` leaves
+/// plugins off, and nothing in the store turns one on.
+fn put_on_desktop(ctx: &Context, id: &str, for_desktop: bool) -> Result<(), String> {
+    if !for_desktop {
+        return Ok(());
+    }
+    match run_command(ctx, "toren", &["plugin", "enable", id, "--desktop"], true) {
+        Ok(_) => Ok(()),
+        Err(failure) => Err(format!(
+            "installed, but not shown on the desktop: {}",
+            with_output(&trimmed_output(&failure.output), &failure.message)
+        )),
     }
 }
 

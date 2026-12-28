@@ -1,0 +1,36 @@
+{
+  "id": "side",
+  "name": "Side",
+  "category": "barstyles",
+  "summary": "A slim bar down the left side",
+  "description": "The bar stands upright at the left, which leaves the full height of a wide screen for your windows.\n\nApply changes only the bar. Your dock, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Left edge",
+    "Flat"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/side.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/side.jpg"
+  ],
+  "tags": [
+    "bar",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "bar": {
+        "cornerStyle": 2,
+        "showBackground": true,
+        "borderless": true,
+        "vertical": true,
+        "bottom": false
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ fn store_sections() -> HashSet<&'static str> {
         "rices",
         "lockscreens",
         "barstyles",
+        "dockstyles",
         "fastfetch",
         "plugins",
         "bundles",
@@ -39,10 +40,9 @@ pub fn store_section(section: &str) -> bool {
 pub fn settings_section(category: &str) -> Option<&'static str> {
     match category {
         "rices" => Some("appearance"),
-        "themes" => Some("appearance"),
+        "themes" | "barstyles" | "dockstyles" => Some("appearance"),
         "plugins" => Some("addons"),
         "bundles" => Some("addons"),
-        "barstyles" => Some("bar-studio"),
         "fastfetch" => Some("fastfetch"),
         _ => None,
     }

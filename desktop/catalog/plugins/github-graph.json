@@ -1,0 +1,39 @@
+{
+  "id": "github-graph",
+  "name": "GitHub Graph",
+  "category": "plugins",
+  "summary": "Your GitHub contributions of the last year, on your desktop",
+  "description": "Your contribution graph on the wallpaper, with today's count and your current streak.\n\nPoint at a day to read its count, or click your name to open your profile. Use GitHub's own greens or your wallpaper's colour. It checks for news every 15 minutes and keeps the last graph for when you are offline.\n\nDrag it anywhere on the desktop. The button in its corner changes its size, locks it in place or hides it.\n\nIt uses the GitHub command line program with your own sign-in. If you have not signed in yet, run gh auth login in a terminal once.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "version": "1.0.0",
+  "released": "2026-12-28",
+  "size": "76 KB",
+  "license": "GPL-3.0",
+  "kind": "desktop",
+  "compatibility": "Toren Linux desktop",
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/github-graph/1.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/github-graph/1.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/github-graph/2.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/github-graph/3.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/together.jpg"
+  ],
+  "tags": [
+    "github",
+    "contributions",
+    "streak",
+    "coding",
+    "desktop",
+    "widget"
+  ],
+  "upstream": "https://github.com/Toren-Linux/Toren-store",
+  "metadata": {
+    "hosts": [
+      "desktopWidget"
+    ],
+    "path": "plugins/github-graph",
+    "verified": true,
+    "provider": "Toren Core"
+  }
+}
