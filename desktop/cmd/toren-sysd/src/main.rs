@@ -4,7 +4,8 @@ use std::env;
 use std::ffi::CString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::raw::{c_char, c_int};
+use std::os::fd::AsRawFd;
+use std::os::raw::{c_char, c_int, c_short, c_ulong};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -12,7 +13,6 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
 
 const SOCKET_PATH: &str = "/run/toren/sysd.sock";
 const VERSION: &str = "0.1-beta";
@@ -446,6 +446,29 @@ extern "C" fn signal_handler(_: c_int) {
 unsafe extern "C" {
     fn signal(signal: c_int, handler: Option<extern "C" fn(c_int)>) -> Option<extern "C" fn(c_int)>;
     fn chown(path: *const c_char, owner: u32, group: u32) -> c_int;
+    fn poll(fds: *mut PollFd, count: c_ulong, timeout_ms: c_int) -> c_int;
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: c_short,
+    revents: c_short,
+}
+
+const POLLIN: c_short = 1;
+
+/// Sleep until a client connects. A signal ends the wait early; the one-second
+/// limit covers a shutdown request that arrives just before the wait starts.
+fn wait_for_client(listener: &UnixListener) {
+    let mut fd = PollFd {
+        fd: listener.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    unsafe {
+        let _ = poll(&mut fd, 1, 1000);
+    }
 }
 
 fn install_signal_handlers() {
@@ -517,7 +540,7 @@ fn run_server_at(
                 thread::spawn(move || handle_connection(stream, connection_paths));
             }
             Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(25));
+                wait_for_client(&listener);
             }
             Err(_) => break,
         }
@@ -530,6 +553,7 @@ fn run_server_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use std::fs;
     use std::io::Write;
     use std::os::unix::net::UnixStream;
