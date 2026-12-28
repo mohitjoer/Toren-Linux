@@ -254,8 +254,8 @@ It sits on the wallpaper next to the clock and weather, and behaves **exactly
 like them**, because Toren gives it the identical host code:
 
 - **Left-drag** to move it anywhere (snaps to a grid).
-- **Right-click** it for its menu: its `toggle` and `choice` settings, Lock to
-  freeze it, Hide to turn it off.
+- **Its menu**, from the button in its corner or a right click: size, its
+  `toggle` and `choice` settings, Lock to freeze it, Hide to turn it off.
 - **Drag the bottom-right corner** to resize (scales 50%–250%, live).
 - It's drawn on a **card** (rounded, translucent, soft shadow) matching the
   clock/weather.

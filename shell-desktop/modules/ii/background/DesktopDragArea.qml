@@ -1,3 +1,4 @@
+import qs.modules.common
 import QtQuick
 
 /**
@@ -10,6 +11,8 @@ MouseArea {
     required property Item target
     required property var screen
     property bool movable: true
+    // Not under the bar.
+    readonly property real ceiling: Config.options.bar.vertical || Config.options.bar.bottom ? 0 : Appearance.sizes.barHeight
     readonly property bool moving: _moving
     property bool _moving: false
     property point _grip
@@ -23,7 +26,7 @@ MouseArea {
         _moving = true;
         const at = mapToItem(target.parent, mouse.x, mouse.y);
         target.x = Math.max(0, Math.min(at.x - _grip.x, screen.width - target.width));
-        target.y = Math.max(0, Math.min(at.y - _grip.y, screen.height - target.height));
+        target.y = Math.max(ceiling, Math.min(at.y - _grip.y, screen.height - target.height));
     }
 
     onPressed: mouse => _grip = Qt.point(mouse.x, mouse.y)
@@ -37,7 +40,7 @@ MouseArea {
         if (!_moving)
             return;
         target.x = Math.round(target.x / 8) * 8;
-        target.y = Math.round(target.y / 8) * 8;
+        target.y = Math.max(ceiling, Math.round(target.y / 8) * 8);
         _moving = false;
         dropped();
     }

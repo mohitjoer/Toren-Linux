@@ -122,13 +122,15 @@ Variants {
             atomicWrites: true
             onFileChanged: reload()
 
-            // Where the clock was dropped. The file's other settings stay.
-            function moveClock(x, y) {
+            // What was done to the clock on the desktop. The file's other settings stay.
+            function changeClock(changes) {
+                for (const key in changes)
+                    torenWidgetsAdapter[key] = changes[key];
                 let kept = {};
                 try {
                     kept = JSON.parse(text()) ?? {};
                 } catch (e) {}
-                setText(JSON.stringify(Object.assign(kept, { "clockAnchor": "free", "clockX": x, "clockY": y }), null, 2) + "\n");
+                setText(JSON.stringify(Object.assign(kept, changes), null, 2) + "\n");
             }
 
             JsonAdapter {
@@ -328,7 +330,9 @@ Variants {
                         width: clockCol.implicitWidth
                         height: clockCol.implicitHeight
 
-                        readonly property real s: Math.max(0.5, Math.min(2.0, torenWidgetsAdapter.clockScale || 1.0))
+                        readonly property real s: Math.max(0.5, Math.min(2.0, pulled || torenWidgetsAdapter.clockScale || 1.0))
+                        // its size while the corner is being pulled
+                        property real pulled: 0
                         readonly property string anchor: torenWidgetsAdapter.clockAnchor || "top-left"
                         readonly property real marginX: 72
                         readonly property real marginY: 64
@@ -353,13 +357,25 @@ Variants {
                             anchors.fill: parent
                             target: clockWidget
                             screen: bgRoot.screen
-                            movable: !torenWidgetsAdapter.clockLocked && !GlobalStates.screenLocked
+                            movable: !torenWidgetsAdapter.clockLocked
+                            enabled: !GlobalStates.screenLocked
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onPressed: mouse => clockMenu.shown = mouse.button === Qt.RightButton && !clockMenu.shown
                             onDropped: {
-                                torenWidgetsFile.moveClock(clockWidget.x, clockWidget.y);
+                                clockWidget.settle({});
                                 // dragging took the place of the bindings
                                 clockWidget.x = Qt.binding(() => clockWidget.placedX);
                                 clockWidget.y = Qt.binding(() => clockWidget.placedY);
                             }
+                        }
+
+                        // It stays where it is seen, whichever corner it hung from.
+                        function settle(changes) {
+                            torenWidgetsFile.changeClock(Object.assign({
+                                "clockAnchor": "free",
+                                "clockX": Math.round(x),
+                                "clockY": Math.round(y)
+                            }, changes));
                         }
 
                         property var now: new Date()
@@ -546,6 +562,34 @@ Variants {
                                     }
                                 }
                             }
+                        }
+
+                        DesktopResizeCorner {
+                            visible: !torenWidgetsAdapter.clockLocked && !GlobalStates.screenLocked
+                            target: clockWidget
+                            current: clockWidget.s
+                            high: 2
+                            hinted: clockMenu.hinted
+                            onPressed: clockWidget.settle({})
+                            onScaled: value => clockWidget.pulled = value
+                            onDone: {
+                                clockWidget.settle({ "clockScale": Number(clockWidget.s.toFixed(2)) });
+                                clockWidget.pulled = 0;
+                            }
+                        }
+
+                        DesktopWidgetMenu {
+                            id: clockMenu
+                            visible: !GlobalStates.screenLocked
+                            target: clockWidget
+                            screen: bgRoot.screen
+                            locked: torenWidgetsAdapter.clockLocked
+                            current: clockWidget.s
+                            high: 2
+                            onShownChanged: torenClockLoader.z = shown ? 1 : 0
+                            onScaled: value => clockWidget.settle({ "clockScale": value })
+                            onLockToggled: torenWidgetsFile.changeClock({ "clockLocked": !locked })
+                            onHidden: torenWidgetsFile.changeClock({ "clockEnabled": false })
                         }
                     }
                 }
