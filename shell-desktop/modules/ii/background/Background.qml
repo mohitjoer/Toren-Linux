@@ -349,23 +349,13 @@ Variants {
                         x: placedX
                         y: placedY
 
-                        MouseArea {
-                            id: clockDrag
+                        DesktopDragArea {
                             anchors.fill: parent
-                            enabled: !torenWidgetsAdapter.clockLocked && !GlobalStates.screenLocked
-                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            drag.target: clockWidget
-                            drag.minimumX: 0
-                            drag.minimumY: 0
-                            drag.maximumX: bgRoot.screen.width - clockWidget.width
-                            drag.maximumY: bgRoot.screen.height - clockWidget.height
-                            property bool moved: false
-                            onPressed: moved = false
-                            onPositionChanged: moved = moved || drag.active
-                            onReleased: {
-                                if (!moved)
-                                    return;
-                                torenWidgetsFile.moveClock(Math.round(clockWidget.x / 8) * 8, Math.round(clockWidget.y / 8) * 8);
+                            target: clockWidget
+                            screen: bgRoot.screen
+                            movable: !torenWidgetsAdapter.clockLocked && !GlobalStates.screenLocked
+                            onDropped: {
+                                torenWidgetsFile.moveClock(clockWidget.x, clockWidget.y);
                                 // dragging took the place of the bindings
                                 clockWidget.x = Qt.binding(() => clockWidget.placedX);
                                 clockWidget.y = Qt.binding(() => clockWidget.placedY);

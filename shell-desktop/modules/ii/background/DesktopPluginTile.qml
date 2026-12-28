@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-import qs.modules.common.widgets.widgetCanvas
 import qs.modules.common.functions as CF
 import qs.PluginKit
 import QtQuick
@@ -11,7 +10,7 @@ import QtQuick
  * One plugin on the wallpaper: a card to drag, to resize from its corner, and to
  * right-click. The plugin draws only what is on the card.
  */
-AbstractWidget {
+Item {
     id: tile
 
     required property string pluginId
@@ -22,61 +21,66 @@ AbstractWidget {
     readonly property var settings: entry?.manifest?.metadata?.settings ?? []
     readonly property bool locked: placement.locked === true
     readonly property real padding: 16
-    readonly property real savedScale: placement.scale ?? 1
     property real s: 1
 
     function limit(value, low, high) {
         return Math.max(low, Math.min(value, Math.max(low, high)));
     }
-    function restore() {
-        if (!entry || pressed || corner.pressed)
+    readonly property bool held: mover.pressed || corner.pressed
+    // Saving takes a moment. Until the file says what was just done here, what
+    // it says is older than what is on the screen.
+    property string saved: ""
+    function position() {
+        if (held || saving.running)
             return;
-        tile.s = limit(savedScale, 0.5, 2.5);
         tile.x = limit(placement.x ?? 72, 0, screen.width - width);
         tile.y = limit(placement.y ?? screen.height - height - 120, 0, screen.height - height);
     }
+    function restore() {
+        if (!entry || held)
+            return;
+        if (saving.running && JSON.stringify([placement.x, placement.y, placement.scale ?? 1]) !== saved)
+            return;
+        saving.stop();
+        tile.s = limit(placement.scale ?? 1, 0.5, 2.5);
+        position();
+    }
     function save(extra) {
+        saved = JSON.stringify([Math.round(x), Math.round(y), Number(extra?.[0] ?? placement.scale ?? 1)]);
+        saving.restart();
         DesktopPlugins.place(pluginId, ["desktopWidget", Math.round(x), Math.round(y)].concat(extra ?? []));
+    }
+    Timer {
+        id: saving
+        interval: 3000
+        onTriggered: tile.restore()
     }
 
     width: (content.item?.implicitWidth ?? 0) + 2 * padding * s
     height: (content.item?.implicitHeight ?? 0) + 2 * padding * s
     visible: content.item !== null
-    draggable: !locked
-    drag.minimumX: 0
-    drag.minimumY: 0
-    drag.maximumX: Math.max(0, screen.width - width)
-    drag.maximumY: Math.max(0, screen.height - height)
-    hoverEnabled: true
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
-    animateXPos: false
-    animateYPos: false
 
     onPlacementChanged: restore()
-    onWidthChanged: restore()
-    onHeightChanged: restore()
+    onWidthChanged: position()
+    onHeightChanged: position()
 
     HoverHandler {
+        id: over
         onHoveredChanged: {
             if (!hovered)
                 menu.shown = false;
         }
     }
 
-    property point pressedAt
-    onPressed: mouse => {
-        pressedAt = Qt.point(x, y);
-        if (mouse.button === Qt.RightButton)
-            menu.shown = !menu.shown;
-        else
-            menu.shown = false;
-    }
-    onReleased: {
-        if (x !== pressedAt.x || y !== pressedAt.y) {
-            x = Math.round(x / 8) * 8;
-            y = Math.round(y / 8) * 8;
-            save();
-        }
+    DesktopDragArea {
+        id: mover
+        anchors.fill: parent
+        target: tile
+        screen: tile.screen
+        movable: !tile.locked
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: mouse => menu.shown = mouse.button === Qt.RightButton && !menu.shown
+        onDropped: tile.save()
     }
 
     Rectangle {
@@ -116,8 +120,8 @@ AbstractWidget {
             right: parent.right
             bottom: parent.bottom
         }
-        width: 18
-        height: 18
+        width: 26
+        height: 26
         hoverEnabled: true
         preventStealing: true
         cursorShape: Qt.SizeFDiagCursor
@@ -138,12 +142,16 @@ AbstractWidget {
         onReleased: tile.save([tile.s.toFixed(2)])
 
         MaterialSymbol {
-            anchors.centerIn: parent
+            anchors {
+                right: parent.right
+                bottom: parent.bottom
+                margins: 2
+            }
             rotation: 45
             text: "chevron_right"
             iconSize: 14
             color: Appearance.colors.colSubtext
-            opacity: tile.containsMouse || corner.containsMouse || corner.pressed ? 1 : 0
+            opacity: over.hovered || corner.pressed ? 1 : 0
         }
     }
 
