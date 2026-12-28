@@ -6,18 +6,18 @@ set -euo pipefail
 app="QR Code"
 prog="toren-cmd-qr-scan"
 # A missing tool is a notification, because the shell runs this with nowhere to
-# print, plus exit 127 (the shell's "command not found") with the apt package
+# print, plus exit 127 (the shell's "command not found") with the package
 # named. notify-send is checked first and on its own: it is the one tool whose
 # absence cannot be reported through itself.
 need() { # command [package]
   command -v "$1" >/dev/null 2>&1 && return 0
-  echo "$prog: $1 is not installed (sudo apt install ${2:-$1})" >&2
+  echo "$prog: $1 is not installed (sudo xbps-install ${2:-$1})" >&2
   command -v notify-send >/dev/null 2>&1 \
-    && notify-send -u normal "$app" "$1 is not installed (sudo apt install ${2:-$1})" 2>/dev/null
+    && notify-send -u normal "$app" "$1 is not installed (sudo xbps-install ${2:-$1})" 2>/dev/null
   exit 127
 }
 
-need notify-send libnotify-bin
+need notify-send libnotify
 
 input_file=""
 if [[ ${1:-} == "--file" ]]; then
@@ -26,7 +26,7 @@ if [[ ${1:-} == "--file" ]]; then
 fi
 (( $# == 0 )) || { notify-send -u critical "$app" "Usage: $prog [--file IMAGE]"; exit 2; }
 
-need zbarimg zbar-tools
+need zbarimg zbar
 need wl-copy wl-clipboard
 need xdg-open xdg-utils
 

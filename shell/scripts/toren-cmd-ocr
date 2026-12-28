@@ -9,18 +9,18 @@ set -euo pipefail
 app="OCR"
 prog="toren-cmd-ocr"
 # A missing tool is a notification, because the shell runs this with nowhere to
-# print, plus exit 127 (the shell's "command not found") with the apt package
+# print, plus exit 127 (the shell's "command not found") with the package
 # named. notify-send is checked first and on its own: it is the one tool whose
 # absence cannot be reported through itself.
 need() { # command [package]
   command -v "$1" >/dev/null 2>&1 && return 0
-  echo "$prog: $1 is not installed (sudo apt install ${2:-$1})" >&2
+  echo "$prog: $1 is not installed (sudo xbps-install ${2:-$1})" >&2
   command -v notify-send >/dev/null 2>&1 \
-    && notify-send -u normal "$app" "$1 is not installed (sudo apt install ${2:-$1})" 2>/dev/null
+    && notify-send -u normal "$app" "$1 is not installed (sudo xbps-install ${2:-$1})" 2>/dev/null
   exit 127
 }
 
-need notify-send libnotify-bin
+need notify-send libnotify
 
 input_file=""
 if [[ ${1:-} == "--file" ]]; then
@@ -29,7 +29,8 @@ if [[ ${1:-} == "--file" ]]; then
 fi
 (( $# == 0 )) || { notify-send -u critical "$app" "Usage: $prog [--file IMAGE]"; exit 2; }
 
-need tesseract tesseract-ocr
+# Void calls the engine tesseract-ocr; plain tesseract is a game there.
+ocr=$(command -v tesseract-ocr || command -v tesseract) || need tesseract-ocr
 need wl-copy wl-clipboard
 
 # Only the files made here are removed; a --file image is the caller's.
@@ -62,10 +63,10 @@ lang_args=()
 [[ -z ${TOREN_OCR_LANG:-} ]] || lang_args=(-l "$TOREN_OCR_LANG")
 err="$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/toren-ocr-err.XXXXXX")"
 # Command substitution trims trailing newlines.
-if ! text="$(tesseract "$tmp" - "${lang_args[@]}" 2>"$err")"; then
+if ! text="$("$ocr" "$tmp" - "${lang_args[@]}" 2>"$err")"; then
   if grep -qiE 'failed loading language|error opening data file|tessdata' "$err"; then
-    echo "$prog: tesseract language data is missing (sudo apt install tesseract-ocr-eng)" >&2
-    notify-send -u normal "$app" "Tesseract language data is missing (sudo apt install tesseract-ocr-eng)"
+    echo "$prog: tesseract language data is missing (sudo xbps-install tesseract-ocr-eng)" >&2
+    notify-send -u normal "$app" "Tesseract language data is missing (sudo xbps-install tesseract-ocr-eng)"
     exit 127
   fi
   notify-send -u normal "$app" "Tesseract could not read the selected region"

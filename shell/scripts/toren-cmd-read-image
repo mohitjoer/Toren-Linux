@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The region selector's text tool: what a QR code or barcode in IMAGE says, or
+# else the text in it, goes to the clipboard. The caller removes IMAGE.
+set -uo pipefail
+
+image=${1:?usage: toren-cmd-read-image IMAGE}
+say() { notify-send -a "Toren" "$@" 2>/dev/null || true; }
+
+if command -v zbarimg >/dev/null 2>&1; then
+  code="$(zbarimg --quiet --raw -- "$image" 2>/dev/null | head -n 1)"
+  if [[ -n $code ]]; then
+    printf '%s' "$code" | wl-copy
+    case $code in
+      http://* | https://*)
+        # Shown before it is opened: a code can lead anywhere.
+        [[ $(say -A open="Open" "Link copied" "$code") == open ]] && xdg-open "$code" >/dev/null 2>&1
+        ;;
+      *) say "Code copied" "$code" ;;
+    esac
+    exit 0
+  fi
+fi
+
+# Void calls the engine tesseract-ocr; plain tesseract is a game there.
+ocr=$(command -v tesseract-ocr || command -v tesseract) || {
+  say -u critical "Text was not copied" "tesseract-ocr is not installed."
+  exit 1
+}
+langs="$("$ocr" --list-langs 2>/dev/null | awk 'NR > 1 && $1 != "osd" { printf "%s%s", s, $1; s = "+" }')"
+text="$("$ocr" "$image" stdout ${langs:+-l "$langs"} 2>/dev/null)" || {
+  say -u critical "Text was not copied" "The picture could not be read."
+  exit 1
+}
+if [[ -z ${text//[[:space:]]/} ]]; then
+  say "No text or code found" "Nothing was copied."
+  exit 0
+fi
+printf '%s' "$text" | wl-copy
+say "Text copied" "$(printf '%s' "$text" | head -c 200)"
