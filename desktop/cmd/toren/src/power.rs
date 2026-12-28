@@ -101,16 +101,20 @@ pub fn toren_power(args: &[String]) -> i32 {
     }
 }
 
+/// Whether a charger is powering the machine. Wireless mice and keyboards also
+/// report `online`, as batteries with the `Device` scope, so those do not count.
+fn charger_online(base: &Path) -> bool {
+    let Ok(supplies) = fs::read_dir(base) else {
+        return false;
+    };
+    supplies.flatten().any(|supply| {
+        let read = |name: &str| read_trim(&supply.path().join(name).to_string_lossy());
+        read("online") == "1" && read("type") != "Battery" && read("scope") != "Device"
+    })
+}
+
 fn run_power_status() -> i32 {
-    let mut ac_online = false;
-    if let Ok(paths) = glob("/sys/class/power_supply/*/online") {
-        for p in paths.flatten() {
-            if read_trim(p.to_str().unwrap_or("")) == "1" {
-                ac_online = true;
-                break;
-            }
-        }
-    }
+    let ac_online = charger_online(Path::new("/sys/class/power_supply"));
     let mut state = serde_json::Map::new();
     state.insert("ac_online".into(), json!(ac_online));
     state.insert(
@@ -372,4 +376,39 @@ pub fn sysd_answers() -> bool {
     }
     let mut resp = String::new();
     BufReader::new(conn).read_line(&mut resp).is_ok() && resp.contains("\"status\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_charger_counts_as_online() {
+        let base = std::env::temp_dir().join(format!("toren-power-{}", std::process::id()));
+        let supply = |name: &str, attrs: &[(&str, &str)]| {
+            let dir = base.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            for (attr, value) in attrs {
+                fs::write(dir.join(attr), format!("{value}\n")).unwrap();
+            }
+        };
+
+        supply("ACAD", &[("type", "Mains"), ("online", "0")]);
+        supply("BAT1", &[("type", "Battery")]);
+        supply(
+            "hidpp_battery_0",
+            &[("type", "Battery"), ("scope", "Device"), ("online", "1")],
+        );
+        let with_mouse_only = charger_online(&base);
+
+        supply(
+            "ucsi-source-psy-USBC000:001",
+            &[("type", "USB"), ("scope", "System"), ("online", "1")],
+        );
+        let with_usb_c = charger_online(&base);
+
+        fs::remove_dir_all(&base).unwrap();
+        assert!(!with_mouse_only);
+        assert!(with_usb_c);
+    }
 }
