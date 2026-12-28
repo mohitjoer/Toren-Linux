@@ -15,8 +15,8 @@ files:
     - target: "/etc/udev/rules.d/99-thinkpad-battery.rules"
       content: |
         # ThinkPad battery charging thresholds (BAT0 and BAT1 for dual-battery models)
-        SUBSYSTEM=="power_supply", KERNEL=="BAT[0-9]", ATTR{charge_stop_threshold}="80"
-        SUBSYSTEM=="power_supply", KERNEL=="BAT[0-9]", ATTR{charge_start_threshold}="75"
+        ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT[0-9]", ATTR{charge_stop_threshold}="80"
+        ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT[0-9]", ATTR{charge_start_threshold}="75"
       reason: "Persist 80% charge threshold on ThinkPad BAT0 and BAT1 charge_stop_threshold"
 
 services: []

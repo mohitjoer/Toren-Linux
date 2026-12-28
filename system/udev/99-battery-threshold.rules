@@ -1,2 +1,5 @@
-# Persist 80% battery charge limit across reboots and AC plug events
-SUBSYSTEM=="power_supply", KERNEL=="BAT[0-1]", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"
+# Stop charging at 80%, to spare the battery. Only when the battery appears (at
+# boot): writing the limit makes some laptops report a change of the battery, so
+# a rule that also runs on "change" writes it again, without end, and every round
+# starts `tlp auto` and acpid's handler too.
+ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT[0-1]", TEST=="charge_control_end_threshold", ATTR{charge_control_end_threshold}="80"

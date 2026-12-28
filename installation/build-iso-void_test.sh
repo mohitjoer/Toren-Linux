@@ -189,6 +189,8 @@ grep -Fq 'profile-use' "$REPO_ROOT/packaging/xbps/conf/xbps-v3.conf"
 test -s "$REPO_ROOT/system/udev/80-nvidia-pm.rules"
 grep -Fq 'NVreg_DynamicPowerManagement=0x02' "$REPO_ROOT/system/modprobe.d/nvidia-optimus.conf"
 grep -Fq 'charge_control_end_threshold' "$REPO_ROOT/system/udev/99-battery-threshold.rules"
+# written on every change, the limit reports a change itself: a loop that never ends
+grep -E 'ATTR\{charge_[a-z_]*threshold\}="' "$REPO_ROOT"/system/udev/*.rules "$REPO_ROOT"/system/hardware/*/*.yaml | grep -v 'ACTION=="add"' && { echo "build-iso-void_test: the charge limit is not written on add only" >&2; exit 1; }
 grep -Fq 'pwm' "$REPO_ROOT/system/udev/70-pwm-fan.rules"
 
 # LAYER 3: Verify Process, Memory & Storage Tuning
