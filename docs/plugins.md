@@ -231,10 +231,9 @@ bolted-on instead of native.
 ```
 
 - **Installed** to `~/.local/share/toren/plugins/<id>/`.
-- **A desktop example** is `plugins/github-graph/`.
-- **Shipped examples** live in the repo at `plugins/media-hud/` and
-  `plugins/sysmon-glance/` (both `topbarGlyph` + `desktopWidget`, `official: false`,
-  panel width 320) — read their `manifest.json` and `content/` for working shapes.
+- **Examples**: `github-graph`, `media-hud` and `sysmon-glance` live in the
+  `toren-store` repository under `plugins/` (all `desktopWidget`); read their
+  `manifest.json` and `content/` for working shapes.
 - **For local dev**, point `TOREN_PLUGINS_DIR` at a folder of plugins (colon-
   separated for several): they shadow installed ones of the same id, and the
   shell discovers them live.
