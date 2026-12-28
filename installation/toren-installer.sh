@@ -2448,7 +2448,14 @@ if [ "$IS_UEFI" -eq 1 ]; then
 		mkdir -p "$TARGET_DIR/sys/firmware/efi/efivars"
 		mount -t efivarfs efivarfs "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
 	fi
-	chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck
+	if ! chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck; then
+		# Some firmware keeps no new boot entry (its memory is full or locked). Where
+		# this install also writes EFI/BOOT/BOOTX64.EFI, which firmware starts
+		# without an entry, that is no reason to fail at the last step.
+		[ "$DUAL_BOOT" -eq 0 ] && { [ "$REINSTALL" -eq 0 ] || [ "${RS_FALLBACK:-0}" -eq 1 ]; } || exit 1
+		printf "${YELLOW}  The firmware did not save a boot entry; Toren starts as the disk's default instead.${RESET}\n"
+		chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck --no-nvram
+	fi
 	mkdir -p "$TARGET_DIR/boot/efi/EFI/BOOT"
 	if { [ "$REINSTALL" -eq 0 ] && [ "$DUAL_BOOT" -eq 0 ]; } || [ "${RS_FALLBACK:-0}" -eq 1 ]; then
 		if [ -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" ]; then

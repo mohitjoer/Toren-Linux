@@ -268,13 +268,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Shell syntax check — release scripts
+      - name: Every shell script parses
         run: |
-          for f in session/*.sh session/**/*.sh installation/*.sh system/helpers/**/*.sh tests/**/*.sh; do
-            [ -f "$f" ] || continue
-            sh -n "$f" 2>/dev/null || echo "::warning::syntax issue in $f"
-          done
-          echo "shell syntax check done"
+          sh installation/ci/check-scripts.sh
+      - name: Ready-made programs are signed and checked
+        run: |
+          sh packaging/xbps/tools_test.sh
+      - name: Company Wi-Fi sign-in
+        run: |
+          sh session/scripts/wifi_login_test.sh
       - name: ISO builder test
         run: |
           sh installation/build-iso-void_test.sh
@@ -373,20 +375,21 @@ jobs:
   # encrypted disk with its passphrase and checks crypttab, fstab and GRUB.
   # `copy` is plain without the ready-made image, which is the fallback.
   # `reinstall` and `reinstall-luks` install, then reinstall and keep the files.
+  # `uefi` is plain on UEFI firmware, as on a modern laptop.
   #
-  # Non-blocking while it proves itself: it was written without a machine that
-  # could build the ISO, so its first runs are its first test. Drop
-  # continue-on-error once it has passed on dev-unstable.
+  # `uefi` only warns while it proves itself: it was written without a machine
+  # that could run it. Drop it from the continue-on-error below once it has passed
+  # on dev-unstable. (On the step, not the job: toren update holds machines back
+  # for a failed job, whether or not the workflow minds.)
   installer-e2e:
     name: Installer — end to end (${{ matrix.mode }})
     needs: iso
-    continue-on-error: true
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        mode: [plain, luks, copy, reinstall, reinstall-luks]
+        mode: [plain, uefi, luks, copy, reinstall, reinstall-luks]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM for the boot test
@@ -397,7 +400,7 @@ jobs:
       - name: Install the test's tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 cryptsetup parted
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf cryptsetup parted
       - uses: actions/download-artifact@v8
         with:
           name: toren-linux-iso
@@ -407,6 +410,8 @@ jobs:
         if: startsWith(matrix.mode, 'reinstall')
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
       - name: Install from the ISO, then check the result
+        id: e2e
+        continue-on-error: ${{ matrix.mode == 'uefi' }}
         run: |
           set -o pipefail   # the test's exit status, not tee's
           iso="$(find iso -name '*.iso' -print -quit)"
@@ -415,7 +420,7 @@ jobs:
             tee "$RUNNER_TEMP/installer-e2e/test.log"
       # The logs need a sign-in to read; annotations and the summary do not.
       - name: Show why the installer test failed
-        if: failure()
+        if: always() && steps.e2e.outcome == 'failure'
         run: |
           dir="$RUNNER_TEMP/installer-e2e"
           for f in test.log install.log reinstall.log serial.log; do
@@ -437,8 +442,7 @@ jobs:
   # LAST: publish Toren's package repository (dev-unstable pushes only)
   # ==========================================================================
   # Runs only when every required job above passed, so a commit is published
-  # exactly when toren update would take it. The installer end-to-end test is
-  # still allowed to fail, so it does not hold this back.
+  # exactly when toren update would take it.
   packages:
     name: Packages — build, sign and publish
     needs:
@@ -453,6 +457,7 @@ jobs:
         release-scripts,
         contract-tests,
         iso,
+        installer-e2e,
       ]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev-unstable' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     permissions:
