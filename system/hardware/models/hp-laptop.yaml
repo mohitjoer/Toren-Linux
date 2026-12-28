@@ -10,13 +10,7 @@ packages: []
 
 kernel_parameters: []
 
-files:
-  udev:
-    - target: "/etc/udev/rules.d/90-hp-backlight.rules"
-      content: |
-        # Permissions for HP keyboard backlight
-        SUBSYSTEM=="leds", KERNEL=="hp::kbd_backlight", ACTION=="add", RUN+="/bin/chmod a+w /sys/class/leds/hp::kbd_backlight/brightness"
-      reason: "Grant write permissions to hp::kbd_backlight"
+files: []
 
 services: []
 

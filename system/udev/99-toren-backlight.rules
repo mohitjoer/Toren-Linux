@@ -1,0 +1,6 @@
+# The brightness of the screen and the keyboard lights belongs to the `video`
+# group, which the person using the computer is in, and to nobody else. Last in
+# line on purpose: brightnessctl gives keyboard lights to `input`, whose members
+# can read every key typed, so nobody is in it.
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod 0664 /sys/class/backlight/%k/brightness"
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*kbd_backlight*|tpacpi::thinklight|tpacpi::power_led", RUN+="/bin/chgrp video /sys/class/leds/%k/brightness", RUN+="/bin/chmod 0664 /sys/class/leds/%k/brightness"

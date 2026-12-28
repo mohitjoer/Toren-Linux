@@ -10,13 +10,7 @@ packages: []
 
 kernel_parameters: []
 
-files:
-  udev:
-    - target: "/etc/udev/rules.d/90-acer-backlight.rules"
-      content: |
-        # Permissions for Acer keyboard backlight
-        SUBSYSTEM=="leds", KERNEL=="*::kbd_backlight", ACTION=="add", RUN+="/bin/chmod a+w /sys/class/leds/%k/brightness"
-      reason: "Grant write permissions to Acer keyboard backlight"
+files: []
 
 services: []
 

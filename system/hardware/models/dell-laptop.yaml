@@ -10,13 +10,7 @@ packages: []
 
 kernel_parameters: []
 
-files:
-  udev:
-    - target: "/etc/udev/rules.d/90-dell-backlight.rules"
-      content: |
-        # Permissions for Dell keyboard backlight
-        SUBSYSTEM=="leds", KERNEL=="dell::kbd_backlight", ACTION=="add", RUN+="/bin/chmod a+w /sys/class/leds/dell::kbd_backlight/brightness"
-      reason: "Grant write permissions to dell::kbd_backlight"
+files: []
 
 services: []
 

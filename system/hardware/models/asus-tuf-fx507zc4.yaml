@@ -26,11 +26,6 @@ files:
     - target: "/etc/udev/rules.d/99-asus-battery.rules"
       source: "system/udev/99-battery-threshold.rules"
       reason: "Persist 80% charge threshold on ASUS BAT0 charge_control_end_threshold"
-    - target: "/etc/udev/rules.d/90-asus-backlight.rules"
-      content: |
-        # Allow users to adjust ASUS keyboard backlight brightness
-        SUBSYSTEM=="leds", KERNEL=="asus::kbd_backlight", ACTION=="add", RUN+="/bin/chmod a+w /sys/class/leds/asus::kbd_backlight/brightness"
-      reason: "Grant write permissions to asus::kbd_backlight brightness interface"
   modprobe:
     - target: "/etc/modprobe.d/nvidia-optimus.conf"
       source: "system/modprobe.d/nvidia-optimus.conf"
