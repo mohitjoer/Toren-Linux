@@ -24,6 +24,8 @@ Item { // Wrapper
     property string searchingText: LauncherSearch.query
     property bool showResults: searchingText != "" || ((LauncherSearch.results?.length ?? 0) > 0)
     readonly property real launcherWidth: 880
+    // Its opening animation is over: only then does a change of height move.
+    property bool settled: true
     readonly property int gridColumns: 8
     readonly property real tileWidth: 102
     readonly property real tileHeight: 90
@@ -201,7 +203,7 @@ Item { // Wrapper
 
         Behavior on implicitHeight {
             id: searchHeightBehavior
-            enabled: GlobalStates.overviewOpen && root.showResults
+            enabled: GlobalStates.overviewOpen && root.showResults && root.settled
             animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
         }
 
@@ -540,7 +542,7 @@ Item { // Wrapper
                 model: ScriptModel {
                     id: resultModel
                     objectProp: "key"
-                    values: GlobalStates.overviewOpen && !root.isAppGridMode ? root.listResults : []
+                    values: root.visible && !root.isAppGridMode ? root.listResults : []
                 }
 
                 delegate: SearchItem {
