@@ -18,7 +18,7 @@ Toren's keybindings (`session/hyprland/binds.lua`) run `toren ipc call toren <fu
 
 | Shortcut                     | Toren call                             | In the desktop                    |
 | ---------------------------- | -------------------------------------- | --------------------------------- |
-| Super+Space                  | `togglePopover launcher`               | overview with search              |
+| Super+Space, 3 fingers up    | `togglePopover launcher`               | overview with search              |
 | Super+Escape, Super+N        | `togglePopover quick`                  | right sidebar                     |
 | Super+Tab                    | `toggleOverview`                       | workspace grid                    |
 | Alt+Tab, Alt+Shift+Tab       | `advanceSwitcher` / `reverseSwitcher`  | cycle windows                     |

@@ -52,10 +52,11 @@ local function safe_source(file)
     end
 end
 
--- settings.lua sets these to change the workspace swipe (below); cleared first
+-- settings.lua and user.lua set these to change the swipes (below); cleared first
 -- so a reload that keeps the Lua state does not keep an old choice.
 TOREN_WORKSPACE_SWIPE = nil
 TOREN_WORKSPACE_SWIPE_FINGERS = nil
+TOREN_LAUNCHER_SWIPE = nil
 
 safe_source("shell.lua")
 safe_source("monitors-auto.lua")
@@ -76,4 +77,16 @@ safe_source("vm-perf.lua")
 -- fingers with TOREN_WORKSPACE_SWIPE_FINGERS in settings.lua.
 if TOREN_WORKSPACE_SWIPE ~= false then
     hl.gesture({ fingers = TOREN_WORKSPACE_SWIPE_FINGERS or 3, direction = "horizontal", action = "workspace" })
+end
+
+-- Three fingers up: the launcher, like Super+Space. TOREN_LAUNCHER_SWIPE = false
+-- in user.lua turns it off, to use that swipe for something else.
+if TOREN_LAUNCHER_SWIPE ~= false then
+    hl.gesture({
+        fingers = 3,
+        direction = "up",
+        action = function()
+            hl.exec_cmd("toren ipc call toren togglePopover launcher")
+        end,
+    })
 end
