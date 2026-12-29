@@ -8,8 +8,8 @@
 # carrying the same catalogue JSON so a desktop-tree build still finds a shop.
 #
 # This workflow clones the standalone repo, runs its checks against this
-# tree's copies, and refuses any byte that drifts. The daily schedule catches
-# upstream commits nobody mirrored here yet.
+# tree's copies, and refuses any byte that drifts. Runs on main look at
+# dev-unstable; the daily one catches upstream commits nobody mirrored here yet.
 
 name: store-sync
 
@@ -45,6 +45,10 @@ jobs:
       - name: Check out Toren-Linux
         uses: actions/checkout@v7
         with:
+          # main only moves at a release; the copies are kept up on dev-unstable, so
+          # that is what a run on main (the daily one too) looks at. A failure here
+          # would mark main's newest commit, and `toren update` skips such commits.
+          ref: ${{ github.ref == 'refs/heads/main' && 'dev-unstable' || '' }}
           fetch-depth: 1
 
       - name: Check out the standalone store repository
