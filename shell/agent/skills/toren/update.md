@@ -48,6 +48,9 @@ toren version --commit      # the commit this machine runs
   applied. `GITHUB_TOKEN` raises the rate limit.
 - "the installed Toren (X) is newer than Y" — nothing to do. Seen after
   `--unstable` on a machine that follows stable.
+- "the installed Toren (X) has changes that main does not have yet" — the same,
+  after `main` got a fix of its own. Nothing was applied. Follow the test version
+  with `sudo toren channel set unstable`, or go back with `--force`.
 - "Could not resolve host" — no internet, often right after starting up. Check
   the connection and run it again.
 

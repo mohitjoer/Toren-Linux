@@ -29,7 +29,7 @@ use crate::snapshot::{
     create_btrfs_snapshot, is_btrfs_root, prune_btrfs_snapshots, KEEP_UPDATE_SNAPSHOTS,
 };
 use crate::status::overlay_paths;
-use crate::sys::{check_applyable, euid, git_out, only_root_writes, self_path, short, SYSTEM_SOURCE};
+use crate::sys::{check_applyable, euid, git_out, is_update_cache, only_root_writes, repo_git, self_path, short, SYSTEM_SOURCE};
 use crate::updateui::{summarize, tell, UpdateUi, UI_DIM, UI_RESET};
 use crate::upkeep::report_reboot_needed;
 
@@ -781,6 +781,43 @@ fn follow_branch(repo_dir: &str, branch: &str) -> Result<String, String> {
     }
 }
 
+/// Whether installing TARGET would take changes away: the installed commit is not part
+/// of it, since a test version is installed and the other branch got a fix of its own.
+/// A checkout of the person's own keeps their work by itself (sync_to_target).
+///
+/// The updater's copy holds only the newest commits, where an older installed one looks
+/// like a stranger. So "no" is believed only once TARGET's whole history is there.
+pub fn takes_changes_away(repo_dir: &str, branch: &str, applied: &str, target: &str) -> Result<bool, String> {
+    let known = || git_out(repo_dir, &["cat-file", "-t", applied]) == "commit";
+    if !is_update_cache(repo_dir)
+        || applied.len() != 40
+        || !applied.bytes().all(|b| b.is_ascii_hexdigit())
+        || is_ancestor_in(repo_dir, applied, target)
+    {
+        return Ok(false);
+    }
+    let shallow = || git_out(repo_dir, &["rev-parse", "--is-shallow-repository"]) == "true";
+    if shallow() {
+        println!("    reading the whole history, to compare it with the installed Toren (once)");
+        let r#ref = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+        let read = repo_git(repo_dir, &["fetch", "--quiet", "--no-tags", "--unshallow", "origin", &r#ref])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_ASKPASS", "true")
+            .env("GIT_HTTP_LOW_SPEED_LIMIT", "1000")
+            .env("GIT_HTTP_LOW_SPEED_TIME", "20")
+            .status()
+            .is_ok_and(|s| s.success());
+        if !read {
+            return Err("could not read Toren's history to compare it with the installed one; try again later".into());
+        }
+        if is_ancestor_in(repo_dir, applied, target) {
+            return Ok(false);
+        }
+    }
+    // A commit that is nowhere any more: the history was written anew, so go on.
+    Ok(known())
+}
+
 /// Whether a new Toren was applied, which also updates its apps.
 fn pull_git_updates(branch: &str, root: &str) -> Result<bool, String> {
     let repo_dir = install_source(branch).map_err(|e| format!("locating Toren repository: {e}"))?;
@@ -811,6 +848,21 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<bool, String> {
             ));
             return Ok(false);
         }
+    }
+    if !applied.is_empty()
+        && !update_force()
+        && takes_changes_away(&repo_dir, branch, &applied, &target)?
+    {
+        tell(&format!(
+            "    the installed Toren ({}) has changes that {branch} does not have yet; nothing was applied",
+            short(&applied)
+        ));
+        if branch == "main" {
+            tell("    to follow the test version: sudo toren channel set unstable");
+        }
+        tell("    to go back to this one all the same: add --force");
+        summarize("the installed one is newer");
+        return Ok(false);
     }
     let (head, note) = sync_to_target(&repo_dir, branch, &target)?;
     if !note.is_empty() {
@@ -885,6 +937,19 @@ fn check_for_update(branch: &str, root: &str) -> i32 {
             short(&target)
         );
         return EXIT_OK;
+    }
+    if !applied.is_empty() {
+        match takes_changes_away(&repo_dir, branch, &applied, &target) {
+            Ok(false) => {}
+            Ok(true) => {
+                println!("up to date: {} has changes that {branch} does not have yet", short(&applied));
+                return EXIT_OK;
+            }
+            Err(err) => {
+                eprintln!("toren update --check: {err}");
+                return EXIT_FAIL;
+            }
+        }
     }
     println!(
         "update available: {} -> {} ({branch})",

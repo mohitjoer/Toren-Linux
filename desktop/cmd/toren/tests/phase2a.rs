@@ -1029,6 +1029,50 @@ fn sync_to_target_keeps_local_work() {
     assert_eq!(fs::read_to_string(Path::new(&clone).join("f")).unwrap(), "local edit");
 }
 
+/// A test version is installed, and the stable branch got a fix of its own: taking
+/// that branch would lose every change it does not have. The updater's copy is cut
+/// off after the newest commits, which must not make a normal update look like that.
+#[test]
+fn an_update_does_not_take_changes_away() {
+    let _g = lock();
+    let (from, commits, _) = gate_fixture(HashMap::new());
+    git(&from, &["branch", "-f", "test", &commits[2]]);
+    git(&from, &["checkout", "-q", "-b", "side", &commits[0]]);
+    write_file(&Path::new(&from).join("fix"), "fix");
+    git(&from, &["add", "fix"]);
+    git(&from, &["commit", "-qm", "a fix of its own"]);
+    let side = git_out(&from, &["rev-parse", "HEAD"]);
+
+    let copy = |branches: &[&str]| {
+        let dir = tempdir().join(".cache/toren/source");
+        fs::create_dir_all(&dir).unwrap();
+        let dir = dir.to_string_lossy().into_owned();
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["remote", "add", "origin", &format!("file://{from}")]);
+        for b in branches {
+            git(&dir, &["fetch", "-q", "--depth", "1", "origin", &format!("+refs/heads/{b}:refs/remotes/origin/{b}")]);
+        }
+        dir
+    };
+    let away = |dir: &str, branch: &str, applied: &str, target: &str| {
+        toren::update::takes_changes_away(dir, branch, applied, target)
+    };
+    let dir = copy(&["test", "side"]);
+    assert_eq!(away(&dir, "side", &commits[2], &side), Ok(true));
+    // the installed commit is older than what the copy holds
+    let dir = copy(&["test"]);
+    assert_eq!(away(&dir, "test", &commits[0], &commits[2]), Ok(false));
+    // it is nowhere any more
+    let dir = copy(&["side"]);
+    assert_eq!(away(&dir, "side", "0123456789012345678901234567890123456789", &side), Ok(false));
+    // no way to tell
+    let dir = copy(&["test"]);
+    git(&dir, &["remote", "set-url", "origin", "file:///nowhere"]);
+    assert!(away(&dir, "test", &commits[0], &commits[2]).is_err());
+    // a checkout of the person's own is not the updater's business
+    assert_eq!(away(&from, "side", &commits[2], &side), Ok(false));
+}
+
 #[test]
 fn fetch_channel_offline() {
     let _g = lock();
