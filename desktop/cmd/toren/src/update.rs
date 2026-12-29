@@ -2,8 +2,7 @@
 
 use std::env;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::cell::RefCell;
@@ -12,7 +11,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use regex::Regex;
-use serde_json::json;
 use toren_overlay::{status_of, update as overlay_update, Paths};
 use toren_runner::exec;
 
@@ -384,11 +382,8 @@ pub fn toren_update(args: &[String]) -> i32 {
 const BRAVE_SCRIPT: &str = "/usr/share/toren/packaging/build-brave.sh";
 
 fn void_fetch() -> Result<(), String> {
-    if run_sysd_pkg_update().is_ok() {
-        println!("system packages updated via toren-sysd");
-    } else {
-        run_local_xbps_update()?;
-    }
+    // Here and nowhere else: two XBPS at once write into the same package list and break it
+    run_local_xbps_update()?;
     update_brave()
 }
 
@@ -441,24 +436,6 @@ pub fn updated_apps(out: &str) -> Vec<&str> {
         .filter_map(|l| l.strip_prefix("update-apps: updated "))
         .map(str::trim)
         .collect()
-}
-
-fn run_sysd_pkg_update() -> Result<(), String> {
-    let mut conn = UnixStream::connect("/run/toren/sysd.sock").map_err(|e| e.to_string())?;
-    let _ = conn.set_read_timeout(Some(Duration::from_secs(2)));
-    let req = json!({"action": "pkg_update"}).to_string() + "\n";
-    conn.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    let mut reader = BufReader::new(conn);
-    let mut line = String::new();
-    reader.read_line(&mut line).map_err(|e| e.to_string())?;
-    let v: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-    if v.get("status").and_then(|s| s.as_str()) != Some("ok") {
-        return Err(format!(
-            "sysd returned error: {}",
-            v.get("message").and_then(|s| s.as_str()).unwrap_or("")
-        ));
-    }
-    Ok(())
 }
 
 fn elevate(prog: &str, args: &[&str]) -> Command {

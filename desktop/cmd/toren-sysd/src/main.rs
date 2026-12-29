@@ -332,48 +332,12 @@ where
     Ok(())
 }
 
-fn run_xbps_update() -> Result<(), String> {
-    let executable = find_executable("xbps-install")
-        .ok_or_else(|| "xbps-install not available on host".to_owned())?;
-    let status = Command::new(executable)
-        .args(["-Syu"])
-        .status()
-        .map_err(|err| err.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(status
-            .code()
-            .map(|code| format!("exit status {code}"))
-            .unwrap_or_else(|| format!("process terminated: {status}")))
-    }
-}
-
-fn find_executable(name: &str) -> Option<PathBuf> {
-    let path = env::var_os("PATH")?;
-    for directory in env::split_paths(&path) {
-        let candidate = directory.join(name);
-        if candidate.is_file()
-            && fs::metadata(&candidate)
-                .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
-                .unwrap_or(false)
-        {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
 fn dispatch(request: Request, paths: &SystemPaths) -> Response {
     match request.action.as_str() {
         "ping" => Response::message("ok", "pong"),
         "hardware_scan" => Response::hardware(scan_hardware(paths)),
         "set_power_profile" => match apply_power_profile(&request.profile) {
             Ok(()) => Response::message("ok", format!("applied {}", request.profile)),
-            Err(err) => Response::message("error", err),
-        },
-        "pkg_update" => match run_xbps_update() {
-            Ok(()) => Response::message("ok", "system updated"),
             Err(err) => Response::message("error", err),
         },
         _ => Response::message("error", format!("unknown action: {}", request.action)),
@@ -591,6 +555,8 @@ mod tests {
 
         // Package installation is deliberately not a supported daemon action.
         assert_eq!(dispatch(Request { action: "pkg_install".into(), profile: String::new() }, &paths).status, "error");
+        // Nor is an update: `toren update` does it, and two XBPS at once break the package lists.
+        assert_eq!(dispatch(Request { action: "pkg_update".into(), profile: String::new() }, &paths).status, "error");
         assert_eq!(dispatch(Request { action: "set_power_profile".into(), profile: "invalid-mode".into() }, &paths).status, "error");
         assert_eq!(dispatch(Request { action: "unknown_action".into(), profile: String::new() }, &paths).status, "error");
     }
