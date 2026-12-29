@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::app_title_from_id;
 use crate::flags::{new_flags, parse_flags};
-use crate::helpers::{home_dir, run_user_hooks, EXIT_FAIL, EXIT_OK, EXIT_USAGE};
+use crate::helpers::{run_user_hooks, EXIT_FAIL, EXIT_OK, EXIT_USAGE};
 use crate::plugin_env::plugin_xdg;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -293,12 +293,7 @@ pub fn validate_named_look(t: &NamedTheme, wall_dir: &str) -> Result<(), String>
 }
 
 pub fn theme_state_file() -> String {
-    let base = std::env::var("XDG_STATE_HOME").unwrap_or_else(|_| {
-        Path::new(&home_dir())
-            .join(".local/state")
-            .to_string_lossy()
-            .into()
-    });
+    let base = plugin_xdg("XDG_STATE_HOME", ".local/state");
     Path::new(&base).join("toren/theme").to_string_lossy().into()
 }
 
@@ -593,10 +588,17 @@ fn write_theme_archive(
     wallpaper: &str,
     img: &[u8],
 ) -> io::Result<()> {
+    let picture = format!("{name}/{wallpaper}");
+    if picture.len() > 100 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("the file name {wallpaper:?} is too long for an archive; give the picture a shorter one"),
+        ));
+    }
     let file = File::create(out_path)?;
     let mut gz = GzEncoder::new(file, Compression::default());
     write_tar_entry(&mut gz, &format!("{name}/theme.json"), meta)?;
-    write_tar_entry(&mut gz, &format!("{name}/{wallpaper}"), img)?;
+    write_tar_entry(&mut gz, &picture, img)?;
     gz.write_all(&[0u8; 1024])?;
     gz.finish()?;
     Ok(())

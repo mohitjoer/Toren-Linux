@@ -235,7 +235,7 @@ pub fn plugin_swap_slot(id: &str, host: &str) -> Result<(), String> {
     plugin_turn_on(id, host)
 }
 
-const PLUGIN_CATALOG_USAGE: &str = "Usage: toren plugin catalog. [--json] [--slot S]\n\nLists the built-in desktop-piece plugins and the installed, dev and store\ncatalogue plugins. --slot S narrows the list to one slot host.\n\n  --json   machine-readable, one JSON array\n";
+const PLUGIN_CATALOG_USAGE: &str = "Usage: toren plugin catalog [--json] [--slot S]\n\nLists the built-in desktop-piece plugins and the installed, dev and store\ncatalogue plugins. --slot S narrows the list to one slot host.\n\n  --json   machine-readable, one JSON array\n";
 
 pub fn plugin_cmd_catalog(args: &[String], pio: &mut PluginIo) -> i32 {
     let mut set = FlagSet::new();
@@ -243,7 +243,12 @@ pub fn plugin_cmd_catalog(args: &[String], pio: &mut PluginIo) -> i32 {
     set.string("slot", "");
     let positional = match plugin_parse(&mut set, args) {
         Ok(p) => p,
-        Err(code) => return code,
+        Err(code) => {
+            if code == EXIT_OK {
+                let _ = write!(pio.out, "{PLUGIN_CATALOG_USAGE}");
+            }
+            return code;
+        }
     };
     if !positional.is_empty() {
         let _ = write!(pio.err, "{PLUGIN_CATALOG_USAGE}");
@@ -284,7 +289,12 @@ pub fn plugin_cmd_clone(args: &[String], pio: &mut PluginIo) -> i32 {
     set.bool("allow-findings", false);
     let positional = match plugin_parse(&mut set, args) {
         Ok(p) => p,
-        Err(code) => return code,
+        Err(code) => {
+            if code == EXIT_OK {
+                let _ = write!(pio.out, "{PLUGIN_CLONE_USAGE}");
+            }
+            return code;
+        }
     };
     if positional.len() != 1 {
         let _ = write!(pio.err, "{PLUGIN_CLONE_USAGE}");
@@ -435,7 +445,12 @@ pub fn plugin_cmd_update(args: &[String], pio: &mut PluginIo) -> i32 {
     set.bool("all", false);
     let positional = match plugin_parse(&mut set, args) {
         Ok(p) => p,
-        Err(code) => return code,
+        Err(code) => {
+            if code == EXIT_OK {
+                let _ = write!(pio.out, "{PLUGIN_UPDATE_USAGE}");
+            }
+            return code;
+        }
     };
     if positional.len() > 1 {
         let _ = write!(pio.err, "{PLUGIN_UPDATE_USAGE}");

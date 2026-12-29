@@ -747,8 +747,9 @@ fn plugin_cmd_enable(args: &[String], pio: &mut PluginIo) -> i32 {
                 pio,
                 "enable",
                 &format!(
-                    "{} blocking audit finding(s); fix them or re-run with --allow-findings",
-                    audit.blocking.len()
+                    "{} blocking audit finding(s); `toren plugin audit {}` lists them",
+                    audit.blocking.len(),
+                    row.dir
                 ),
             );
         }

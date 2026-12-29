@@ -165,6 +165,27 @@ fn adopt_preflight_rejections() {
 }
 
 #[test]
+fn adopting_twice_keeps_the_first_backup() {
+    let _g = lock();
+    let tmp = tempdir();
+    let root = tmp.to_str().unwrap();
+    write_file(&tmp.join("etc/os-release"), "ID=void\n");
+    let session = tmp.join("usr/share/wayland-sessions/toren.desktop");
+    write_file(&session, "mine\n");
+    assert_eq!(run_adopt_execute(root), 0);
+    assert_ne!(fs::read_to_string(&session).unwrap(), "mine\n");
+    assert_eq!(run_adopt_execute(root), 0);
+
+    // a file that cannot be put back is said, and undo can be run again
+    fs::remove_file(&session).unwrap();
+    fs::create_dir(&session).unwrap();
+    assert_eq!(run_adopt_undo(root), 1);
+    fs::remove_dir(&session).unwrap();
+    assert_eq!(run_adopt_undo(root), 0);
+    assert_eq!(fs::read_to_string(&session).unwrap(), "mine\n");
+}
+
+#[test]
 fn adopt_lifecycle_execute_verify_undo() {
     let _g = lock();
     let tmp = tempdir();
@@ -1573,6 +1594,27 @@ fn report_plugins_fix_resets_slot() {
     assert_eq!(state["gone-bar"]["enabled"], false, "{state}");
     let (out, _) = capture_stdout(|| report_plugins("", false));
     assert!(!out.contains("is broken"), "{out}");
+}
+
+#[test]
+fn report_plugins_fix_keeps_settings() {
+    let _g = lock();
+    plugin_test_env();
+    plugin_test_break_slots();
+    let path = plugin_config_file();
+    let mine = r#"{"mine":{"enabled":true,"host":"desktopWidget","settings":{"city":"Oslo"},"desktopWidget":{"x":4,"y":2}},"gone-bar":{"enabled":true,"host":"slot:bar","settings":{"a":1}}}"#;
+    fs::write(&path, mine).unwrap();
+    let _ = capture_stdout(|| report_plugins("", true));
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(state["mine"]["settings"]["city"], "Oslo", "{state}");
+    assert_eq!(state["mine"]["desktopWidget"]["x"], 4, "{state}");
+    assert_eq!(state["gone-bar"]["settings"]["a"], 1, "{state}");
+    assert_eq!(state["toren-bar-ii"]["enabled"], true, "{state}");
+
+    // one that does not parse is the person's to mend, not ours to empty
+    fs::write(&path, "{\"mine\": ").unwrap();
+    let _ = capture_stdout(|| report_plugins("", true));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{\"mine\": ");
 }
 
 // --- user services ---

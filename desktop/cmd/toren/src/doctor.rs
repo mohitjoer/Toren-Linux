@@ -38,7 +38,7 @@ use crate::plugin_hosts::{plugin_host_kinds, PLUGIN_SLOT_HOSTS, PLUGIN_SUPPORTED
 use crate::portal_check::{check_registrations, check_units, registrations, resolve, Env, RegistrationEnv, SOURCE_NONE};
 use crate::status::overlay_paths;
 use crate::sys::{euid, join_root, uid};
-use crate::{toren_print as print, toren_println as println};
+use crate::{toren_println as println};
 
 pub const DOCTOR_USAGE: &str = r#"Usage: toren doctor [flags]
 
@@ -302,7 +302,7 @@ pub fn report_registrations(root: &str) -> i32 {
     let mut findings = check_registrations(&env);
     findings.extend(check_units(&env));
     if findings.is_empty() {
-        print!(
+        println!(
             "  all {} registration(s) installed and pointing at content",
             registrations().len()
         );
@@ -733,17 +733,38 @@ fn plugin_state_file_parses() -> bool {
     serde_json::from_slice::<serde_json::Value>(&body).is_ok()
 }
 
-fn plugin_write_state_file(state: &HashMap<String, PluginState>) -> Result<(), String> {
-    let mut data = serde_json::Map::new();
-    for (id, st) in state {
-        data.insert(
-            id.clone(),
-            serde_json::json!({ "enabled": st.enabled, "host": st.host }),
-        );
+/// Writes the entries of `new` that differ from `old`. The file also holds each
+/// plugin's settings and place on the desktop, and those stay as they are.
+fn plugin_write_state_file(
+    old: &HashMap<String, PluginState>,
+    new: &HashMap<String, PluginState>,
+) -> Result<(), String> {
+    let changed: Vec<_> = new
+        .iter()
+        .filter(|(id, st)| {
+            old.get(*id)
+                .map_or(true, |o| o.enabled != st.enabled || o.host != st.host)
+        })
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let path = plugin_config_file();
+    let mut data: serde_json::Map<String, serde_json::Value> = match fs::read(&path) {
+        Ok(body) => serde_json::from_slice(&body).map_err(|e| format!("{path}: {e}"))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
+        Err(e) => return Err(format!("{path}: {e}")),
+    };
+    for (id, st) in changed {
+        let entry = data.entry(id.clone()).or_insert_with(|| serde_json::json!({}));
+        if !entry.is_object() {
+            *entry = serde_json::json!({});
+        }
+        entry["enabled"] = serde_json::json!(st.enabled);
+        entry["host"] = serde_json::json!(st.host);
     }
     let mut body = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
     body.push('\n');
-    let path = plugin_config_file();
     if let Some(dir) = Path::new(&path).parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -968,7 +989,7 @@ pub fn report_plugins(_root: &str, fix: bool) -> i32 {
                 }
             }
         }
-        if let Err(err) = plugin_write_state_file(&new_state) {
+        if let Err(err) = plugin_write_state_file(&state, &new_state) {
             report(&format!("could not write the plugin state: {err}"), "");
         }
     }
@@ -992,7 +1013,7 @@ pub fn report_hub(root: &str) -> i32 {
     let mut findings = toren_hub::check(&catalogue);
     findings.extend(toren_hub::check_controls(&catalogue));
     if findings.is_empty() {
-        print!(
+        println!(
             "  all {} setting(s) have a page, and all {} page(s) have commands",
             catalogue.refs().len(),
             toren_hub::pages().len()

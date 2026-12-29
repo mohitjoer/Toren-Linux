@@ -158,6 +158,7 @@ pub fn toren_update(args: &[String]) -> i32 {
     let update_system_pkgs = (is_root || set.get_bool("system")) && !set.get_bool("toren-only");
 
     let toren_err: RefCell<Option<String>> = RefCell::new(None);
+    let packages_err: RefCell<Option<String>> = RefCell::new(None);
     let ui: RefCell<Option<UpdateUi>> = RefCell::new(None);
     let snapshot_step = update_system_pkgs && !no_snapshot && is_btrfs_root();
     let snapshot_fn = |p: &Paths| -> std::io::Result<()> {
@@ -210,7 +211,10 @@ pub fn toren_update(args: &[String]) -> i32 {
                 ui_ref.begin("System packages");
                 match void_fetch() {
                     Ok(()) => ui_ref.end(None, ""),
-                    Err(err) => ui_ref.end(Some(&err), ""),
+                    Err(err) => {
+                        ui_ref.end(Some(&err), "");
+                        *packages_err.borrow_mut() = Some(err);
+                    }
                 }
             } else {
                 ui_ref.skip("System packages", "sudo toren update updates them");
@@ -339,8 +343,23 @@ pub fn toren_update(args: &[String]) -> i32 {
         }
         if !ui.borrow().as_ref().is_some_and(|ui| ui.fancy) {
             eprintln!("\n==> Toren update FAILED: {err}");
+            if let Some(err) = packages_err.borrow().as_ref() {
+                eprintln!("==> Not every system package was updated either: {err}");
+            }
         }
         eprintln!("==> The desktop was refreshed, but runs the code it had before. `toren doctor` checks the system.");
+        return EXIT_FAIL;
+    }
+
+    if let Some(err) = packages_err.borrow().clone() {
+        if let Some(ui) = ui.borrow_mut().as_mut() {
+            ui.finish(false, "Toren is up to date, but not every system package is");
+        }
+        if !ui.borrow().as_ref().is_some_and(|ui| ui.fancy) {
+            eprintln!("\n==> Toren is up to date, but not every system package was updated: {err}");
+        }
+        report_reboot_needed();
+        run_user_hooks("post-update", &[]);
         return EXIT_FAIL;
     }
 
@@ -383,10 +402,10 @@ const BRAVE_SCRIPT: &str = "/usr/share/toren/packaging/build-brave.sh";
 
 fn void_fetch() -> Result<(), String> {
     // Here and nowhere else: two XBPS at once write into the same package list and break it
-    if !run_tpm_update()? {
-        run_local_xbps_update()?;
-    }
-    update_brave()
+    let packages = run_tpm_update().and_then(|done| if done { Ok(()) } else { run_local_xbps_update() });
+    // Brave gets its security fixes even while a repository is behind
+    let brave = update_brave();
+    packages.and(brave)
 }
 
 /// A browser cannot wait for the next Toren commit to get its security fixes.
@@ -580,7 +599,13 @@ fn run_local_xbps_update() -> Result<(), String> {
             hold.push(owner);
         }
     }
-    hold = unique_strings(hold);
+    // What the person holds stays held: only our own holds are taken back below.
+    let held = Command::new("xbps-query")
+        .arg("-H")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    hold = not_held(unique_strings(hold), &held);
     if hold.is_empty() {
         return Err("xbps-install: unresolved shared libraries".into());
     }
@@ -603,15 +628,24 @@ fn run_local_xbps_update() -> Result<(), String> {
     unhold_args.extend(hold_refs.iter().copied());
     let _ = elevate("xbps-pkgdb", &unhold_args).status();
     if retry.1.is_some() {
-        summarize("not updated yet");
         tell("==> The system packages could not be updated yet; the desktop update continues.");
-        return Ok(());
+        return Err("a repository has not caught up with a library update; try again later".into());
     }
     tell(&format!(
         "==> System packages updated; held back until their repository rebuilds: {}",
         hold.join(" ")
     ));
     Ok(())
+}
+
+/// The `names` that are not in `held`, the output of `xbps-query -H`: a line such as
+/// `linux-firmware-20260101_1` for each package on hold.
+pub fn not_held(names: Vec<String>, held: &str) -> Vec<String> {
+    let held: Vec<&str> = held
+        .lines()
+        .filter_map(|l| l.trim().rsplit_once('-').map(|(name, _)| name))
+        .collect();
+    names.into_iter().filter(|n| !held.contains(&n.as_str())).collect()
 }
 
 pub fn parse_broken_shlibs(out: &str) -> (Vec<String>, Vec<String>) {

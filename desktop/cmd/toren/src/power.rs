@@ -25,6 +25,8 @@ Verbs:
 "#;
 
 const CHARGE_LIMIT_FILE: &str = "/etc/toren/charge-limit";
+/// What the last charger event from udev said: `ac` or `bat`.
+const CHARGER_FILE: &str = "/run/toren/charger";
 
 static PRIV: Mutex<Option<fn(&[&str]) -> Result<(), String>>> = Mutex::new(None);
 static SYSD_SOCK: Mutex<String> = Mutex::new(String::new());
@@ -88,8 +90,10 @@ pub fn toren_power(args: &[String]) -> i32 {
                 get_sleep_mode()
             }
         }
-        "ac" => set_power_profile("balanced"),
-        "bat" | "battery" => set_power_profile("battery"),
+        "ac" => charger_event(Path::new(CHARGER_FILE), from_udev(), "ac", || set_power_profile("balanced")),
+        "bat" | "battery" => {
+            charger_event(Path::new(CHARGER_FILE), from_udev(), "bat", || set_power_profile("battery"))
+        }
         "-h" | "--help" | "help" => {
             print!("{POWER_USAGE}");
             EXIT_OK
@@ -99,6 +103,29 @@ pub fn toren_power(args: &[String]) -> i32 {
             EXIT_USAGE
         }
     }
+}
+
+/// Whether udev started this command, for a power supply (99-toren-power.rules).
+fn from_udev() -> bool {
+    std::env::var("SUBSYSTEM").is_ok_and(|s| s == "power_supply")
+}
+
+/// Runs `apply` for a charger that is now `ac` or `bat`. udev also sends events when
+/// nothing was plugged or unplugged; those must not end a profile someone chose, so
+/// from udev only a change counts. A person asking always counts.
+fn charger_event(file: &Path, from_udev: bool, now: &str, apply: impl FnOnce() -> i32) -> i32 {
+    if from_udev && fs::read_to_string(file).is_ok_and(|last| last.trim() == now) {
+        return EXIT_OK;
+    }
+    let code = apply();
+    // not remembered after a failure, so that the next event tries again
+    if from_udev && code == EXIT_OK {
+        if let Some(dir) = file.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(file, format!("{now}\n"));
+    }
+    code
 }
 
 /// Whether a charger is powering the machine. Wireless mice and keyboards also
@@ -386,6 +413,32 @@ pub fn sysd_answers() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repeated_charger_event_changes_nothing() {
+        let base = std::env::temp_dir().join(format!("toren-charger-{}", std::process::id()));
+        let file = base.join("run/charger");
+        let acts = |from_udev: bool, now: &str, code: i32| {
+            let mut acted = false;
+            charger_event(&file, from_udev, now, || {
+                acted = true;
+                code
+            });
+            acted
+        };
+        let got = [
+            acts(true, "ac", EXIT_FAIL), // nothing known yet
+            acts(true, "ac", EXIT_OK),   // the last try failed
+            acts(true, "ac", EXIT_OK),   // a repeat
+            acts(false, "ac", EXIT_OK),  // a person
+            acts(false, "bat", EXIT_OK), // a person; the charger is still in
+            acts(true, "ac", EXIT_OK),   // a repeat
+            acts(true, "bat", EXIT_OK),  // unplugged
+            acts(true, "ac", EXIT_OK),   // plugged in again
+        ];
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!(got, [true, true, false, true, true, false, true, true]);
+    }
 
     #[test]
     fn only_a_charger_counts_as_online() {

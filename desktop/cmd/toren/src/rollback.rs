@@ -166,27 +166,12 @@ fn rollback_system(target: &str) -> i32 {
     ));
     let stamp = utc_stamp();
     let (steps, aside) = system_rollback_plan(&device, top.to_str().unwrap_or(""), &name, &stamp);
-    for (i, step) in steps.iter().enumerate() {
-        let refs: Vec<&str> = step.iter().map(String::as_str).collect();
-        if let Err(err) = privileged(&refs) {
-            eprintln!("toren rollback: {}: {err}", step.join(" "));
-            if i == 4 {
-                eprintln!("toren rollback: putting the current root back as @");
-                let _ = privileged(&[
-                    "mv",
-                    &format!("{}/{}", top.display(), aside),
-                    &format!("{}/@", top.display()),
-                ]);
-            }
-            if (2..5).contains(&i) {
-                let _ = privileged(&["umount", top.to_str().unwrap_or("")]);
-            }
-            eprintln!("toren rollback: nothing was changed");
-            let _ = fs::remove_dir(&top);
-            return EXIT_FAIL;
-        }
-    }
+    let replaced = run_rollback_steps(&steps, top.to_str().unwrap_or(""), &aside, &privileged);
+    // fails, as it should, while the disk is still mounted there
     let _ = fs::remove_dir(&top);
+    if !replaced {
+        return EXIT_FAIL;
+    }
     // grub-mkconfig cannot read the temporary root of a started snapshot; the
     // restored system refreshes its own menu (toren-maintenance).
     if fs::read_to_string("/proc/cmdline").is_ok_and(|c| booted_snapshot(&c).is_some()) {
@@ -204,6 +189,39 @@ fn rollback_system(target: &str) -> i32 {
         "  sudo mount -o subvolid=5 {device} /mnt && sudo btrfs subvolume delete /mnt/{aside} && sudo umount /mnt"
     );
     EXIT_OK
+}
+
+/// Runs the steps of `system_rollback_plan`. True when @ is the restored system.
+fn run_rollback_steps(
+    steps: &[Vec<String>],
+    top: &str,
+    aside: &str,
+    run: &dyn Fn(&[&str]) -> Result<(), String>,
+) -> bool {
+    for (i, step) in steps.iter().enumerate() {
+        let refs: Vec<&str> = step.iter().map(String::as_str).collect();
+        let Err(err) = run(&refs) else { continue };
+        eprintln!("toren rollback: {}: {err}", step.join(" "));
+        if i + 1 == steps.len() {
+            eprintln!("warning: the restored system is in place, but the disk is still mounted at {top}; a reboot clears that");
+            return true;
+        }
+        if i == 4 {
+            eprintln!("toren rollback: putting the current root back as @");
+            let (from, to) = (format!("{top}/{aside}"), format!("{top}/@"));
+            if let Err(err) = run(&["mv", &from, &to]) {
+                eprintln!("toren rollback: that failed too: {err}");
+                eprintln!("The computer cannot start without @. Before you restart, run: sudo mv {from} {to}");
+                return false;
+            }
+        }
+        if (2..5).contains(&i) {
+            let _ = run(&["umount", top]);
+        }
+        eprintln!("toren rollback: nothing was changed");
+        return false;
+    }
+    true
 }
 
 pub fn system_rollback_plan(device: &str, top: &str, name: &str, stamp: &str) -> (Vec<Vec<String>>, String) {
@@ -345,8 +363,46 @@ fn utc_stamp() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::starts;
+    use super::{run_rollback_steps, starts, system_rollback_plan};
+    use std::cell::RefCell;
     use std::fs;
+
+    /// Runs the plan with the steps named in `broken` failing: whether @ was
+    /// replaced, and what ran.
+    fn restore(broken: &[&str]) -> (bool, Vec<String>) {
+        let (steps, aside) = system_rollback_plan("/dev/sda2", "/top", "snap", "T");
+        let ran = RefCell::new(Vec::new());
+        let ok = run_rollback_steps(&steps, "/top", &aside, &|args: &[&str]| {
+            let line = args.join(" ");
+            let fails = broken.iter().any(|b| line.starts_with(b));
+            ran.borrow_mut().push(line);
+            if fails {
+                Err("no".into())
+            } else {
+                Ok(())
+            }
+        });
+        (ok, ran.into_inner())
+    }
+
+    #[test]
+    fn a_failed_umount_does_not_undo_the_restore() {
+        assert!(restore(&[]).0);
+        let (ok, ran) = restore(&["umount"]);
+        assert!(ok);
+        assert_eq!(ran.len(), 6);
+    }
+
+    #[test]
+    fn a_failed_copy_puts_the_old_root_back() {
+        let (ok, ran) = restore(&["btrfs"]);
+        assert!(!ok);
+        assert_eq!(ran[5..], ["mv /top/@pre-rollback-T /top/@", "umount /top"]);
+        // with no @ at all the disk stays mounted, so that it can be put back by hand
+        let (ok, ran) = restore(&["btrfs", "mv /top/@pre-rollback-T"]);
+        assert!(!ok);
+        assert_eq!(ran.last().unwrap(), "mv /top/@pre-rollback-T /top/@");
+    }
 
     #[test]
     fn a_snapshot_starts_with_its_own_kernel() {

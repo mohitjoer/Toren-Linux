@@ -191,7 +191,15 @@ pub fn run_adopt_execute(root: &str) -> i32 {
     }
     let ts = local_stamp();
     let adopt_dir = Path::new(root).join("etc/toren/adopt");
-    let backup_dir = adopt_dir.join("backup").join(&ts);
+    // Adopting again must not back up Toren's own files as the originals.
+    let earlier = fs::read(adopt_dir.join("state.json"))
+        .ok()
+        .and_then(|data| serde_json::from_slice::<AdoptState>(&data).ok())
+        .filter(|s| Path::new(&s.backup_dir).is_dir());
+    let backup_dir = match &earlier {
+        Some(s) => Path::new(&s.backup_dir).to_path_buf(),
+        None => adopt_dir.join("backup").join(&ts),
+    };
     if let Err(err) = fs::create_dir_all(&backup_dir) {
         eprintln!("toren adopt: failed to create backup directory: {err}");
         return EXIT_FAIL;
@@ -223,8 +231,13 @@ pub fn run_adopt_execute(root: &str) -> i32 {
         "/usr/share/wayland-sessions/toren.desktop",
         "/usr/share/xdg-desktop-portal/toren-portals.conf",
     ];
-    println!("Creating atomic backup of existing configurations...");
-    for target in target_files {
+    if let Some(s) = &earlier {
+        println!("Adopted before; keeping the backup from then: {}", s.backup_dir);
+        state.backed_up_files = s.backed_up_files.clone();
+    } else {
+        println!("Creating atomic backup of existing configurations...");
+    }
+    for target in target_files.into_iter().filter(|_| earlier.is_none()) {
         let src = Path::new(root).join(target.trim_start_matches('/'));
         if let Ok(meta) = fs::metadata(&src) {
             if meta.is_file() {
@@ -280,13 +293,15 @@ pub fn run_adopt_execute(root: &str) -> i32 {
     if !apply.exists() {
         apply = Path::new("installation/apply-repo.sh").to_path_buf();
     }
+    let mut applied = true;
     if apply.exists() {
         println!("Applying Toren system configurations...");
-        let _ = Command::new("/bin/sh")
+        applied = Command::new("/bin/sh")
             .arg(&apply)
             .stdout(std::process::Stdio::inherit())
             .stderr(std::process::Stdio::inherit())
-            .status();
+            .status()
+            .is_ok_and(|s| s.success());
     }
     if root == "/" {
         println!("Marking migrations as completed...");
@@ -298,6 +313,11 @@ pub fn run_adopt_execute(root: &str) -> i32 {
         return EXIT_FAIL;
     }
     println!();
+    if !applied {
+        eprintln!("toren adopt: {} failed, so Toren is only partly set up", apply.display());
+        eprintln!("Run 'sudo toren adopt' again, or 'sudo toren adopt --undo' to go back.");
+        return EXIT_FAIL;
+    }
     println!("✓ Toren adoption completed successfully.");
     println!("  State record:   {}", state_path.display());
     println!("  Backup folder:  {}", backup_dir.display());
@@ -378,21 +398,36 @@ pub fn run_adopt_undo(root: &str) -> i32 {
         }
     };
     println!("Rolling back Toren adoption...");
+    let mut failed = 0;
     for f in &state.created_files {
         let p = Path::new(root).join(f.trim_start_matches('/'));
-        if fs::remove_file(&p).is_ok() {
-            println!("  removed: {f}");
+        match fs::remove_file(&p) {
+            Ok(()) => println!("  removed: {f}"),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => {
+                failed += 1;
+                eprintln!("  not removed: {f}: {err}");
+            }
         }
     }
     for f in &state.backed_up_files {
         let rel = f.trim_start_matches('/');
         let src = Path::new(&state.backup_dir).join(rel);
         let dst = Path::new(root).join(rel);
-        if let Ok(data) = fs::read(&src) {
-            if fs::write(&dst, data).is_ok() {
-                println!("  restored: {f}");
+        if let Some(parent) = dst.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        match fs::read(&src).and_then(|data| fs::write(&dst, data)) {
+            Ok(()) => println!("  restored: {f}"),
+            Err(err) => {
+                failed += 1;
+                eprintln!("  not restored: {f}: {err}");
             }
         }
+    }
+    if failed > 0 {
+        eprintln!("toren adopt --undo: {failed} file(s) could not be put back; the backup is still in {}", state.backup_dir);
+        return EXIT_FAIL;
     }
     let _ = fs::remove_file(&state_path);
     println!("✓ Toren adoption successfully reverted byte-for-byte.");

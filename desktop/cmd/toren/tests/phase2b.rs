@@ -54,7 +54,7 @@ use toren::snapshot::{
 };
 use toren::sys::{capture_stdout, git_out, set_pkg_sudo_pick};
 use toren::update::{
-    apply_repo, apply_repo_args, find_or_clone_repo, install_source, is_toren_repo, parse_broken_shlibs,
+    apply_repo, apply_repo_args, find_or_clone_repo, install_source, is_toren_repo, not_held, parse_broken_shlibs,
     resolve_update_branch, toren_update, tpm_summary, tpm_update, xbps_summary,
 };
 use toren::upkeep::{
@@ -1446,6 +1446,8 @@ fn reset_desktop_backup_and_restore() {
     write_file(&user_conf, std::str::from_utf8(fake_user).unwrap(), 0o644);
     write_file(&edits, std::str::from_utf8(fake_edits).unwrap(), 0o644);
     write_file(&walls, std::str::from_utf8(fake_walls).unwrap(), 0o644);
+    let ran = tmp_home.join(".local/state/toren/migrations/1790000000.sh");
+    write_file(&ran, "", 0o644);
     assert_eq!(
         toren_reset(&s(&["--desktop", "--root", tmp_home.to_str().unwrap()])),
         EXIT_OK
@@ -1454,6 +1456,7 @@ fn reset_desktop_backup_and_restore() {
     assert!(!user_conf.exists());
     assert!(!edits.exists());
     assert!(!walls.exists());
+    assert!(ran.exists(), "the record of a one-time fix is gone");
     let backups = tmp_home.join(".local/state/toren/backups");
     let entries: Vec<_> = fs::read_dir(&backups).unwrap().flatten().collect();
     assert!(!entries.is_empty());
@@ -1890,6 +1893,16 @@ ERROR: Transaction aborted due to unresolved shlibs.\n";
         libs.join(" "),
         "libdisplay-info.so.2 libjxl.so.0.11 libjxl_threads.so.0.11"
     );
+}
+
+#[test]
+fn packages_the_person_holds_are_left_out() {
+    let held = "linux-firmware-20260101_1\nhyprgraphics-0.1.3_2\n";
+    assert_eq!(
+        not_held(s(&["aquamarine", "hyprgraphics", "linux"]), held),
+        s(&["aquamarine", "linux"])
+    );
+    assert_eq!(not_held(s(&["linux"]), ""), s(&["linux"]));
 }
 
 #[test]
