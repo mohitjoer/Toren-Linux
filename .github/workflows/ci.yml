@@ -248,6 +248,12 @@ jobs:
       - name: shell-desktop loads
         shell: sh
         run: sh tests/contract/load.sh shell-desktop
+      - name: the login cover loads
+        run: sh tests/contract/load.sh shell-desktop/cover
+      - name: panels that load late or when chosen
+        run: sh tests/contract/load-panels.sh
+      - name: panels that are not in use are not read at every start
+        run: sh shell-desktop/scripts/waffle-qmldir.sh --check
       # The settings window (Super+,) is its own Quickshell config, started by
       # torend as `quickshell -p shell/hub.qml`; nothing else loads it in CI.
       - name: Settings window loads (shell/hub.qml)

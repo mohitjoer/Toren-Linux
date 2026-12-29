@@ -1,4 +1,5 @@
 import QtQuick
+import qs.panelFamilies
 import Quickshell
 
 import qs.modules.common
