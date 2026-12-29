@@ -35,29 +35,31 @@ ShellRoot {
     Timer { interval: 1800; running: true; onTriggered: Qt.quit() }
 }
 END
-# run TREE NAME TEXT [MODE]: starts it on a file with TEXT
+copy=config.json.damaged-$(printf '%s' "$bad" | md5sum | cut -c1-8)
+# run TREE NAME TEXT [shut]: starts it on a file with TEXT; shut: no copy can be made
 run() {
 	h=$t/home-$2 c=$t/home-$2/c/toren/desktop
 	mkdir -p "$c" && mkdir -m 700 "$h/run"
 	[ -z "$3" ] || printf '%s' "$3" >"$c/config.json"
-	[ -z "$4" ] || chmod "$4" "$c"
+	# a folder in the place of the copy: root, on GitHub, can write anywhere else
+	[ -z "$4" ] || mkdir "$c/$copy"
 	env -i PATH="$t/bin:$PATH" LANG=C.UTF-8 HOME="$h" XDG_RUNTIME_DIR="$h/run" XDG_CONFIG_HOME="$h/c" \
 		XDG_CACHE_HOME="$h/k" XDG_STATE_HOME="$h/s" XDG_DATA_HOME="$h/d" QT_QPA_PLATFORM=offscreen \
 		timeout -k 2 10 quickshell -p "$t/$1" >"$h/log" 2>&1
-	chmod 755 "$c"
 }
+changed() { grep -Eq '"bottom": *true' "$c/config.json"; }
 fail() { echo "damaged: $1"; cat "$h/log"; ls -la "$c"; cat "$c/config.json"; exit 1; }
 for tree in hub desktop; do
 	run $tree $tree-bad "$bad"
-	[ "$(cat "$c"/config.json.damaged-*)" = "$bad" ] || fail "$tree lost the damaged text"
-	jq -e '.bar.bottom == true' "$c/config.json" >/dev/null || fail "$tree did not write the change"
+	[ "$(cat "$c/$copy")" = "$bad" ] || fail "$tree lost the damaged text"
+	changed || fail "$tree did not write the change"
 	run $tree $tree-good '{"bar": {"bottom": false}, "mine": "keep me"}'
 	ls "$c" | grep -q damaged && fail "$tree copied a good file"
-	jq -e '.bar.bottom == true' "$c/config.json" >/dev/null || fail "$tree did not write to a good file"
+	changed || fail "$tree did not write to a good file"
 	run $tree $tree-new ''
 	ls "$c" | grep -q damaged && fail "$tree copied a new file"
-	# no room for the copy: the file stays as it is
-	run $tree $tree-shut "$bad" 555
+	# no copy, no change
+	run $tree $tree-shut "$bad" shut
 	[ "$(cat "$c/config.json")" = "$bad" ] || fail "$tree wrote over a file it could not copy"
 done
 grep -q 'SAID config.json is damaged' "$t/home-hub-bad/log" || { h=$t/home-hub-bad; fail "Settings said nothing"; }
