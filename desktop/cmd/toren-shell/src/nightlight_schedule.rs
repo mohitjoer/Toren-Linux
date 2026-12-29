@@ -96,7 +96,10 @@ impl NightlightState {
             return Ok(());
         }
         let b = serde_json::to_vec(&out).map_err(|e| e.to_string())?;
-        fs::write(&self.sched_file, b).map_err(|e| e.to_string())
+        let tmp = self.sched_file.with_extension("new");
+        fs::write(&tmp, b)
+            .and_then(|()| fs::rename(&tmp, &self.sched_file))
+            .map_err(|e| e.to_string())
     }
 
     /// Tick the follow-the-sun edge check for the life of the daemon: once

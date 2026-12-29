@@ -1,6 +1,8 @@
 use crate::process::headless;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{mpsc, OnceLock};
+use std::thread;
 
 // The desktop shell draws its own background, wallpaper and palette, over this
 // daemon's layer. When a wallpaper is applied, apply_desktop_wallpaper forwards
@@ -71,7 +73,22 @@ pub fn apply_desktop_wallpaper(path: &str) {
     }
     let script = Path::new(DESKTOP_SHELL_DIR).join("scripts/colors/switchwall.sh");
     if script.exists() {
-        let _ = Command::new(script).args(["--image", path]).spawn();
+        // One at a time and the newest last, or an older one could end last and leave
+        // its colours. Waiting for each also clears its process entry.
+        static QUEUE: OnceLock<mpsc::Sender<(PathBuf, String)>> = OnceLock::new();
+        let queue = QUEUE.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<(PathBuf, String)>();
+            thread::spawn(move || {
+                while let Ok(mut next) = rx.recv() {
+                    while let Ok(newer) = rx.try_recv() {
+                        next = newer;
+                    }
+                    let _ = Command::new(&next.0).args(["--image", &next.1]).status();
+                }
+            });
+            tx
+        });
+        let _ = queue.send((script, path.to_string()));
     }
 }
 

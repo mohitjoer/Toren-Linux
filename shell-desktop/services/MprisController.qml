@@ -43,10 +43,11 @@ Singleton {
 	Timer {
 		interval: 1000
 		repeat: true
-		running: true
+		running: root.players.length > 0
 		onTriggered: root.repick()
 	}
 
+	onPlayersChanged: root.repick()
 	Component.onCompleted: root.repick()
 
 	property list<MprisPlayer> players: Mpris.players.values.filter(player => isRealPlayer(player))

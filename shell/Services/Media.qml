@@ -54,7 +54,7 @@ Singleton {
     // chasing every transient state, which is what strobed the surfaces before.
     readonly property var playerSet: Mpris.players ? Mpris.players.values : []
     onPlayerSetChanged: root.repick()
-    Timer { interval: 1000; repeat: true; running: true; onTriggered: root.repick() }
+    Timer { interval: 1000; repeat: true; running: root.playerSet.length > 0; onTriggered: root.repick() }
     Component.onCompleted: root.repick()
     readonly property bool playing: player !== null && player.isPlaying
     readonly property bool present: player !== null && (player.trackTitle || "").length > 0

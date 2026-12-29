@@ -62,6 +62,8 @@ Singleton {
             cpuUsageHistory.shift()
         }
     }
+    property bool detailsShown: false
+    onDetailsShownChanged: if (detailsShown) hwDetailProc.running = true
     function updateHistories() {
         updateMemoryUsageHistory()
         updateSwapUsageHistory()
@@ -92,7 +94,8 @@ Singleton {
                 load5 = parseFloat(la[1]) || 0
                 load15 = parseFloat(la[2]) || 0
             }
-            if (!hwDetailProc.running) {
+            // the model and the thread count once, the rest while the pop-up shows it
+            if (!hwDetailProc.running && (root.cpuThreads === 0 || root.detailsShown)) {
                 hwDetailProc.running = true
             }
 

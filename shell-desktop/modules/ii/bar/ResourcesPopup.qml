@@ -20,6 +20,8 @@ StyledPopup {
     backgroundRadius: Appearance.rounding.large
     backgroundPadding: 14
 
+    onActiveChanged: ResourceUsage.detailsShown = active
+
     // Every GPU, read only while the pop-up is open
     property var gpus: []
     readonly property var busiestGpu: gpus.filter(g => g.load !== null).sort((a, b) => b.load - a.load)[0] ?? null

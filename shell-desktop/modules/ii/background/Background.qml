@@ -380,8 +380,10 @@ Variants {
 
                         property var now: new Date()
                         Timer {
-                            interval: 1000
-                            running: true
+                            // Each second only while seconds show, else at the next minute;
+                            // within ten seconds after the computer slept
+                            interval: torenWidgetsAdapter.clockSeconds ? 1000 : Math.min(10000, 60050 - clockWidget.now % 60000)
+                            running: clockWidget.visible
                             repeat: true
                             triggeredOnStart: true
                             onTriggered: clockWidget.now = new Date()

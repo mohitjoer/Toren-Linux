@@ -280,7 +280,7 @@ pub fn spawn_sleep_signals(session_path: &str) -> Result<SleepSignalStream, Stri
         };
         drop(tx);
         while !thread_stop.load(Ordering::SeqCst) {
-            if conn.process(Duration::from_millis(100)).is_err() {
+            if conn.process(Duration::from_secs(5)).is_err() {
                 let _ = dtx.send(());
                 return;
             }
@@ -313,7 +313,7 @@ pub fn watch_properties_changed(
     .map_err(|e| e.to_string())?;
     thread::spawn(move || {
         while !quit.load(Ordering::SeqCst) {
-            if conn.process(Duration::from_millis(250)).is_err() {
+            if conn.process(Duration::from_secs(5)).is_err() {
                 return;
             }
             while rx.try_recv().is_ok() {

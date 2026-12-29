@@ -23,8 +23,8 @@ use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use toren_wm::Client;
@@ -87,6 +87,8 @@ pub struct Daemon {
     pub sleep: Mutex<Option<Arc<SleepCycle>>>,
     pub suspends: SuspendRegistry,
     listener: Mutex<Option<UnixListener>>,
+    quit_wait: Mutex<()>,
+    quit_cv: Condvar,
 }
 
 impl Daemon {
@@ -117,6 +119,8 @@ impl Daemon {
             sleep: Mutex::new(None),
             suspends: SuspendRegistry::new(),
             listener: Mutex::new(None),
+            quit_wait: Mutex::new(()),
+            quit_cv: Condvar::new(),
         }
     }
 
@@ -128,8 +132,20 @@ impl Daemon {
         self.quit.load(Ordering::SeqCst)
     }
 
+    /// Sleeps until the daemon is told to quit.
+    pub fn wait_quit(&self) {
+        let g = self.quit_wait.lock().unwrap();
+        let _g = self.quit_cv.wait_while(g, |_| !self.quit_flag()).unwrap();
+    }
+
     pub fn signal_quit(&self) {
-        self.quit.store(true, Ordering::SeqCst);
+        {
+            let _g = self.quit_wait.lock().unwrap();
+            self.quit.store(true, Ordering::SeqCst);
+            self.quit_cv.notify_all();
+        }
+        self.paint.wake();
+        self.leds.wake();
         // Wake accept() through the socket itself: its file is gone when the
         // runtime directory was replaced by a new login.
         if let Some(ln) = self.listener.lock().unwrap().as_ref() {
@@ -287,6 +303,7 @@ impl Daemon {
         let done = Arc::new(AtomicBool::new(false));
         {
             let done = done.clone();
+            let sub = sub.clone();
             let mut c = conn.try_clone().ok();
             thread::spawn(move || {
                 if let Some(ref mut c) = c {
@@ -299,13 +316,15 @@ impl Daemon {
                     }
                 }
                 done.store(true, Ordering::SeqCst);
+                // ends the wait below
+                sub.stop();
             });
         }
         loop {
             if done.load(Ordering::SeqCst) || self.quit_flag() {
                 break;
             }
-            if let Some(frame) = sub.recv_timeout(Duration::from_millis(100)) {
+            if let Some(frame) = sub.recv_timeout(Duration::from_secs(5)) {
                 let mut out = frame;
                 out.push(b'\n');
                 if conn.write_all(&out).is_err() {
@@ -719,13 +738,7 @@ pub fn run_daemon() -> Result<(), String> {
     {
         let d = d.clone();
         thread::spawn(move || {
-            unsafe {
-                libc::signal(libc::SIGINT, handle_sig as *const () as usize);
-                libc::signal(libc::SIGTERM, handle_sig as *const () as usize);
-            }
-            while !QUIT_SIG.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(100));
-            }
+            wait_for_quit_signal();
             d.signal_quit();
         });
     }
@@ -758,9 +771,31 @@ pub fn run_daemon() -> Result<(), String> {
 }
 
 static QUIT_SIG: AtomicBool = AtomicBool::new(false);
+static QUIT_PIPE: AtomicI32 = AtomicI32::new(-1);
 
 extern "C" fn handle_sig(_: i32) {
     QUIT_SIG.store(true, Ordering::SeqCst);
+    // a pipe, because a handler may not take a lock
+    unsafe {
+        libc::write(QUIT_PIPE.load(Ordering::SeqCst), b"q".as_ptr().cast(), 1);
+    }
+}
+
+/// Sleeps until SIGINT or SIGTERM comes.
+fn wait_for_quit_signal() {
+    let mut ends = [-1i32; 2];
+    let piped = unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) } == 0;
+    QUIT_PIPE.store(ends[1], Ordering::SeqCst);
+    unsafe {
+        libc::signal(libc::SIGINT, handle_sig as *const () as usize);
+        libc::signal(libc::SIGTERM, handle_sig as *const () as usize);
+    }
+    let mut b = [0u8; 1];
+    while !QUIT_SIG.load(Ordering::SeqCst) {
+        if !piped || unsafe { libc::read(ends[0], b.as_mut_ptr().cast(), 1) } < 0 {
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
 }
 
 pub fn send_command(line: &str) -> Result<(), String> {

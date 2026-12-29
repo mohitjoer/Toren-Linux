@@ -1084,7 +1084,7 @@ fn bar_settings(_args: &[String]) -> String {
     std::thread::spawn(|| {
         let _ = Command::new("toren-shell")
             .args(["hub", "open", "desktop-shell"])
-            .spawn();
+            .status();
     });
     "ok".into()
 }

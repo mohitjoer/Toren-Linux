@@ -8,7 +8,8 @@ use std::env;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::ffi::OsString;
-use std::os::raw::c_int;
+use std::os::fd::AsRawFd;
+use std::os::raw::{c_int, c_short, c_ulong};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -29,6 +30,14 @@ static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
 extern "C" {
     fn getuid() -> u32;
     fn signal(signum: c_int, handler: usize) -> usize;
+    fn poll(fds: *mut PollFd, count: c_ulong, timeout_ms: c_int) -> c_int;
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: c_short,
+    revents: c_short,
 }
 
 extern "C" fn record_signal(_: c_int) {
@@ -62,6 +71,21 @@ struct ShellConfig {
     gaps_out: i64,
     #[serde(rename = "power_mode")]
     power_mode: String,
+}
+
+impl ShellConfig {
+    /// The settings that apply_all_settings hands to other programs.
+    fn look(&self) -> (&str, &str, &str, i64, &str, i64, bool) {
+        (
+            &self.theme,
+            &self.icon_theme,
+            &self.font_family,
+            self.font_size,
+            &self.font_name,
+            self.font_size_legacy,
+            self.dark_mode,
+        )
+    }
 }
 
 impl Default for ShellConfig {
@@ -214,8 +238,11 @@ impl UserDaemon {
             };
             if modified > last_modified {
                 last_modified = modified;
+                let before = self.config.read().unwrap().clone();
                 self.load_config();
-                self.apply_all_settings();
+                if self.config.read().unwrap().look() != before.look() {
+                    self.apply_all_settings();
+                }
                 let config = self.config.read().unwrap().clone();
                 self.broadcast_event("config_updated", &config);
             }
@@ -400,6 +427,9 @@ impl UserDaemon {
     fn telemetry_loop(self: Arc<Self>) {
         loop {
             thread::sleep(Duration::from_secs(3));
+            if self.clients.lock().unwrap().is_empty() {
+                continue;
+            }
             self.broadcast_event(
                 "telemetry",
                 &json!({ "time": local_time_hhmm(), "battery": read_battery() }),
@@ -472,7 +502,12 @@ impl UserDaemon {
                     thread::spawn(move || daemon.handle_client(id, connection));
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(100));
+                    // Until a client connects. A signal ends the wait early; the second
+                    // covers one that arrives just before the wait starts.
+                    let mut fd = PollFd { fd: listener.as_raw_fd(), events: 1, revents: 0 };
+                    unsafe {
+                        poll(&mut fd, 1, 1000);
+                    }
                 }
                 Err(_) => break,
             }
@@ -662,7 +697,11 @@ fn main() -> ExitCode {
     let daemon = Arc::new(UserDaemon::from_environment(get_user_socket_path()));
     daemon.init_paths();
     daemon.load_config();
-    daemon.apply_all_settings();
+    // Only for an account that has no look yet. The Dark Mode button and other programs
+    // change it in gsettings, and applying shell.json at each login undid that.
+    if !PathBuf::from(env_value("HOME")).join(".config/gtk-3.0/settings.ini").exists() {
+        daemon.apply_all_settings();
+    }
 
     let watcher = Arc::clone(&daemon);
     thread::spawn(move || watcher.watch_config_file());

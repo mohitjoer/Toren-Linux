@@ -30,7 +30,7 @@ pub const LOGIN1_CALL_WAIT: Duration = Duration::from_secs(2);
 /// How often the signal loop looks at its flags while idle. Sleep signals wake
 /// the loop themselves; this only bounds how late a quit, a lost connection or
 /// a retry request is noticed.
-pub const SLEEP_FLAG_POLL: Duration = Duration::from_millis(250);
+pub const SLEEP_FLAG_POLL: Duration = Duration::from_secs(1);
 pub const SLEEP_RECONNECT_STEP: Duration = Duration::from_millis(100);
 pub const DEFAULT_LOCK_WAIT: Duration = Duration::from_secs(3);
 

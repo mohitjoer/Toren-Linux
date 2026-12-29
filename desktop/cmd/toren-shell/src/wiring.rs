@@ -65,6 +65,12 @@ impl Kick {
         self.cv.notify_one();
     }
 
+    /// Let `wait` look at its quit flag.
+    pub fn wake(&self) {
+        let _g = self.pending.lock().unwrap();
+        self.cv.notify_all();
+    }
+
     /// Take a pending kick without blocking.
     pub fn take(&self) -> bool {
         std::mem::take(&mut *self.pending.lock().unwrap())
@@ -81,7 +87,7 @@ impl Kick {
                 *g = false;
                 return true;
             }
-            g = self.cv.wait_timeout(g, Duration::from_millis(250)).unwrap().0;
+            g = self.cv.wait_timeout(g, Duration::from_secs(5)).unwrap().0;
         }
     }
 }
@@ -344,7 +350,7 @@ pub fn watch_wallpaper(d: Arc<Daemon>) {
             continue;
         }
         backoff = MIN_BACKOFF;
-        let _ = conn.set_read_timeout(Some(Duration::from_millis(500)));
+        let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
         let mut reader = BufReader::new(conn);
         let mut buf = Vec::new();
         loop {
@@ -373,7 +379,7 @@ fn sleep_unless_quit(quit: &AtomicBool, total: Duration) {
         if quit.load(Ordering::SeqCst) {
             return;
         }
-        thread::sleep(Duration::from_millis(50).min(end - Instant::now()));
+        thread::sleep(Duration::from_millis(500).min(end.saturating_duration_since(Instant::now())));
     }
 }
 
@@ -901,11 +907,9 @@ pub fn start_sleep_wake(d: &Arc<Daemon>) {
 fn supervise_sleep_wake(d: Arc<Daemon>) {
     let (quit_tx, quit_rx) = mpsc::channel::<()>();
     {
-        let quit = d.quit.clone();
+        let d = d.clone();
         thread::spawn(move || {
-            while !quit.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(100));
-            }
+            d.wait_quit();
             let _ = quit_tx.send(());
         });
     }
