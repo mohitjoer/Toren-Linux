@@ -223,3 +223,120 @@ TOREN_MONITOR_JSON="$tmp/both.json" "$mon" autoscale --at-login >/dev/null 2>&1
 [[ "$("$mon" autoscale status)" == off ]] || fail "autoscale off did not switch it off"
 
 echo "monitor-autoscale-optin: all checks passed"
+
+# --- Lua twin: generated beside monitors-auto.conf, safe against disabling the
+# last screen when an external output is absent, and valid Lua. ----------------
+lua_conf="$tmp/monitors-auto.lua"
+(
+  # shellcheck source=toren-monitor
+  source "$mon"
+  [[ "$(monitor_rule_lua ' DP-1 , 1920x1080@60 , 0x0 , 1 , transform , 2 , mirror , eDP-1 ')" \
+     == 'hl.monitor({ output = "DP-1", mode = "1920x1080@60", position = "0x0", scale = "1", transform = 2, mirror = "eDP-1" })' ]] \
+    || fail "monitor_rule_lua did not trim spaces around fields"
+  [[ "$(monitor_rule_lua ' DP-3 , disable ')" == 'hl.monitor({ output = "DP-3", disabled = true })' ]] \
+    || fail "monitor_rule_lua did not handle a spaced disable rule"
+  [[ -z "$(monitor_rule_lua 'DP-"1",disable')" ]] || fail "monitor_rule_lua accepted a quote"
+  [[ -z "$(monitor_rule_lua 'DP-\1,disable')" ]] || fail "monitor_rule_lua accepted a backslash"
+  [[ -z "$(monitor_rule_lua $'DP-1\n,disable')" ]] || fail "monitor_rule_lua accepted a newline"
+  [[ -z "$(monitor_rule_lua ',preferred,auto,1')" ]] || fail "monitor_rule_lua emitted a catch-all"
+)
+
+rm -f "$lua_conf"
+TOREN_MONITOR_JSON="$tmp/both.json" "$mon" persist >/dev/null
+[[ -f $lua_conf ]] || fail "persist did not write monitors-auto.lua"
+has "$lua_conf" 'mode = "highrr"' "persist did not write the highrr mode to monitors-auto.lua"
+hasnt "$lua_conf" 'output = ""' "persist wrote the empty-name catch-all to monitors-auto.lua"
+
+drm="$tmp/drm"
+mkdir -p "$drm/card0-HDMI-A-1" "$drm/card1-eDP-1"
+printf 'disconnected\n' >"$drm/card0-HDMI-A-1/status"
+printf 'connected\n' >"$drm/card1-eDP-1/status"
+
+lua_hub='[
+  {"id":"A|B|1","output":"DP-1","mode":"3840x2160@60","position":"0x0","scale":1,"transform":1,"vrr":1,"mirror":"none","cm":"hdr","sdrbrightness":1.3,"disabled":false},
+  {"id":"A|B|2","output":"DP-2","mode":"1920x1080@60","position":"2160x0","scale":1.5,"transform":0,"vrr":0,"mirror":"DP-1","disabled":false},
+  {"id":"A|B|3","output":"DP-3","disabled":true},
+  {"id":"A|B|4","output":"DP-4\"bad\"","mode":"1920x1080@60","position":"0x0","scale":1,"disabled":false}
+]'
+rm -f "$lua_conf"
+TOREN_MONITOR_CVT=/nonexistent TOREN_MONITOR_JSON="$tmp/both.json" \
+  TOREN_MONITOR_DRM_DIR="$drm" "$mon" apply "$lua_hub" >/dev/null
+[[ -f $lua_conf ]] || fail "apply did not write monitors-auto.lua"
+has "$lua_conf" 'Managed by toren-monitor' "monitors-auto.lua lacks header comment"
+has "$lua_conf" 'hl.monitor({ output = "DP-1", mode = "3840x2160@60", position = "0x0", scale = "1", transform = 1, vrr = 1, bitdepth = 10, cm = "hdr", sdrbrightness = 1.3 })' \
+  "monitors-auto.lua lost mode, position, scale, transform or HDR fields"
+has "$lua_conf" 'hl.monitor({ output = "DP-2", mode = "1920x1080@60", position = "2160x0", scale = "1.5", mirror = "DP-1", bitdepth = 8, cm = "srgb", sdrbrightness = 1 })' \
+  "monitors-auto.lua lost mirror or scale"
+has "$lua_conf" 'hl.env("GDK_SCALE", "1")' "monitors-auto.lua is missing GDK_SCALE"
+hasnt "$lua_conf" 'output = ""' "monitors-auto.lua must not include the empty-name catch-all"
+hasnt "$lua_conf" 'DP-4' "an output name with quotes got into monitors-auto.lua"
+
+# If no output in the layout is enabled, no disabled rule may be written at all.
+only_off='[{"id":"A|B|9","output":"eDP-1","disabled":true}]'
+TOREN_MONITOR_CVT=/nonexistent TOREN_MONITOR_JSON="$tmp/absent.json" \
+  TOREN_MONITOR_DRM_DIR="$drm" "$mon" apply "$only_off" >/dev/null
+hasnt "$lua_conf" 'disabled = true' \
+  "a layout with no enabled output must not write any disabled rule"
+has "$lua_conf" 'hl.env("GDK_SCALE", "1")' "monitors-auto.lua is missing GDK_SCALE when all outputs are disabled"
+
+# Black screen safety: a disabled panel rule only runs when another enabled
+# output from the layout is attached.
+panel_off='[
+  {"id":"A|P|1","output":"eDP-1","disabled":true},
+  {"id":"L|T|1","output":"HDMI-A-1","mode":"1920x1080@60","position":"0x0","scale":1,"disabled":false}
+]'
+TOREN_MONITOR_CVT=/nonexistent TOREN_MONITOR_JSON="$tmp/both.json" \
+  TOREN_MONITOR_DRM_DIR="$drm" "$mon" apply "$panel_off" >/dev/null
+has "$lua_conf" 'hl.monitor({ output = "eDP-1", disabled = true })' \
+  "disabled panel rule was omitted even though HDMI-A-1 is enabled in the layout"
+
+lua_bin=""
+for cand in lua luajit lua5.4; do
+  if command -v "$cand" >/dev/null 2>&1; then
+    lua_bin="$cand"
+    break
+  fi
+done
+if [[ -n $lua_bin ]]; then
+  cat >"$tmp/run-lua.lua" <<'LUA'
+local path = arg[1]
+local monitors = {}
+local envs = {}
+hl = {
+    monitor = function(t)
+        table.insert(monitors, t)
+    end,
+    env = function(k, v)
+        envs[k] = v
+    end,
+}
+assert(loadfile(path))()
+for _, m in ipairs(monitors) do
+    print("MON:" .. tostring(m.output) .. ":" .. tostring(m.disabled == true))
+end
+if envs.GDK_SCALE then
+    print("ENV:GDK_SCALE=" .. tostring(envs.GDK_SCALE))
+end
+LUA
+  out_off="$("$lua_bin" "$tmp/run-lua.lua" "$lua_conf")"
+  printf '%s\n' "$out_off" | grep -qF 'MON:HDMI-A-1:false' \
+    || fail "generated Lua did not apply HDMI-A-1: $out_off"
+  printf '%s\n' "$out_off" | grep -qF 'MON:eDP-1:true' \
+    && fail "disabled panel rule ran without HDMI-A-1 connected: $out_off" || true
+  printf '%s\n' "$out_off" | grep -qF 'ENV:GDK_SCALE=1' \
+    || fail "generated Lua did not set GDK_SCALE: $out_off"
+
+  printf 'connected\n' >"$drm/card0-HDMI-A-1/status"
+  out_on="$("$lua_bin" "$tmp/run-lua.lua" "$lua_conf")"
+  printf '%s\n' "$out_on" | grep -qF 'MON:eDP-1:true' \
+    || fail "disabled panel rule did not run with HDMI-A-1 connected: $out_on"
+
+  TOREN_MONITOR_CVT=/nonexistent TOREN_MONITOR_JSON="$tmp/both.json" \
+    TOREN_MONITOR_DRM_DIR="$drm" "$mon" apply "$lua_hub" >/dev/null
+  "$lua_bin" "$tmp/run-lua.lua" "$lua_conf" >/dev/null \
+    || fail "generated monitors-auto.lua failed to load with $lua_bin"
+else
+  echo "monitor-lua: skipped Lua runtime check (no lua, luajit, or lua5.4 found)"
+fi
+
+echo "monitor-lua: all checks passed"
