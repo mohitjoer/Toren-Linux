@@ -1,12 +1,14 @@
 //! Plugin CLI surroundings: IO, paths, copy, placement.
 
 use std::env;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use crate::helpers::look_path;
@@ -124,6 +126,181 @@ pub fn plugin_config_file() -> String {
         .join("toren/plugins.json")
         .to_string_lossy()
         .into()
+}
+
+/// Where Toren remembers the git origin for each plugin installed from a URL.
+/// Kept outside the plugin directory and outside the plugin-writable stateDir.
+pub fn plugin_sources_dir() -> String {
+    Path::new(&plugin_xdg("XDG_STATE_HOME", ".local/state"))
+        .join("toren/plugin-sources")
+        .to_string_lossy()
+        .into()
+}
+
+pub fn plugin_source_file(id: &str) -> PathBuf {
+    Path::new(&plugin_sources_dir()).join(format!("{id}.json"))
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginSource {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub r#ref: String,
+    pub commit: String,
+}
+
+static PLUGIN_TMP_N: AtomicU64 = AtomicU64::new(0);
+
+/// Strips userinfo from network URLs (and only the password from `ssh://`).
+/// Local paths and `file://` URLs are left alone.
+pub fn plugin_strip_credentials(raw: &str) -> (String, bool) {
+    let Some((scheme, after_scheme)) = raw.split_once("://") else {
+        return (raw.to_string(), false);
+    };
+    if scheme.is_empty()
+        || !scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.')
+        || scheme.eq_ignore_ascii_case("file")
+    {
+        return (raw.to_string(), false);
+    }
+    let split_at = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let (authority, rest) = after_scheme.split_at(split_at);
+    let Some((userinfo, host)) = authority.rsplit_once('@') else {
+        return (raw.to_string(), false);
+    };
+    if scheme.eq_ignore_ascii_case("ssh") {
+        let Some((user, _)) = userinfo.split_once(':') else {
+            return (raw.to_string(), false);
+        };
+        if user.is_empty() {
+            return (format!("{scheme}://{host}{rest}"), true);
+        }
+        return (format!("{scheme}://{user}@{host}{rest}"), true);
+    }
+    (format!("{scheme}://{host}{rest}"), true)
+}
+
+pub fn plugin_needs_credentials(output: &str) -> bool {
+    let lower = output.to_ascii_lowercase();
+    lower.contains("could not read username")
+        || lower.contains("could not read password")
+        || lower.contains("authentication failed")
+        || lower.contains("terminal prompts disabled")
+        || lower.contains("access denied")
+        || lower.contains("permission denied (publickey")
+}
+
+fn plugin_write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("no parent directory for {}", path.display()))?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy())
+        .unwrap_or_default();
+    let seq = PLUGIN_TMP_N.fetch_add(1, Ordering::Relaxed);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = parent.join(format!(".{name}.tmp-{}-{stamp}-{seq}", std::process::id()));
+    let write_res = (|| -> io::Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        file.write_all(body)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.to_string());
+    }
+    Ok(())
+}
+
+pub fn plugin_write_source(id: &str, source: &PluginSource) -> Result<(), String> {
+    if !crate::plugin::plugin_id_ok(id) {
+        return Err(format!("invalid plugin id {id:?}"));
+    }
+    let (url, _) = plugin_strip_credentials(&source.url);
+    let clean = PluginSource {
+        url,
+        r#ref: source.r#ref.clone(),
+        commit: source.commit.clone(),
+    };
+    let mut body = serde_json::to_vec_pretty(&clean).map_err(|e| e.to_string())?;
+    body.push(b'\n');
+    plugin_write_atomic(&plugin_source_file(id), &body)
+}
+
+pub fn plugin_read_source(id: &str) -> Result<Option<PluginSource>, String> {
+    if !crate::plugin::plugin_id_ok(id) {
+        return Ok(None);
+    }
+    let path = plugin_source_file(id);
+    let body = match fs::read(&path) {
+        Ok(body) => body,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let src: PluginSource =
+        serde_json::from_slice(&body).map_err(|e| format!("{}: {e}", path.display()))?;
+    if src.url.trim().is_empty() {
+        return Err(format!("{}: missing url", path.display()));
+    }
+    Ok(Some(src))
+}
+
+pub fn plugin_remove_source(id: &str) -> Result<(), String> {
+    if !crate::plugin::plugin_id_ok(id) {
+        return Ok(());
+    }
+    let path = plugin_source_file(id);
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+pub fn plugin_git_clone(url: &str, git_ref: &str, dest: &Path) -> Result<(), String> {
+    let mut args = vec!["clone".to_string(), "--depth".into(), "1".into()];
+    if !git_ref.is_empty() {
+        args.push(format!("--branch={git_ref}"));
+    }
+    args.push("--".into());
+    args.push(url.to_string());
+    args.push(dest.to_string_lossy().into_owned());
+    let output = Command::new("git")
+        .args(&args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let tail = plugin_tail(&combined, "clone failed");
+        if plugin_needs_credentials(&combined) {
+            return Err(format!(
+                "clone failed: {tail} (authentication required; credentials are not stored, so configure a git credential helper or SSH key, or install from an authenticated address)"
+            ));
+        }
+        return Err(format!("clone failed: {tail}"));
+    }
+    Ok(())
 }
 
 pub fn plugin_dev_dirs() -> Vec<String> {
@@ -313,6 +490,19 @@ pub fn plugin_mkdir_temp(prefix: &str) -> Result<String, String> {
     let dir = env::temp_dir().join(format!("{prefix}{}-{stamp}", std::process::id()));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.to_string_lossy().into())
+}
+
+/// Creates a unique temp directory inside `parent` so renames stay on the same filesystem.
+pub fn plugin_mkdir_temp_in(parent: &Path, prefix: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let seq = PLUGIN_TMP_N.fetch_add(1, Ordering::Relaxed);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = parent.join(format!("{prefix}{}-{stamp}-{seq}", std::process::id()));
+    fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
 
 pub fn plugin_split_author(author: &str) -> (String, String) {

@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
 
 use regex::Regex;
 use serde::Serialize;
@@ -17,7 +16,9 @@ use crate::plugin_builtin::{plugin_builtin_by_id, plugin_builtin_root, PLUGIN_BU
 use crate::plugin_catalog::{plugin_cmd_catalog, plugin_cmd_clone, plugin_cmd_update};
 use crate::plugin_env::{
     plugin_config_file, plugin_copy_tree, plugin_data_root, plugin_dev_dirs, plugin_exists,
-    plugin_first_symlink, plugin_has, plugin_mkdir_temp, plugin_place, plugin_tail, PluginIo,
+    plugin_first_symlink, plugin_git, plugin_git_clone, plugin_has, plugin_mkdir_temp,
+    plugin_place, plugin_remove_source, plugin_strip_credentials, plugin_write_source, PluginIo,
+    PluginSource,
 };
 use crate::plugin_hosts::{plugin_host_kinds, plugin_known_host};
 use crate::plugin_new::plugin_cmd_new;
@@ -571,26 +572,26 @@ pub fn plugin_install(
     let staging = plugin_mkdir_temp("toren-plugin-staging-")?;
     let src = Path::new(&staging).join("src");
     let result = (|| {
+        let mut git_source = None;
         if local {
             plugin_copy_tree(source, &src.to_string_lossy())
                 .map_err(|e| format!("copy failed: {e}"))?;
         } else {
-            let output = Command::new("git")
-                .args(["clone", "--depth", "1", "--", source, &src.to_string_lossy()])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !output.status.success() {
-                let combined = format!(
-                    "{}{}",
-                    String::from_utf8_lossy(&output.stdout),
-                    String::from_utf8_lossy(&output.stderr)
+            plugin_git_clone(source, "", &src)?;
+            let commit = plugin_git(&src.to_string_lossy(), &["rev-parse", "HEAD"])
+                .map_err(|e| format!("could not read cloned commit: {e}"))?;
+            let (url, stripped) = plugin_strip_credentials(source);
+            if stripped {
+                let _ = writeln!(
+                    pio.err,
+                    "toren plugin install: note: credentials were removed from the saved source address"
                 );
-                return Err(format!(
-                    "clone failed: {}",
-                    plugin_tail(&combined, "clone failed")
-                ));
             }
+            git_source = Some(PluginSource {
+                url,
+                r#ref: String::new(),
+                commit,
+            });
             let _ = fs::remove_dir_all(src.join(".git"));
         }
         let manifest = plugin_validate_manifest(&src.to_string_lossy(), &plugin_reserved_ids())?;
@@ -614,6 +615,12 @@ pub fn plugin_install(
         if let Err(err) = plugin_copy_tree(&src.to_string_lossy(), &dest.to_string_lossy()) {
             let _ = fs::remove_dir_all(&dest);
             return Err(err);
+        }
+        if let Some(ref gs) = git_source {
+            if let Err(err) = plugin_write_source(&manifest.id, gs) {
+                let _ = fs::remove_dir_all(&dest);
+                return Err(format!("could not save plugin source: {err}"));
+            }
         }
         if let Err(err) =
             plugin_sync_bundled_page(&dest.to_string_lossy(), &manifest.id, allow_findings)
@@ -833,6 +840,12 @@ fn plugin_cmd_remove(args: &[String], pio: &mut PluginIo) -> i32 {
     };
     if let Err(err) = removed {
         return plugin_fail(pio, "remove", &err.to_string());
+    }
+    if let Err(err) = plugin_remove_source(id) {
+        let _ = writeln!(
+            pio.err,
+            "toren plugin remove: saved source was not cleared: {err}"
+        );
     }
     plugin_remove_bundled_pages(id);
     if let Err(err) = plugin_place(&[id, "forget"]) {

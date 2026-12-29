@@ -138,8 +138,11 @@ toren plugin update [<id>] | --all
 
 `catalog` lists the built-in plugins and the third-party catalogue (the
 store's plugin index is reused). `clone` copies a built-in or git plugin to
-the user's `toren-plugins/` folder under a new id. `update` git-pulls
-installed plugins, re-audits them and rolls back on a failed audit.
+the user's `toren-plugins/` folder under a new id. `update` fetches
+the new version from the git address a plugin was installed from, and puts it in
+place only when it is the same plugin, passes the audit and asks for nothing
+new. A plugin installed before Toren kept that address has to be installed once
+more.
 
 ## Write your own bar (slot:bar)
 
