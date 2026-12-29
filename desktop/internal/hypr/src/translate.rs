@@ -141,13 +141,30 @@ pub fn dispatch_to_lua(name: &str, args: &[&str]) -> String {
     }
 }
 
+/// The options after the four fields of a monitor line, `transform,1,mirror,DP-1`,
+/// as names and Lua values. What Hyprland's Lua does not know is left out.
+pub fn monitor_options(rest: &[&str]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for pair in rest.chunks_exact(2) {
+        let (key, value) = (pair[0].trim(), pair[1].trim());
+        let lua = match key {
+            "transform" | "vrr" | "bitdepth" | "supports_wide_color" | "supports_hdr" | "max_luminance" | "max_avg_luminance" | "sdr_max_luminance" => value.parse::<i64>().ok().map(|n| n.to_string()),
+            "sdrbrightness" | "sdrsaturation" | "min_luminance" | "sdr_min_luminance" => value.parse::<f64>().ok().filter(|f| f.is_finite()).map(fixed_shortest),
+            "mirror" | "cm" | "icc" | "sdr_eotf" => Some(quote_lua(value)),
+            _ => None,
+        };
+        if let Some(lua) = lua { out.push((key.to_owned(), lua)); }
+    }
+    out
+}
+
 /// Translates a legacy `hyprctl keyword` pair to a Hyprland Lua expression.
 pub fn keyword_to_lua(key: &str, value: &str) -> String {
     if key == "workspace" { if let Some((ws, layout)) = value.split_once(",layout:") { return format!("hl.workspace_rule({{ workspace = {}, layout = {} }})", quote_lua(ws.trim()), quote_lua(layout.trim())); } }
     if key == "monitor" {
         let p: Vec<_> = value.split(',').collect();
         if p.len() >= 2 && p[1].trim() == "disable" { return format!("hl.monitor({{ output = {}, disabled = true }})", quote_lua(p[0].trim())); }
-        if p.len() >= 4 { return format!("hl.monitor({{ output = {}, mode = {}, position = {}, scale = {} }})", quote_lua(p[0].trim()), quote_lua(p[1].trim()), quote_lua(p[2].trim()), quote_lua(p[3].trim())); }
+        if p.len() >= 4 { return format!("hl.monitor({{ output = {}, mode = {}, position = {}, scale = {}{} }})", quote_lua(p[0].trim()), quote_lua(p[1].trim()), quote_lua(p[2].trim()), quote_lua(p[3].trim()), monitor_options(&p[4..]).iter().map(|(k, v)| format!(", {k} = {v}")).collect::<String>()); }
     }
     let sections: Vec<_> = key.split(':').collect();
     let mut out = String::from("hl.config({ ");
@@ -233,6 +250,7 @@ mod tests {
             ("general:col.active_border","rgb(f3701e)",r#"hl.config({ general = { ["col.active_border"] = "rgb(f3701e)" } })"#),
             ("workspace","9,layout:master",r#"hl.workspace_rule({ workspace = "9", layout = "master" })"#),
             ("monitor","DP-1,disable",r#"hl.monitor({ output = "DP-1", disabled = true })"#),
+            ("monitor","DP-1, 3840x2160@60, 0x0, 1, transform, 1, vrr, 1, bitdepth, 10, mirror, DP-2, cm, hdr, sdrbrightness, 1.3, unknown, 2",r#"hl.monitor({ output = "DP-1", mode = "3840x2160@60", position = "0x0", scale = "1", transform = 1, vrr = 1, bitdepth = 10, mirror = "DP-2", cm = "hdr", sdrbrightness = 1.3 })"#),
             ("monitor","DP-1,2560x1440@143.91,1920x0,1.25",r#"hl.monitor({ output = "DP-1", mode = "2560x1440@143.91", position = "1920x0", scale = "1.25" })"#),
         ] { assert_eq!(keyword_to_lua(key,val), want); }
     }

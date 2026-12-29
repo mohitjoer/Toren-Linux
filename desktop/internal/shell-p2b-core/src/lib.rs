@@ -4,6 +4,7 @@
 //! Matugen's palette pipeline, the music metadata resolver, the shell settings
 //! store, and the Stage wallpaper/layer engine.
 
+mod filewatch;
 pub mod matugen;
 pub mod music;
 pub mod settings;

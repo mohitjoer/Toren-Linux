@@ -6,6 +6,7 @@
 //! palette into the terminal, window border, system monitor, Qt, and (when app
 //! theming is on) the GTK / GUI app suite.
 
+use crate::filewatch::FileWatch;
 use crate::theme_palettes::THEME_PALETTES;
 use crate::util;
 use serde::Deserialize;
@@ -2135,17 +2136,14 @@ pub fn watch_matugen_knobs(stop: Arc<AtomicBool>, on_change: impl Fn() + Send + 
         let path = matugen_knobs_path();
         let mut last = fs::metadata(&path).and_then(|m| m.modified()).ok();
         while !stop.load(Ordering::SeqCst) {
-            thread::sleep(Duration::from_millis(500));
-            if stop.load(Ordering::SeqCst) {
-                break;
+            let watch = FileWatch::new(&path);
+            if let Ok(mtime) = fs::metadata(&path).and_then(|m| m.modified()) {
+                if last != Some(mtime) {
+                    last = Some(mtime);
+                    on_change();
+                }
             }
-            let Ok(mtime) = fs::metadata(&path).and_then(|m| m.modified()) else {
-                continue;
-            };
-            if last != Some(mtime) {
-                last = Some(mtime);
-                on_change();
-            }
+            watch.wait();
         }
     });
 }

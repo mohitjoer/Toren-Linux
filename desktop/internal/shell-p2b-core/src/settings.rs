@@ -1,5 +1,6 @@
 //! Shell settings schema and single-writer store (~/.config/toren/shell.json).
 
+use crate::filewatch::FileWatch;
 use crate::util;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1441,6 +1442,10 @@ impl SettingsStore {
     }
 
     pub fn reload(&self) {
+        // Held from the read on: a patch in between would be undone in memory.
+        let mut inner = self.mu.lock().unwrap_or_else(|e| e.into_inner());
+        // The time comes first, so a write after it is seen as a change.
+        let mtime = fs::metadata(&self.path).and_then(|m| m.modified()).ok();
         let b = match fs::read(&self.path) {
             Ok(b) => b,
             Err(_) => return,
@@ -1454,11 +1459,8 @@ impl SettingsStore {
                 Err(_) => bad = true,
             }
         }
-        let mut inner = self.mu.lock().unwrap_or_else(|e| e.into_inner());
-        if let Ok(meta) = fs::metadata(&self.path) {
-            if let Ok(mtime) = meta.modified() {
-                inner.mtime = Some(mtime);
-            }
+        if mtime.is_some() {
+            inner.mtime = mtime;
         }
         if bad {
             return;
@@ -1478,25 +1480,20 @@ impl SettingsStore {
     }
 
     pub fn watch(&self, quit: Arc<AtomicBool>) {
-        loop {
-            if quit.load(Ordering::SeqCst) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(500));
-            if quit.load(Ordering::SeqCst) {
-                return;
-            }
-            let mtime = match fs::metadata(&self.path).and_then(|m| m.modified()) {
-                Ok(t) => t,
-                Err(_) => continue,
-            };
-            let same = {
+        while !quit.load(Ordering::SeqCst) {
+            let watch = FileWatch::new(&self.path);
+            let changed = {
+                // Under the lock, or a patch between the two looks like an edit from outside.
                 let inner = self.mu.lock().unwrap_or_else(|e| e.into_inner());
-                inner.mtime == Some(mtime)
+                match fs::metadata(&self.path).and_then(|m| m.modified()) {
+                    Ok(mtime) => inner.mtime != Some(mtime),
+                    Err(_) => false,
+                }
             };
-            if !same {
+            if changed {
                 self.reload();
             }
+            watch.wait();
         }
     }
 }
@@ -1971,6 +1968,27 @@ mod tests {
         s.set_gating(Some(BTreeMap::new()), vec![], vec![]);
         let empty = frame_get(&s.frame(), "windowRuleActions");
         assert_eq!(empty.as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn an_edit_from_outside_is_picked_up() {
+        let path = temp_dir().join("shell.json");
+        fs::write(&path, r#"{"probe":false}"#).unwrap();
+        let store = Arc::new(SettingsStore::new(path.clone()));
+        let quit = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (store, quit) = (store.clone(), quit.clone());
+            thread::spawn(move || store.watch(quit))
+        };
+        thread::sleep(Duration::from_millis(100));
+        fs::write(&path, r#"{"probe":true}"#).unwrap();
+        let start = std::time::Instant::now();
+        while !store.bool_at("probe") && start.elapsed() < Duration::from_secs(3) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(store.bool_at("probe"));
+        quit.store(true, Ordering::SeqCst);
+        watcher.join().unwrap();
     }
 
     #[test]

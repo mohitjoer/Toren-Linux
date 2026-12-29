@@ -192,6 +192,31 @@ pub fn must_json<T: Serialize>(v: &T) -> Vec<u8> {
     serde_json::to_vec_pretty(v).unwrap_or_else(|_| b"{}".to_vec())
 }
 
+/// Holds `<path>.lock` until dropped. It is the lock toren-shell takes around its
+/// changes to shell.json. None where it cannot be taken.
+pub fn file_lock(path: &Path) -> Option<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::io::AsRawFd;
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let _ = fs::create_dir_all(path.parent()?);
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(name)
+        .ok()?;
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0;
+    locked.then_some(file)
+}
+
+/// Held while looking for the program noted as NAME and starting it, so that two
+/// calls at once do not start two.
+pub fn detached_lock(name: &str) -> Option<fs::File> {
+    file_lock(&detached_note(name))
+}
+
 pub fn atomic_write(path: impl AsRef<Path>, b: &[u8], mode: u32) -> Result<()> {
     use std::fs::{self, OpenOptions};
     use std::io::Write;
@@ -307,6 +332,19 @@ pub fn run_cmd_ok(name: &str, args: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_lock_is_held_until_it_is_dropped() {
+        let env = crate::testutil::TestEnv::new();
+        let path = env.config.join("toren").join("shell.json");
+        let first = file_lock(&path).unwrap();
+        assert!(env.config.join("toren").join("shell.json.lock").exists());
+        let second = std::thread::spawn(move || file_lock(&path).is_some());
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(!second.is_finished());
+        drop(first);
+        assert!(second.join().unwrap());
+    }
 
     /// Without systemd-run the note is all that tells which program to stop.
     #[test]

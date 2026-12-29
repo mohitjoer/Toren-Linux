@@ -17,7 +17,7 @@ use crate::schemes::{
     theme_state_path, toren_cache_dir, write_palette, ThemeState,
 };
 use crate::util::{
-    atomic_write, child_map, config_home, is_video, must_json, print_json, read_json_map,
+    atomic_write, child_map, config_home, file_lock, is_video, must_json, print_json, read_json_map,
     read_palette, rices_dir, set_active_rice, shell_store_path, state_home, toren_config_dir,
     write_stdout,
 };
@@ -270,6 +270,7 @@ fn apply_shell_look(src: &Map<String, Value>) -> Result<()> {
                 if e.to_string()
                     .contains("the shell daemon is not answering")
                 {
+                    let _lock = file_lock(&shell_store_path());
                     return overlay_store(shell_store_path(), src, None);
                 }
             }

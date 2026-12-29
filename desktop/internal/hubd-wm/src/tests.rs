@@ -632,13 +632,15 @@ fn monitor_spec_lua_cases() {
         monitor_spec_lua("DP-1, disable"),
         "hl.monitor({ output = \"DP-1\", disabled = true })\n"
     );
-    let got = monitor_spec_lua("eDP-1, 1920x1080@60, 0x0, 1.25, transform, 1, vrr, 1, mirror, DP-2");
+    let got = monitor_spec_lua("eDP-1, 1920x1080@60, 0x0, 1.25, transform, 1, vrr, 1, mirror, DP-2, cm, hdr, sdrbrightness, 1.3");
     for want in [
         r#"output = "eDP-1""#,
         r#"scale = "1.25""#,
         "transform = 1,",
         "vrr = 1,",
         r#"mirror = "DP-2""#,
+        r#"cm = "hdr""#,
+        "sdrbrightness = 1.3,",
     ] {
         assert!(got.contains(want), "monitor lacks {want}:\n{got}");
     }

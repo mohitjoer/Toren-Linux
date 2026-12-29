@@ -338,7 +338,11 @@ pub fn ensure_animator(st: &crate::lighting::LightingState) {
             break;
         }
     }
-    if !want || animator_running() {
+    if !want {
+        return;
+    }
+    let _lock = crate::util::detached_lock(FX_UNIT);
+    if animator_running() {
         return;
     }
     let self_exe = std::env::current_exe()

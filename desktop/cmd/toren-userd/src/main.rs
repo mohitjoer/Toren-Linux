@@ -11,7 +11,7 @@ use std::ffi::OsString;
 use std::os::fd::AsRawFd;
 use std::os::raw::{c_int, c_short, c_ulong};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, ExitCode};
@@ -31,6 +31,7 @@ extern "C" {
     fn getuid() -> u32;
     fn signal(signum: c_int, handler: usize) -> usize;
     fn poll(fds: *mut PollFd, count: c_ulong, timeout_ms: c_int) -> c_int;
+    fn flock(fd: c_int, operation: c_int) -> c_int;
 }
 
 #[repr(C)]
@@ -220,6 +221,11 @@ impl UserDaemon {
                 Err(_) => return,
             },
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                let _lock = lock_config(&self.config_path);
+                // toren-shell may have written it by now; the watcher then reads it.
+                if self.config_path.exists() {
+                    return;
+                }
                 if let Ok(data) = serde_json::to_vec_pretty(&config) {
                     let _ = write_atomic(&self.config_path, &data);
                 }
@@ -331,6 +337,7 @@ impl UserDaemon {
         if changes.is_empty() {
             return Ok(());
         }
+        let _lock = lock_config(&self.config_path)?;
         let mut object = match fs::read(&self.config_path) {
             Ok(data) => serde_json::from_slice::<serde_json::Map<String, Value>>(&data)?,
             Err(err) if err.kind() == io::ErrorKind::NotFound => serde_json::Map::new(),
@@ -570,6 +577,27 @@ fn env_value(name: &str) -> String {
 
 /// Replaces a file in one step, so a reader never sees half of it. A symlink
 /// keeps pointing at the same file.
+/// Takes the lock toren-shell takes around its changes to shell.json. It is held
+/// until the file is dropped.
+fn lock_config(path: &Path) -> io::Result<fs::File> {
+    const LOCK_EX: c_int = 2;
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(name)?;
+    while unsafe { flock(file.as_raw_fd(), LOCK_EX) } != 0 {
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
+        }
+    }
+    Ok(file)
+}
+
 fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
@@ -907,6 +935,27 @@ mod tests {
     }
 
     #[test]
+    fn saving_waits_for_the_lock_of_the_shell() {
+        let directory = TestDirectory::new();
+        let daemon = Arc::new(test_daemon(&directory.0, &directory.0.join("sysd.sock")));
+        daemon.init_paths();
+        fs::write(&daemon.config_path, b"{}").unwrap();
+        let lock = lock_config(&daemon.config_path).unwrap();
+        let saver = {
+            let daemon = daemon.clone();
+            thread::spawn(move || daemon.save_settings(&[("theme", json!("New"))]).unwrap())
+        };
+        thread::sleep(Duration::from_millis(150));
+        assert!(!saver.is_finished());
+        // What the shell writes while it holds the lock must survive.
+        fs::write(&daemon.config_path, br#"{"barStyle":"dock"}"#).unwrap();
+        drop(lock);
+        saver.join().unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(&daemon.config_path).unwrap()).unwrap();
+        assert_eq!(saved, json!({"barStyle":"dock","theme":"New"}));
+    }
+
+    #[test]
     fn set_theme_keeps_the_settings_it_does_not_know() {
         let directory = TestDirectory::new();
         let daemon = test_daemon(&directory.0, &directory.0.join("sysd.sock"));
@@ -917,7 +966,8 @@ mod tests {
         assert_eq!(daemon.process_request_line(line).status, "ok");
         let saved: Value = serde_json::from_slice(&fs::read(&daemon.config_path).unwrap()).unwrap();
         assert_eq!(saved, json!({"THEME":"New","qsbar":{"layout":[1,2]},"border_radius":3}));
-        assert_eq!(fs::read_dir(&daemon.config_dir).unwrap().count(), 1);
+        // shell.json and its lock
+        assert_eq!(fs::read_dir(&daemon.config_dir).unwrap().count(), 2);
 
         // A file that is not JSON is neither overwritten nor taken as defaults.
         fs::write(&daemon.config_path, b"{\"theme\":").unwrap();

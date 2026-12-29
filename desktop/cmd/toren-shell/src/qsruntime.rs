@@ -8,6 +8,7 @@ use std::time::Duration;
 
 pub const QS_LOG_CAP: u64 = 32 << 20;
 pub const QS_PRUNE_EVERY: Duration = Duration::from_secs(5 * 60);
+const QUIT_LOOK: Duration = Duration::from_secs(5);
 pub const QS_INSTANCE_LOCK: &str = "instance.lock";
 
 pub fn quickshell_runtime_dir() -> Option<PathBuf> {
@@ -128,11 +129,11 @@ pub fn cap_file(path: &Path) {
 pub fn runtime_janitor(quit: Arc<std::sync::atomic::AtomicBool>) {
     prune_quickshell_runtime();
     loop {
-        for _ in 0..QS_PRUNE_EVERY.as_secs() {
+        for _ in 0..QS_PRUNE_EVERY.as_secs() / QUIT_LOOK.as_secs() {
             if quit.load(std::sync::atomic::Ordering::SeqCst) {
                 return;
             }
-            thread::sleep(Duration::from_secs(1));
+            thread::sleep(QUIT_LOOK);
         }
         prune_quickshell_runtime();
     }
