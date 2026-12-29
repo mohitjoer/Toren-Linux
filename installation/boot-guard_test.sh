@@ -14,7 +14,8 @@ tool sv '[ ! -e "$T/broken" ] && echo "run: $2: (pid 1) 1s"'
 tool sleep 'exit 0'
 tool pause 'exit 0'
 tool sync 'exit 0'
-tool modinfo 'exit 0'
+tool modinfo '[ ! -e "$T/no-nvidia" ]'
+tool modprobe 'echo "$1" >>"$T/loaded"'
 tool reboot 'echo reboot >>"$T/did"'
 tool grub-reboot '[ ! -e "$T/no-grub" ] || exit 1; echo "next_entry=$1" >"$T/disk/@/boot/grub/grubenv"'
 tool grub-editenv '[ "$2 $3" = "unset next_entry" ] && : >"$1"'
@@ -113,4 +114,15 @@ snapshot manual-20251224-080000
 : >"$T/broken"
 snapshot manual-20251224-080000
 ! rebooted || fail "a chosen snapshot was restarted"
+# A second NVIDIA card's driver is loaded beside the login screen, and only there
+new
+rm -f "$T/loaded"
+system
+[ ! -e "$T/loaded" ] || fail "a driver was loaded without a second card"
+mkdir -p "$T/disk/@/etc/modprobe.d"; : >"$T/disk/@/etc/modprobe.d/toren-second-gpu.conf"
+system; /bin/sleep 0.3
+[ "$(tr '\n' ' ' <"$T/loaded")" = "nvidia_drm nvidia_uvm " ] || fail "NVIDIA's driver was not loaded: $(cat "$T/loaded")"
+rm "$T/loaded"; : >"$T/no-nvidia"
+system; /bin/sleep 0.3
+[ "$(cat "$T/loaded")" = nouveau ] || fail "nouveau was not loaded: $(cat "$T/loaded")"
 echo "boot-guard_test: ok"

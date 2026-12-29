@@ -98,9 +98,13 @@ note_rescue() {
 
 # A second NVIDIA card is kept out of the early boot (/etc/modprobe.d/toren-second-gpu.conf),
 # where everything waited about three seconds for it. Start it now, beside the login
-# screen. Not where the proprietary driver is installed.
-if [ -f "$R/etc/modprobe.d/toren-second-gpu.conf" ] && ! modinfo nvidia >/dev/null 2>&1; then
-    modprobe nouveau 2>/dev/null &
+# screen: NVIDIA's own driver where it is installed, else nouveau.
+if [ -f "$R/etc/modprobe.d/toren-second-gpu.conf" ]; then
+    if modinfo nvidia >/dev/null 2>&1; then
+        (modprobe nvidia_drm && modprobe nvidia_uvm) 2>/dev/null &
+    else
+        modprobe nouveau 2>/dev/null &
+    fi
 fi
 
 # Wait for seatd and toren-sysd readiness (max 30s)

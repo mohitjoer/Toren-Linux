@@ -111,6 +111,9 @@ second_gpu || { echo "apply-repo_test: the second card's driver is still in the 
 MIG2="$REPO_ROOT/migrations/system/1798537250.sh"
 ROOT="$T/mig" sh "$MIG2" >/dev/null
 grep -q ' nouveau nvidia nvidia_drm ' "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" || { echo "apply-repo_test: the official NVIDIA driver is still in the initramfs" >&2; exit 1; }
+MIG3="$REPO_ROOT/migrations/system/1798539371.sh"
+ROOT="$T/mig" sh "$MIG3" >/dev/null; ROOT="$T/mig" sh "$MIG3" >/dev/null
+[ "$(grep -cx 'blacklist nvidia' "$T/mig/etc/modprobe.d/toren-second-gpu.conf")" = 1 ] || { echo "apply-repo_test: the start still waits for the second card" >&2; exit 1; }
 rm "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf"
 ROOT="$T/mig" sh "$MIG2" >/dev/null
 [ ! -e "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" ] || { echo "apply-repo_test: a driver was left out without a second card" >&2; exit 1; }

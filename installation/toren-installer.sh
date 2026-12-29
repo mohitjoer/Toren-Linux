@@ -2434,7 +2434,7 @@ nvidia_is_second() {
 if nvidia_is_second; then
 	printf 'omit_drivers+=" nouveau nvidia nvidia_drm nvidia_modeset nvidia_uvm "\n' >"$TARGET_DIR/etc/dracut.conf.d/30-toren-second-gpu.conf"
 	mkdir -p "$TARGET_DIR/etc/modprobe.d"
-	printf '# toren-boot-guard loads it, so that the boot does not wait for the card\nblacklist nouveau\n' >"$TARGET_DIR/etc/modprobe.d/toren-second-gpu.conf"
+	printf '# toren-boot-guard loads it, so that the boot does not wait for the card\nblacklist nouveau\nblacklist nvidia\n' >"$TARGET_DIR/etc/modprobe.d/toren-second-gpu.conf"
 fi
 # dracut reads udev's view of the devices from /run; give the chroot the live one.
 mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0

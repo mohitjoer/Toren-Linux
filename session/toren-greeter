@@ -166,7 +166,15 @@ fi
 DRM_OPT=""
 if [ -n "$DRM_SYSFS" ] && [ -d "$DRM_SYSFS" ]; then
     _dw=0
-    while [ "$_dw" -lt 15 ]; do
+    # Three seconds; eight where the card that drives the screen is an NVIDIA one whose
+    # driver toren-boot-guard is loading at this moment (a laptop switched to it).
+    _dw_max=15
+    if [ -f /etc/modprobe.d/toren-second-gpu.conf ]; then
+        for _d in /sys/bus/pci/devices/*; do
+            [ "$(cat "$_d/boot_vga" 2>/dev/null)-$(cat "$_d/vendor" 2>/dev/null)" = 1-0x10de ] && _dw_max=40
+        done
+    fi
+    while [ "$_dw" -lt "$_dw_max" ]; do
         _have_real=0
         _have_any=0
         for _c in "$DRM_SYSFS"/card[0-9]*; do
@@ -180,7 +188,7 @@ if [ -n "$DRM_SYSFS" ] && [ -d "$DRM_SYSFS" ]; then
             esac
         done
         [ "$_have_real" -eq 1 ] && break
-        [ "$_have_any" -eq 1 ] && [ "$_dw" -ge 5 ] && break
+        [ "$_have_any" -eq 1 ] && [ "$_dw" -ge 5 ] && [ "$_dw_max" -eq 15 ] && break
         sleep 0.2
         _dw=$((_dw + 1))
     done
