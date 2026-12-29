@@ -7,6 +7,8 @@
 #               QEMU (BIOS), and the test passes when runit reaches stage 2.
 #               Then a snapshot of it is started from the boot menu, which must
 #               give a system that can be written to.
+#               Last, the installed system is broken on purpose, and has to start
+#               that snapshot by itself.
 #   MODE uefi   plain, on UEFI firmware: an EFI partition, GRUB for UEFI, and a
 #               boot through OVMF that has no saved boot entry, like a disk moved
 #               to another laptop.
@@ -321,6 +323,8 @@ RUN
 sudo chmod 0755 "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root/run"
 sudo ln -s /etc/sv/toren-ci-root "$TARGET_MNT/.snapshots/$SNAP/etc/runit/runsvdir/default/toren-ci-root"
 sudo btrfs property set -ts "$TARGET_MNT/.snapshots/$SNAP" ro true
+# An older one whose name sorts after it: the rescue must go by the date.
+sudo btrfs subvolume snapshot -r "$TARGET_MNT" "$TARGET_MNT/.snapshots/pre-update-20250101-000000" >/dev/null
 for m in dev proc sys; do sudo mount --bind "/$m" "$TARGET_MNT/$m"; done
 sudo chroot "$TARGET_MNT" grub-mkconfig -o /boot/grub/grub.cfg >"$OUT/grub-mkconfig.log" 2>&1 || {
 	cat "$OUT/grub-mkconfig.log"
@@ -459,6 +463,55 @@ if [ "$MODE" = plain ]; then
 		exit 1
 	}
 	log "the snapshot starts from the boot menu, with a writable root"
+
+	# ── 5. The system does not come up: toren-boot-guard starts the snapshot ──
+	stop_vm() {
+		QPID=$(sudo cat "$WORK/qemu.pid")
+		sudo kill "$QPID"
+		for _ in $(seq 1 20); do sudo kill -0 "$QPID" 2>/dev/null || break; sleep 0.5; done
+	}
+	open_disk() {
+		LOOP=$(sudo losetup -fP --show "$DISK")
+		sudo mount -o subvol=@ "$LOOP$SYS" "$TARGET_MNT"
+	}
+	close_disk() {
+		sudo umount "$TARGET_MNT"
+		sudo losetup -d "$LOOP"
+		LOOP=""
+	}
+	stop_vm
+	open_disk
+	sudo sed -i '/^set default="Toren Linux snapshots>/d' "$GRUB_CFG"
+	sudo rm -f "$TARGET_MNT/etc/runit/runsvdir/default/seatd" "$TARGET_MNT/etc/runit/runsvdir/default/toren-sysd"
+	sudo mkdir -p "$TARGET_MNT/var/lib/toren"
+	printf 'status=degraded\nfailed_count=2\n' | sudo tee "$TARGET_MNT/var/lib/toren/boot-status" >/dev/null
+	close_disk
+	log "booting a system without its core services"
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -serial file:"$OUT/serial-rescue.log" \
+		-daemonize -pidfile "$WORK/qemu.pid"
+	for _ in $(seq 1 180); do
+		sleep 2
+		! sudo grep -qa "TOREN-CI snapshot root:" "$OUT/serial-rescue.log" 2>/dev/null || break
+	done
+	sleep 45 # the guard gives the services 30 seconds
+	stop_vm
+	sudo chmod a+r "$OUT/serial-rescue.log" 2>/dev/null || true
+	echo "== serial, rescue (last 60 lines) =="
+	tail -n 60 "$OUT/serial-rescue.log" 2>/dev/null || true
+	open_disk
+	echo "== boot-status, boot-rescue, grubenv =="
+	sudo cat "$TARGET_MNT/var/lib/toren/boot-status" "$TARGET_MNT/var/lib/toren/boot-rescue" || true
+	sudo grep -a next_entry "$TARGET_MNT/boot/grub/grubenv" || true
+	rescued=1
+	grep -qa "TOREN-CI snapshot root: overlay writable" "$OUT/serial-rescue.log" || { echo "::error::a system that does not come up was not rescued"; rescued=0; }
+	sudo grep -qxF "works $SNAP" "$TARGET_MNT/var/lib/toren/boot-rescue" || { echo "::error::the rescue did not note that $SNAP works"; rescued=0; }
+	! sudo grep -qa '^next_entry=.' "$TARGET_MNT/boot/grub/grubenv" || { echo "::error::the snapshot would be started at every boot"; rescued=0; }
+	close_disk
+	[ "$rescued" = 1 ] || exit 1
+	log "a system that does not come up is rescued by its newest snapshot"
 fi
 
 if [ "$MODE" = luks ]; then

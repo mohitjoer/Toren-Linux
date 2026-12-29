@@ -287,6 +287,7 @@ jobs:
         run: |
           sh installation/apply-repo_test.sh
           sh installation/snapshot-menu_test.sh
+          sh installation/boot-guard_test.sh
       - name: Migrations pass shellcheck
         run: |
           shellcheck -S warning migrations/*/*.sh
@@ -384,7 +385,7 @@ jobs:
   installer-e2e:
     name: Installer — end to end (${{ matrix.mode }})
     needs: iso
-    timeout-minutes: 30
+    timeout-minutes: 40
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
