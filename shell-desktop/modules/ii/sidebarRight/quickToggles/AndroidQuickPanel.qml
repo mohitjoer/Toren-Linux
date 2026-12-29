@@ -51,7 +51,11 @@ AbstractQuickPanel {
                 list.push({ type: type, size: 1 });
         }
     }
-    Component.onCompleted: if (Config.ready) root.syncToggles()
+    Component.onCompleted: {
+        if (Config.ready) root.syncToggles();
+        Ydotool.check(); // it may have been installed since
+    }
+    function canShow(type) { return type !== "onScreenKeyboard" || Ydotool.available; }
     Connections {
         target: Config
         function onReadyChanged() {
@@ -59,10 +63,10 @@ AbstractQuickPanel {
         }
     }
     readonly property int columns: Config.options.sidebar.quickToggles.android.columns
-    readonly property list<var> toggles: Config.ready ? Config.options.sidebar.quickToggles.android.toggles : []
+    readonly property list<var> toggles: Config.ready ? Config.options.sidebar.quickToggles.android.toggles.filter(t => t && root.canShow(t.type)) : []
     readonly property list<var> toggleRows: toggleRowsForList(toggles)
     readonly property list<var> unusedToggles: {
-        const types = availableToggleTypes.filter(type => !toggles.some(toggle => (toggle && toggle.type === type)))
+        const types = availableToggleTypes.filter(type => root.canShow(type) && !toggles.some(toggle => (toggle && toggle.type === type)))
         return types.map(type => { return { type: type, size: 1 } })
     }
     readonly property list<var> unusedToggleRows: toggleRowsForList(unusedToggles)

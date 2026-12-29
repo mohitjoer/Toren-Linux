@@ -1,10 +1,22 @@
 pragma Singleton
 
 import qs.modules.common
+import QtQuick
 import Quickshell
+import Quickshell.Io
 
 Singleton {
     id: root
+    // Without ydotool nothing can be typed: what needs it is not shown.
+    property bool available: false
+    function check() { checkProc.running = true; }
+    Component.onCompleted: check()
+    Process {
+        id: checkProc
+        command: ["sh", "-c", "command -v ydotool"]
+        onExited: exitCode => root.available = exitCode === 0
+    }
+
     property int shiftMode: 0 // 0: off, 1: on, 2: lock
     property list<int> shiftKeys: [42, 54] // Keycodes for Shift keys (left and right)
     property list<int> altKeys: [56, 100] // Keycodes for Alt keys (left and right) 

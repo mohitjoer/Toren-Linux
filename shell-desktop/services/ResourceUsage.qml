@@ -1,6 +1,7 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 
+import qs
 import qs.modules.common
 import QtQuick
 import Quickshell
@@ -62,7 +63,8 @@ Singleton {
             cpuUsageHistory.shift()
         }
     }
-    property bool detailsShown: false
+    property int detailViewers: 0 // open hardware pop-ups; every bar has its own
+    readonly property bool detailsShown: detailViewers > 0
     onDetailsShownChanged: if (detailsShown) hwDetailProc.running = true
     function updateHistories() {
         updateMemoryUsageHistory()
@@ -71,8 +73,10 @@ Singleton {
     }
 
 	Timer {
-		interval: 1
-        running: true 
+        property bool started: false
+        // Nobody sees the figures on a locked screen.
+		interval: !started ? 1 : GlobalStates.screenLocked ? 30000 : Config.options?.resources?.updateInterval ?? 3000
+        running: true
         repeat: true
 		onTriggered: {
             // Reload files
@@ -117,7 +121,7 @@ Singleton {
             }
 
             root.updateHistories()
-            interval = Config.options?.resources?.updateInterval ?? 3000
+            started = true
         }
 	}
 
@@ -125,7 +129,7 @@ Singleton {
     FileView { id: fileStat; path: "/proc/stat" }
     FileView { id: fileLoadavg; path: "/proc/loadavg" }
 
-    // Runs on every poll, so it must not read a GPU: that can wake a sleeping
+    // Runs on every poll while the pop-up is open, and must not read a GPU: that can wake a sleeping
     // one. The hardware pop-up reads them with scripts/hardware/gpu-stats.sh.
     Process {
         id: hwDetailProc

@@ -48,7 +48,7 @@ AppButton {
         } else if (root.appEntry.toplevels.length === 1) {
             root.appEntry.toplevels[0].activate()
         } else {
-            root.desktopEntry.execute()
+            root.desktopEntry?.execute()
         }
     }
 

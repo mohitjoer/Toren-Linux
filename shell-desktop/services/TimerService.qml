@@ -1,6 +1,7 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 
+import qs
 import qs.services
 import qs.modules.common
 
@@ -45,8 +46,9 @@ Singleton {
     Timer {
         id: stopwatchTimer
         interval: 10
-        running: root.stopwatchRunning
+        running: root.stopwatchRunning && GlobalStates.sidebarRightOpen // the only place that shows it
         repeat: true
+        triggeredOnStart: true
         onTriggered: refreshStopwatch()
     }
 
@@ -94,7 +96,7 @@ Singleton {
 
     Timer {
         id: countdownTimer
-        interval: 200
+        interval: GlobalStates.sidebarRightOpen ? 200 : 1000
         running: root.countdownRunning
         repeat: true
         onTriggered: refreshCountdown()

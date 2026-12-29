@@ -103,8 +103,8 @@ Singleton {
         property bool everything: false
         interval: 50
         onTriggered: {
-            if (getClients.running) {
-                start(); // it was asked before this event
+            if (getClients.running || everything && [getMonitors, getLayers, getWorkspaces, getActiveWorkspace].some(p => p.running)) {
+                start(); // they were asked before this event
                 return;
             }
             if (everything) root.updateAll();

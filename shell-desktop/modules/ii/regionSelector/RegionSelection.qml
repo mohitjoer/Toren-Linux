@@ -36,6 +36,7 @@ PanelWindow {
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     property var phase: RegionSelection.Phase.Select
     signal dismiss()
+    signal recordingStarted()
 
     // Styles
     property string screenshotDir: Directories.screenshotTemp
@@ -228,6 +229,7 @@ PanelWindow {
         stdout: StdioCollector {
             id: imageDimensionCollector
             onStreamFinished: {
+                if (imageDimensionCollector.text.trim() === "") return; // its Python part is not installed
                 imageRegions = RegionFunctions.filterImageRegions(
                     JSON.parse(imageDimensionCollector.text),
                     root.windowRegions
@@ -263,6 +265,7 @@ PanelWindow {
         if (root.regionWidth <= 0 || root.regionHeight <= 0) {
             console.warn("[Region Selector] Invalid region size, skipping snip.");
             root.dismiss();
+            return;
         }
 
         // Clamp region to screen bounds
@@ -286,14 +289,43 @@ PanelWindow {
             root.regionHeight * root.monitorScale, //
             root.screenshotPath, //
             screenshotAction, //
-            screenshotDir
+            screenshotDir, //
+            Qt.rect(root.regionX + root.monitorOffsetX, root.regionY + root.monitorOffsetY, root.regionWidth, root.regionHeight)
         )
         Quickshell.execDetached(command);
         if (root.action == RegionSelection.SnipAction.Record || root.action == RegionSelection.SnipAction.RecordWithSound) {
             root.phase = RegionSelection.Phase.Post
             root.selectionMode = RegionSelection.SelectionMode.RectCorners
+            root.recordingStarted();
         } else {
             root.dismiss();
+        }
+    }
+
+    // The border around what is recorded goes when the recording ends, however it
+    // was stopped. record.sh keeps the start time in this file until then.
+    Loader {
+        active: root.phase === RegionSelection.Phase.Post
+        sourceComponent: Item {
+            property bool started: false
+            FileView {
+                id: recordingFile
+                path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/toren-recording"
+                watchChanges: true
+                printErrors: false
+                onFileChanged: reload()
+                onLoaded: {
+                    if (parseInt(text()) > 0) started = true;
+                    else if (started || !startTimer.running) root.dismiss();
+                }
+                onLoadFailed: if (!startTimer.running) root.dismiss()
+            }
+            Timer { // it did not start at all
+                id: startTimer
+                interval: 5000
+                running: true
+                onTriggered: Qt.callLater(recordingFile.reload)
+            }
         }
     }
 

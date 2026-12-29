@@ -25,7 +25,7 @@ Singleton {
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
     property string fileUploadApiEndpoint: "https://uguu.se/upload"
 
-    function getCommand(x, y, width, height, screenshotPath, action, saveDir = "") {
+    function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", recordRegion = null) {
         // Set command for action
         const rx = Math.round(x);
         const ry = Math.round(y);
@@ -36,7 +36,11 @@ Singleton {
         const cropToStdout = `${cropBase} -`
         const cropInPlace = `${cropBase} '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
         const cleanup = `rm '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
-        const slurpRegion = `${rx},${ry} ${rw}x${rh}`
+        // The crop is in the pixels of one screen's picture. The recorder wants
+        // the place on the whole desktop, before scaling.
+        const slurpRegion = recordRegion
+            ? `${Math.round(recordRegion.x)},${Math.round(recordRegion.y)} ${Math.round(recordRegion.width)}x${Math.round(recordRegion.height)}`
+            : `${rx},${ry} ${rw}x${rh}`
         const uploadAndGetUrl = (filePath) => {
             return `curl -sF files[]=@'${StringUtils.shellSingleQuoteEscape(filePath)}' ${root.fileUploadApiEndpoint} | jq -r '.files[0].url'`
         }

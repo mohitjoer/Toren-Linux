@@ -20,7 +20,8 @@ StyledPopup {
     backgroundRadius: Appearance.rounding.large
     backgroundPadding: 14
 
-    onActiveChanged: ResourceUsage.detailsShown = active
+    onActiveChanged: ResourceUsage.detailViewers += active ? 1 : -1
+    Component.onDestruction: if (active) ResourceUsage.detailViewers--
 
     // Every GPU, read only while the pop-up is open
     property var gpus: []

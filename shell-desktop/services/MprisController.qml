@@ -40,14 +40,9 @@ Singleton {
 		}
 	}
 
-	Timer {
-		interval: 1000
-		repeat: true
-		running: root.players.length > 0
-		onTriggered: root.repick()
-	}
-
-	onPlayersChanged: root.repick()
+	// Follows every property pickActive read, so nothing has to look each second.
+	readonly property MprisPlayer wantedPlayer: pickActive(Mpris.players ? Mpris.players.values : [], root.trackedPlayer)
+	onWantedPlayerChanged: Qt.callLater(root.repick)
 	Component.onCompleted: root.repick()
 
 	property list<MprisPlayer> players: Mpris.players.values.filter(player => isRealPlayer(player))

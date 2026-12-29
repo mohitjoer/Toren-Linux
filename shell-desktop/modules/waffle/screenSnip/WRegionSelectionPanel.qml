@@ -42,6 +42,7 @@ PanelWindow {
 
     property var mediaType: WRegionSelectionPanel.MediaType.Image
     property var imageAction: WRegionSelectionPanel.ImageAction.Copy
+    property var videoAction: WRegionSelectionPanel.VideoAction.Record
     property var selectionMode: WRegionSelectionPanel.SelectionMode.Rect
 
     visible: false
@@ -60,6 +61,8 @@ PanelWindow {
     // Hyprland stuff
     readonly property HyprlandMonitor hyprlandMonitor: Hyprland.monitorFor(screen)
     readonly property real monitorScale: hyprlandMonitor.scale
+    readonly property real monitorOffsetX: hyprlandMonitor.x
+    readonly property real monitorOffsetY: hyprlandMonitor.y
     readonly property var windows: [...HyprlandData.windowList].sort((a, b) => {
         // Sort floating=true windows before others
         if (a.floating === b.floating)
@@ -144,14 +147,15 @@ PanelWindow {
 
             property bool isWindowSelection: root.selectionMode === WRegionSelectionPanel.SelectionMode.Window
             property var hoveredWindow: root.windows.find(w => {
+                const x = dragArea.mouseX + root.monitorOffsetX, y = dragArea.mouseY + root.monitorOffsetY;
                 const inCurrentWorkspace = w.workspace.id === HyprlandData.activeWorkspace.id;
-                const withinXRange = w.at[0] <= dragArea.mouseX && dragArea.mouseX <= w.at[0] + w.size[0];
-                const withinYRange = w.at[1] <= dragArea.mouseY && dragArea.mouseY <= w.at[1] + w.size[1];
+                const withinXRange = w.at[0] <= x && x <= w.at[0] + w.size[0];
+                const withinYRange = w.at[1] <= y && y <= w.at[1] + w.size[1];
                 return inCurrentWorkspace && withinXRange && withinYRange;
             })
             property int winPadding: 1
-            property int selectionX: isWindowSelection ? ((hoveredWindow?.at[0] ?? 0) - winPadding) : regionTopLeftX
-            property int selectionY: isWindowSelection ? ((hoveredWindow?.at[1] ?? 0) - winPadding) : regionTopLeftY
+            property int selectionX: isWindowSelection ? ((hoveredWindow?.at[0] ?? 0) - root.monitorOffsetX - winPadding) : regionTopLeftX
+            property int selectionY: isWindowSelection ? ((hoveredWindow?.at[1] ?? 0) - root.monitorOffsetY - winPadding) : regionTopLeftY
             property int selectionWidth: isWindowSelection ? ((hoveredWindow?.size[0] ?? 0) + winPadding * 2) : regionWidth
             property int selectionHeight: isWindowSelection ? ((hoveredWindow?.size[1] ?? 0) + winPadding * 2) : regionHeight
 
@@ -159,7 +163,7 @@ PanelWindow {
                 if (selectionWidth === 0 || selectionHeight === 0) {
                     return;
                 }
-                const screenshotDir = Config.options.screenSnip.savePath !== "" ? Config.options.screenSnip.savePath : "";
+                const screenshotDir = Config.options.screenSnip.savePath.replace(/^~(?=\/|$)/, Quickshell.env("HOME"));
                 const screenshotAction = root.getScreenshotAction();
                 const command = ScreenshotAction.getCommand(dragArea.selectionX * root.monitorScale //
                 , dragArea.selectionY * root.monitorScale //
@@ -167,7 +171,8 @@ PanelWindow {
                 , dragArea.selectionHeight * root.monitorScale //
                 , root.screenshotPath //
                 , screenshotAction //
-                , screenshotDir); // yo wtf is this formatting qmlls do be funnie
+                , screenshotDir //
+                , Qt.rect(dragArea.selectionX + root.monitorOffsetX, dragArea.selectionY + root.monitorOffsetY, dragArea.selectionWidth, dragArea.selectionHeight));
                 snipProc.command = command;
 
                 // Image post-processing
