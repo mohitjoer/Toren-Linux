@@ -383,7 +383,9 @@ const BRAVE_SCRIPT: &str = "/usr/share/toren/packaging/build-brave.sh";
 
 fn void_fetch() -> Result<(), String> {
     // Here and nowhere else: two XBPS at once write into the same package list and break it
-    run_local_xbps_update()?;
+    if !run_tpm_update()? {
+        run_local_xbps_update()?;
+    }
     update_brave()
 }
 
@@ -492,6 +494,59 @@ pub fn xbps_summary(out: &str) -> String {
     } else {
         parts.join(", ")
     }
+}
+
+/// tpm repairs a damaged package list, downloads several packages at once and holds
+/// back what waits for a library. False when it is missing or older than these options
+/// (it answers 2): then XBPS does it, as before.
+fn run_tpm_update() -> Result<bool, String> {
+    if look_path("tpm").is_none() {
+        return Ok(false);
+    }
+    // the snapshot of this update is taken already, and Flatpak has a step of its own
+    tpm_update(elevate("tpm", &["update", "-y", "--from", "void", "--no-snapshot"]))
+}
+
+pub fn tpm_update(mut cmd: Command) -> Result<bool, String> {
+    cmd.stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let (text, status) = run_echoed(&mut cmd)?;
+    match status.code() {
+        Some(0) => {
+            let (summary, waiting) = tpm_summary(&text);
+            summarize(&summary);
+            if !waiting.is_empty() {
+                tell(&format!(
+                    "==> Held back until their repository rebuilds: {}",
+                    waiting.join(" ")
+                ));
+            }
+            Ok(true)
+        }
+        Some(2) => Ok(false),
+        code => Err(format!("tpm update: exit {}", code.unwrap_or(1))),
+    }
+}
+
+/// What tpm did, in a few words, and the packages it left for later.
+pub fn tpm_summary(out: &str) -> (String, Vec<String>) {
+    let done = out
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix("Done: "))
+        .filter(|l| !l.starts_with("Everything"))
+        .map(|l| l.rsplit_once(" in ").map_or(l, |(what, _)| what))
+        .unwrap_or("up to date");
+    let waiting = out
+        .lines()
+        .skip_while(|l| !l.starts_with("Wait until their source has caught up"))
+        .skip(1)
+        .take_while(|l| l.starts_with("  "))
+        .flat_map(str::split_whitespace)
+        .map(str::to_string)
+        .collect();
+    (done.to_string(), waiting)
 }
 
 fn run_local_xbps_update() -> Result<(), String> {

@@ -236,10 +236,10 @@ Item {
             pg.dismiss();
     }
 
-    // The base system packages use XBPS: `toren update` moves the
-    // Toren packages only. xbps asks for root password and confirmation in terminal.
+    // The base system's packages. tpm shows what it would change, asks, and asks
+    // for the password.
     function upgradeSystem() {
-        pg.inTerminal("sudo xbps-install -Syu");
+        pg.inTerminal("tpm update");
     }
 
     // The standard and the newest Linux kernel, and which one starts.
@@ -737,7 +737,7 @@ Item {
                 // the section has to name what moves the rest.
                 Text {
                     width: idleCol.width
-                    text: I18n.tr("From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  sudo xbps-install -Syu")
+                    text: I18n.tr("From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  tpm update")
                     color: Tokens.inkFaint
                     font.family: Tokens.ui; font.pixelSize: Tokens.fTiny
                     wrapMode: Text.WordWrap

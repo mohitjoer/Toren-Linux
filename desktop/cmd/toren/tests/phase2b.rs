@@ -55,7 +55,7 @@ use toren::snapshot::{
 use toren::sys::{capture_stdout, git_out, set_pkg_sudo_pick};
 use toren::update::{
     apply_repo, apply_repo_args, find_or_clone_repo, install_source, is_toren_repo, parse_broken_shlibs,
-    resolve_update_branch, toren_update, xbps_summary,
+    resolve_update_branch, toren_update, tpm_summary, tpm_update, xbps_summary,
 };
 use toren::upkeep::{
     reboot_needed, set_booted_kernel, set_modules_dir, set_notify_send, set_update_check_output,
@@ -1852,6 +1852,29 @@ fn xbps_summary_says_what_changed() {
         "13 updated, 2 installed"
     );
     assert_eq!(xbps_summary("[*] Updating repository `https://x' ...\n"), "up to date");
+}
+
+#[test]
+fn tpm_summary_says_what_changed() {
+    let out = "Looking for updates\nWait until their source has caught up\n  aquamarine  hyprgraphics\n  hyprland\n12 MB to download\n1 of 2  curl\nDone: 1 installed, 2 updated in 4.2 s\n";
+    let (what, waiting) = tpm_summary(out);
+    assert_eq!(what, "1 installed, 2 updated");
+    assert_eq!(waiting.join(" "), "aquamarine hyprgraphics hyprland");
+    let (what, waiting) = tpm_summary("Looking for updates\nDone: Everything is up to date.\n");
+    assert_eq!((what.as_str(), waiting.len()), ("up to date", 0));
+}
+
+/// A tpm that is too old leaves the packages to XBPS; one that fails does not.
+#[test]
+fn the_packages_are_updated_by_tpm() {
+    let tpm = |script: &str| {
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", script]);
+        tpm_update(cmd)
+    };
+    assert_eq!(tpm("echo 'Done: 1 updated in 1.0 s'"), Ok(true));
+    assert_eq!(tpm("echo '--no-snapshot is not an option of tpm.' >&2; exit 2"), Ok(false));
+    assert!(tpm("exit 1").unwrap_err().contains("tpm update: exit 1"));
 }
 
 #[test]

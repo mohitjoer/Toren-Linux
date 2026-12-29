@@ -4944,7 +4944,7 @@
   "System Uptime": "System Uptime",
   "Host:": "Host:",
   "⚠ Risky variable: modifying %1 can break login or shell utilities": "⚠ Risky variable: modifying %1 can break login or shell utilities",
-  "From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  sudo xbps-install -Syu": "From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  sudo xbps-install -Syu",
+  "From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  tpm update": "From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  tpm update",
   "SYSTEM SNAPSHOTS": "SYSTEM SNAPSHOTS",
   "Btrfs snapshots captured before system updates or changes. Restoring rolls back the root filesystem.": "Btrfs snapshots captured before system updates or changes. Restoring rolls back the root filesystem.",
   "Floating": "Floating",
