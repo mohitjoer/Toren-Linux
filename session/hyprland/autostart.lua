@@ -1,4 +1,6 @@
 hl.on("hyprland.start", function()
+    -- The boot logo, until the desktop is up. First, so that nothing shows before it.
+    hl.exec_cmd('[ -e "$XDG_RUNTIME_DIR/toren-desktop-up" ] || exec quickshell -p /usr/share/toren/shell-desktop/cover')
     -- The password prompt: polkit accepts it only from inside this session.
     hl.exec_cmd("command -v quickshell >/dev/null 2>&1 && exec quickshell -p /usr/share/toren/shell-desktop/polkit.qml")
     hl.exec_cmd("command -v toren-monitor >/dev/null 2>&1 && toren-monitor autoscale --at-login")
