@@ -4,6 +4,6 @@ ExpandableChoiceButton 1.0 ExpandableChoiceButton.qml
 HeaderRow 1.0 HeaderRow.qml
 MediaPaneContent 1.0 MediaPaneContent.qml
 SectionText 1.0 SectionText.qml
-singleton ActionCenterContext 1.0 ActionCenterContext.qml
 ToggleItem 1.0 ToggleItem.qml
 WaffleActionCenter 1.0 WaffleActionCenter.qml
+singleton ActionCenterContext 1.0 ActionCenterContext.qml

@@ -8,6 +8,8 @@
 # nothing imports them: shell.qml loads them by their path when they are chosen.
 # Quickshell then has not made their modules, which these files do instead.
 set -eu
+# The same order on every machine
+export LC_ALL=C
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 bad=0

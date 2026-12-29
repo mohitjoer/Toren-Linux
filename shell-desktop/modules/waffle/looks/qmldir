@@ -5,8 +5,6 @@ BodyRectangle 1.0 BodyRectangle.qml
 CloseButton 1.0 CloseButton.qml
 FluentIcon 1.0 FluentIcon.qml
 FooterRectangle 1.0 FooterRectangle.qml
-singleton Looks 1.0 Looks.qml
-singleton WIcons 1.0 WIcons.qml
 VerticalPageIndicator 1.0 VerticalPageIndicator.qml
 WAmbientShadow 1.0 WAmbientShadow.qml
 WAppIcon 1.0 WAppIcon.qml
@@ -38,12 +36,14 @@ WTextButton 1.0 WTextButton.qml
 WTextField 1.0 WTextField.qml
 WTextInput 1.0 WTextInput.qml
 WTextWithFixedWidth 1.0 WTextWithFixedWidth.qml
+WToolTip 1.0 WToolTip.qml
+WToolTipContent 1.0 WToolTipContent.qml
 WToolbar 1.0 WToolbar.qml
 WToolbarButton 1.0 WToolbarButton.qml
 WToolbarIconButton 1.0 WToolbarIconButton.qml
 WToolbarIconTabButton 1.0 WToolbarIconTabButton.qml
 WToolbarSeparator 1.0 WToolbarSeparator.qml
 WToolbarTabBar 1.0 WToolbarTabBar.qml
-WToolTip 1.0 WToolTip.qml
-WToolTipContent 1.0 WToolTipContent.qml
 WUserAvatar 1.0 WUserAvatar.qml
+singleton Looks 1.0 Looks.qml
+singleton WIcons 1.0 WIcons.qml
