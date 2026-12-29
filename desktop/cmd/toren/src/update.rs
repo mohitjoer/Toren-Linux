@@ -500,7 +500,9 @@ pub fn xbps_summary(out: &str) -> String {
 /// back what waits for a library. False when it is missing or older than these options
 /// (it answers 2): then XBPS does it, as before.
 fn run_tpm_update() -> Result<bool, String> {
-    if look_path("tpm").is_none() {
+    // Toren had an older program of that name, which does not know its own version
+    let known = Command::new("tpm").arg("version").stderr(Stdio::null()).output();
+    if !known.is_ok_and(|o| o.status.success() && o.stdout.starts_with(b"tpm ")) {
         return Ok(false);
     }
     // the snapshot of this update is taken already, and Flatpak has a step of its own

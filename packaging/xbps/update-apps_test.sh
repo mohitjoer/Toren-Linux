@@ -58,4 +58,8 @@ run && has assistant three || fail "it was not tried again"
 
 rm "$t/root/usr/bin/toren-viewer"
 run && has viewer three || fail "a missing app was not put back"
+
+echo "from an older Toren" >"$t/root/usr/bin/tpm"
+run && has tpm one || fail "an app that was replaced by something else was not put back"
+[ "$(grep -c "updated" "$t/log")" = 1 ] || fail "more than the replaced app was installed"
 echo "update-apps_test: ok"
