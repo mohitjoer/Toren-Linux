@@ -2,19 +2,20 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use crate::helpers::{EXIT_FAIL, EXIT_OK, EXIT_USAGE};
 use crate::sys::run_privileged;
 
-pub const KERNEL_USAGE: &str = r#"Usage: toren kernel [list | set NAME | remove NAME]
+pub const KERNEL_USAGE: &str = r#"Usage: toren kernel [list [--json] | set NAME | remove NAME]
 
 Manages Void Linux kernel series on Toren OS.
 
 Commands:
   list              list installed, running, and available Void kernel series
-  set NAME          install kernel NAME, make it default in GRUB, and keep fallback
+  set NAME          install kernel NAME if needed, start it by default from now on,
+                    and keep the others in the boot menu
   remove NAME       remove an installed kernel (refuses running or last installed)
 
 Supported Void kernel series:
@@ -59,6 +60,8 @@ fn kernel_xbps_query(pkg: &str) -> bool {
     }
     Command::new("xbps-query")
         .arg(pkg)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
@@ -73,9 +76,22 @@ fn kernel_privileged(args: &[&str]) -> Result<(), String> {
 
 pub fn toren_kernel(args: &[String]) -> i32 {
     if args.is_empty() || args[0] == "list" {
+        if args.iter().any(|a| a == "--json") {
+            return kernel_list_json();
+        }
         return kernel_list();
     }
     match args[0].as_str() {
+        // For /etc/default/grub: the file of the kernel to start by default.
+        // Prints nothing when there is none, and GRUB then starts the newest.
+        "image" if args.len() > 1 => {
+            let series = kernel_series(&args[1], &kernel_run_depends(&args[1], false));
+            let dir = boot_dir();
+            if let Some(k) = series.and_then(|s| newest_of(&s, &get_installed_kernels(&dir))) {
+                println!("{dir}/vmlinuz-{k}");
+            }
+            EXIT_OK
+        }
         "set" => {
             if args.len() < 2 {
                 eprintln!("toren kernel set: missing kernel name");
@@ -138,6 +154,51 @@ fn kernel_list() -> i32 {
     EXIT_OK
 }
 
+/// 7.10.2_1 is newer than 7.9.30_2.
+fn version_key(v: &str) -> Vec<u64> {
+    v.split(['.', '_']).map(|n| n.parse().unwrap_or(0)).collect()
+}
+
+fn newest_of(series: &str, installed: &[String]) -> Option<String> {
+    installed
+        .iter()
+        .filter(|k| in_series(k, series))
+        .max_by_key(|k| version_key(k))
+        .cloned()
+}
+
+/// The kernel that `set` chose, read back from /etc/default/grub.
+fn chosen_kernel(grub: &str) -> Option<&str> {
+    grub.lines()
+        .filter_map(|l| l.strip_prefix("GRUB_TOP_LEVEL=$(toren kernel image "))
+        .filter_map(|l| l.strip_suffix(')'))
+        .next_back()
+}
+
+/// What Settings shows: the standard and the newest kernel, and which one starts.
+fn kernel_list_json() -> i32 {
+    let grub = fs::read_to_string(GRUB_DEFAULTS).unwrap_or_default();
+    let mainline = kernel_xbps_query("linux-mainline");
+    let default = chosen_kernel(&grub)
+        .filter(|name| kernel_xbps_query(name))
+        .unwrap_or(if mainline { "linux-mainline" } else { "linux" });
+    let choices: Vec<_> = ["linux", "linux-mainline"]
+        .iter()
+        .map(|name| {
+            let installed = kernel_xbps_query(name);
+            serde_json::json!({
+                "name": name,
+                "series": kernel_series(name, &kernel_run_depends(name, !installed)),
+                "installed": installed,
+                "default": *name == default,
+            })
+        })
+        .collect();
+    let running = kernel_uname_r().unwrap_or_default();
+    println!("{}", serde_json::json!({ "running": running, "choices": choices }));
+    EXIT_OK
+}
+
 fn has_nvidia_driver() -> bool {
     ["nvidia", "nvidia-dkms", "nvidia-open", "nvidia580-dkms"]
         .iter()
@@ -157,8 +218,9 @@ pub fn kernel_set(name: &str) -> i32 {
     if has_nvidia_driver() {
         let headers = format!("{name}-headers");
         println!("toren kernel set: NVIDIA driver detected, verifying matching headers package {headers}...");
-        if Command::new("xbps-query")
+        if !kernel_xbps_query(&headers) && Command::new("xbps-query")
             .args(["-R", &headers])
+            .stdout(Stdio::null())
             .status()
             .map(|s| !s.success())
             .unwrap_or(true)
@@ -170,35 +232,49 @@ pub fn kernel_set(name: &str) -> i32 {
         }
         pkgs.push(headers);
     }
-    println!("toren kernel set: installing {}...", pkgs.join(", "));
-    let mut args = vec!["xbps-install", "-Sy"];
-    let owned: Vec<&str> = pkgs.iter().map(String::as_str).collect();
-    args.extend(owned);
-    if let Err(err) = kernel_privileged(&args) {
-        eprintln!("toren kernel set: xbps-install failed: {err}");
-        return EXIT_FAIL;
+    // Going back to a kernel that is still there needs no internet.
+    pkgs.retain(|p| !kernel_xbps_query(p));
+    if !pkgs.is_empty() {
+        println!("toren kernel set: installing {}...", pkgs.join(", "));
+        let mut args = vec!["xbps-install", "-Sy"];
+        args.extend(pkgs.iter().map(String::as_str));
+        if let Err(err) = kernel_privileged(&args) {
+            eprintln!("toren kernel set: xbps-install failed: {err}");
+            return EXIT_FAIL;
+        }
     }
     if let Err(err) = set_grub_default_kernel(name) {
-        eprintln!("toren kernel set: warning: configuring GRUB default: {err}");
+        eprintln!("toren kernel set: {name} is installed, but could not be made the default: {err}");
+        return EXIT_FAIL;
     }
     println!("toren kernel set: regenerating GRUB configuration...");
     if let Err(err) = kernel_privileged(&["grub-mkconfig", "-o", "/boot/grub/grub.cfg"]) {
         eprintln!("toren kernel set: grub-mkconfig failed: {err}");
         return EXIT_FAIL;
     }
-    println!("\n✓ Kernel {name} successfully installed and set as GRUB default.");
-    println!("  The previous kernel remains available as a fallback in the GRUB boot menu.");
-    println!("  Please reboot your computer to boot into the new kernel.");
+    println!("\n✓ {name} starts from now on. Restart the computer to use it.");
+    println!("  The other kernels stay in the boot menu, under Advanced options.");
     EXIT_OK
 }
 
-fn set_grub_default_kernel(_name: &str) -> Result<(), String> {
-    let path = "/etc/default/grub";
-    let mut content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    if !content.contains("GRUB_DEFAULT=") {
-        content.push_str("\nGRUB_DEFAULT=0\n");
+const GRUB_DEFAULTS: &str = "/etc/default/grub";
+
+/// GRUB starts the newest kernel unless it is told which one goes on top. The
+/// file is read by a shell at every grub-mkconfig, so it asks for the newest
+/// kernel of the chosen series each time and an update never leaves it behind.
+fn set_grub_default_kernel(name: &str) -> Result<(), String> {
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)) {
+        return Err(format!("{name:?} is not a kernel name"));
     }
-    fs::write(path, content).map_err(|e| e.to_string())
+    kernel_privileged(&[
+        "sh",
+        "-c",
+        r#"sed -i '/^GRUB_TOP_LEVEL=/d; /^GRUB_DEFAULT=/d' "$1" &&
+printf 'GRUB_DEFAULT=0\nGRUB_TOP_LEVEL=$(toren kernel image %s)\n' "$2" >>"$1""#,
+        "sh",
+        GRUB_DEFAULTS,
+        name,
+    ])
 }
 
 /// The version series a kernel name stands for ("7.3" for linux-mainline, whose
@@ -230,8 +306,9 @@ fn keep_reason(series: &str, running: &str, installed: &[String]) -> Option<Stri
     None
 }
 
-fn kernel_run_depends(name: &str) -> String {
+fn kernel_run_depends(name: &str, from_repo: bool) -> String {
     Command::new("xbps-query")
+        .args(from_repo.then_some("-R"))
         .args(["-p", "run_depends", name])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -240,7 +317,7 @@ fn kernel_run_depends(name: &str) -> String {
 
 pub fn kernel_remove(name: &str) -> i32 {
     let name = name.trim();
-    let Some(series) = kernel_series(name, &kernel_run_depends(name)) else {
+    let Some(series) = kernel_series(name, &kernel_run_depends(name, false)) else {
         eprintln!("toren kernel remove: {name:?} is not an installed kernel.");
         return EXIT_FAIL;
     };
@@ -299,6 +376,17 @@ mod tests {
         assert_eq!(kernel_series("linux7.3", "").as_deref(), Some("7.3"));
         assert_eq!(kernel_series("7.3.11_1", "").as_deref(), Some("7.3.11_1"));
         assert_eq!(kernel_series("linux-lts", ""), None);
+    }
+
+    #[test]
+    fn the_chosen_kernel_is_the_newest_of_its_series() {
+        let all: Vec<String> =
+            ["7.3.11_1", "6.18.9_1", "6.18.71_1", "6.18.71_2"].map(String::from).into();
+        assert_eq!(newest_of("6.18", &all).as_deref(), Some("6.18.71_2"));
+        assert_eq!(newest_of("6.12", &all), None);
+        let grub = "GRUB_DEFAULT=0\nGRUB_TOP_LEVEL=$(toren kernel image linux)\n";
+        assert_eq!(chosen_kernel(grub), Some("linux"));
+        assert_eq!(chosen_kernel("GRUB_DEFAULT=0\n"), None);
     }
 
     #[test]
