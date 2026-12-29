@@ -158,7 +158,7 @@ Singleton {
                 property string taskManager: "toren-app terminal -- btop"
                 property string terminal: "toren-app terminal" // This is only for shell actions
                 property string update: "toren-app terminal -- sudo toren update"
-                property string volumeMixer: `~/.config/hypr/hyprland/scripts/launch_first_available.sh "pavucontrol-qt" "pavucontrol"`
+                property string volumeMixer: "pavucontrol"
             }
 
             property JsonObject background: JsonObject {

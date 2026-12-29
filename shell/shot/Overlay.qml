@@ -156,7 +156,7 @@ Item {
         if (overlay.noFrame) return;
         overlay.noFrame = true;
         Quickshell.execDetached(["notify-send", "-a", "toren", I18n.tr("Screenshots need grim"),
-            I18n.tr("Install it with: sudo apt install grim")]);
+            I18n.tr("Install it with: tpm install grim")]);
         giveUpTimer.start();
     }
     Timer { id: giveUpTimer; interval: 4000; onTriggered: Qt.quit() }
@@ -226,7 +226,7 @@ Item {
         Text {
             anchors.centerIn: parent
             horizontalAlignment: Text.AlignHCenter
-            text: I18n.tr("Screenshots need grim") + "\n" + I18n.tr("Install it with: sudo apt install grim")
+            text: I18n.tr("Screenshots need grim") + "\n" + I18n.tr("Install it with: tpm install grim")
             color: Theme.ink
             font.family: Theme.ui
             font.pixelSize: 16

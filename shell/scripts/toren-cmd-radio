@@ -137,8 +137,8 @@ do_start() { # [id]
 	label="$(station_field "$id" 2)"
 	[ -n "$label" ] || { echo "toren-cmd-radio: unknown station: $id" >&2; exit 2; }
 	command -v "$mpv_bin" >/dev/null 2>&1 || {
-		echo "toren-cmd-radio: mpv is not installed (sudo apt install mpv mpv-mpris)" >&2
-		notify-send "Radio" "mpv is not installed (sudo apt install mpv mpv-mpris)" 2>/dev/null || true
+		echo "toren-cmd-radio: mpv is not installed (tpm install mpv mpv-mpris)" >&2
+		notify-send "Radio" "mpv is not installed (tpm install mpv mpv-mpris)" 2>/dev/null || true
 		exit 127
 	}
 	do_stop >/dev/null 2>&1 || true

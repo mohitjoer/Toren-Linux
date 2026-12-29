@@ -45,10 +45,10 @@ grep -q -- '-r 60' "$tmp/wf.log" || fail "wf-recorder was not given the default 
 for _ in $(seq 20); do grep -q 'Recording saved' "$tmp/notify.log" 2>/dev/null && break; sleep 0.2; done
 grep -q 'Recording saved' "$tmp/notify.log" || fail "post-save hook did not announce the clip"
 
-# Without wf-recorder either, the message names the apt package, and exits 127.
+# Without wf-recorder either, the message names the package, and exits 127.
 rc=0
 TOREN_SCREENRECORD_WF="$tmp/none" TOREN_SCREENRECORD_BACKEND=wf "$scripts/toren-cmd-screenrecord" --fullscreen >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 127 ] || fail "missing wf-recorder exited $rc, want 127"
-grep -q 'sudo apt install wf-recorder' "$tmp/notify.log" || fail "missing-tool notification does not name the package"
+grep -q 'tpm install wf-recorder' "$tmp/notify.log" || fail "missing-tool notification does not name the package"
 
 echo "screenrecord: all checks passed"

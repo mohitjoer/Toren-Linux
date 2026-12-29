@@ -44,7 +44,7 @@ fn default_true() -> bool {
 
 pub fn hex_to_rgb(hex: &str) -> (i32, i32, i32) {
     let hex = hex.trim_start_matches('#');
-    if hex.len() == 6 {
+    if hex.len() == 6 && hex.is_ascii() {
         let r = i32::from_str_radix(&hex[0..2], 16).unwrap_or(0);
         let g = i32::from_str_radix(&hex[2..4], 16).unwrap_or(0);
         let b = i32::from_str_radix(&hex[4..6], 16).unwrap_or(0);

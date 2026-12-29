@@ -308,6 +308,7 @@ Singleton {
         savedProc.running = true;
         updateNetworkName.running = true;
         updateNetworkStrength.running = true;
+        getNetworks.running = true; // the bar's icon shows the strength from this list
     }
 
     Process {
@@ -340,7 +341,7 @@ Singleton {
             let hasWifi = false;
             let wifiStatus = "disconnected";
             lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
+                if (line.includes("ethernet") && line.includes(":connected"))
                     hasEthernet = true;
                 else if (line.includes("wifi:")) {
                     if (line.includes("disconnected")) {

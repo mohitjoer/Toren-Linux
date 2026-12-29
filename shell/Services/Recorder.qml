@@ -75,7 +75,7 @@ Singleton {
         root.regionPicking = true;
         Quickshell.execDetached(["sh", "-c",
             "mkdir -p \"$(dirname '" + root.regionFilePath + "')\"; "
-            + "command -v slurp >/dev/null 2>&1 || notify-send 'Region recording' 'slurp is not installed (sudo apt install slurp)'; "
+            + "command -v slurp >/dev/null 2>&1 || notify-send 'Region recording' 'slurp is not installed (tpm install slurp)'; "
             + "g=$(slurp -f '%wx%h+%x+%y' 2>/dev/null); "
             + "printf '%s' \"$g\" > '" + root.regionFilePath + ".tmp'; "
             + "mv '" + root.regionFilePath + ".tmp' '" + root.regionFilePath + "'"]);

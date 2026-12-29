@@ -350,7 +350,7 @@ ensure_venv() {
         uv python install 3.13 && uv venv --python 3.13 "$venv"
         [[ -x "$venv/bin/python" ]] && return 0
     fi
-    printf 'toren-stage: needs Python 3.11 or newer with venv (install it: sudo apt install python3-venv)\n' >&2
+    printf 'toren-stage: needs Python 3.11 or newer with venv (install it: tpm install python3)\n' >&2
     return 1
 }
 

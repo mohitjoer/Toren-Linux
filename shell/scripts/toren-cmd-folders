@@ -28,7 +28,7 @@ if [ ! -d "$src" ]; then
   marker="${XDG_RUNTIME_DIR:-/tmp}/toren-folders-nopapirus"
   if [ ! -e "$marker" ]; then
     : > "$marker" 2>/dev/null
-    echo "toren-cmd-folders: Papirus icons are not installed (sudo apt install papirus-icon-theme); folder icons keep the system theme" >&2
+    echo "toren-cmd-folders: Papirus icons are not installed (tpm install papirus-icon-theme); folder icons keep the system theme" >&2
   fi
   exit 127
 fi

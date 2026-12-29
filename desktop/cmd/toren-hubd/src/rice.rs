@@ -985,12 +985,14 @@ fn apply_rice(slug: &str, layers: &[String]) -> Result<()> {
         }
     }
     if !r.assets.cursor.is_empty() {
-        let mut ns = read_json_map(desktop_store_path());
-        child_map(child_map(&mut ns, "desktop"), "cursor").insert(
-            "theme".into(),
-            Value::String(r.assets.cursor.clone()),
-        );
-        let _ = atomic_write(desktop_store_path(), &must_json(&Value::Object(ns)), 0o644);
+        let _ = crate::desktop::with_desktop_lock(|| {
+            let mut ns = read_json_map(desktop_store_path());
+            child_map(child_map(&mut ns, "desktop"), "cursor").insert(
+                "theme".into(),
+                Value::String(r.assets.cursor.clone()),
+            );
+            atomic_write(desktop_store_path(), &must_json(&Value::Object(ns)), 0o644)
+        });
         let (theme, size) = effective_cursor();
         set_live_cursor(&theme, size);
     }

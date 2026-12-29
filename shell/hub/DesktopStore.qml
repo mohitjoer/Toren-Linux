@@ -225,6 +225,7 @@ Item {
     // Toren's default, when they have not.
     property int chargeLimit: 80
     FileView {
+        id: chargeFile
         path: "/etc/toren/charge-limit"
         watchChanges: true
         printErrors: false
@@ -237,7 +238,8 @@ Item {
             store.draft = view;
         }
     }
-    Process { id: setCharge }
+    // refused, or the password prompt was cancelled: show what holds
+    Process { id: setCharge; onExited: code => { if (code !== 0) chargeFile.reload(); } }
 
     FileView {
         id: gtk3Corners

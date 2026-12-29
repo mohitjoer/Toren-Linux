@@ -15,8 +15,10 @@ if [ ! -d "$STATE_DIR"/user/generated ]; then
 fi
 cd "$CONFIG_DIR" 2>/dev/null || true
 
-# If material_colors.scss is empty or missing, derive it directly from colors.json using jq
-if [ ! -s "$STATE_DIR/user/generated/material_colors.scss" ]; then
+# Without the Python generator (TOREN_DESKTOP_VENV), the wallpaper's colours are in
+# colors.json only. Take them from there each time, or the terminals keep old ones.
+# term0-term15 are the choice apply_ghostty makes below.
+if [ -z "${TOREN_DESKTOP_VENV:-}" ] || [ ! -s "$STATE_DIR/user/generated/material_colors.scss" ]; then
   json_src=""
   if [ -s "$STATE_DIR/user/generated/colors.json" ]; then
     json_src="$STATE_DIR/user/generated/colors.json"
@@ -24,7 +26,15 @@ if [ ! -s "$STATE_DIR/user/generated/material_colors.scss" ]; then
     json_src="$XDG_CACHE_HOME/toren/colors.json"
   fi
   if [ -n "$json_src" ] && command -v jq >/dev/null 2>&1; then
-    jq -r 'to_entries | .[] | "$\(.key): \(.value);"' "$json_src" > "$STATE_DIR/user/generated/material_colors.scss" 2>/dev/null || true
+    scss="$STATE_DIR/user/generated/material_colors.scss"
+    jq -r '. as $c
+      | ["surface_container_high","error","primary","tertiary","secondary","primary_fixed","secondary_fixed",
+         "on_surface_variant","outline","error","primary_fixed","tertiary_fixed","secondary_fixed",
+         "primary_fixed_dim","outline","on_surface"] as $term
+      | [to_entries[] | select(.value | type == "string")]
+        + [range(16) | {key: "term\(.)", value: ($c[$term[.]] // empty)}]
+      | .[] | "$\(.key): \(.value);"' "$json_src" > "$scss.new" 2>/dev/null \
+      && [ -s "$scss.new" ] && mv -f "$scss.new" "$scss" || rm -f "$scss.new"
   fi
 fi
 

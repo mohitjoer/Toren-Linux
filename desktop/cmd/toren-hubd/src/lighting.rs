@@ -20,7 +20,6 @@ use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::os::unix::io::AsRawFd;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
@@ -1124,16 +1123,14 @@ fn connect_server() -> Result<(OrgbConn, bool)> {
 
 fn start_server() -> Result<()> {
     if look_path("systemd-run").is_none() {
+        // still starting: another one would leave this one without a note
+        if crate::util::detached(LIGHTING_UNIT, &["openrgb", "--server"]).is_some() {
+            return Ok(());
+        }
         let mut cmd = Command::new("openrgb");
         cmd.args(["--server", "--server-host", "127.0.0.1"]);
         cmd.env("QT_QPA_PLATFORM", "offscreen");
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
-        cmd.spawn()?;
+        crate::util::start_detached(LIGHTING_UNIT, &mut cmd)?;
         return Ok(());
     }
     let out = Command::new("systemd-run")
@@ -1160,6 +1157,14 @@ fn start_server() -> Result<()> {
 }
 
 fn stop_server() {
+    if look_path("systemd-run").is_none() {
+        if let Some(pid) = crate::util::detached(LIGHTING_UNIT, &["openrgb", "--server"]) {
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
+        }
+        return;
+    }
     let _ = Command::new("systemctl")
         .args(["--user", "stop", &format!("{LIGHTING_UNIT}.service")])
         .status();

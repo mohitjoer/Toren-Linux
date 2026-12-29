@@ -20,7 +20,7 @@ input="${1:-}"
 [[ -n $input ]] || input="$(cat "$state/last-recording" 2>/dev/null || true)"
 [[ -n $input ]] || { echo "edit-recording: no recording path" >&2; exit 0; }
 
-command -v toren-motion >/dev/null 2>&1 || { notify "Toren" "toren-motion is not installed (not in the Ubuntu archive)"; exit 127; }
+command -v toren-motion >/dev/null 2>&1 || { notify "Toren" "toren-motion is not installed (it has no package yet)"; exit 127; }
 
 # wait for the recorder to finish writing: gpu-screen-recorder / wf-recorder both
 # finalise the mp4 on SIGINT, so hold until neither is running, then until the

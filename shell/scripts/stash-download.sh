@@ -13,8 +13,8 @@ if [ -z "$url" ]; then
 fi
 
 command -v yt-dlp >/dev/null 2>&1 || {
-  notify-send "Stash" "yt-dlp is not installed (sudo apt install yt-dlp)" -i dialog-error
-  echo "yt-dlp is not installed (sudo apt install yt-dlp)" >&2
+  notify-send "Stash" "yt-dlp is not installed (tpm install yt-dlp)" -i dialog-error
+  echo "yt-dlp is not installed (tpm install yt-dlp)" >&2
   exit 127
 }
 

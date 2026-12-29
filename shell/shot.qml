@@ -603,7 +603,7 @@ ShellRoot {
         Quickshell.execDetached(["sh", "-c",
             "if toren-shell clip-copy image/png \"$1\" >/dev/null 2>&1 || wl-copy --type image/png < \"$1\"; then "
             + "[ -z \"$2\" ] || notify-send -a toren \"$2\"; "
-            + "else notify-send -a toren \"Screenshot not copied\" \"Install wl-clipboard: sudo apt install wl-clipboard\"; fi",
+            + "else notify-send -a toren \"Screenshot not copied\" \"Install wl-clipboard: tpm install wl-clipboard\"; fi",
             "sh", file, okTitle]);
     }
     function copyImageAndQuit(file) {

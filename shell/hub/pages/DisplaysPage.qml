@@ -274,8 +274,30 @@ Item {
         }
     }
 
-    Process { id: applyProc }
-    Process { id: profileProc } // save | load | rm
+    // What toren-hubd said when it refused; shown in the bar below.
+    property string failure: ""
+    Process {
+        id: applyProc
+        stderr: StdioCollector { id: applyErr }
+        onExited: code => {
+            if (code === 0)
+                return;
+            pg.failure = applyErr.text.trim() || I18n.tr("COULD NOT APPLY THE LAYOUT");
+            // nothing to keep or take back, and the displays are as they were
+            revertTimer.stop();
+            pg.revertSecs = 0;
+            pg.revertBaseline = "";
+            pg.reload();
+        }
+    }
+    Process {
+        id: profileProc // save | load | rm
+        stderr: StdioCollector { id: profileErr }
+        onExited: code => {
+            if (code !== 0)
+                pg.failure = profileErr.text.trim() || I18n.tr("COULD NOT CHANGE THE PROFILE");
+        }
+    }
 
     function reload() { listProc.running = true; profilesProc.running = true; }
     function reloadProfiles() { profilesProc.running = true; }
@@ -629,6 +651,7 @@ Item {
         var prev = pg.committed;
         var next = JSON.stringify(pg.specsAll());
         applyProc.command = ["toren-hubd", "outputs", "apply", next];
+        pg.failure = "";
         applyProc.running = true;
         pg.committed = next;
         pg.tick++;
@@ -670,6 +693,7 @@ Item {
         if (pg.revertBaseline === "")
             return;
         applyProc.command = ["toren-hubd", "outputs", "apply", pg.revertBaseline];
+        pg.failure = "";
         applyProc.running = true;
         pg.committed = pg.revertBaseline;
         pg.revertBaseline = "";
@@ -681,6 +705,7 @@ Item {
         if (name.trim() === "")
             return;
         profileProc.command = ["toren-hubd", "outputs", "save", name.trim(), JSON.stringify(pg.specsAll())];
+        pg.failure = "";
         profileProc.running = true;
         pg.committed = JSON.stringify(pg.specsAll());
         pg.tick++;
@@ -689,11 +714,13 @@ Item {
     }
     function loadProfile(name) {
         profileProc.command = ["toren-hubd", "outputs", "load", name];
+        pg.failure = "";
         profileProc.running = true;
         listRefresh.start();
     }
     function deleteProfile(name) {
         profileProc.command = ["toren-hubd", "outputs", "rm", name];
+        pg.failure = "";
         profileProc.running = true;
         profileRefresh.start();
     }
@@ -1503,7 +1530,7 @@ Item {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: pg.dirty ? I18n.tr("UNAPPLIED LAYOUT CHANGES") : I18n.tr("LAYOUT MATCHES YOUR DISPLAYS")
+                text: pg.failure !== "" ? pg.failure : pg.dirty ? I18n.tr("UNAPPLIED LAYOUT CHANGES") : I18n.tr("LAYOUT MATCHES YOUR DISPLAYS")
                 color: pg.dirty ? Tokens.ink : Tokens.inkDim
                 font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
                 font.weight: Font.Medium; font.letterSpacing: Tokens.trackLabel

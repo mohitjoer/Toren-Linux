@@ -93,6 +93,41 @@ pub fn self_exe() -> String {
         .unwrap_or_else(|| "toren-hubd".into())
 }
 
+fn detached_note(name: &str) -> PathBuf {
+    std::env::var("XDG_RUNTIME_DIR")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join(format!("{name}.pid"))
+}
+
+/// Starts CMD in a session of its own and notes it as NAME, for `detached`.
+pub fn start_detached(name: &str, cmd: &mut Command) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let child = cmd.spawn()?;
+    fs::write(detached_note(name), child.id().to_string())
+}
+
+/// The program noted as NAME, while it runs. A number that belongs to another program
+/// by now does not count: its command must hold every one of WORDS.
+pub fn detached(name: &str, words: &[&str]) -> Option<i32> {
+    let pid: i32 = fs::read_to_string(detached_note(name)).ok()?.trim().parse().ok().filter(|p| *p > 1)?;
+    let line = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let line = String::from_utf8_lossy(&line).into_owned();
+    let argv: Vec<&str> = line.split('\0').collect();
+    words
+        .iter()
+        .all(|w| argv.iter().any(|a| a == w || a.rsplit('/').next() == Some(*w)))
+        .then_some(pid)
+}
+
 pub fn escalate_self(args: &[&str]) -> Result<()> {
     let uid = unsafe { libc::getuid() }.to_string();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -267,4 +302,35 @@ pub fn run_cmd(name: &str, args: &[&str]) -> std::io::Result<std::process::Outpu
 
 pub fn run_cmd_ok(name: &str, args: &[&str]) {
     let _ = Command::new(name).args(args).status();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without systemd-run the note is all that tells which program to stop.
+    #[test]
+    fn a_detached_program_is_found_again_until_it_ends() {
+        // another test may be changing PATH and the folders
+        let _env = crate::testutil::TestEnv::new();
+        let name = format!("toren-detached-test-{}", std::process::id());
+        start_detached(&name, Command::new("sleep").arg("30")).unwrap();
+        let mut pid = None;
+        for _ in 0..100 {
+            pid = detached(&name, &["sleep", "30"]);
+            if pid.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let pid = pid.expect("the program runs");
+        // its number, but another program's words
+        assert_eq!(detached(&name, &["openrgb", "--server"]), None);
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        }
+        assert_eq!(detached(&name, &["sleep", "30"]), None);
+        let _ = fs::remove_file(detached_note(&name));
+    }
 }

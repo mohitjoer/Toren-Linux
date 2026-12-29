@@ -4762,7 +4762,7 @@
   "Run Matugen alongside wallpaper internal configuration.": "Run Matugen alongside wallpaper internal configuration.",
   "Every transition the shell can play, in one list: the 39 skwd shaders (Fade, Wipe, Warp, Break up) and the 22 reveal presets (Reveal). Random rotates the whole pool with no repeats; picking one pins it.": "Every transition the shell can play, in one list: the 39 skwd shaders (Fade, Wipe, Warp, Break up) and the 22 reveal presets (Reveal). Random rotates the whole pool with no repeats; picking one pins it.",
   "Screenshots need grim": "Screenshots need grim",
-  "Install it with: sudo apt install grim": "Install it with: sudo apt install grim",
+  "Install it with: tpm install grim": "Install it with: tpm install grim",
   "Welcome & Region": "Welcome & Region",
   "Choose your language, keyboard layout, and timezone.": "Choose your language, keyboard layout, and timezone.",
   "Disk & Storage": "Disk & Storage",

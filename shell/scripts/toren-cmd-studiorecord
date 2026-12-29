@@ -123,7 +123,7 @@ finish() {
     if command -v toren-motion >/dev/null 2>&1; then
       setsid toren-motion "$video" >/dev/null 2>&1 &
     elif command -v notify-send >/dev/null 2>&1; then
-      notify-send -a toren-cli "Toren" "Recording saved; toren-motion is not installed (not in the Ubuntu archive)" || true
+      notify-send -a toren-cli "Toren" "Recording saved; toren-motion is not installed (it has no package yet)" || true
     fi
   fi
   rm -f "$raw" 2>/dev/null || true

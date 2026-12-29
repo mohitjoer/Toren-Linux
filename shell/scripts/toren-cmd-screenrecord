@@ -20,7 +20,7 @@ which card scans out); it only falls back to wf-recorder if gpu-screen-recorder
 is missing.
 
 gpu-screen-recorder is not in the Ubuntu archive, so on a stock install
-wf-recorder (sudo apt install wf-recorder) is the backend; gsr is used when it
+wf-recorder (tpm install wf-recorder) is the backend; gsr is used when it
 is installed.
 
 Override the backend with TOREN_SCREENRECORD_BACKEND=auto|gsr|portal|wf.
@@ -71,14 +71,14 @@ cfg_bool() { # -> yes|no
   if [[ $v == true || $v == yes || $v == 1 ]]; then printf 'yes'; else printf 'no'; fi
 }
 
-# The optional third argument is the apt package that provides the tool; it is
+# The optional third argument is the package that provides the tool; it is
 # left off for gpu-screen-recorder, which the Ubuntu archive does not carry.
 require_command() {
   local command_name="$1"
   local label="$2"
 
   if ! command -v "$command_name" >/dev/null 2>&1; then
-    notify -u critical "Screen recording failed" "$label is not installed${3:+ (sudo apt install $3)}"
+    notify -u critical "Screen recording failed" "$label is not installed${3:+ (tpm install $3)}"
     echo "toren-cmd-screenrecord: missing command: $command_name" >&2
     exit 127
   fi

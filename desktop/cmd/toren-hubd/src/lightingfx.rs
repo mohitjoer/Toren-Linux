@@ -6,7 +6,6 @@ use crate::lighting::{
 };
 use crate::openrgb::{orgb_dial, OrgbDevice, OrgbMode, MODE_HAS_BRIGHTNESS, MODE_HAS_PER_LED_COLOR};
 use crate::util::look_path;
-use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -349,13 +348,7 @@ pub fn ensure_animator(st: &crate::lighting::LightingState) {
     if look_path("systemd-run").is_none() {
         let mut cmd = Command::new(&self_exe);
         cmd.args(["lighting", "animate"]);
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
-        let _ = cmd.spawn();
+        let _ = crate::util::start_detached(FX_UNIT, &mut cmd);
         return;
     }
     let _ = Command::new("systemd-run")
@@ -372,6 +365,9 @@ pub fn ensure_animator(st: &crate::lighting::LightingState) {
 }
 
 fn animator_running() -> bool {
+    if look_path("systemd-run").is_none() {
+        return crate::util::detached(FX_UNIT, &["lighting", "animate"]).is_some();
+    }
     match Command::new("systemctl")
         .args(["--user", "is-active", &format!("{FX_UNIT}.service")])
         .output()

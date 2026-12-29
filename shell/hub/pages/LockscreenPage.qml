@@ -72,7 +72,7 @@ Item {
     // Saves the timeout, then has toren-idle restart hypridle with it. Nothing
     // ran `toren-idle apply` before, so a change waited for the next login.
     function setIdleKey(key, seconds) {
-        setProc.command = ["sh", "-c", "gsettings set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || toren config set org.toren.desktop." + key + " " + seconds + " 2>/dev/null || true; "
+        setProc.command = ["sh", "-c", "gsettings set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || toren config set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || true; "
             + "[ -x /usr/share/toren/session/toren-idle ] && /usr/share/toren/session/toren-idle apply 2>/dev/null || true"];
         setProc.running = true;
     }
