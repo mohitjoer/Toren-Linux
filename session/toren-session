@@ -295,6 +295,11 @@ if [ -z "${AQ_DRM_DEVICES:-}" ]; then
         export AQ_DRM_DEVICES="$_igpus"
     fi
 fi
+# With the cards chosen: whether a second NVIDIA card can stay asleep.
+if [ -r /usr/share/toren/session/toren-graphics-env ]; then
+    # shellcheck source=/dev/null
+    . /usr/share/toren/session/toren-graphics-env
+fi
 
 # Machine-level additions, then the user's overlay. Written as `if`, not as
 # `[ -r f ] && . f` — under `set -e` a false test in an AND-list aborts the

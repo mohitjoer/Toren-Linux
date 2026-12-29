@@ -129,6 +129,8 @@ jobs:
         run: sh session/session_test.sh
       - name: session/greeter_test.sh
         run: sh session/greeter_test.sh
+      - name: session/graphics_env_test.sh
+        run: sh session/graphics_env_test.sh
       - name: session/scripts/crash_capture_test.sh
         run: sh session/scripts/crash_capture_test.sh
       - name: session/live_preload_test.sh

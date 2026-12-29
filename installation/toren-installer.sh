@@ -2360,8 +2360,8 @@ hostonly="yes"
 hostonly_cmdline="no"
 add_drivers+=" $DISK_MODULES "
 HOSTONLY
-# A second, NVIDIA card is left out of the initramfs: nouveau's firmware makes the
-# image four times as large, and the boot waits for the card to start. toren-boot-guard
+# A second, NVIDIA card is left out of the initramfs: its firmware, nouveau's or the
+# official driver's, makes the image three to four times as large, and the boot waits for the card to start. toren-boot-guard
 # loads it beside the login screen. A card that drives the screen itself stays in.
 nvidia_is_second() {
 	screen=0
@@ -2377,7 +2377,7 @@ nvidia_is_second() {
 	[ "$screen" -eq 1 ] && [ "$second" -eq 1 ]
 }
 if nvidia_is_second; then
-	printf 'omit_drivers+=" nouveau "\n' >"$TARGET_DIR/etc/dracut.conf.d/30-toren-second-gpu.conf"
+	printf 'omit_drivers+=" nouveau nvidia nvidia_drm nvidia_modeset nvidia_uvm "\n' >"$TARGET_DIR/etc/dracut.conf.d/30-toren-second-gpu.conf"
 	mkdir -p "$TARGET_DIR/etc/modprobe.d"
 	printf '# toren-boot-guard loads it, so that the boot does not wait for the card\nblacklist nouveau\n' >"$TARGET_DIR/etc/modprobe.d/toren-second-gpu.conf"
 fi

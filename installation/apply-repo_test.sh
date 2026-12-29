@@ -107,6 +107,13 @@ gpu a 0x8086 1
 if second_gpu; then echo "apply-repo_test: nouveau was left out without an NVIDIA card" >&2; exit 1; fi
 gpu b 0x10de 0
 second_gpu || { echo "apply-repo_test: the second card's driver is still in the initramfs" >&2; exit 1; }
+# NVIDIA's own driver too, and only where nouveau was
+MIG2="$REPO_ROOT/migrations/system/1798537250.sh"
+ROOT="$T/mig" sh "$MIG2" >/dev/null
+grep -q ' nouveau nvidia nvidia_drm ' "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" || { echo "apply-repo_test: the official NVIDIA driver is still in the initramfs" >&2; exit 1; }
+rm "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf"
+ROOT="$T/mig" sh "$MIG2" >/dev/null
+[ ! -e "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" ] || { echo "apply-repo_test: a driver was left out without a second card" >&2; exit 1; }
 gpu a 0x8086 0; gpu b 0x10de 1
 if second_gpu; then echo "apply-repo_test: the driver of the card that drives the screen was left out" >&2; exit 1; fi
 

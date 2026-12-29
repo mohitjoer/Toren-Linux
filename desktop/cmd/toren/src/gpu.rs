@@ -187,7 +187,8 @@ fn run_gpu_offload(args: &[String]) -> i32 {
         eprintln!("toren gpu run: executable {:?} not found", args[0]);
         return EXIT_FAIL;
     };
-    let mut env: Vec<(String, String)> = env::vars().collect();
+    // toren-graphics-env keeps programs off the NVIDIA card; this one is meant to use it
+    let mut env: Vec<(String, String)> = env::vars().filter(|(k, _)| k != "__EGL_VENDOR_LIBRARY_FILENAMES").collect();
     for v in [
         ("__NV_PRIME_RENDER_OFFLOAD", "1"),
         ("__GLX_VENDOR_LIBRARY_NAME", "nvidia"),
