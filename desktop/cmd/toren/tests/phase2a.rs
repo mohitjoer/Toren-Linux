@@ -24,7 +24,7 @@ use toren::bundle::{
 };
 use toren::channel::toren_channel;
 use toren::channel_follow::{
-    ci_verdict, fetch_channel, gated_target, github_repo_of, publishing_check, set_ci_api_base,
+    ci_verdict, fetch_channel, gated_target, github_repo_of, says_nothing_of_the_commit, set_ci_api_base,
     sync_to_target, CiState,
 };
 use toren::doctor::{
@@ -902,6 +902,15 @@ fn start_ci_server(commits: Vec<String>, states: HashMap<usize, String>) -> Stri
                             status = "200 OK";
                             body = r#"{"total_count":1,"check_runs":[{"status":"completed","conclusion":"failure"}]}"#.into();
                         }
+                        // like a release: a first run was stopped, and store-sync fails daily
+                        "passed again" => {
+                            status = "200 OK";
+                            body = r#"{"check_runs":[{"id":9,"name":"parity","status":"completed","conclusion":"failure"},{"id":7,"name":"ISO","status":"completed","conclusion":"success"},{"id":3,"name":"ISO","status":"completed","conclusion":"cancelled"}]}"#.into();
+                        }
+                        "failed later" => {
+                            status = "200 OK";
+                            body = r#"{"check_runs":[{"id":3,"name":"ISO","status":"completed","conclusion":"success"},{"id":7,"name":"ISO","status":"completed","conclusion":"failure"}]}"#.into();
+                        }
                         "down" => {
                             status = "403 Forbidden";
                             body = "rate limited".into();
@@ -958,6 +967,8 @@ fn gated_target_cases() {
     let _g = lock();
     let cases: &[(&str, &[(usize, &str)], i32, &str, bool)] = &[
         ("tip passed", &[(2, "passed"), (1, "passed")], 2, "", false),
+        ("tip passed when it ran again", &[(2, "passed again"), (1, "passed")], 2, "", false),
+        ("tip failed when it ran again", &[(2, "failed later"), (1, "passed")], 1, "failed CI", false),
         ("tip running", &[(2, "running"), (1, "passed")], 1, "still running", false),
         (
             "tip failed",
@@ -1042,15 +1053,16 @@ fn fetch_channel_offline() {
 }
 
 #[test]
-fn publishing_stage_does_not_gate_updates() {
+fn checks_that_do_not_gate_updates() {
     for name in [
         "Packages — build, sign and publish",
         "Packages — build, sign and publish / XBPS — build and install the package",
+        "parity",
     ] {
-        assert!(publishing_check(name), "{name:?} should not gate updates");
+        assert!(says_nothing_of_the_commit(name), "{name:?} should not gate updates");
     }
     for name in ["Go — desktop module", "ISO — build Toren OS", "Contract — full suite"] {
-        assert!(!publishing_check(name), "{name:?} must gate updates");
+        assert!(!says_nothing_of_the_commit(name), "{name:?} must gate updates");
     }
 }
 
