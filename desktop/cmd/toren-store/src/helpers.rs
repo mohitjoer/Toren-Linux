@@ -84,6 +84,8 @@ pub struct CommandFailure {
     pub message: String,
     pub exit_code: Option<i32>,
     pub output: Vec<u8>,
+    /// What it said about the failure alone, without its normal output.
+    pub errors: Vec<u8>,
 }
 
 impl CommandFailure {
@@ -101,6 +103,7 @@ impl CommandFailure {
             message,
             exit_code: None,
             output: Vec::new(),
+            errors: Vec::new(),
         }
     }
 }
@@ -174,6 +177,7 @@ pub fn run_command(
             message: "context canceled".to_string(),
             exit_code: None,
             output: Vec::new(),
+            errors: Vec::new(),
         });
     }
 
@@ -232,6 +236,7 @@ pub fn run_command(
                         message: "signal: killed".to_string(),
                         exit_code: None,
                         output,
+                        errors: Vec::new(),
                     });
                 }
                 std::thread::sleep(Duration::from_millis(5));
@@ -243,6 +248,7 @@ pub fn run_command(
                     message: err.to_string(),
                     exit_code: None,
                     output: Vec::new(),
+                    errors: Vec::new(),
                 });
             }
         }
@@ -266,6 +272,7 @@ pub fn run_command(
             message,
             exit_code,
             output,
+            errors: stderr,
         })
     }
 }

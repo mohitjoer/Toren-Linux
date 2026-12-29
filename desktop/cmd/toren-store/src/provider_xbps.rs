@@ -241,7 +241,7 @@ impl Provider for XbpsProvider {
         if !xbps_pkg_name().is_match(id) {
             return Err(format!("invalid package name {:?}", id));
         }
-        run_xbps_transaction(ctx, "INSTALLING", &["xbps-install", "-y", id], "install")
+        run_xbps_transaction(ctx, "INSTALLING", "install", id)
     }
 
     fn remove(&self, ctx: &Context, id: &str) -> Result<(), String> {
@@ -251,7 +251,7 @@ impl Provider for XbpsProvider {
         if !xbps_pkg_name().is_match(id) {
             return Err(format!("invalid package name {:?}", id));
         }
-        run_xbps_transaction(ctx, "REMOVING", &["xbps-remove", "-y", id], "remove")
+        run_xbps_transaction(ctx, "REMOVING", "remove", id)
     }
 }
 
@@ -283,19 +283,40 @@ pub fn rank_xbps_search(items: Vec<Item>, joined: &str) -> Vec<Item> {
     items
 }
 
+/// Toren's package manager. By its full path: this runs as root, and other programs
+/// are called tpm too.
+const TPM: &str = "/usr/bin/tpm";
+
+/// Toren had an older program of that name, which does not know these options, nor
+/// its own version.
+pub fn is_tpm(ctx: &Context, program: &str) -> bool {
+    run_command(ctx, program, &["version"], true).is_ok_and(|out| out.stdout.starts_with(b"tpm "))
+}
+
+/// What pkexec runs. tpm repairs a damaged package list, keeps what the system cannot
+/// do without and says in plain words what went wrong; a Void without it has XBPS.
+pub fn package_command<'a>(verb: &'a str, id: &'a str, tpm: bool) -> Vec<&'a str> {
+    match (tpm, verb) {
+        (true, _) => vec![TPM, verb, "-y", "--from", "void", id],
+        (false, "remove") => vec!["xbps-remove", "-y", id],
+        (false, _) => vec!["xbps-install", "-y", id],
+    }
+}
+
 /// runXbpsTransaction honours the store's progress contract -- one
 /// {"stage","percent"} JSON line on stdout per step -- and the polkit outcome
-/// the window reports. pkexec runs xbps directly and the store brackets the
+/// the window reports. pkexec runs the package manager directly and the store brackets the
 /// transaction with AUTHORIZING/INSTALLING lines. A declined prompt ends
 /// pkexec with 126 or 127.
 pub fn run_xbps_transaction(
     ctx: &Context,
     working: &str,
-    xbps_args: &[&str],
     verb: &str,
+    id: &str,
 ) -> Result<(), String> {
     emit_stage("AUTHORIZING", -1);
-    let failure = match run_command(ctx, "pkexec", xbps_args, true) {
+    let command = package_command(verb, id, is_tpm(ctx, TPM));
+    let failure = match run_command(ctx, "pkexec", &command, true) {
         Ok(_) => {
             emit_stage(working, 100);
             return Ok(());
@@ -308,7 +329,11 @@ pub fn run_xbps_transaction(
                 .to_string(),
         );
     }
-    let msg = trimmed_output(&failure.output);
+    // tpm shows its plan first; the window needs the reason only
+    let mut msg = trimmed_output(&failure.errors);
+    if msg.is_empty() {
+        msg = trimmed_output(&failure.output);
+    }
     if !msg.is_empty() {
         Err(format!("{} failed: {}", verb, msg))
     } else {
