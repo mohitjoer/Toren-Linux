@@ -300,6 +300,82 @@ fn fmt_hour(iso: &str, clock24: bool) -> String {
     }
 }
 
+const MAX_UTC_OFFSET_SECS: i64 = 18 * 3600;
+
+// Days since 1970-01-01 using pure civil calendar math (no mktime/DST).
+fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
+    let y = i64::from(year) - if month <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let d = i64::from(day);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(days: i64) -> (i32, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+    (year as i32, m as u32, d as u32)
+}
+
+fn civil_to_unix(t: LocalTime) -> i64 {
+    days_from_civil(t.year, t.month, t.day) * 86_400
+        + i64::from(t.hour) * 3_600
+        + i64::from(t.min) * 60
+        + i64::from(t.sec)
+}
+
+fn unix_to_civil(secs: i64) -> LocalTime {
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    LocalTime {
+        year,
+        month,
+        day,
+        hour: (sod / 3_600) as u32,
+        min: ((sod % 3_600) / 60) as u32,
+        sec: (sod % 60) as u32,
+    }
+}
+
+fn local_offset_secs(utc_unix: i64) -> i64 {
+    let local = crate::timeutil::unix_to_local(utc_unix);
+    if local.year == 0 {
+        return 0;
+    }
+    civil_to_unix(local) - utc_unix
+}
+
+fn place_now_at(utc_unix: i64, offset_secs: Option<i64>) -> LocalTime {
+    let off = offset_secs.unwrap_or_else(|| local_offset_secs(utc_unix));
+    unix_to_civil(utc_unix + off)
+}
+
+fn place_iso_to_unix(iso: &str, offset_secs: i64) -> Option<i64> {
+    let t = parse_iso_time(iso)?;
+    if t.year == 0 {
+        return None;
+    }
+    Some(civil_to_unix(t) - offset_secs)
+}
+
+fn parse_utc_offset(v: &Value) -> Option<i64> {
+    v.get("utc_offset_seconds")
+        .and_then(|x| x.as_i64())
+        .filter(|&off| off.abs() <= MAX_UTC_OFFSET_SECS)
+}
+
 fn fmt_weekday(iso: &str) -> String {
     let Some(t) = parse_iso_time(&format!("{iso}T12:00")) else {
         return String::new();
@@ -307,24 +383,18 @@ fn fmt_weekday(iso: &str) -> String {
     if t.year == 0 {
         return String::new();
     }
-    unsafe {
-        let unix = t.unix_secs() as libc::time_t;
-        let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&unix, &mut tm).is_null() {
-            return String::new();
-        }
-        match tm.tm_wday {
-            0 => "Sun",
-            1 => "Mon",
-            2 => "Tue",
-            3 => "Wed",
-            4 => "Thu",
-            5 => "Fri",
-            6 => "Sat",
-            _ => "",
-        }
-        .into()
+    // 1970-01-01 was a Thursday (index 4 with Sun = 0).
+    match (days_from_civil(t.year, t.month, t.day) + 4).rem_euclid(7) {
+        0 => "Sun",
+        1 => "Mon",
+        2 => "Tue",
+        3 => "Wed",
+        4 => "Thu",
+        5 => "Fri",
+        6 => "Sat",
+        _ => "",
     }
+    .into()
 }
 
 fn percent_encode(s: &str) -> String {
@@ -388,6 +458,7 @@ struct WxDailyData {
 
 #[derive(Clone, Debug, Default)]
 struct WxForecastResponse {
+    utc_offset_seconds: Option<i64>,
     hourly: WxHourlyData,
     daily: WxDailyData,
 }
@@ -403,6 +474,7 @@ struct WxAirData {
 
 #[derive(Clone, Debug, Default)]
 struct WxAirResponse {
+    utc_offset_seconds: Option<i64>,
     hourly: WxAirData,
 }
 
@@ -428,6 +500,7 @@ fn parse_forecast(v: &Value) -> WxForecastResponse {
     let h = v.get("hourly").cloned().unwrap_or(Value::Null);
     let d = v.get("daily").cloned().unwrap_or(Value::Null);
     WxForecastResponse {
+        utc_offset_seconds: parse_utc_offset(v),
         hourly: WxHourlyData {
             time: strs(&h, "time"),
             temperature_2m: f64s(&h, "temperature_2m"),
@@ -457,6 +530,7 @@ fn parse_forecast(v: &Value) -> WxForecastResponse {
 fn parse_air(v: &Value) -> WxAirResponse {
     let h = v.get("hourly").cloned().unwrap_or(Value::Null);
     WxAirResponse {
+        utc_offset_seconds: parse_utc_offset(v),
         hourly: WxAirData {
             time: strs(&h, "time"),
             pm10: f64s(&h, "pm10"),
@@ -804,10 +878,16 @@ impl WxState {
             match self.fetch_forecast(loc.lat, loc.lon) {
                 Ok(data) => {
                     let air = self.fetch_air(loc.lat, loc.lon).ok();
-                    self.publish_frame(build_frame(&data, air.as_ref(), &loc, &unit, cfg.clock24));
-                    if !data.daily.sunrise.is_empty() && !data.daily.sunset.is_empty() {
-                        self.sun.observe(&data.daily.sunrise[0], &data.daily.sunset[0]);
-                    }
+                    let utc_now = now_unix_utc();
+                    self.publish_frame(build_frame_at(
+                        &data,
+                        air.as_ref(),
+                        &loc,
+                        &unit,
+                        cfg.clock24,
+                        utc_now,
+                    ));
+                    observe_forecast_sun(self.sun, &data, utc_now);
                     return true;
                 }
                 Err((kind, _)) => {
@@ -974,16 +1054,57 @@ fn wx_retryable(kind: &str) -> bool {
     kind == WX_ERR_NETWORK || kind == WX_ERR_RATE_LIMITED
 }
 
-fn current_hour_index(times: &[String]) -> usize {
-    let now = LocalTime::now();
+fn current_hour_index_at(times: &[String], now: LocalTime) -> usize {
+    let now_secs = civil_to_unix(now);
     for (i, t) in times.iter().enumerate() {
         if let Some(parsed) = parse_iso_time(t) {
-            if parsed.unix_secs() > now.unix_secs() {
+            if civil_to_unix(parsed) > now_secs {
                 return if i == 0 { 0 } else { i - 1 };
             }
         }
     }
     0
+}
+
+#[cfg(test)]
+fn current_hour_index(times: &[String]) -> usize {
+    current_hour_index_at(times, place_now_at(now_unix_utc(), None))
+}
+
+fn today_day_index(days: &[String], place_now: LocalTime) -> usize {
+    let today = format!(
+        "{:04}-{:02}-{:02}",
+        place_now.year, place_now.month, place_now.day
+    );
+    days.iter()
+        .position(|d| d.get(..10) == Some(today.as_str()))
+        .unwrap_or(0)
+}
+
+fn forecast_sun_window(data: &WxForecastResponse, utc_now: i64) -> Option<(i64, i64)> {
+    let offset = data.utc_offset_seconds?;
+    let place_now = place_now_at(utc_now, Some(offset));
+    let day_idx = today_day_index(&data.daily.time, place_now);
+    let sr = place_iso_to_unix(data.daily.sunrise.get(day_idx)?, offset)?;
+    let ss = place_iso_to_unix(data.daily.sunset.get(day_idx)?, offset)?;
+    Some((sr, ss))
+}
+
+fn observe_forecast_sun(sun: &SunState, data: &WxForecastResponse, utc_now: i64) {
+    if let Some((sr, ss)) = forecast_sun_window(data, utc_now) {
+        sun.observe_unix(sr, ss);
+        return;
+    }
+    // Do not reinterpret a remote sunrise/sunset as local wall clock when offset is known.
+    if data.utc_offset_seconds.is_some() {
+        return;
+    }
+    let place_now = place_now_at(utc_now, None);
+    let day_idx = today_day_index(&data.daily.time, place_now);
+    if let (Some(sr), Some(ss)) = (data.daily.sunrise.get(day_idx), data.daily.sunset.get(day_idx))
+    {
+        sun.observe(sr, ss);
+    }
 }
 
 fn at(arr: &[f64], i: usize) -> f64 {
@@ -1061,14 +1182,14 @@ fn clamp_frac(v: f64) -> f64 {
     v.clamp(0.0, 1.0)
 }
 
-fn daily_range(d: &WxDailyData, n: usize, unit: &str) -> (i32, i32, bool) {
-    let rows = WX_DAILY_ROWS.min(n);
-    if rows == 0 {
+fn daily_range(d: &WxDailyData, start: usize, end: usize, unit: &str) -> (i32, i32, bool) {
+    let rows = end.min(start + WX_DAILY_ROWS);
+    if rows <= start {
         return (0, 0, false);
     }
-    let mut lo = temp_int(at(&d.temperature_2m_min, 0), unit);
-    let mut hi = temp_int(at(&d.temperature_2m_max, 0), unit);
-    for i in 1..rows {
+    let mut lo = temp_int(at(&d.temperature_2m_min, start), unit);
+    let mut hi = temp_int(at(&d.temperature_2m_max, start), unit);
+    for i in (start + 1)..rows {
         let v = temp_int(at(&d.temperature_2m_min, i), unit);
         if v < lo {
             lo = v;
@@ -1097,7 +1218,7 @@ fn hour_field(iso: &str) -> String {
     }
 }
 
-fn build_air(air: Option<&WxAirResponse>) -> WxAir {
+fn build_air(air: Option<&WxAirResponse>, utc_now: i64, fallback_offset: Option<i64>) -> WxAir {
     let Some(air) = air else {
         return WxAir {
             available: false,
@@ -1120,7 +1241,8 @@ fn build_air(air: Option<&WxAirResponse>) -> WxAir {
             ozone: String::new(),
         };
     }
-    let idx = current_hour_index(&air.hourly.time);
+    let place_now = place_now_at(utc_now, air.utc_offset_seconds.or(fallback_offset));
+    let idx = current_hour_index_at(&air.hourly.time, place_now);
     let eaqi = at(&air.hourly.european_aqi, idx);
     let (verdict, frac) = aqi_verdict(eaqi);
     WxAir {
@@ -1134,6 +1256,7 @@ fn build_air(air: Option<&WxAirResponse>) -> WxAir {
     }
 }
 
+#[cfg(test)]
 fn build_frame(
     data: &WxForecastResponse,
     air: Option<&WxAirResponse>,
@@ -1141,9 +1264,21 @@ fn build_frame(
     unit: &str,
     clock24: bool,
 ) -> WxFrame {
+    build_frame_at(data, air, loc, unit, clock24, now_unix_utc())
+}
+
+fn build_frame_at(
+    data: &WxForecastResponse,
+    air: Option<&WxAirResponse>,
+    loc: &WxLocation,
+    unit: &str,
+    clock24: bool,
+    utc_now: i64,
+) -> WxFrame {
     let h = &data.hourly;
-    let idx = current_hour_index(&h.time);
-    let now = LocalTime::now();
+    let place_now = place_now_at(utc_now, data.utc_offset_seconds);
+    let idx = current_hour_index_at(&h.time, place_now);
+    let local_now = crate::timeutil::unix_to_local(utc_now);
     let mut frame = WxFrame {
         status: "loaded".into(),
         location: loc.location_line(),
@@ -1151,22 +1286,23 @@ fn build_frame(
         has_data: true,
         hourly: Vec::new(),
         daily: Vec::new(),
-        updated_at: fmt_clock_time(now, clock24),
-        moon: Some(build_moon_unix(now_unix_utc())),
-        air: Some(build_air(air)),
+        updated_at: fmt_clock_time(local_now, clock24),
+        moon: Some(build_moon_unix(utc_now)),
+        air: Some(build_air(air, utc_now, data.utc_offset_seconds)),
         ..WxFrame::default()
     };
 
-    let sunrise = data
-        .daily
+    let d = &data.daily;
+    let day_idx = today_day_index(&d.time, place_now);
+
+    let sunrise = d
         .sunrise
-        .first()
+        .get(day_idx)
         .map(|s| fmt_clock(s, clock24))
         .unwrap_or_default();
-    let sunset = data
-        .daily
+    let sunset = d
         .sunset
-        .first()
+        .get(day_idx)
         .map(|s| fmt_clock(s, clock24))
         .unwrap_or_default();
 
@@ -1174,13 +1310,13 @@ fn build_frame(
     let mut today_lo = 0;
     let mut today_high = String::new();
     let mut today_low = String::new();
-    if !data.daily.temperature_2m_max.is_empty() {
-        today_hi = temp_int(data.daily.temperature_2m_max[0], unit);
-        today_high = fmt_temp(data.daily.temperature_2m_max[0], unit);
+    if let Some(&v) = d.temperature_2m_max.get(day_idx) {
+        today_hi = temp_int(v, unit);
+        today_high = fmt_temp(v, unit);
     }
-    if !data.daily.temperature_2m_min.is_empty() {
-        today_lo = temp_int(data.daily.temperature_2m_min[0], unit);
-        today_low = fmt_temp(data.daily.temperature_2m_min[0], unit);
+    if let Some(&v) = d.temperature_2m_min.get(day_idx) {
+        today_lo = temp_int(v, unit);
+        today_low = fmt_temp(v, unit);
     }
 
     if idx < h.time.len() && !h.time.is_empty() {
@@ -1239,10 +1375,9 @@ fn build_frame(
         });
     }
 
-    let d = &data.daily;
-    let dend = 7.min(d.time.len());
-    let (range_lo, range_hi, have_range) = daily_range(d, dend, unit);
-    for i in 0..dend {
+    let dend = (day_idx + 7).min(d.time.len());
+    let (range_lo, range_hi, have_range) = daily_range(d, day_idx, dend, unit);
+    for i in day_idx..dend {
         let code = at(&d.weather_code, i) as i32;
         let cond = wmo_condition(code);
         let hi = at(&d.temperature_2m_max, i);
@@ -1585,6 +1720,7 @@ mod tests {
             dmin.push(12.0);
         }
         let data = WxForecastResponse {
+            utc_offset_seconds: None,
             hourly: WxHourlyData {
                 time: htime.clone(),
                 temperature_2m: temp,
@@ -1617,6 +1753,7 @@ mod tests {
             ..WxLocation::default()
         };
         let air = WxAirResponse {
+            utc_offset_seconds: None,
             hourly: WxAirData {
                 time: htime,
                 european_aqi: eaqi,
@@ -1891,5 +2028,256 @@ mod tests {
         assert_eq!(frame["hasData"], false);
         assert!(net.seen.lock().unwrap().is_empty());
         s.topic.unsubscribe(&sub);
+    }
+
+    fn tz_fixture(offset: Option<i64>) -> (WxForecastResponse, WxAirResponse) {
+        let days = [
+            "2026-12-29",
+            "2026-12-30",
+            "2026-12-31",
+            "2027-01-01",
+            "2027-01-02",
+            "2027-01-03",
+            "2027-01-04",
+            "2027-01-05",
+        ];
+        let mut htime = Vec::new();
+        let mut temp = Vec::new();
+        let mut is_day = Vec::new();
+        let mut wcode = Vec::new();
+        let mut eaqi = Vec::new();
+        for (d_idx, day) in days.iter().take(3).enumerate() {
+            for h in 0..24usize {
+                htime.push(format!("{day}T{h:02}:00"));
+                temp.push(h as f64);
+                is_day.push(if (6..18).contains(&h) { 1.0 } else { 0.0 });
+                wcode.push(0.0);
+                eaqi.push((d_idx * 24 + h) as f64);
+            }
+        }
+        let mut dtime = Vec::new();
+        let mut dmax = Vec::new();
+        let mut dmin = Vec::new();
+        let mut sunrise = Vec::new();
+        let mut sunset = Vec::new();
+        let mut dcode = Vec::new();
+        for (i, day) in days.iter().enumerate() {
+            dtime.push((*day).to_string());
+            dmax.push(20.0 + i as f64);
+            dmin.push(10.0 + i as f64);
+            sunrise.push(format!("{day}T06:{:02}", 10 + i));
+            sunset.push(format!("{day}T17:{:02}", 20 + i));
+            dcode.push(0.0);
+        }
+        let forecast = WxForecastResponse {
+            utc_offset_seconds: offset,
+            hourly: WxHourlyData {
+                time: htime.clone(),
+                temperature_2m: temp,
+                weather_code: wcode,
+                is_day,
+                ..WxHourlyData::default()
+            },
+            daily: WxDailyData {
+                time: dtime,
+                weather_code: dcode,
+                temperature_2m_max: dmax,
+                temperature_2m_min: dmin,
+                sunrise,
+                sunset,
+            },
+        };
+        let air = WxAirResponse {
+            utc_offset_seconds: offset,
+            hourly: WxAirData {
+                time: htime,
+                european_aqi: eaqi,
+                ..WxAirData::default()
+            },
+        };
+        (forecast, air)
+    }
+
+    fn utc(year: i32, month: u32, day: u32, hour: u32, min: u32) -> i64 {
+        civil_to_unix(LocalTime {
+            year,
+            month,
+            day,
+            hour,
+            min,
+            sec: 0,
+        })
+    }
+
+    #[test]
+    fn civil_and_utc_offset_parsing() {
+        for (y, m, d, h, mi, s) in [
+            (1969, 12, 31, 23, 59, 59),
+            (1970, 1, 1, 0, 0, 0),
+            (2000, 2, 29, 12, 34, 56),
+            (2000, 3, 1, 0, 0, 0),
+            (2026, 12, 29, 18, 30, 0),
+            (2027, 1, 1, 0, 0, 0),
+        ] {
+            let t = LocalTime {
+                year: y,
+                month: m,
+                day: d,
+                hour: h,
+                min: mi,
+                sec: s,
+            };
+            assert_eq!(unix_to_civil(civil_to_unix(t)), t);
+        }
+        assert_eq!(fmt_weekday("1970-01-01"), "Thu");
+        assert_eq!(fmt_weekday("2026-12-29"), "Tue");
+        assert_eq!(fmt_weekday("2026-12-30"), "Wed");
+        assert_eq!(parse_forecast(&json!({})).utc_offset_seconds, None);
+        assert_eq!(
+            parse_forecast(&json!({"utc_offset_seconds": 32400})).utc_offset_seconds,
+            Some(32400)
+        );
+        assert_eq!(
+            parse_forecast(&json!({"utc_offset_seconds": -28800})).utc_offset_seconds,
+            Some(-28800)
+        );
+        assert_eq!(
+            parse_forecast(&json!({"utc_offset_seconds": 0})).utc_offset_seconds,
+            Some(0)
+        );
+        assert_eq!(
+            parse_forecast(&json!({"utc_offset_seconds": 999999})).utc_offset_seconds,
+            None
+        );
+        assert_eq!(
+            parse_air(&json!({"utc_offset_seconds": -28800})).utc_offset_seconds,
+            Some(-28800)
+        );
+        assert_eq!(parse_air(&json!({})).utc_offset_seconds, None);
+    }
+
+    #[test]
+    fn remote_timezones_across_midnight() {
+        let loc = WxLocation {
+            city: "Place".into(),
+            ..WxLocation::default()
+        };
+
+        // 2026-12-29 18:30Z -> +9h is 2026-12-30 03:30 (Wed), -8h is 2026-12-29 10:30 (Tue).
+        let now_a = utc(2026, 12, 29, 18, 30);
+        let local_updated_a = fmt_clock_time(crate::timeutil::unix_to_local(now_a), true);
+
+        let (east, east_air) = tz_fixture(Some(9 * 3600));
+        let ef = build_frame_at(&east, Some(&east_air), &loc, "celsius", true, now_a);
+        let ec = ef.current.as_ref().unwrap();
+        assert_eq!(ec.temp, 3);
+        assert!(!ec.is_day);
+        assert_eq!(ef.hourly[0].hour, "03");
+        assert_eq!(ef.hourly[0].time, "03");
+        assert_eq!(ef.daily[0].weekday, "Wed");
+        assert_eq!(ef.daily[0].day, "Wed");
+        assert_eq!(ec.hi, 21);
+        assert_eq!(ec.lo, 11);
+        assert_eq!(ec.sunrise, "06:11");
+        assert_eq!(ec.sunset, "17:21");
+        assert_eq!(ef.updated_at, local_updated_a);
+        assert_eq!(ef.air.as_ref().unwrap().eaqi, 27);
+        assert_eq!(
+            forecast_sun_window(&east, now_a),
+            Some((utc(2026, 12, 29, 21, 11), utc(2026, 12, 30, 8, 21)))
+        );
+
+        let (west, west_air) = tz_fixture(Some(-8 * 3600));
+        let wf = build_frame_at(&west, Some(&west_air), &loc, "celsius", true, now_a);
+        let wc = wf.current.as_ref().unwrap();
+        assert_eq!(wc.temp, 10);
+        assert!(wc.is_day);
+        assert_eq!(wf.hourly[0].hour, "10");
+        assert_eq!(wf.hourly[0].time, "10");
+        assert_eq!(wf.daily[0].weekday, "Tue");
+        assert_eq!(wf.daily[0].day, "Tue");
+        assert_eq!(wc.hi, 20);
+        assert_eq!(wc.lo, 10);
+        assert_eq!(wc.sunrise, "06:10");
+        assert_eq!(wc.sunset, "17:20");
+        assert_eq!(wf.updated_at, local_updated_a);
+        assert_eq!(wf.air.as_ref().unwrap().eaqi, 10);
+        assert_eq!(
+            forecast_sun_window(&west, now_a),
+            Some((utc(2026, 12, 29, 14, 10), utc(2026, 12, 30, 1, 20)))
+        );
+
+        // 2026-12-30 03:30Z -> +9h is 2026-12-30 12:30 (Wed), -8h is 2026-12-29 19:30 (Tue).
+        let now_b = utc(2026, 12, 30, 3, 30);
+        let ef2 = build_frame_at(&east, Some(&east_air), &loc, "celsius", true, now_b);
+        let ec2 = ef2.current.as_ref().unwrap();
+        assert_eq!(ec2.temp, 12);
+        assert!(ec2.is_day);
+        assert_eq!(ef2.hourly[0].hour, "12");
+        assert_eq!(ef2.daily[0].weekday, "Wed");
+        assert_eq!(ec2.hi, 21);
+        assert_eq!(ec2.sunrise, "06:11");
+        assert_eq!(ef2.air.as_ref().unwrap().eaqi, 36);
+
+        let wf2 = build_frame_at(&west, Some(&west_air), &loc, "celsius", true, now_b);
+        let wc2 = wf2.current.as_ref().unwrap();
+        assert_eq!(wc2.temp, 19);
+        assert!(!wc2.is_day);
+        assert_eq!(wf2.hourly[0].hour, "19");
+        assert_eq!(wf2.daily[0].weekday, "Tue");
+        assert_eq!(wc2.hi, 20);
+        assert_eq!(wc2.sunrise, "06:10");
+        assert_eq!(wf2.air.as_ref().unwrap().eaqi, 19);
+
+        // Missing sunrise for the matched day must not fall back to another day.
+        let mut short = east.clone();
+        short.daily.sunrise.truncate(1);
+        assert_eq!(forecast_sun_window(&short, now_a), None);
+    }
+
+    #[test]
+    fn same_zone_and_missing_offset_match_old_result() {
+        let loc = WxLocation {
+            city: "Here".into(),
+            ..WxLocation::default()
+        };
+        let now = utc(2026, 12, 29, 18, 30);
+        let local_now = crate::timeutil::unix_to_local(now);
+        let local_off = local_offset_secs(now);
+        let expected_day_idx = (local_now.day - 29) as usize;
+        let expected_weekday = if expected_day_idx == 0 { "Tue" } else { "Wed" };
+        let expected_updated = fmt_clock_time(local_now, true);
+
+        let (same, same_air) = tz_fixture(Some(local_off));
+        let (miss, miss_air) = tz_fixture(None);
+        let sf = build_frame_at(&same, Some(&same_air), &loc, "celsius", true, now);
+        let mf = build_frame_at(&miss, Some(&miss_air), &loc, "celsius", true, now);
+
+        for f in [&sf, &mf] {
+            let c = f.current.as_ref().unwrap();
+            assert_eq!(c.temp, local_now.hour as i32);
+            assert_eq!(c.is_day, (6..18).contains(&local_now.hour));
+            assert_eq!(f.hourly[0].hour, format!("{:02}", local_now.hour));
+            assert_eq!(f.daily[0].weekday, expected_weekday);
+            assert_eq!(c.hi, 20 + expected_day_idx as i32);
+            assert_eq!(c.lo, 10 + expected_day_idx as i32);
+            assert_eq!(f.updated_at, expected_updated);
+            assert_eq!(
+                f.air.as_ref().unwrap().eaqi,
+                (expected_day_idx * 24 + local_now.hour as usize) as i32
+            );
+        }
+        assert_eq!(
+            forecast_sun_window(&same, now),
+            Some((
+                parse_iso_time(&same.daily.sunrise[expected_day_idx])
+                    .unwrap()
+                    .unix_secs(),
+                parse_iso_time(&same.daily.sunset[expected_day_idx])
+                    .unwrap()
+                    .unix_secs(),
+            ))
+        );
+        assert_eq!(forecast_sun_window(&miss, now), None);
     }
 }
