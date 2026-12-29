@@ -289,12 +289,23 @@ write_monitors_conf() {
 apply_monitor() {
   [[ -n ${TOREN_MONITOR_JSON:-} ]] && return 0
   local spec="$1"
-  local o_name o_mode o_pos o_scale
-  IFS=',' read -r o_name o_mode o_pos o_scale _ <<<"$spec"
+  local o_name o_mode o_pos o_scale o_rest key value extra=""
+  # the rule becomes Lua source, where these would end a string
+  [[ $spec != *[\"\\]* ]] || return 0
+  IFS=',' read -r o_name o_mode o_pos o_scale o_rest <<<"$spec"
+  # what follows the four fields comes in pairs: transform,1,mirror,DP-1
+  while [[ -n $o_rest ]]; do
+    IFS=',' read -r key value o_rest <<<"$o_rest"
+    case "$key" in
+      transform | vrr | bitdepth | sdrbrightness)
+        [[ $value =~ ^[0-9]+(\.[0-9]+)?$ ]] && extra+=", $key = $value" ;;
+      mirror | cm) extra+=", $key = \"$value\"" ;;
+    esac
+  done
   if [[ "$o_mode" == "disable" ]]; then
     hyprctl eval "hl.monitor({ output = \"$o_name\", disabled = true })" >/dev/null 2>&1 || true
   elif [[ -n "$o_name" && -n "$o_mode" && -n "$o_pos" && -n "$o_scale" ]]; then
-    hyprctl eval "hl.monitor({ output = \"$o_name\", mode = \"$o_mode\", position = \"$o_pos\", scale = \"$o_scale\" })" >/dev/null 2>&1 || true
+    hyprctl eval "hl.monitor({ output = \"$o_name\", mode = \"$o_mode\", position = \"$o_pos\", scale = \"$o_scale\"$extra })" >/dev/null 2>&1 || true
   fi
 }
 

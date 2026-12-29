@@ -67,6 +67,29 @@ layout='[
 apply_both() { TOREN_MONITOR_JSON="$tmp/both.json" "$mon" apply "$layout" >/dev/null; }
 login() { TOREN_MONITOR_JSON="$tmp/$1" "$mon" autoscale >/dev/null 2>&1; }
 
+# --- live: every part of a rule reaches Hyprland, not only the first four ------
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/hyprctl" <<STUB
+#!/bin/sh
+case "\$1" in monitors) cat "$tmp/both.json" ;; eval) printf '%s\\n' "\$2" >>"$tmp/eval.log" ;; esac
+STUB
+chmod +x "$tmp/bin/hyprctl"
+PATH="$tmp/bin:$PATH" TOREN_MONITORS_CONF="$tmp/live.conf" "$mon" mirror eDP-1 >/dev/null
+has "$tmp/eval.log" 'output = "HDMI-A-1", mode = "preferred", position = "auto", scale = "1", mirror = "eDP-1" })' \
+  "mirroring did not ask Hyprland for a mirror"
+PATH="$tmp/bin:$PATH" TOREN_MONITORS_CONF="$tmp/live.conf" TOREN_MONITORS_APPLIED="$tmp/live-applied.json" "$mon" apply \
+  '[{"output":"HDMI-A-1","mode":"1920x1080@60","position":"0x0","scale":1,"transform":1,"vrr":1,"cm":"hdr","sdrbrightness":1.3}]' >/dev/null
+has "$tmp/eval.log" 'transform = 1, vrr = 1, bitdepth = 10, cm = "hdr", sdrbrightness = 1.3 })' \
+  "rotation, VRR or HDR was not applied live"
+
+# Hyprland can check the generated file only while it still reads hyprlang
+# (0.57 reads Lua, and calls every such file broken).
+reads_hyprlang() {
+  command -v Hyprland >/dev/null 2>&1 || return 1
+  printf 'monitor = , preferred, auto, 1\n' >"$tmp/plain.conf"
+  Hyprland --verify-config -c "$tmp/plain.conf" 2>&1 | grep -q 'config ok'
+}
+
 # --- missing output: an absent TV keeps its saved stanza, and the panel keeps
 # its own applied settings (the "HDMI reverts, laptop is fine" report). ---------
 apply_both
@@ -144,7 +167,7 @@ has "$conf" 'monitor = , preferred, auto, 1' "the hotplug catch-all is missing"
 has "$conf" 'env = GDK_SCALE,' "GDK_SCALE was not written"
 hasnt "$conf" 'DP-4' "an output name with a comma and a newline got into the file"
 # the file is valid hyprlang, when a compositor binary is here to say so
-if command -v Hyprland >/dev/null 2>&1; then
+if reads_hyprlang; then
   printf 'source = %s\n' "$conf" >"$tmp/verify.conf"
   Hyprland --verify-config -c "$tmp/verify.conf" 2>&1 | grep -q 'config ok' || fail "Hyprland rejects the generated monitors-auto.conf"
 fi
@@ -179,7 +202,7 @@ has "$conf" 'monitor = DP-1,1920x1080@60,2560x0,1' "advertised 1920x1080@60 shou
 grep 'monitor = DP-1,' "$conf" | grep -q 'modeline' && fail "advertised mode was needlessly converted to a modeline" || true
 jq -e '.monitors[] | select(.output=="eDP-1") | .mode | startswith("modeline ")' "$tmp/custom-applied.json" >/dev/null \
   || fail "applied layout did not persist the modeline"
-if command -v Hyprland >/dev/null 2>&1; then
+if reads_hyprlang; then
   printf 'source = %s\n' "$conf" >"$tmp/verify.conf"
   Hyprland --verify-config -c "$tmp/verify.conf" 2>&1 | grep -q 'config ok' || fail "Hyprland rejects a modeline rule"
 fi

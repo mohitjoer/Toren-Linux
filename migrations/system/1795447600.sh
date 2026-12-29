@@ -25,7 +25,7 @@ if [ -f "$ASURA_CONF" ]; then
 		{
 			echo "$REPO_LINE"
 			cat "$ASURA_CONF"
-		} > "$tmpfile" && mv -f "$tmpfile" "$ASURA_CONF"
+		} > "$tmpfile" && chmod 0644 "$tmpfile" && mv -f "$tmpfile" "$ASURA_CONF"
 	fi
 else
 	cat >"$ASURA_CONF" <<EOF

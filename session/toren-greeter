@@ -84,7 +84,7 @@ fi
 if [ -n "$GREETER_LOG" ] && [ -s "$GREETER_LOG" ] && [ ! -L "$GREETER_LOG" ]; then
     _n=4
     while [ "$_n" -ge 1 ]; do
-        [ -f "$GREETER_LOG.$_n" ] && mv -f "$GREETER_LOG.$_n" "$GREETER_LOG.$((_n + 1))" 2>/dev/null
+        [ -f "$GREETER_LOG.$_n" ] && mv -f "$GREETER_LOG.$_n" "$GREETER_LOG.$((_n + 1))" 2>/dev/null || true
         _n=$((_n - 1))
     done
     mv -f "$GREETER_LOG" "$GREETER_LOG.1" 2>/dev/null || true

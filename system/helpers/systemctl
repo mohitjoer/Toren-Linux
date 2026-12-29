@@ -102,6 +102,7 @@ esac
 # Several units: one after the other, and it fails if one did
 if [ "$SHOW_HELP" -eq 0 ] && [ "$UNITS" -gt 1 ]; then
     rc=0
+    ok=0
     set -f
     service=0
     for one in $UNIT $MORE; do
@@ -118,8 +119,10 @@ if [ "$SHOW_HELP" -eq 0 ] && [ "$UNITS" -gt 1 ]; then
                 ;;
         esac
         # shellcheck disable=SC2086
-        sh "$0" $FLAGS "$ACTION" "$one" || rc=$?
+        sh "$0" $FLAGS "$ACTION" "$one" && ok=1 || rc=$?
     done
+    # these two ask whether any of them is
+    case "$ACTION" in is-active|is-enabled) [ "$ok" -eq 0 ] || rc=0 ;; esac
     exit "$rc"
 fi
 
@@ -412,6 +415,16 @@ case "$ACTION" in
 
     is-enabled)
         if [ -z "$SVC" ]; then
+            exit 1
+        fi
+        if [ "$USER_MODE" -eq 1 ]; then
+            [ "$SVC" = "toren-shell" ] && SVC="quickshell"
+            dir="${XDG_CONFIG_HOME:-$HOME/.config}/service/$SVC"
+            if [ -d "$dir" ] && [ ! -e "$dir/down" ]; then
+                echo "enabled"
+                exit 0
+            fi
+            echo "disabled"
             exit 1
         fi
         if [ -L "/var/service/$SVC" ]; then

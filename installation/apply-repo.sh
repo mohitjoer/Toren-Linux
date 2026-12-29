@@ -154,13 +154,16 @@ for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover to
 done
 put_bin session/toren-restore-apps /usr/share/toren/session/toren-restore-apps
 for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
-	case "$f" in *.md) continue ;; esac
+	case "$f" in *.md | *_test.sh) continue ;; esac
 	[ -f "$f" ] || continue
 	b=$(basename "$f")
 	put_bin "${f#"$REPO"/}" "/usr/bin/$b"
 done
 put session/applications /usr/share/applications
 if [ "$ROOT" = "" ]; then
+	# Tests that older versions installed with the scripts
+	rm -f /usr/bin/crash_capture_test.sh /usr/bin/gpu_driver_test.sh /usr/bin/monitor_test.sh \
+		/usr/bin/wifi_login_test.sh /usr/bin/workspace_test.sh
 	rm -f /usr/bin/toren-vm /usr/share/toren/session/toren-vm \
 		/usr/bin/toren-vmd /usr/bin/toren-vm-mon /usr/bin/toren-vm-ssh \
 		/usr/share/applications/toren-vm.desktop \

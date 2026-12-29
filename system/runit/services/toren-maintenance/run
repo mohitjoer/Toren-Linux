@@ -73,6 +73,9 @@ if [ -f "$STATE_DIR/hostonly-initramfs-pending" ] && command -v dracut >/dev/nul
 		for kdir in /usr/lib/modules/*; do
 			[ -d "$kdir" ] || continue
 			kver=${kdir##*/}
+			# A folder left behind by a removed kernel has nothing to build, and
+			# its failure would rebuild the others at every start.
+			[ -f "/boot/vmlinuz-$kver" ] || continue
 			img="/boot/initramfs-$kver.img"
 			if dracut --force --hostonly "$img.toren-new" "$kver" >/dev/null 2>&1 && [ -s "$img.toren-new" ]; then
 				mv -f "$img.toren-new" "$img"

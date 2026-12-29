@@ -326,6 +326,7 @@ for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover to
 done
 if [ -d "$REPO_ROOT/session/scripts" ]; then
 	cp "$REPO_ROOT/session/scripts"/* "$INCLUDE_DIR/usr/bin/"
+	rm -f "$INCLUDE_DIR/usr/bin"/*_test.sh
 fi
 
 if [ -d "$REPO_ROOT/session/grub" ]; then
@@ -1513,7 +1514,7 @@ for runit_file in "$ROOTFS/etc/runit/1" "$ROOTFS/etc/runit/2" "$ROOTFS/etc/runit
 	fi
 done
 
-# Configure fontconfig cache permissions and hardware battery threshold in /etc/rc.local
+# Configure fontconfig cache permissions
 mkdir -p "$ROOTFS/var/cache/fontconfig" "$INCLUDE_DIR/var/cache/fontconfig"
 chmod 1777 "$ROOTFS/var/cache/fontconfig" "$INCLUDE_DIR/var/cache/fontconfig" 2>/dev/null || true
 mkdir -p "$ROOTFS/usr/share/fonts/TTF"
@@ -1522,11 +1523,6 @@ if [ -d "$REPO_ROOT/public/fonts" ]; then
 fi
 chroot "$ROOTFS" fc-cache -f 2>/dev/null || true
 chroot "$ROOTFS" gtk-update-icon-cache -qtf /usr/share/icons/hicolor 2>/dev/null || true
-if [ -f "$ROOTFS/etc/rc.local" ]; then
-	if ! grep -q 'charge_control_end_threshold' "$ROOTFS/etc/rc.local"; then
-		echo 'for b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do [ -f "$b" ] && echo 80 > "$b" 2>/dev/null || true; done' >> "$ROOTFS/etc/rc.local"
-	fi
-fi
 if [ ! -f "$ROOTFS/etc/rc.shutdown" ] || ! grep -q 'plymouth' "$ROOTFS/etc/rc.shutdown"; then
 	[ -f "$ROOTFS/etc/rc.shutdown" ] || printf '#!/bin/sh\n' >"$ROOTFS/etc/rc.shutdown"
 	cat >>"$ROOTFS/etc/rc.shutdown" <<'RCSHUTDOWN'
