@@ -109,6 +109,22 @@ if grep -q "secretunattendedpass123" "$OUT_CONFIG" || grep -q "fakehashvalueforu
 	exit 1
 fi
 
+# The kernel question: the standard one unless the newest is asked for
+grep -q 'Linux kernel:.*Standard' "$OUT_CONFIG" || {
+	echo "toren-installer_test: the standard kernel is not the default" >&2
+	exit 1
+}
+{ cat "$CONFIG_FILE"; echo 'kernel: newest'; } >"$TMP_DIR/newest.yaml"
+sh "$INSTALLER" --dry-run --config "$TMP_DIR/newest.yaml" 2>&1 | grep -q 'Linux kernel:.*Newest' || {
+	echo "toren-installer_test: kernel: newest is ignored" >&2
+	exit 1
+}
+{ cat "$CONFIG_FILE"; echo 'kernel: nwest'; } >"$TMP_DIR/newest.yaml"
+if sh "$INSTALLER" --dry-run --config "$TMP_DIR/newest.yaml" >/dev/null 2>&1; then
+	echo "toren-installer_test: an unknown kernel is accepted" >&2
+	exit 1
+fi
+
 # Test 5: Alongside / dual-boot installation (--alongside / --dual-boot)
 OUT_ALONGSIDE="$TMP_DIR/out_alongside.txt"
 sh "$INSTALLER" --dry-run --alongside --no-encrypt /dev/sda <<'EOF' > "$OUT_ALONGSIDE" 2>&1

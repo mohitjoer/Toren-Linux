@@ -127,13 +127,13 @@ fi
 [ "$MODE" != copy ] || ENC_ENV="TOREN_INSTALL_COPY=1"
 
 # The answers, in the order the installer asks: filesystem (1 = Btrfs),
-# hostname, user, password twice, lock root (Y), the YES that erases the disk,
+# hostname, user, password twice, lock root (Y), the kernel (1 = standard), the YES that erases the disk,
 # no reboot, and the final Enter.
 log "running the installer"
 set +e
 # The log is written by this (unprivileged) shell on purpose: it lands in OUTDIR.
 # shellcheck disable=SC2024,SC2086
-printf '1\ntoren-ci\n%s\n%s\n%s\nY\nYES\nn\n\n' "$USER_NAME" "$USER_PASS" "$USER_PASS" |
+printf '1\ntoren-ci\n%s\n%s\n%s\nY\n1\nYES\nn\n\n' "$USER_NAME" "$USER_PASS" "$USER_PASS" |
 	sudo chroot "$CHROOT" /usr/bin/env -i PATH=/usr/bin:/usr/sbin:/bin:/sbin TERM=dumb HOME=/root $ENC_ENV \
 		sh /tmp/toren-installer.sh "$ENC_FLAG" "$LOOP" >"$OUT/install.log" 2>&1
 rc=$?

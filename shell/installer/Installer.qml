@@ -19,18 +19,19 @@ Rectangle {
         { "key": "region",   "title": I18n.tr("Welcome & Region"),  "desc": I18n.tr("Connect to a network and choose your language and keyboard layout.") },
         { "key": "timezone", "title": I18n.tr("Timezone & Format"), "desc": I18n.tr("Select your timezone on the map and set your time and date formats.") },
         { "key": "storage",  "title": I18n.tr("Disk & Storage"),    "desc": I18n.tr("Select the target drive, filesystem, and optional encryption.") },
+        { "key": "kernel",   "title": I18n.tr("Linux Kernel"),      "desc": I18n.tr("Choose the core of the system. You can change it later in Settings.") },
         { "key": "account",  "title": I18n.tr("Your Account"),      "desc": I18n.tr("Create your user account and name this computer.") },
         { "key": "review",   "title": I18n.tr("Review & Install"),  "desc": I18n.tr("Confirm your choices before writing to disk.") },
         { "key": "install",  "title": I18n.tr("Installing"),        "desc": I18n.tr("Installing Toren Linux onto your drive.") }
     ]
-    readonly property int reviewStep: 4
-    readonly property int installStep: 5
+    readonly property int reviewStep: 5
+    readonly property int installStep: 6
     property int step: 0
     property bool hello: true          // the opening page, before the first step
     property bool showLog: false
     property bool showSecrets: false   // passwords readable, on this page only
     property bool capsLock: false
-    onStepChanged: { showSecrets = false; if (step === installStep) logNote = ""; }
+    onStepChanged: { showSecrets = false; if (step === installStep) logNote = ""; askKernels(); if (step === 4 || step === reviewStep) fetchKernel(); }
 
     // Only a laptop's own battery counts, and only while it runs down: a mouse
     // has a battery too, and a full one that is plugged in reports "Not charging".
@@ -206,6 +207,44 @@ Rectangle {
             ? ["nmcli", "device", "wifi", "connect", root.wifiSsid, "password", root.wifiPass]
             : ["nmcli", "device", "wifi", "connect", root.wifiSsid];
         wifiConnectProc.running = true;
+    }
+
+    // Linux kernel. The standard one is on the install medium, the newest one is
+    // downloaded, so without a connection there is only the standard one.
+    property string kernelChoice: "standard"   // "standard" | "newest"
+    readonly property bool newestKernel: kernelChoice === "newest" && online
+    property var kernelSeries: ["", ""]        // ["6.18", "7.3"], as far as known
+    function askKernels() { if (step === 3 && !kernelProc.running && (kernelSeries[0] === "" || (online && kernelSeries[1] === ""))) kernelProc.running = true; }
+    onOnlineChanged: askKernels()
+    Process {
+        id: kernelProc
+        command: ["sh", "-c", [
+            'series() { sed -n "s/^linux\\([0-9][0-9.]*\\)[>=].*/\\1/p" | head -n1; }',
+            'echo "standard $(xbps-query -p run_depends linux 2>/dev/null | series)"',
+            '[ "$1" = 1 ] && echo "newest $(timeout 40 xbps-query -M -i --repository=https://repo-default.voidlinux.org/current -p run_depends linux-mainline 2>/dev/null | series)"',
+            'true'
+        ].join("\n"), "sh", root.online ? "1" : "0"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var got = ["", root.kernelSeries[1]];
+                this.text.split("\n").forEach(function (l) {
+                    var w = l.split(" ");
+                    if (w[1]) got[w[0] === "newest" ? 1 : 0] = w[1];
+                });
+                root.kernelSeries = got;
+            }
+        }
+    }
+    // Downloaded into memory while the other questions are answered. The
+    // installer waits for it, or downloads what is missing itself.
+    function fetchKernel() { if (newestKernel && !kernelFetch.running) kernelFetch.running = true; }
+    Process {
+        id: kernelFetch
+        command: ["sudo", "-n", "toren-installer", "--fetch-kernel"]
+    }
+    function kernelName(newest) {
+        const v = root.kernelSeries[newest ? 1 : 0];
+        return (newest ? I18n.tr("Newest") : I18n.tr("Standard")) + (v ? " \u00b7 Linux " + v : "");
     }
 
     // Storage
@@ -461,8 +500,9 @@ Rectangle {
         if (step === 0) return true;
         if (step === 1) return timezoneOk;
         if (step === 2) return storageValid;
-        if (step === 3) return accountValid;
-        if (step === 4) return storageValid && accountValid && timezoneOk;
+        if (step === 3) return true;
+        if (step === 4) return accountValid;
+        if (step === 5) return storageValid && accountValid && timezoneOk;
         return false;
     }
 
@@ -553,6 +593,9 @@ Rectangle {
         } else if (lower.indexOf("[5/5]") >= 0 || lower.indexOf("installing bootloader") >= 0) {
             installProgress = Math.max(installProgress, 88);
             installStatus = I18n.tr("Installing bootloader and initramfs...");
+        } else if (lower.indexOf("[kernel]") >= 0) {
+            installProgress = Math.max(installProgress, 92);
+            installStatus = I18n.tr("Installing the newest Linux kernel...");
         } else if (lower.indexOf("verification") >= 0 || lower.indexOf("installation complete") >= 0) {
             installProgress = Math.max(installProgress, 96);
             installStatus = I18n.tr("Verifying installation...");
@@ -576,6 +619,7 @@ Rectangle {
             "toren_partition: " + torenPart,
             torenHere.encrypted ? ("luks_password_b64: " + Qt.btoa(oldPass)) : "",
             "keep_apps: " + (keepApps ? "yes" : "no"),
+            "kernel: " + (newestKernel ? "newest" : "standard"),
             "skip_apps: " + skippedApps.join(" ")
         ] : [
             "disk: " + selectedDisk,
@@ -591,6 +635,7 @@ Rectangle {
             "keyboard: " + keymap,
             "time_format: " + timeFormat,
             "date_format: " + dateFormat,
+            "kernel: " + (newestKernel ? "newest" : "standard"),
             (installMode === "alongside" && shrinkPart !== "" && shrinkInfo)
                 ? ("shrink_partition: " + shrinkPart) : "",
             (installMode === "alongside" && shrinkPart !== "" && shrinkInfo)
@@ -640,6 +685,7 @@ Rectangle {
                 root.online = st === "connected";
                 if (root.online && !wasOnline) root.detectTimezone();
                 if (!root.online && root.wifiList.length === 0) root.scanWifi();
+                root.askKernels();
             }
         }
     }
@@ -648,7 +694,7 @@ Rectangle {
     Timer {
         interval: 5000
         repeat: true
-        running: root.step <= 1 && !root.installing
+        running: (root.step <= 1 || root.step === 3) && !root.installing
         onTriggered: root.refreshNetwork()
     }
     Process {
@@ -1693,11 +1739,36 @@ Rectangle {
                         }
                     }
 
-                    // ── STEP 3: ACCOUNT ────────────────────────────────────
+                    // ── STEP 3: LINUX KERNEL ───────────────────────────────
+                    Column {
+                        width: parent.width
+                        spacing: Tokens.s3
+                        visible: root.step === 3
+
+                        ChoiceTile {
+                            width: parent.width
+                            text: root.kernelName(false) + "  (" + I18n.tr("recommended") + ")"
+                            line: I18n.tr("Gets fixes for years and changes little. The right choice for most computers.")
+                            selected: !root.newestKernel
+                            onClicked: root.kernelChoice = "standard"
+                        }
+                        ChoiceTile {
+                            width: parent.width
+                            text: root.kernelName(true)
+                            line: root.online
+                                ? I18n.tr("For very new hardware. Downloads about 170 MB while you answer the other questions. The standard kernel stays in the boot menu.")
+                                : I18n.tr("Needs the internet. Connect on the first page to choose it, or switch later in Settings.")
+                            selected: root.newestKernel
+                            enabled: root.online
+                            onClicked: root.kernelChoice = "newest"
+                        }
+                    }
+
+                    // ── STEP 4: ACCOUNT ────────────────────────────────────
                     Column {
                         width: parent.width
                         spacing: Tokens.s4
-                        visible: root.step === 3
+                        visible: root.step === 4
 
                         Card {
                             width: parent.width
@@ -1763,11 +1834,11 @@ Rectangle {
                         }
                     }
 
-                    // ── STEP 4: REVIEW ─────────────────────────────────────
+                    // ── STEP 5: REVIEW ─────────────────────────────────────
                     Column {
                         width: parent.width
                         spacing: Tokens.s4
-                        visible: root.step === 4
+                        visible: root.step === 5
 
                         Rectangle {
                             width: parent.width
@@ -1803,6 +1874,7 @@ Rectangle {
                                 SummaryRow { visible: root.reinstalling; label: I18n.tr("Accounts that stay"); value: root.oldReady ? root.oldToren.users.join(", ") : "" }
                                 SummaryRow { visible: root.reinstalling; label: I18n.tr("Apps to install again"); value: root.keptApps.length === 0 ? I18n.tr("None") : String(root.keptApps.length) }
                                 SummaryRow { visible: !root.reinstalling; label: I18n.tr("Filesystem"); value: root.filesystem + (root.encrypt ? " + LUKS2" : "") }
+                                SummaryRow { label: I18n.tr("Linux kernel"); value: root.kernelName(root.newestKernel) }
                                 SummaryRow { visible: !root.reinstalling; label: I18n.tr("User & Hostname"); value: root.username + "@" + root.hostname }
                             }
                         }
@@ -1873,7 +1945,7 @@ Rectangle {
             }
         }
 
-        // ── STEP 5: INSTALLING ──────────────────────────────────────────────
+        // ── STEP 6: INSTALLING ──────────────────────────────────────────────
         // The mask fills as the system is written.
         Item {
             id: working
@@ -1999,7 +2071,7 @@ Rectangle {
                     text: I18n.tr("Back")
                     onClicked: {
                         // The other questions are answered by the old system
-                        if (root.reinstalling && root.step === root.reviewStep) root.step = 2;
+                        if (root.reinstalling && root.step === root.reviewStep) root.step = 3;
                         else if (root.step === 0 || (root.reinstalling && root.step === 2)) root.hello = true;
                         else root.step -= 1;
                     }
@@ -2009,7 +2081,7 @@ Rectangle {
                     primary: true
                     enabled: root.canAdvance
                     text: I18n.tr("Continue")
-                    onClicked: root.step = root.reinstalling && root.step === 2 ? root.reviewStep : root.step + 1
+                    onClicked: root.step = root.reinstalling && root.step === 3 ? root.reviewStep : root.step + 1
                 }
                 HoldBtn {
                     visible: root.step === root.reviewStep
