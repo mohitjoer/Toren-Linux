@@ -189,6 +189,8 @@ def get_mux_node():
     candidates = [
         sysfs + "/sys/devices/platform/asus-nb-wmi/gpu_mux_mode",
         sysfs + "/sys/bus/platform/devices/asus-nb-wmi/gpu_mux_mode",
+        # Newer kernels (7.3) moved it here; the values are the same
+        sysfs + "/sys/class/firmware-attributes/asus-armoury/attributes/gpu_mux_mode/current_value",
         sysfs + "/sys/devices/platform/ideapad_acpi/gpu_mux_mode",
     ]
     for c in candidates:
