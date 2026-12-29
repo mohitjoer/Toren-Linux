@@ -23,13 +23,25 @@ export TOREN_POLKIT_AGENT=0
 # (hyprctl). Services under turnstile's runsvdir start with a minimal
 # environment, so the display is resolved here the way every other session
 # service resolves it, instead of trusting the inherited environment.
-if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+has_wayland_socket() {
+	if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+		return 0
+	fi
 	for sock in "$RUNTIME_DIR"/wayland-[0-9]*; do
-		[ -S "$sock" ] || continue
-		export WAYLAND_DISPLAY="$(basename "$sock")"
-		break
+		if [ -S "$sock" ]; then
+			export WAYLAND_DISPLAY="$(basename "$sock")"
+			return 0
+		fi
 	done
-fi
+	return 1
+}
+# At login this service and the compositor start together. Give the compositor up
+# to 30 seconds; on a text console there is none, and the daemon starts without.
+_w=0
+while ! has_wayland_socket && [ "$_w" -lt 150 ]; do
+	sleep 0.2
+	_w=$((_w + 1))
+done
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$RUNTIME_DIR/hypr" ]; then
 	for sig_dir in $(ls -td "$RUNTIME_DIR"/hypr/*_* 2>/dev/null); do
 		[ -S "$sig_dir/.socket.sock" ] || continue

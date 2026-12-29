@@ -736,7 +736,9 @@ impl ClipState {
         let self_s = self_path.to_string_lossy().into_owned();
         reap_stray_clip_watchers(&self_s);
         loop {
+            let display = wait_for_display();
             let mut cmd = Command::new("wl-paste");
+            cmd.env("WAYLAND_DISPLAY", display);
             cmd.args(["--watch", &self_s, "__clip-ingest"]);
             // wl-paste guesses the type it wants from the name of its output file:
             // the daemon's log ends in .log, so it watched text and skipped images.
@@ -760,7 +762,9 @@ impl ClipState {
     fn keep_selection(&self) {
         reap_stray_clip_persist();
         loop {
+            let display = wait_for_display();
             let mut cmd = Command::new(CLIP_PERSIST_BIN);
+            cmd.env("WAYLAND_DISPLAY", display);
             cmd.args(["--clipboard", "regular"]);
             cmd.env(CLIP_PERSIST_ENV, "1");
             unsafe {
@@ -777,6 +781,36 @@ impl ClipState {
             }
             thread::sleep(Duration::from_secs(2));
         }
+    }
+}
+
+/// The compositor's socket in `dir`: the one this service was started with while
+/// it is there, else the first there is.
+fn display_in(dir: &Path, inherited: Option<String>) -> Option<String> {
+    use std::os::unix::fs::FileTypeExt;
+    let socket = |name: &str| fs::metadata(dir.join(name)).is_ok_and(|m| m.file_type().is_socket());
+    if let Some(name) = inherited.filter(|n| !n.is_empty() && socket(n)) {
+        return Some(name);
+    }
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.strip_prefix("wayland-").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())) && socket(n))
+        .collect();
+    names.sort();
+    names.into_iter().next()
+}
+
+/// Waits for a compositor. The daemon can be older than the desktop: at login they
+/// start together, and the desktop can be started again.
+fn wait_for_display() -> String {
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| format!("/run/user/{}", unsafe { libc::getuid() }));
+    loop {
+        if let Some(name) = display_in(Path::new(&dir), std::env::var("WAYLAND_DISPLAY").ok()) {
+            return name;
+        }
+        thread::sleep(Duration::from_secs(2));
     }
 }
 
@@ -1774,6 +1808,22 @@ mod tests {
         s2.load();
         assert!(!orphan.exists());
         assert!(Path::new(&live).exists());
+    }
+
+    #[test]
+    fn clip_finds_the_display() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("toren-display-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("wayland-0"), "").unwrap();
+        fs::write(dir.join("wayland-1.lock"), "").unwrap();
+        assert_eq!(display_in(&dir, Some("wayland-0".into())), None);
+        let _one = UnixListener::bind(dir.join("wayland-1")).unwrap();
+        let _two = UnixListener::bind(dir.join("wayland-2")).unwrap();
+        assert_eq!(display_in(&dir, None).as_deref(), Some("wayland-1"));
+        assert_eq!(display_in(&dir, Some("wayland-2".into())).as_deref(), Some("wayland-2"));
+        assert_eq!(display_in(&dir, Some("wayland-7".into())).as_deref(), Some("wayland-1"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
