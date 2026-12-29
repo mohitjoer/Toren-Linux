@@ -1476,7 +1476,7 @@ Item {
         // works with systemd or runit on Void Linux.
         Process {
             id: svcProc
-            command: ["pkexec", "sh", "-c", "if command -v systemctl >/dev/null 2>&1; then systemctl enable --now bluetooth.service; elif [ -d /etc/sv/bluetoothd ]; then ln -sf /etc/sv/bluetoothd /var/service/ && sv up bluetoothd; fi"]
+            command: ["pkexec", "sh", "-c", "if command -v systemctl >/dev/null 2>&1; then systemctl enable --now bluetooth.service; elif [ -d /etc/sv/bluetoothd ]; then ln -sf /etc/sv/bluetoothd /var/service/ && sv up bluetoothd; else exit 1; fi"]
             stdout: StdioCollector {}
             stderr: StdioCollector {}
             onExited: function(exitCode) {

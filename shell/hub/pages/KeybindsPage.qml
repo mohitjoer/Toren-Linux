@@ -1877,7 +1877,7 @@ Item {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: pg.conflictCount > 0
+                text: pg.hubReady && pg.hub.saveError ? pg.hub.saveError : pg.conflictCount > 0
                     ? (pg.conflictCount === 1 ? I18n.tr("%1 conflicting shortcut").arg(pg.conflictCount) : I18n.tr("%1 conflicting shortcuts").arg(pg.conflictCount))
                     : (pg.dirtyCount > 0 ? I18n.tr("Unsaved changes") : I18n.tr("Saved"))
                 color: (pg.conflictCount > 0 || pg.dirtyCount > 0) ? Tokens.ink : Tokens.inkMuted

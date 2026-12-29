@@ -18,6 +18,7 @@ Item {
 
     property string label: ""
     property string desc: ""
+    property bool refused: false    // desc says why a change was refused
     property string eg: ""          // a worked example, shown faint under the desc
     property string value: ""       // compact readout (a slider number, a count); empty hides
     property string unit: ""
@@ -162,7 +163,7 @@ Item {
             visible: row.desc !== ""
             width: parent.width
             text: I18n.tr(row.desc)
-            color: Tokens.inkMuted
+            color: row.refused ? Tokens.err : Tokens.inkMuted
             font.family: Tokens.ui
             font.pixelSize: Tokens.fSmall
             wrapMode: Text.WordWrap

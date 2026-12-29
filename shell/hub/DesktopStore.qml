@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Ui.Singletons
 import "schema/DesktopShellPage.js" as DesktopShellSchema
 
 // The default desktop's own settings (bar, dock, colours, clock,
@@ -111,10 +112,14 @@ Item {
     function edit(key, v) {
         var r = store.rowFor(key);
         if (!r) return;
+        store.failure = "";
         if (r.store === "gtk-corners") { store.setGtkRounded(v === true); return; }
         if (r.store === "widgets") { store.setWidget(r, v); return; }
         if (r.store === "charge-limit") {
             // root writes it (toren power threshold); pkexec asks for the password
+            if (setCharge.running) return;
+            store.chargeError = "";
+            setCharge.wanted = v;
             setCharge.command = ["pkexec", "toren", "power", "threshold", String(v)];
             setCharge.running = true;
             return;
@@ -154,6 +159,7 @@ Item {
         printErrors: false
         atomicWrites: true
         onFileChanged: reload()
+        onSaveFailed: error => store.writeFailed(cfg, error)
         onLoaded: {
             if (!cfgWriteTimer.running && store.pendingWriteText === "")
                 store.adopt(text());
@@ -166,6 +172,7 @@ Item {
         path: store.configHome + "/gtk-4.0/toren-corners.css"
         // the panels watch this file; the windows need telling
         onSaved: Quickshell.execDetached(["hyprctl", "reload"])
+        onSaveFailed: error => store.writeFailed(gtk4Corners, error)
         blockLoading: true
         watchChanges: true
         printErrors: false
@@ -217,6 +224,7 @@ Item {
         printErrors: false
         atomicWrites: true
         onFileChanged: reload()
+        onSaveFailed: error => store.writeFailed(widgetsFile, error)
         onLoaded: store.adoptWidgets(text())
         onLoadFailed: store.adoptWidgets("{}")
     }
@@ -230,16 +238,42 @@ Item {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoaded: {
-            var n = parseInt(text().trim());
-            store.chargeLimit = isNaN(n) ? 80 : n;
-            var view = Object.assign({}, store.draft);
-            view["toren.chargeLimit"] = store.chargeLimit;
-            store.draft = view;
+        onLoaded: store.adoptCharge(parseInt(text().trim()))
+        onLoadFailed: store.adoptCharge(NaN)
+    }
+    function adoptCharge(n) {
+        store.chargeLimit = isNaN(n) ? 80 : n;
+        var view = Object.assign({}, store.draft);
+        view["toren.chargeLimit"] = store.chargeLimit;
+        store.draft = view;
+        // it ended well and the limit is still another one: a computer without
+        // a limit to set says so on its output
+        if (setCharge.done && setCharge.wanted !== store.chargeLimit)
+            store.chargeError = chargeOut.text.trim().split("\n").pop();
+        setCharge.done = false;
+    }
+    property string chargeError: ""
+    Process {
+        id: setCharge
+        property int wanted: 0
+        property bool done: false
+        stdout: StdioCollector { id: chargeOut }
+        stderr: StdioCollector { id: chargeErr }
+        onExited: code => {
+            // pkexec: 126 is a prompt the person closed, 127 one they failed
+            if (code === 126 || code === 127) store.chargeError = I18n.tr("That needs an administrator's password.");
+            else if (code !== 0) store.chargeError = chargeErr.text.trim().split("\n").pop().replace(/^toren power threshold: /, "") || I18n.tr("That did not work.");
+            setCharge.done = code === 0;
+            chargeFile.reload();   // show what holds
         }
     }
-    // refused, or the password prompt was cancelled: show what holds
-    Process { id: setCharge; onExited: code => { if (code !== 0) chargeFile.reload(); } }
+
+    // A settings file that could not be written: say so and show what it holds.
+    property string failure: ""
+    function writeFailed(file, error) {
+        store.failure = file.path.replace(Quickshell.env("HOME"), "~") + ": " + FileViewError.toString(error);
+        file.reload();
+    }
 
     FileView {
         id: gtk3Corners

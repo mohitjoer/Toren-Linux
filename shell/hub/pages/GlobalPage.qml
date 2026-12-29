@@ -25,14 +25,18 @@ Item {
     // the live system time zone, read via timedatectl and injected into the
     // timezone row; refreshed after an apply.
     property string currentTimezone: ""
+    property string tzError: ""
     readonly property var schema: PageRows.general.map(function (r) {
-        return r.key === "timezone" ? Object.assign({}, r, { tzCurrent: pg.currentTimezone }) : r;
+        if (r.key === "timezone") return Object.assign({}, r, { tzCurrent: pg.currentTimezone, error: pg.tzError });
+        if (r.key === "toren.chargeLimit" && pg.hub) return Object.assign({}, r, { error: pg.hub.desktop.chargeError });
+        return r;
     })
 
     function readTz() { tzRead.running = false; tzRead.running = true; }
     function applyTimezone(z) {
         if (!z) return;
-        tzApply.command = ["sh", "-c", "timedatectl set-timezone \"$1\" 2>/dev/null || (pkexec ln -sf \"/usr/share/zoneinfo/$1\" /etc/localtime && printf '%s' \"$1\" | pkexec tee /etc/timezone >/dev/null)", "sh", z];
+        tzApply.command = ["sh", "-c", "timedatectl set-timezone \"$1\" 2>/dev/null || pkexec sh -c 'ln -sf \"/usr/share/zoneinfo/$1\" /etc/localtime && printf %s \"$1\" >/etc/timezone' sh \"$1\"", "sh", z];
+        pg.tzError = "";
         tzApply.running = false;
         tzApply.running = true;
         tzMap.close();
@@ -61,8 +65,13 @@ Item {
     // rule authorises it for the active user, so no password prompt.
     Process {
         id: tzApply
-        stdout: StdioCollector { onStreamFinished: pg.applyDone() }
-        stderr: StdioCollector { }
+        stderr: StdioCollector { id: tzErr }
+        onExited: code => {
+            if (code === 0) { pg.applyDone(); return; }
+            // pkexec: 126 is a prompt the person closed, 127 one they failed
+            pg.tzError = code === 126 || code === 127 ? I18n.tr("That needs an administrator's password.")
+                : tzErr.text.trim().split("\n").pop() || I18n.tr("That did not work.");
+        }
     }
     Component.onCompleted: pg.readTz()
 
@@ -76,7 +85,7 @@ Item {
         advanced: pg.hub ? pg.hub.advanced : true
         title: pg.pTitle
         eyebrow: pg.pEyebrow
-        blurb: pg.pBlurb
+        blurb: pg.hub && pg.hub.desktop.failure !== "" ? pg.hub.desktop.failure : pg.pBlurb
         query: pg.hub ? pg.hub.query : ""
         onEdited: (k, v) => { if (pg.hub) pg.hub.desktop.edit(k, v); }
         onPickRequested: (r) => { if (pg.hub) pg.hub.openPick(r); }

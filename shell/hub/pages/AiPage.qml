@@ -72,6 +72,10 @@ Item {
     }
     Component.onCompleted: refresh()
 
+    property string failure: ""   // why the last change was refused
+    function ended(code, said) {
+        pg.failure = code === 0 ? "" : said.trim().split("\n").pop() || I18n.tr("That did not work.");
+    }
     function toggle(tool, kind, on) {
         if (pg.busy !== "") return;
         pg.busy = tool.id;
@@ -88,7 +92,8 @@ Item {
     }
     Process {
         id: assistantUse
-        onExited: assistantStatus.running = true
+        stderr: StdioCollector { id: useErr }
+        onExited: code => { pg.ended(code, useErr.text); assistantStatus.running = true; }
     }
     Process {
         id: agentStatus
@@ -112,12 +117,14 @@ Item {
     }
     Process {
         id: change
-        onExited: { pg.busy = ""; agentStatus.running = true; prowlStatus.running = true; }
+        stderr: StdioCollector { id: changeErr }
+        onExited: code => { pg.ended(code, changeErr.text); pg.busy = ""; agentStatus.running = true; prowlStatus.running = true; }
     }
     Process {
         id: writeMap
         command: ["toren", "map"]
-        onExited: mapStamp.running = true
+        stderr: StdioCollector { id: mapErr }
+        onExited: code => { pg.ended(code, mapErr.text); mapStamp.running = true; }
     }
 
     // ── head ──
@@ -134,6 +141,13 @@ Item {
             text: I18n.tr("Connect coding tools to Toren's skills and to project search with secrets masked, see where your API keys come from, and keep a map of this machine for agents to read.")
             color: Tokens.inkMuted; font.family: Tokens.ui
             font.pixelSize: Tokens.fBody; wrapMode: Text.WordWrap
+        }
+        Text {
+            visible: pg.failure !== ""
+            width: Math.min(parent.width, 720)
+            text: pg.failure
+            color: Tokens.err; font.family: Tokens.ui
+            font.pixelSize: Tokens.fSmall; wrapMode: Text.WordWrap
         }
     }
 

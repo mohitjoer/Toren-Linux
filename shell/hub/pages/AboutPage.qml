@@ -15,6 +15,7 @@ Item {
 
     property var hub
     readonly property bool fullBleed: true
+    Binding { target: SysInfo; property: "shown"; value: pg.visible }
 
     property string hardwareModel: "Standard PC"
     Process {

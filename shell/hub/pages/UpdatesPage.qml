@@ -64,6 +64,7 @@ Item {
     function setInterval(k) {
         if (pg.interval === k)
             return;
+        pg.intervalError = "";
         pg.interval = k;
         saveInterval.command = ["toren-hubd", "config", "set", "update_interval", k];
         saveInterval.running = true;
@@ -82,7 +83,16 @@ Item {
         }
     }
 
-    Process { id: saveInterval }
+    property string intervalError: ""
+    Process {
+        id: saveInterval
+        stderr: StdioCollector { id: saveIntervalErr }
+        onExited: code => {
+            if (code === 0) return;
+            pg.intervalError = saveIntervalErr.text.trim().split("\n").pop().replace(/^toren-hubd: /, "") || I18n.tr("That did not work.");
+            loadInterval.running = true;
+        }
+    }
 
     property var snapshots: []
     Process {
@@ -464,8 +474,8 @@ Item {
                     }
                     Text {
                         anchors.right: parent.right
-                        text: pg.intervalBlurb(pg.interval)
-                        color: Tokens.inkMuted; font.family: Tokens.ui
+                        text: pg.intervalError !== "" ? pg.intervalError : pg.intervalBlurb(pg.interval)
+                        color: pg.intervalError !== "" ? Tokens.err : Tokens.inkMuted; font.family: Tokens.ui
                         font.pixelSize: Tokens.fSmall
                     }
                 }

@@ -18,6 +18,7 @@ Item {
     property var log: []        // toren-agent desktop log --json, oldest first
     readonly property var recent: pg.log.slice(-8).reverse()
 
+    property string failure: ""   // why the last change was refused
     function refresh() { status.running = true; history.running = true; }
     Component.onCompleted: refresh()
 
@@ -33,7 +34,11 @@ Item {
     }
     Process {
         id: change
-        onExited: status.running = true
+        stderr: StdioCollector { id: changeErr }
+        onExited: code => {
+            pg.failure = code === 0 ? "" : changeErr.text.trim().split("\n").pop() || I18n.tr("That did not work.");
+            status.running = true;
+        }
     }
     Timer { interval: 3000; repeat: true; running: pg.visible && pg.on; onTriggered: history.running = true }
 
@@ -77,7 +82,8 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     label: I18n.tr("Let AI tools control the desktop")
-                    desc: pg.known ? I18n.tr("A notification shows each thing they do. Turn this off to stop them at once.")
+                    refused: pg.failure !== ""
+                    desc: pg.failure !== "" ? pg.failure : pg.known ? I18n.tr("A notification shows each thing they do. Turn this off to stop them at once.")
                                    : I18n.tr("toren-agent did not answer; is Toren up to date?")
                     controlWidth: Tokens.px(70)
                     Sw {

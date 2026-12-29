@@ -138,7 +138,7 @@ Item {
     }
     Timer {
         interval: 1500
-        running: !watch.connected
+        running: pg.visible && !watch.connected
         repeat: true
         onTriggered: watch.connected = true
     }

@@ -72,8 +72,18 @@ Item {
     // Saves the timeout, then has toren-idle restart hypridle with it. Nothing
     // ran `toren-idle apply` before, so a change waited for the next login.
     function setIdleKey(key, seconds) {
-        setProc.command = ["sh", "-c", "gsettings set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || toren config set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || true; "
-            + "[ -x /usr/share/toren/session/toren-idle ] && /usr/share/toren/session/toren-idle apply 2>/dev/null || true"];
+        pg.idleError = "";
+        pg.idleWaiting = pg.idleWaiting.concat([[key, String(seconds)]]);
+        pg.nextIdleKey();
+    }
+    property string idleError: ""
+    property var idleWaiting: []   // chosen while the one before was still being saved
+    function nextIdleKey() {
+        if (setProc.running || pg.idleWaiting.length === 0) return;
+        var next = pg.idleWaiting[0];
+        pg.idleWaiting = pg.idleWaiting.slice(1);
+        setProc.command = ["sh", "-c", "said=$(gsettings set org.toren.desktop \"$1\" \"$2\" 2>&1) || said=$(toren config set org.toren.desktop \"$1\" \"$2\" 2>&1) || { echo \"$said\" >&2; exit 1; }; "
+            + "idle=/usr/share/toren/session/toren-idle; [ ! -x $idle ] || $idle apply", "sh", next[0], next[1]];
         setProc.running = true;
     }
 
@@ -116,8 +126,16 @@ Item {
         }
     }
 
+    // Afterwards the row shows what is stored, which on a refusal is the old value.
     Process {
         id: setProc
+        stderr: StdioCollector { id: setErr }
+        onExited: code => {
+            if (code !== 0)
+                pg.idleError = setErr.text.trim().split("\n").pop() || I18n.tr("That did not work.");
+            if (pg.idleWaiting.length > 0) pg.nextIdleKey();
+            else readSettingsProc.running = true;
+        }
     }
 
     // The login screen runs before any account is authenticated, so its
@@ -649,6 +667,16 @@ Item {
                         }
                     }
                 }
+            }
+
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                visible: pg.idleError !== ""
+                text: pg.idleError
+                color: Tokens.err
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
             }
 
             Text {

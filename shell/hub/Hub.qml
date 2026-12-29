@@ -715,6 +715,7 @@ Rectangle {
     function val(k) { var v = draft[k]; return v === undefined ? committed[k] : v; }
     function edit(k, v) {
         hub.pristine = false;
+        hub.saveError = "";
         var d = {}; for (var x in draft) d[x] = draft[x];
         d[k] = v; hub.draft = d;
     }
@@ -805,7 +806,10 @@ Rectangle {
         hub.draft = d;
         return true;
     }
+    // why the last save was refused; shown in the action bar until the next edit
+    property string saveError: ""
     function save() {
+        hub.saveError = "";
         var files = {};
         for (var k in defs) {
             if (draft[k] === undefined || committed[k] === undefined) continue;
@@ -826,14 +830,14 @@ Rectangle {
         // retranslates. Set it here too so this window switches deterministically.
         if (files.shell) I18n.configLang = hub.committed.language || "auto";
         if (hub.hyprChanges().length) {
-            hyprSave.command = ["toren-hubd", "desktop", "save", JSON.stringify(hub.hyprDraft)];
-            hyprSave.running = true;
+            hyprSave.save(JSON.stringify(hub.hyprDraft), JSON.stringify(hub.hyprCommitted));
             hub.hyprCommitted = JSON.parse(JSON.stringify(hub.hyprDraft));
         }
         hub.captureLiveBaseline();
         hub.savePage();
     }
     function revert() {
+        hub.saveError = "";
         hub.invalidatePageWork();
         hub.draft = JSON.parse(JSON.stringify(hub.committed));
         hub.restoreLiveUnsaved();
@@ -949,7 +953,15 @@ Rectangle {
             }
         }
     }
-    Process { id: userPluginSaveProc }
+    Process {
+        id: userPluginSaveProc
+        stderr: StdioCollector { id: userPluginSaveErr }
+        onExited: code => {
+            if (code === 0) return;
+            hub.saveError = userPluginSaveErr.text.trim().split("\n").pop() || I18n.tr("That did not work.");
+            pluginsJsonFV.reload();
+        }
+    }
     FileView {
         id: pluginsJsonFV
         path: hub.cfgDir + "/plugins.json"
@@ -1081,7 +1093,32 @@ Rectangle {
             onStreamFinished: { try { hub.hyprDefaults = JSON.parse(this.text); } catch (e) {} }
         }
     }
-    Process { id: hyprSave }
+    // The bar reads "saved" as soon as Save is pressed. When toren-hubd refuses,
+    // take that back, say why, and read again what the file really holds.
+    Process {
+        id: hyprSave
+        property string before: ""   // the saved state when this save began
+        property string next: ""     // a save asked for while one was running
+        function save(json, was) {
+            if (running) { next = json; return; }
+            before = was;
+            command = ["toren-hubd", "desktop", "save", json];
+            running = true;
+        }
+        stderr: StdioCollector { id: hyprSaveErr }
+        onExited: code => {
+            if (next !== "") {
+                var json = next;
+                next = "";
+                save(json, before);
+                return;
+            }
+            if (code === 0) return;
+            hub.saveError = hyprSaveErr.text.trim().split("\n").pop().replace(/^toren-hubd: /, "") || I18n.tr("That did not work.");
+            hub.hyprCommitted = JSON.parse(before);
+            hyprGet.running = true;
+        }
+    }
 
     // live preview: the shell owns it, not the pages. A hypr edit applies to the
     // running compositor (throttled) so "previewing live" is honest; revert and
@@ -1129,6 +1166,7 @@ Rectangle {
     function hyprCommittedVal(path) { return hub.pathGet(hub.hyprCommitted, path); }
     function hyprEdit(path, v) {
         hub.pristine = false;
+        hub.saveError = "";
         var d = JSON.parse(JSON.stringify(hub.hyprDraft));
         hub.pathSet(d, path, v);
         hub.hyprDraft = d;
@@ -1776,6 +1814,7 @@ Rectangle {
         visible: !pageArea.full && !pageArea.live
         anchors { left: Tokens.cards ? rail.right : parent.left; right: parent.right; bottom: parent.bottom }
         dirty: hub.dirty
+        errorText: hub.saveError
         onSaved: hub.save()
         onReverted: hub.revert()
         onReset: hub.resetDefaults()

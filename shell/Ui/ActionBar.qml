@@ -17,6 +17,7 @@ Item {
     property int dirty: 0
     property string cleanText: I18n.tr("SAVED · LIVE ON YOUR DESKTOP")
     property string savingText: ""
+    property string errorText: ""   // why the last save was refused, in place of the status
 
     signal saved()
     signal reverted()
@@ -84,10 +85,10 @@ Item {
             id: statusLabel
             width: Math.max(0, statusRow.width - statusDot.width - (diffChip.visible ? diffChip.width + Tokens.s3 : 0) - Tokens.s3 * 2)
             anchors.verticalCenter: parent.verticalCenter
-            text: bar.sentence(bar.dirty > 0
+            text: bar.errorText !== "" ? bar.errorText : bar.sentence(bar.dirty > 0
                   ? (bar.dirty === 1 ? I18n.tr("%1 CHANGE · PREVIEWING · NOT SAVED") : I18n.tr("%1 CHANGES · PREVIEWING · NOT SAVED")).arg(bar.dirty)
                   : I18n.tr(bar.cleanText))
-            color: bar.dirty > 0 ? Tokens.ink : Tokens.inkDim
+            color: bar.errorText !== "" ? Tokens.alert : bar.dirty > 0 ? Tokens.ink : Tokens.inkDim
             font.family: Tokens.ui
             font.pixelSize: Tokens.cards ? 12 : 11
             font.weight: Font.Medium

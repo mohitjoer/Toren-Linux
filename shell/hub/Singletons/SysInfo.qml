@@ -12,6 +12,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    property bool shown: false   // About, the page that reads this, is on screen
     readonly property string helper: "toren-sysinfo"
     readonly property string helperExtra: "toren-profile-stats"
 
@@ -114,7 +115,7 @@ Singleton {
 
     Timer {
         interval: 30000
-        running: true
+        running: root.shown
         repeat: true
         triggeredOnStart: true
         onTriggered: { poller.running = true; extra.running = true; }

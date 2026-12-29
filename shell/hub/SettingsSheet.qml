@@ -447,7 +447,8 @@ Item {
                                     divider: index > 0 && card.allGroupRows.slice(0, index).some(function (prev) { return sheet.passes(prev) })
 
                                     label: I18n.tr(r.label)
-                                    desc: I18n.tr(r.desc || "")
+                                    desc: r.error || I18n.tr(r.desc || "")
+                                    refused: !!r.error
                                     eg: I18n.tr(r.eg || "")
                                     // a number can be typed where one can be nudged
                                     editableValue: r.ctl === "step" || r.ctl === "slid"
