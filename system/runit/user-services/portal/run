@@ -110,7 +110,22 @@ if [ -z "$EXE" ]; then
 	echo "xdg-desktop-portal not found" >&2
 	exit 1
 fi
-# An app that asks for a portal before this point makes D-Bus start a dispatcher of
-# its own. Take over from it: without --replace this one finds the name taken and
+# The dbus service answers "not yet" for the portal until now. That ends when this
+# dispatcher has its name, not before: D-Bus would start another one in between.
+rule=$RUNTIME_DIR/dbus-1/services/org.freedesktop.portal.Desktop.service
+if [ -e "$rule" ]; then
+	(
+		i=0
+		while [ "$i" -lt 100 ] && ! gdbus call --session --dest org.freedesktop.DBus \
+			--object-path /org/freedesktop/DBus \
+			--method org.freedesktop.DBus.NameHasOwner org.freedesktop.portal.Desktop 2>/dev/null | grep -q true; do
+			i=$((i + 1))
+			sleep 0.1
+		done
+		rm -f "$rule"
+	) &
+fi
+# An app that asked for a portal before this point can have made D-Bus start a
+# dispatcher of its own. Take over from it: without --replace this one finds the name taken and
 # quits, and runit starts it again every second for the whole session.
 exec "$EXE" --replace

@@ -557,6 +557,28 @@ rc=0
     [ ! -e "$SVC_WORK/state/toren/desktop-quick-exits" ] || rc=1
 check "quickshell and toren-idle wait quietly without crash-looping when no compositor exists" $rc
 
+# While the portal service gets ready, D-Bus must say so at once: a dispatcher that it
+# starts and the service replaces holds the desktop at every login.
+P=$SVC_WORK/portal-rule
+mkdir -p "$P/sv/dbus" "$P/sv/portal" "$P/bin" "$P/run"
+printf '#!/bin/sh\nexit 0\n' >"$P/bin/dbus-daemon"
+printf '#!/bin/sh\n' >"$P/sv/portal/run"
+chmod +x "$P/bin/dbus-daemon" "$P/sv/portal/run"
+bus_service() {
+    rm -rf "$P/run/dbus-1"
+    (cd "$P/sv/dbus" && PATH="$P/bin:$PATH" XDG_RUNTIME_DIR="$P/run" \
+        sh "$REPO_ROOT/system/runit/user-services/dbus/run") >/dev/null 2>&1
+}
+rule=$P/run/dbus-1/services/org.freedesktop.portal.Desktop.service
+rc=0
+bus_service && grep -qx 'Exec=/bin/false' "$rule" || rc=1
+# D-Bus only reads a folder that is the user's alone
+[ "$(stat -c %a "$P/run/dbus-1/services" 2>/dev/null)" = 700 ] || rc=1
+rm "$P/sv/portal/run"
+bus_service && [ ! -e "$rule" ] || rc=1
+grep -q 'rm -f "$rule"' "$REPO_ROOT/system/runit/user-services/portal/run" || rc=1
+check "no second portal starts before Toren's, and only where Toren's runs" $rc
+
 echo
 if [ "$fail" -eq 0 ]; then
     echo "all session checks passed"
