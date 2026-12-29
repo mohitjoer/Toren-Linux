@@ -714,11 +714,63 @@ impl Default for WxConfig {
     }
 }
 
+#[derive(Clone, Copy)]
+struct WxIntervals {
+    poll: Duration,
+    recover: Duration,
+    retry_base: Duration,
+    rate_wait: Duration,
+}
+
+impl Default for WxIntervals {
+    fn default() -> Self {
+        Self {
+            poll: WX_POLL_INTERVAL,
+            recover: WX_RECOVER_INTERVAL,
+            retry_base: WX_RETRY_BASE,
+            rate_wait: WX_RATE_WAIT,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FetchOutcome {
+    Loaded,
+    NotFound,
+    Retry,
+    Stale,
+}
+
+fn lock_or_recover<T>(mu: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mu.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn same_f64(a: f64, b: f64) -> bool {
+    a == b || (a.is_nan() && b.is_nan())
+}
+
+fn same_place(a: &WxConfig, b: &WxConfig) -> bool {
+    a.query == b.query && same_f64(a.lat, b.lat) && same_f64(a.lon, b.lon)
+}
+
+fn same_cfg(a: &WxConfig, b: &WxConfig) -> bool {
+    same_place(a, b) && a.unit == b.unit && a.clock24 == b.clock24
+}
+
+fn error_outcome(kind: &str) -> FetchOutcome {
+    if kind == WX_ERR_LOCATION_NOT_FOUND {
+        FetchOutcome::NotFound
+    } else {
+        FetchOutcome::Retry
+    }
+}
+
 pub struct WxState {
     topic: Arc<StateTopic>,
     fetch: WxFetch,
     sun: &'static SunState,
     quit: Arc<AtomicBool>,
+    intervals: WxIntervals,
     mu: Mutex<WxInner>,
     wake: Mutex<bool>,
     wake_cv: std::sync::Condvar,
@@ -732,11 +784,22 @@ struct WxInner {
 
 impl WxState {
     fn new(topic: Arc<StateTopic>, fetch: WxFetch, quit: Arc<AtomicBool>) -> Self {
+        Self::new_with_intervals(topic, fetch, quit, WxIntervals::default())
+    }
+
+    fn new_with_intervals(
+        topic: Arc<StateTopic>,
+        fetch: WxFetch,
+        quit: Arc<AtomicBool>,
+        intervals: WxIntervals,
+    ) -> Self {
         Self {
             topic,
             fetch,
-            sun: day_sun(),
+            // the tests run side by side, so each has a sun of its own
+            sun: if cfg!(test) { Box::leak(Box::new(SunState::new())) } else { day_sun() },
             quit,
+            intervals,
             mu: Mutex::new(WxInner {
                 cfg: WxConfig::default(),
                 configured: false,
@@ -748,36 +811,35 @@ impl WxState {
     }
 
     fn configure(&self, next: WxConfig) {
-        let mut g = self.mu.lock().unwrap();
-        let changed = next != g.cfg || !g.configured;
-        let loc_changed =
-            next.query != g.cfg.query || next.lat != g.cfg.lat || next.lon != g.cfg.lon;
+        let mut g = lock_or_recover(&self.mu);
+        let changed = !same_cfg(&next, &g.cfg) || !g.configured;
+        let loc_changed = !same_place(&next, &g.cfg);
         g.cfg = next;
         g.configured = true;
         if loc_changed {
             g.loc = None;
         }
-        drop(g);
+        // Keep mu held while waking so fetch_step cannot clear a wake before seeing next.
         if changed {
             self.signal_wake();
         }
     }
 
     fn signal_wake(&self) {
-        *self.wake.lock().unwrap() = true;
+        *lock_or_recover(&self.wake) = true;
         self.wake_cv.notify_all();
     }
 
     #[cfg(test)]
     fn take_wake(&self) -> bool {
-        let mut g = self.wake.lock().unwrap();
+        let mut g = lock_or_recover(&self.wake);
         let woke = *g;
         *g = false;
         woke
     }
 
     fn wait_wake_or_timeout(&self, timeout: Duration) -> WaitKind {
-        let mut g = self.wake.lock().unwrap();
+        let mut g = lock_or_recover(&self.wake);
         let deadline = std::time::Instant::now() + timeout;
         loop {
             if self.quit.load(Ordering::SeqCst) {
@@ -791,7 +853,10 @@ impl WxState {
             if now >= deadline {
                 return WaitKind::Timeout;
             }
-            let (gg, _) = self.wake_cv.wait_timeout(g, deadline - now).unwrap();
+            let (gg, _) = self
+                .wake_cv
+                .wait_timeout(g, deadline - now)
+                .unwrap_or_else(|e| e.into_inner());
             g = gg;
         }
     }
@@ -801,53 +866,79 @@ impl WxState {
             WaitKind::Quit => return,
             WaitKind::Wake | WaitKind::Timeout => {}
         }
-        let mut loaded = self.fetch_once();
+        let mut outcome = self.fetch_step();
         let mut last_poll = std::time::Instant::now();
-        let mut last_heal = std::time::Instant::now();
+        let mut last_heal = last_poll;
         loop {
             if self.quit.load(Ordering::SeqCst) {
                 return;
             }
-            let wait = if loaded {
-                WX_POLL_INTERVAL
-                    .checked_sub(last_poll.elapsed())
+            if outcome == FetchOutcome::Stale {
+                outcome = self.fetch_step();
+                last_poll = std::time::Instant::now();
+                last_heal = last_poll;
+                continue;
+            }
+            let wait = if outcome == FetchOutcome::Retry {
+                self.intervals
+                    .recover
+                    .checked_sub(last_heal.elapsed())
                     .unwrap_or(Duration::from_millis(50))
             } else {
-                WX_RECOVER_INTERVAL
-                    .checked_sub(last_heal.elapsed())
+                self.intervals
+                    .poll
+                    .checked_sub(last_poll.elapsed())
                     .unwrap_or(Duration::from_millis(50))
             };
             match self.wait_wake_or_timeout(wait.max(Duration::from_millis(20))) {
                 WaitKind::Quit => return,
                 WaitKind::Wake => {
-                    loaded = self.fetch_once();
+                    outcome = self.fetch_step();
                     last_poll = std::time::Instant::now();
                     last_heal = last_poll;
                 }
-                WaitKind::Timeout => {
-                    if loaded {
-                        if last_poll.elapsed() >= WX_POLL_INTERVAL {
+                WaitKind::Timeout => match outcome {
+                    FetchOutcome::Loaded | FetchOutcome::NotFound => {
+                        if last_poll.elapsed() >= self.intervals.poll {
                             if self.topic.has_subscribers() {
-                                loaded = self.fetch_once();
+                                outcome = self.fetch_step();
+                                last_heal = std::time::Instant::now();
                             }
                             last_poll = std::time::Instant::now();
                         }
-                    } else if last_heal.elapsed() >= WX_RECOVER_INTERVAL {
-                        loaded = self.fetch_once();
-                        last_heal = std::time::Instant::now();
                     }
-                }
+                    FetchOutcome::Retry => {
+                        if last_heal.elapsed() >= self.intervals.recover {
+                            outcome = self.fetch_step();
+                            last_heal = std::time::Instant::now();
+                            last_poll = last_heal;
+                        }
+                    }
+                    FetchOutcome::Stale => {}
+                },
             }
         }
     }
 
+    #[cfg(test)]
     fn fetch_once(&self) -> bool {
+        self.fetch_step() == FetchOutcome::Loaded
+    }
+
+    fn is_current(&self, cfg: &WxConfig) -> bool {
+        let g = lock_or_recover(&self.mu);
+        g.configured && same_cfg(&g.cfg, cfg)
+    }
+
+    fn fetch_step(&self) -> FetchOutcome {
         let (cfg, loc, configured) = {
-            let g = self.mu.lock().unwrap();
+            let g = lock_or_recover(&self.mu);
+            // Clear the wake covered by this snapshot; later configures set it again.
+            *lock_or_recover(&self.wake) = false;
             (g.cfg.clone(), g.loc.clone(), g.configured)
         };
         if !configured {
-            return true;
+            return FetchOutcome::Loaded;
         }
         let unit = resolve_unit(&cfg.unit);
         let loc = if let Some(loc) = loc {
@@ -855,21 +946,36 @@ impl WxState {
         } else {
             match self.resolve_location(&cfg) {
                 Ok(None) => {
-                    self.publish_frame(WxFrame {
-                        status: WX_STATUS_NO_LOCATION.into(),
-                        hourly: Vec::new(),
-                        daily: Vec::new(),
-                        ..WxFrame::default()
-                    });
-                    return true;
+                    if !self.publish_if_current(
+                        &cfg,
+                        WxFrame {
+                            status: WX_STATUS_NO_LOCATION.into(),
+                            hourly: Vec::new(),
+                            daily: Vec::new(),
+                            ..WxFrame::default()
+                        },
+                        None,
+                    ) {
+                        return FetchOutcome::Stale;
+                    }
+                    return FetchOutcome::Loaded;
                 }
                 Ok(Some(resolved)) => {
-                    self.mu.lock().unwrap().loc = Some(resolved.clone());
+                    let mut g = lock_or_recover(&self.mu);
+                    if !g.configured || !same_place(&g.cfg, &cfg) {
+                        return FetchOutcome::Stale;
+                    }
+                    g.loc = Some(resolved.clone());
+                    if !same_cfg(&g.cfg, &cfg) {
+                        return FetchOutcome::Stale;
+                    }
                     resolved
                 }
                 Err((kind, _)) => {
-                    self.publish_error(&kind);
-                    return false;
+                    if !self.publish_error_if_current(&cfg, &kind) {
+                        return FetchOutcome::Stale;
+                    }
+                    return error_outcome(&kind);
                 }
             }
         };
@@ -877,41 +983,45 @@ impl WxState {
         for attempt in 1..=WX_MAX_RETRIES {
             match self.fetch_forecast(loc.lat, loc.lon) {
                 Ok(data) => {
+                    if !self.is_current(&cfg) {
+                        return FetchOutcome::Stale;
+                    }
                     let air = self.fetch_air(loc.lat, loc.lon).ok();
                     let utc_now = now_unix_utc();
-                    self.publish_frame(build_frame_at(
-                        &data,
-                        air.as_ref(),
-                        &loc,
-                        &unit,
-                        cfg.clock24,
-                        utc_now,
-                    ));
-                    observe_forecast_sun(self.sun, &data, utc_now);
-                    return true;
+                    let frame =
+                        build_frame_at(&data, air.as_ref(), &loc, &unit, cfg.clock24, utc_now);
+                    if !self.publish_if_current(&cfg, frame, Some((&data, utc_now))) {
+                        return FetchOutcome::Stale;
+                    }
+                    return FetchOutcome::Loaded;
                 }
                 Err((kind, _)) => {
                     if !wx_retryable(&kind) || attempt == WX_MAX_RETRIES {
-                        self.publish_error(&kind);
-                        return false;
+                        if !self.publish_error_if_current(&cfg, &kind) {
+                            return FetchOutcome::Stale;
+                        }
+                        return error_outcome(&kind);
+                    }
+                    if !self.is_current(&cfg) {
+                        return FetchOutcome::Stale;
                     }
                     let delay = if kind == WX_ERR_RATE_LIMITED {
-                        WX_RATE_WAIT
+                        self.intervals.rate_wait
                     } else {
-                        WX_RETRY_BASE * (1 << (attempt - 1))
+                        self.intervals.retry_base * (1 << (attempt - 1))
                     };
                     match self.wait_wake_or_timeout(delay) {
-                        WaitKind::Quit => return false,
+                        WaitKind::Quit => return FetchOutcome::Retry,
                         WaitKind::Wake => {
                             self.signal_wake();
-                            return false;
+                            return FetchOutcome::Stale;
                         }
                         WaitKind::Timeout => {}
                     }
                 }
             }
         }
-        false
+        FetchOutcome::Retry
     }
 
     fn resolve_location(&self, cfg: &WxConfig) -> Result<Option<WxLocation>, (String, String)> {
@@ -1032,15 +1142,39 @@ impl WxState {
         }
     }
 
-    fn publish_error(&self, kind: &str) {
-        self.publish_frame(WxFrame {
-            status: "error".into(),
-            error_kind: kind.into(),
-            error: weather_error_message(kind).into(),
-            hourly: Vec::new(),
-            daily: Vec::new(),
-            ..WxFrame::default()
-        });
+    fn publish_if_current(
+        &self,
+        cfg: &WxConfig,
+        frame: WxFrame,
+        sun_data: Option<(&WxForecastResponse, i64)>,
+    ) -> bool {
+        let bytes = serde_json::to_vec(&frame).ok();
+        let g = lock_or_recover(&self.mu);
+        if !g.configured || !same_cfg(&g.cfg, cfg) {
+            return false;
+        }
+        if let Some(b) = bytes {
+            self.topic.publish(b);
+        }
+        if let Some((data, utc_now)) = sun_data {
+            observe_forecast_sun(self.sun, data, utc_now);
+        }
+        true
+    }
+
+    fn publish_error_if_current(&self, cfg: &WxConfig, kind: &str) -> bool {
+        self.publish_if_current(
+            cfg,
+            WxFrame {
+                status: "error".into(),
+                error_kind: kind.into(),
+                error: weather_error_message(kind).into(),
+                hourly: Vec::new(),
+                daily: Vec::new(),
+                ..WxFrame::default()
+            },
+            None,
+        )
     }
 }
 
@@ -2279,5 +2413,370 @@ mod tests {
             ))
         );
         assert_eq!(forecast_sun_window(&miss, now), None);
+    }
+
+    fn forecast_json_at(temp_c: f64, sunrise_hm: &str, sunset_hm: &str) -> String {
+        let now = LocalTime::now();
+        let day = format!("{:04}-{:02}-{:02}", now.year, now.month, now.day);
+        let hour = format!("{day}T{:02}:00", now.hour);
+        json!({
+            "hourly": {
+                "time": [hour],
+                "temperature_2m": [temp_c],
+                "weather_code": [0],
+                "is_day": [1]
+            },
+            "daily": {
+                "time": [day],
+                "weather_code": [0],
+                "temperature_2m_max": [temp_c + 2.0],
+                "temperature_2m_min": [temp_c - 2.0],
+                "sunrise": [format!("{day}T{sunrise_hm}")],
+                "sunset": [format!("{day}T{sunset_hm}")]
+            }
+        })
+        .to_string()
+    }
+
+    fn spawn_weather(
+        fetch: WxFetch,
+        intervals: WxIntervals,
+    ) -> (
+        Arc<WxState>,
+        Arc<crate::statestream::TopicSubscriber>,
+        thread::JoinHandle<()>,
+    ) {
+        let quit = Arc::new(AtomicBool::new(false));
+        let s = Arc::new(WxState::new_with_intervals(
+            StateTopic::new_state(),
+            fetch,
+            quit,
+            intervals,
+        ));
+        let sub = s.topic.subscribe();
+        let sr = s.clone();
+        let h = thread::spawn(move || sr.run());
+        (s, sub, h)
+    }
+
+    fn stop_weather(
+        s: &WxState,
+        sub: &Arc<crate::statestream::TopicSubscriber>,
+        h: thread::JoinHandle<()>,
+    ) {
+        s.quit.store(true, Ordering::SeqCst);
+        s.signal_wake();
+        h.join().unwrap();
+        s.topic.unsubscribe(sub);
+    }
+
+    #[test]
+    fn place_changed_during_lookup_keeps_new_place() {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let entered_tx = StdMutex::new(Some(entered_tx));
+        let release_rx = StdMutex::new(release_rx);
+        let seen = Arc::new(StdMutex::new(Vec::<String>::new()));
+        let seen_f = seen.clone();
+        let new_forecast = forecast_json_at(19.0, "06:00", "18:00");
+        let fetch: WxFetch = Arc::new(move |url: &str| {
+            seen_f.lock().unwrap().push(url.to_string());
+            if url.contains("name=OldCity") {
+                if let Some(tx) = entered_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                let _ = release_rx.lock().unwrap().recv_timeout(Duration::from_secs(1));
+                Ok((
+                    200,
+                    br#"{"results":[{"name":"OldCity","admin1":"","country":"X","latitude":10.0,"longitude":20.0}]}"#
+                        .to_vec(),
+                ))
+            } else if url.contains("name=NewCity") {
+                Ok((
+                    200,
+                    br#"{"results":[{"name":"NewCity","admin1":"","country":"Y","latitude":52.5,"longitude":13.4}]}"#
+                        .to_vec(),
+                ))
+            } else if url.contains("api.open-meteo.com/v1/forecast") && url.contains("latitude=52.5")
+            {
+                Ok((200, new_forecast.as_bytes().to_vec()))
+            } else {
+                Err(format!("unexpected url: {url}"))
+            }
+        });
+        let (s, sub, h) = spawn_weather(fetch, WxIntervals::default());
+        s.configure(WxConfig {
+            query: "OldCity".into(),
+            unit: "celsius".into(),
+            ..WxConfig::default()
+        });
+        entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        s.configure(WxConfig {
+            query: "NewCity".into(),
+            unit: "celsius".into(),
+            ..WxConfig::default()
+        });
+        release_tx.send(()).unwrap();
+
+        let frame: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("new frame"))
+                .unwrap();
+        assert_eq!(frame["status"], "loaded");
+        assert_eq!(frame["city"], "NewCity");
+        assert_eq!(
+            lock_or_recover(&s.mu).loc.as_ref().map(|l| l.city.as_str()),
+            Some("NewCity")
+        );
+        thread::sleep(Duration::from_millis(50));
+        assert!(sub.try_recv().is_none(), "old place must not publish later");
+        assert!(
+            !seen.lock().unwrap().iter().any(|u| u.contains("latitude=10")),
+            "old place forecast must not be fetched"
+        );
+        stop_weather(&s, &sub, h);
+    }
+
+    #[test]
+    fn place_changed_inside_fetch_drops_old_frame_and_sun() {
+        let _g = test_lock();
+        let (new_entered_tx, new_entered_rx) = std::sync::mpsc::channel();
+        let (new_release_tx, new_release_rx) = std::sync::mpsc::channel();
+        let new_entered_tx = StdMutex::new(Some(new_entered_tx));
+        let new_release_rx = StdMutex::new(new_release_rx);
+        let s_slot: Arc<StdMutex<Option<Arc<WxState>>>> = Arc::new(StdMutex::new(None));
+        let s_f = s_slot.clone();
+        let old_forecast = forecast_json_at(10.0, "03:11", "19:22");
+        let new_forecast = forecast_json_at(20.0, "06:15", "18:45");
+        let fetch: WxFetch = Arc::new(move |url: &str| {
+            if url.contains("api.open-meteo.com/v1/forecast") && url.contains("latitude=10") {
+                let st = s_f.lock().unwrap().clone();
+                if let Some(st) = st {
+                    st.configure(WxConfig {
+                        lat: 52.5,
+                        lon: 13.4,
+                        unit: "fahrenheit".into(),
+                        clock24: true,
+                        ..WxConfig::default()
+                    });
+                }
+                Ok((200, old_forecast.as_bytes().to_vec()))
+            } else if url.contains("api.open-meteo.com/v1/forecast") && url.contains("latitude=52.5")
+            {
+                if let Some(tx) = new_entered_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                let _ = new_release_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(1));
+                Ok((200, new_forecast.as_bytes().to_vec()))
+            } else {
+                Err(format!("skip: {url}"))
+            }
+        });
+        let (s, sub, h) = spawn_weather(fetch, WxIntervals::default());
+        *s_slot.lock().unwrap() = Some(s.clone());
+        s.configure(WxConfig {
+            lat: 10.0,
+            lon: 20.0,
+            unit: "celsius".into(),
+            clock24: true,
+            ..WxConfig::default()
+        });
+        new_entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(sub.try_recv().is_none(), "old frame must not be published");
+        assert!(!s.sun.window_observed(), "old sun must not be observed");
+        new_release_tx.send(()).unwrap();
+
+        let frame: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("new frame"))
+                .unwrap();
+        assert_eq!(frame["status"], "loaded");
+        assert_eq!(frame["location"], "52.5, 13.4");
+        assert_eq!(frame["current"]["temperature"], "68\u{00b0}F");
+        let (sr, ss, observed) = s.sun.window();
+        assert_eq!((sr.hour, sr.min, ss.hour, ss.min, observed), (6, 15, 18, 45, true));
+        thread::sleep(Duration::from_millis(50));
+        assert!(sub.try_recv().is_none());
+        stop_weather(&s, &sub, h);
+        *s_slot.lock().unwrap() = None;
+    }
+
+    #[test]
+    fn unit_changed_during_air_drops_old_frame_and_sun() {
+        let _g = test_lock();
+        let (new_entered_tx, new_entered_rx) = std::sync::mpsc::channel();
+        let (new_release_tx, new_release_rx) = std::sync::mpsc::channel();
+        let new_entered_tx = StdMutex::new(Some(new_entered_tx));
+        let new_release_rx = StdMutex::new(new_release_rx);
+        let s_slot: Arc<StdMutex<Option<Arc<WxState>>>> = Arc::new(StdMutex::new(None));
+        let s_f = s_slot.clone();
+        let forecast_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let fc_f = forecast_calls.clone();
+        let old_forecast = forecast_json_at(20.0, "03:11", "19:22");
+        let new_forecast = forecast_json_at(20.0, "06:15", "18:45");
+        let fetch: WxFetch = Arc::new(move |url: &str| {
+            if url.contains("api.open-meteo.com/v1/forecast") {
+                let n = fc_f.fetch_add(1, Ordering::SeqCst) + 1;
+                if n == 1 {
+                    Ok((200, old_forecast.as_bytes().to_vec()))
+                } else {
+                    if let Some(tx) = new_entered_tx.lock().unwrap().take() {
+                        let _ = tx.send(());
+                    }
+                    let _ = new_release_rx
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(1));
+                    Ok((200, new_forecast.as_bytes().to_vec()))
+                }
+            } else if url.contains("air-quality-api.open-meteo.com") {
+                let st = s_f.lock().unwrap().clone();
+                if let Some(st) = st {
+                    st.configure(WxConfig {
+                        lat: 52.5,
+                        lon: 13.4,
+                        unit: "fahrenheit".into(),
+                        clock24: true,
+                        ..WxConfig::default()
+                    });
+                }
+                Err("skip air".into())
+            } else {
+                Err(format!("unexpected url: {url}"))
+            }
+        });
+        let (s, sub, h) = spawn_weather(fetch, WxIntervals::default());
+        *s_slot.lock().unwrap() = Some(s.clone());
+        s.configure(WxConfig {
+            lat: 52.5,
+            lon: 13.4,
+            unit: "celsius".into(),
+            clock24: true,
+            ..WxConfig::default()
+        });
+        new_entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(sub.try_recv().is_none(), "stale unit frame must not publish");
+        assert!(!s.sun.window_observed(), "stale sun must not be observed");
+        new_release_tx.send(()).unwrap();
+
+        let frame: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("new frame"))
+                .unwrap();
+        assert_eq!(frame["status"], "loaded");
+        assert_eq!(frame["current"]["temperature"], "68\u{00b0}F");
+        let (sr, ss, observed) = s.sun.window();
+        assert_eq!((sr.hour, sr.min, ss.hour, ss.min, observed), (6, 15, 18, 45, true));
+        stop_weather(&s, &sub, h);
+        *s_slot.lock().unwrap() = None;
+    }
+
+    #[test]
+    fn not_found_waits_for_configure_or_wake() {
+        let unknown_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let uc_f = unknown_calls.clone();
+        let (lookup_tx, lookup_rx) = std::sync::mpsc::channel();
+        let lookup_tx = StdMutex::new(lookup_tx);
+        let berlin_forecast = forecast_json_at(15.0, "06:00", "18:00");
+        let fetch: WxFetch = Arc::new(move |url: &str| {
+            if url.contains("name=NoSuchPlace") {
+                let n = uc_f.fetch_add(1, Ordering::SeqCst) + 1;
+                let _ = lookup_tx.lock().unwrap().send(n);
+                Ok((200, br#"{"results":[]}"#.to_vec()))
+            } else if url.contains("name=Berlin") {
+                Ok((
+                    200,
+                    br#"{"results":[{"name":"Berlin","admin1":"Berlin","country":"Germany","latitude":52.5,"longitude":13.4}]}"#
+                        .to_vec(),
+                ))
+            } else if url.contains("api.open-meteo.com/v1/forecast") {
+                Ok((200, berlin_forecast.as_bytes().to_vec()))
+            } else {
+                Err(format!("skip: {url}"))
+            }
+        });
+        let intervals = WxIntervals {
+            poll: WX_POLL_INTERVAL,
+            recover: Duration::from_millis(20),
+            retry_base: Duration::from_millis(5),
+            rate_wait: Duration::from_millis(20),
+        };
+        let (s, sub, h) = spawn_weather(fetch, intervals);
+        s.configure(WxConfig {
+            query: "NoSuchPlace".into(),
+            unit: "celsius".into(),
+            ..WxConfig::default()
+        });
+        let err: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("error frame"))
+                .unwrap();
+        assert_eq!(err["status"], "error");
+        assert_eq!(err["errorKind"], WX_ERR_LOCATION_NOT_FOUND);
+        assert_eq!(lookup_rx.recv_timeout(Duration::from_secs(1)).unwrap(), 1);
+        thread::sleep(Duration::from_millis(150));
+        assert_eq!(unknown_calls.load(Ordering::SeqCst), 1);
+
+        // Waking explicitly (e.g. weather.retry after resume) must still re-run the lookup.
+        s.signal_wake();
+        assert_eq!(lookup_rx.recv_timeout(Duration::from_secs(1)).unwrap(), 2);
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(unknown_calls.load(Ordering::SeqCst), 2);
+
+        s.configure(WxConfig {
+            query: "Berlin".into(),
+            unit: "celsius".into(),
+            ..WxConfig::default()
+        });
+        let frame: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("berlin frame"))
+                .unwrap();
+        assert_eq!(frame["status"], "loaded");
+        assert_eq!(frame["city"], "Berlin");
+        stop_weather(&s, &sub, h);
+    }
+
+    #[test]
+    fn network_error_is_retried() {
+        let forecast_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let fc_f = forecast_calls.clone();
+        let forecast = forecast_json_at(18.0, "06:00", "18:00");
+        let fetch: WxFetch = Arc::new(move |url: &str| {
+            if url.contains("api.open-meteo.com/v1/forecast") {
+                let n = fc_f.fetch_add(1, Ordering::SeqCst) + 1;
+                if n <= 3 {
+                    Err("down".into())
+                } else {
+                    Ok((200, forecast.as_bytes().to_vec()))
+                }
+            } else {
+                Err(format!("skip: {url}"))
+            }
+        });
+        let intervals = WxIntervals {
+            poll: WX_POLL_INTERVAL,
+            recover: Duration::from_millis(150),
+            retry_base: Duration::from_millis(10),
+            rate_wait: Duration::from_millis(20),
+        };
+        let (s, sub, h) = spawn_weather(fetch, intervals);
+        s.configure(WxConfig {
+            lat: 52.5,
+            lon: 13.4,
+            unit: "celsius".into(),
+            ..WxConfig::default()
+        });
+        let err: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("error frame"))
+                .unwrap();
+        assert_eq!(err["status"], "error");
+        assert_eq!(err["errorKind"], WX_ERR_NETWORK);
+
+        let frame: Value =
+            serde_json::from_slice(&sub.recv_timeout(Duration::from_secs(1)).expect("healed frame"))
+                .unwrap();
+        assert_eq!(frame["status"], "loaded");
+        assert_eq!(frame["location"], "52.5, 13.4");
+        assert_eq!(forecast_calls.load(Ordering::SeqCst), 4);
+        stop_weather(&s, &sub, h);
     }
 }
