@@ -53,8 +53,40 @@ EOF
     test -L "$TMP_DIR/var/service/ollama"
 
     grep -q "/usr/local/bin/ollama serve" "$TMP_DIR/etc/sv/ollama/run"
-    grep -q "export OLLAMA_HOST=0.0.0.0:11434" "$TMP_DIR/etc/sv/ollama/run"
+    grep -q "export OLLAMA_HOST='0.0.0.0:11434'" "$TMP_DIR/etc/sv/ollama/run"
     grep -q "svlogd -tt /var/log/ollama" "$TMP_DIR/etc/sv/ollama/log/run"
+
+    # Enabled again, the link must not land inside the service
+    "$TMP_DIR/test-systemctl" enable ollama.service
+    test ! -e "$TMP_DIR/etc/sv/ollama/ollama"
+
+    # Several units; systemd's name for a service that Void names otherwise
+    mkdir -p "$TMP_DIR/etc/sv/bluetoothd"
+    "$TMP_DIR/test-systemctl" enable bluetooth.service ollama
+    test -L "$TMP_DIR/var/service/bluetoothd"
+    if "$TMP_DIR/test-systemctl" enable ollama not-there; then exit 1; fi
+    MORE=-s "$TMP_DIR/test-systemctl" enable ollama.service ollama.socket
+    "$TMP_DIR/test-systemctl" unmask ollama
+    "$TMP_DIR/test-systemctl" reenable ollama
+
+    # Power commands go to loginctl; what is not known must not look done
+    mkdir -p "$TMP_DIR/bin"
+    printf '#!/bin/sh\necho "loginctl $*"\n' >"$TMP_DIR/bin/loginctl"
+    printf '#!/bin/sh\necho "sv $*"\n' >"$TMP_DIR/bin/sv"
+    chmod +x "$TMP_DIR/bin/loginctl" "$TMP_DIR/bin/sv"
+    PATH="$TMP_DIR/bin:$PATH"
+    test "$("$TMP_DIR/test-systemctl" suspend)" = "loginctl suspend"
+    test "$("$TMP_DIR/test-systemctl" reboot --firmware-setup)" = "loginctl reboot --firmware-setup"
+    "$TMP_DIR/test-systemctl" suspend --help | grep -q "Supported commands"
+    for wrong in "mask ollama" list-units "--user enable ollama" "--user stop not-there"; do
+        # shellcheck disable=SC2086
+        if HOME="$TMP_DIR" XDG_CONFIG_HOME="" "$TMP_DIR/test-systemctl" $wrong; then
+            echo "FAIL: systemctl $wrong looked as if it worked"
+            exit 1
+        fi
+    done
+    mkdir -p "$TMP_DIR/.config/service/quickshell"
+    test "$(HOME="$TMP_DIR" XDG_CONFIG_HOME="" "$TMP_DIR/test-systemctl" --user restart toren-shell.service)" = "sv restart $TMP_DIR/.config/service/quickshell"
 
     # Test disable
     "$TMP_DIR/test-systemctl" disable ollama
