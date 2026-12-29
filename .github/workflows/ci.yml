@@ -243,7 +243,7 @@ jobs:
           xbps-install -Syu
           xbps-install -y bash git quickshell qt6-base qt6-declarative qt6-svg qt6-multimedia \
             qt6-wayland qt6-imageformats qt6-qt5compat qt6-position qt6-shadertools \
-            kf6-kirigami kf6-syntax-highlighting
+            kf6-kirigami kf6-syntax-highlighting weston dbus
       - uses: actions/checkout@v7
       - name: shell-desktop loads
         shell: sh
