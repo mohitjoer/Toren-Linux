@@ -2120,7 +2120,7 @@ if [ ! -f "$TARGET_DIR/etc/rc.shutdown" ] || ! grep -q 'plymouth' "$TARGET_DIR/e
 	[ -f "$TARGET_DIR/etc/rc.shutdown" ] || printf '#!/bin/sh\n' >"$TARGET_DIR/etc/rc.shutdown"
 	cat >>"$TARGET_DIR/etc/rc.shutdown" <<'RCSHUTDOWN'
 if command -v plymouthd >/dev/null 2>&1 && command -v plymouth >/dev/null 2>&1; then
-	chvt 1 2>/dev/null || true
+	timeout 2 chvt 1 2>/dev/null || true
 	if ! plymouth --ping 2>/dev/null; then
 		plymouthd --mode=shutdown 2>/dev/null || true
 	fi

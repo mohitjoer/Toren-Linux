@@ -1529,7 +1529,7 @@ if [ ! -f "$ROOTFS/etc/rc.shutdown" ] || ! grep -q 'plymouth' "$ROOTFS/etc/rc.sh
 	[ -f "$ROOTFS/etc/rc.shutdown" ] || printf '#!/bin/sh\n' >"$ROOTFS/etc/rc.shutdown"
 	cat >>"$ROOTFS/etc/rc.shutdown" <<'RCSHUTDOWN'
 if command -v plymouthd >/dev/null 2>&1 && command -v plymouth >/dev/null 2>&1; then
-	chvt 1 2>/dev/null || true
+	timeout 2 chvt 1 2>/dev/null || true
 	if ! plymouth --ping 2>/dev/null; then
 		plymouthd --mode=shutdown 2>/dev/null || true
 	fi
