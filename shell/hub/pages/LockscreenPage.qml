@@ -252,24 +252,26 @@ Item {
     property string lockMode: "desktop"
     property string lockPath: ""
     function readLockWallpaper() {
-        try {
-            var d = JSON.parse(desktopCfg.text() || "{}") || {};
-            var w = (d.lock && d.lock.wallpaper) ? d.lock.wallpaper : {};
-            pg.lockMode = w.mode === "custom" ? "custom" : "desktop";
-            pg.lockPath = typeof w.path === "string" ? w.path : "";
-            pg.lockAtLogin = !!(d.lock && d.lock.launchOnStartup === true);
-        } catch (e) {}
+        pg.showLock(cfgCopy.read(desktopCfg.text()));
+    }
+    function showLock(d) {
+        var w = (d.lock && d.lock.wallpaper) ? d.lock.wallpaper : {};
+        pg.lockMode = w.mode === "custom" ? "custom" : "desktop";
+        pg.lockPath = typeof w.path === "string" ? w.path : "";
+        pg.lockAtLogin = !!(d.lock && d.lock.launchOnStartup === true);
     }
     property bool lockAtLogin: false
+    DamagedCopy { id: cfgCopy; of: pg.desktopCfgPath }
     // change the lock section of the file, and leave the rest as it is
     function editLock(change) {
-        var d = {};
-        try { d = JSON.parse(desktopCfg.text() || "{}") || {}; } catch (e) { d = {}; }
-        if (typeof d !== "object" || Array.isArray(d)) d = {};
+        if (!cfgCopy.safe) return;
+        var d = cfgCopy.read(desktopCfg.text());
+        if (!cfgCopy.safe) return;
         if (!d.lock || typeof d.lock !== "object") d.lock = {};
         change(d.lock);
         Quickshell.execDetached(["mkdir", "-p", pg.desktopCfgPath.replace(/\/[^/]*$/, "")]);
         desktopCfg.setText(JSON.stringify(d, null, 2) + "\n");
+        pg.showLock(d);
     }
     function setLockWallpaper(mode, path) {
         pg.editLock(function (lock) {
@@ -277,12 +279,9 @@ Item {
             lock.wallpaper.mode = mode;
             if (path !== undefined) lock.wallpaper.path = path;
         });
-        pg.lockMode = mode;
-        if (path !== undefined) pg.lockPath = path;
     }
     function setLockAtLogin(on) {
         pg.editLock(function (lock) { lock.launchOnStartup = on; });
-        pg.lockAtLogin = on;
     }
     FileView {
         id: desktopCfg
@@ -292,6 +291,7 @@ Item {
         printErrors: false
         onFileChanged: reload()
         onLoaded: pg.readLockWallpaper()
+        onLoadFailed: error => { if (error != FileViewError.FileNotFound) cfgCopy.unread(error); }
     }
 
     // One picture picker for both Choose buttons; `target` says which one asked.
@@ -672,8 +672,8 @@ Item {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                visible: pg.idleError !== ""
-                text: pg.idleError
+                visible: text !== ""
+                text: pg.idleError || cfgCopy.said
                 color: Tokens.err
                 font.family: Tokens.ui
                 font.pixelSize: Tokens.fSmall

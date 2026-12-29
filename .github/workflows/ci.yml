@@ -264,6 +264,10 @@ jobs:
         shell: sh
         run: sh tests/contract/load.sh shell/tweaks.qml
 
+      - name: A damaged settings file is kept before it is written over
+        shell: sh
+        run: sh tests/contract/damaged.sh
+
       # Plugins import qs.PluginKit; the desktop itself does not.
       - name: The plugin kit loads
         shell: sh

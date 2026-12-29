@@ -12,6 +12,8 @@ Singleton {
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
+    // the file may be written: false while it is damaged and not kept elsewhere
+    property bool safe: true
 
     function setNestedValue(nestedKey, value) {
         let keys = nestedKey.split(".");
@@ -57,7 +59,32 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
-            configFileView.writeAdapter()
+            if (root.safe) configFileView.writeAdapter()
+        }
+    }
+
+    // Someone left a comma out: the settings in use would be written over all of the
+    // file at the next change. Its text is kept beside it first, under a name made
+    // from the text, so the same damage is kept once (Settings does the same).
+    function keepDamaged(text) {
+        let ok = text.trim() === "";
+        try {
+            const d = JSON.parse(text);
+            ok = d !== null && typeof d === "object" && !Array.isArray(d);
+        } catch (e) {}
+        root.safe = ok;
+        if (ok) return;
+        damagedCopy.path = root.filePath + ".damaged-" + Qt.md5(text).slice(0, 8);
+        damagedCopy.setText(text);
+    }
+    FileView {
+        id: damagedCopy
+        printErrors: false
+        atomicWrites: true
+        blockWrites: true
+        onSaved: {
+            root.safe = true;
+            console.warn("[Config] the settings file is damaged; it is kept as", path);
         }
     }
 
@@ -68,8 +95,12 @@ Singleton {
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: fileWriteTimer.restart()
-        onLoaded: root.ready = true
+        onLoaded: {
+            root.keepDamaged(text());
+            root.ready = true;
+        }
         onLoadFailed: error => {
+            root.safe = error == FileViewError.FileNotFound;
             if (error == FileViewError.FileNotFound) {
                 writeAdapter();
             }

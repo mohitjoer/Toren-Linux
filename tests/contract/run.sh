@@ -17,6 +17,7 @@
 #   qml.sh       qmllint syntax-class errors against qml.baseline (its header says why only
 #                those; `qml.sh --update` re-baselines).
 #   load.sh      loads the shell tree in a sandbox; fails on module-resolution errors.
+#   damaged.sh   a damaged settings file is kept before Settings or the desktop writes it.
 #   units.sh     session/units verify, and their Exec targets are installed by something.
 #   rust         cargo test --workspace --locked.
 #
@@ -48,6 +49,7 @@ step daemon python3 "$here/daemon.py"
 step skills python3 "$here/skills.py"
 step qml sh "$here/qml.sh"
 step load sh "$here/load.sh"
+step damaged sh "$here/damaged.sh"
 step dock sh "$here/dock_probe.sh"
 step units sh "$here/units.sh"
 if [ $rust = 1 ]; then

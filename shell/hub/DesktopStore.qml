@@ -91,10 +91,11 @@ Item {
         return v;
     }
 
+    DamagedCopy { id: cfgCopy; of: store.path }
+    DamagedCopy { id: widgetsCopy; of: widgetsFile.path }
+
     function adopt(text) {
-        var d = {};
-        try { d = JSON.parse(text); } catch (e) { d = {}; }
-        if (d === null || typeof d !== "object") d = {};
+        var d = cfgCopy.read(text);
         store.doc = d;
         var view = {};
         for (var i = 0; i < DesktopShellSchema.rows.length; i++) {
@@ -112,7 +113,7 @@ Item {
     function edit(key, v) {
         var r = store.rowFor(key);
         if (!r) return;
-        store.failure = "";
+        store.writeFailure = "";
         if (r.store === "gtk-corners") { store.setGtkRounded(v === true); return; }
         if (r.store === "widgets") { store.setWidget(r, v); return; }
         if (r.store === "charge-limit") {
@@ -124,6 +125,7 @@ Item {
             setCharge.running = true;
             return;
         }
+        if (!cfgCopy.safe) return;
         Quickshell.execDetached(["mkdir", "-p", store.configHome + "/toren/desktop"]);
         var d = JSON.parse(JSON.stringify(store.doc));
         store.setPath(d, key, store.stored(r, v));
@@ -164,7 +166,7 @@ Item {
             if (!cfgWriteTimer.running && store.pendingWriteText === "")
                 store.adopt(text());
         }
-        onLoadFailed: store.adopt("{}")
+        onLoadFailed: error => error == FileViewError.FileNotFound ? store.adopt("") : cfgCopy.unread(error)
     }
 
     FileView {
@@ -195,6 +197,7 @@ Item {
         return store.shown(r, v === undefined ? r.def : v);
     }
     function setWidget(r, v) {
+        if (!widgetsCopy.safe) return;
         Quickshell.execDetached(["mkdir", "-p", store.configHome + "/toren"]);
         var d = JSON.parse(JSON.stringify(store.widgetsDoc));
         d[store.widgetField(r)] = store.stored(r, v);
@@ -205,10 +208,7 @@ Item {
         store.draft = view;
     }
     function adoptWidgets(text) {
-        var d = {};
-        try { d = JSON.parse(text); } catch (e) { d = {}; }
-        if (d === null || typeof d !== "object") d = {};
-        store.widgetsDoc = d;
+        store.widgetsDoc = widgetsCopy.read(text);
         var view = Object.assign({}, store.draft);
         for (var i = 0; i < DesktopShellSchema.rows.length; i++) {
             var r = DesktopShellSchema.rows[i];
@@ -226,7 +226,7 @@ Item {
         onFileChanged: reload()
         onSaveFailed: error => store.writeFailed(widgetsFile, error)
         onLoaded: store.adoptWidgets(text())
-        onLoadFailed: store.adoptWidgets("{}")
+        onLoadFailed: error => error == FileViewError.FileNotFound ? store.adoptWidgets("") : widgetsCopy.unread(error)
     }
 
     // The battery charge limit the user chose (toren power threshold), or 80,
@@ -268,10 +268,11 @@ Item {
         }
     }
 
-    // A settings file that could not be written: say so and show what it holds.
-    property string failure: ""
+    // A settings file that could not be read or written: say so and show what it holds.
+    property string writeFailure: ""
+    readonly property string failure: store.writeFailure || cfgCopy.said || widgetsCopy.said
     function writeFailed(file, error) {
-        store.failure = file.path.replace(Quickshell.env("HOME"), "~") + ": " + FileViewError.toString(error);
+        store.writeFailure = file.path.replace(Quickshell.env("HOME"), "~") + ": " + FileViewError.toString(error);
         file.reload();
     }
 
