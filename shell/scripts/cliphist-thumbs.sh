@@ -9,7 +9,7 @@ if [ -d "$policy_dir" ]; then
     export MAGICK_CONFIGURE_PATH
 fi
 
-for t in cliphist:cliphist magick:imagemagick; do
+for t in cliphist:cliphist magick:ImageMagick; do
     command -v "${t%%:*}" >/dev/null 2>&1 || { echo "${t%%:*} is not installed (tpm install ${t##*:})" >&2; exit 127; }
 done
 

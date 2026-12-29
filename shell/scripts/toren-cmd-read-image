@@ -5,6 +5,10 @@ set -uo pipefail
 
 image=${1:?usage: toren-cmd-read-image IMAGE}
 say() { notify-send -a "Toren" "$@" 2>/dev/null || true; }
+command -v wl-copy >/dev/null 2>&1 || {
+  say -u critical "Nothing was copied" "wl-copy is not installed (tpm install wl-clipboard)."
+  exit 127
+}
 
 if command -v zbarimg >/dev/null 2>&1; then
   code="$(zbarimg --quiet --raw -- "$image" 2>/dev/null | head -n 1)"
@@ -23,7 +27,7 @@ fi
 
 # Void calls the engine tesseract-ocr; plain tesseract is a game there.
 ocr=$(command -v tesseract-ocr || command -v tesseract) || {
-  say -u critical "Text was not copied" "tesseract-ocr is not installed."
+  say -u critical "Text was not copied" "tesseract-ocr is not installed (tpm install tesseract-ocr tesseract-ocr-eng)."
   exit 1
 }
 langs="$("$ocr" --list-langs 2>/dev/null | awk 'NR > 1 && $1 != "osd" { printf "%s%s", s, $1; s = "+" }')"

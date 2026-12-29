@@ -66,10 +66,13 @@ group_alive() { [ -n "${1:-}" ] && [ "${1:-0}" != "0" ] && kill -0 -- "-$1" 2>/d
 # its group first thing, so give it a beat before calling it dead.
 state_fresh() { [ -f "$state_file" ] && [ "$(( $(date +%s) - $(stat -c %Y "$state_file" 2>/dev/null || echo 0) ))" -lt 15 ]; }
 
+# Renamed into place: a stop that read a half-written file would find no group
+# to signal, and leave that broadcast playing with nothing left to stop it.
 write_state() { # station label live fellBack pgid art token
 	jq -cn --arg station "$1" --arg label "$2" --argjson live "$3" \
 		--argjson fellBack "$4" --argjson pgid "${5:-0}" --arg art "${6:-}" --arg token "${7:-}" \
-		'{station:$station,label:$label,live:$live,fellBack:$fellBack,pgid:$pgid,art:$art,token:$token}' >"$state_file"
+		'{station:$station,label:$label,live:$live,fellBack:$fellBack,pgid:$pgid,art:$art,token:$token}' >"$state_file.$$"
+	mv -f "$state_file.$$" "$state_file"
 }
 
 # resolve a station to a playable URL and its artwork, one per line (either may

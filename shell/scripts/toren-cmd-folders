@@ -54,7 +54,7 @@ esac
 
 color=grey
 if [ -n "$accent" ]; then
-  # Written for mawk, Ubuntu's awk: no strtonum, so the hex pairs are read by hand.
+  # Written for any awk, mawk included: no strtonum, so the hex pairs are read by hand.
   color=$(awk -v c="$accent" '
     function hex(s,   i, n, d) {
       n = 0; s = tolower(s)
@@ -128,7 +128,7 @@ mv -T "$stage" "$link"
 # only when it is not already set, so palette changes never churn the setting.
 # Select the theme only over the shipped defaults (or a stale generation name);
 # an icon theme the user picked stays theirs across logins and palette changes.
-# Yaru and Yaru-dark are Ubuntu's own defaults, so a fresh install counts as
+# Plain Yaru and Yaru-dark are another system's defaults, so they count as
 # unpicked; the coloured Yaru variants are a choice and are left alone.
 case $cur in
   ""|"$name"|Papirus|Papirus-Dark|Papirus-Light|Adwaita|hicolor|Yaru|Yaru-dark|toren-folders-*)

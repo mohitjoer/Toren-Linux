@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # Keep-Awake's durable idle inhibitor. shell only flips Flags.keepAwake + calls
-# this; the real inhibitor is a systemd-inhibit launched OUTSIDE the shell
-# (systemd-run --user, setsid fallback) so it survives a shell reload/restart.
+# this; the real inhibitor is an elogind-inhibit (systemd-inhibit where that is
+# what exists) launched OUTSIDE the shell, in a session of its own, so it survives a shell reload/restart.
 # do it in-shell and the Wayland inhibitor dies on the swap, screen idles. the
 # request is persisted so a fresh login can pick it back up.
 #
@@ -17,8 +17,10 @@ state_file="${TOREN_CAFFEINE_STATE_FILE:-$state_dir/caffeine.enabled}"
 lock_file="${TOREN_CAFFEINE_LOCK_FILE:-${XDG_RUNTIME_DIR:-/tmp}/toren-caffeine.lock}"
 unit_name="${TOREN_CAFFEINE_UNIT_NAME:-toren-caffeine-inhibit}"
 
-inhibit_pattern="[z]enith-caffeine-inhibit"
-desired_inhibit_pattern="(^|/)systemd-inhibit --what=idle:sleep --who=Toren .*Toren caffeine mode"
+# The process the inhibitor runs, by the name it is given below, and the
+# inhibitor itself.
+inhibit_pattern="^toren-caffeine-inhibit infinity"
+desired_inhibit_pattern="(^|/)(elogind|systemd)-inhibit --what=idle:sleep --who=Toren .*Toren caffeine mode"
 
 usage() {
   cat <<'EOF'
@@ -41,8 +43,10 @@ command_present() {
   return 0
 }
 
-helper_inhibitor_active() { pgrep -f "$inhibit_pattern" >/dev/null; }
-desired_inhibitor_active() { pgrep -f "$desired_inhibit_pattern" >/dev/null; }
+inhibit_tool() { command -v elogind-inhibit || command -v systemd-inhibit; }
+
+helper_inhibitor_active() { pgrep -u "$UID" -f "$inhibit_pattern" >/dev/null; }
+desired_inhibitor_active() { pgrep -u "$UID" -f "$desired_inhibit_pattern" >/dev/null; }
 caffeine_active() { desired_inhibitor_active || helper_inhibitor_active; }
 caffeine_requested() { [[ -f $state_file ]] && grep -Fxq "enabled" "$state_file"; }
 
@@ -71,7 +75,7 @@ start_inhibitor_with_systemd() {
     --user --quiet --collect \
     --unit="$unit_name" \
     --description="Toren caffeine idle inhibitor" \
-    systemd-inhibit \
+    "$(inhibit_tool)" \
     --what=idle:sleep \
     --who=Toren \
     --why="Toren caffeine mode" \
@@ -79,7 +83,7 @@ start_inhibitor_with_systemd() {
 }
 
 start_inhibitor_with_setsid() {
-  setsid systemd-inhibit \
+  setsid "$(inhibit_tool)" \
     --what=idle:sleep \
     --who=Toren \
     --why="Toren caffeine mode" \
@@ -87,31 +91,47 @@ start_inhibitor_with_setsid() {
 }
 
 start_inhibitor() {
+  if ! inhibit_tool >/dev/null; then
+    echo "toren-cmd-caffeine: neither elogind-inhibit nor systemd-inhibit is installed" >&2
+    return 127
+  fi
   if desired_inhibitor_active; then
     if caffeine_unit_active || ! command_present systemd-run systemctl; then
       return 0
     fi
   fi
-  pkill -f "$inhibit_pattern" >/dev/null 2>&1 || true
+  kill_inhibitor
   start_inhibitor_with_systemd || start_inhibitor_with_setsid
 }
 
 wait_for_inhibitor() {
   for _ in {1..20}; do
-    desired_inhibitor_active && return 0
+    helper_inhibitor_active && return 0
     sleep 0.05
   done
+  echo "toren-cmd-caffeine: the inhibitor did not start" >&2
   return 1
+}
+
+# The sleeping child goes first: the inhibitor ends with it, and one killed the
+# other way round would leave the child behind.
+kill_inhibitor() {
+  pkill -u "$UID" -f "$inhibit_pattern" >/dev/null 2>&1 || true
+  for _ in {1..20}; do
+    desired_inhibitor_active || return 0
+    sleep 0.05
+  done
+  pkill -u "$UID" -f "$desired_inhibit_pattern" >/dev/null 2>&1 || true
 }
 
 stop_inhibitor() {
   command_present systemctl && systemctl --user stop "$unit_name.service" >/dev/null 2>&1 || true
-  pkill -f "$inhibit_pattern" >/dev/null 2>&1 || true
+  kill_inhibitor
 }
 
 hold_caffeine() { start_inhibitor; wait_for_inhibitor; }
 release_caffeine() { if caffeine_requested; then restore_caffeine; else stop_inhibitor; fi; }
-start_caffeine() { persist_caffeine_state; hold_caffeine; }
+start_caffeine() { hold_caffeine; persist_caffeine_state; }
 stop_caffeine() { clear_caffeine_state; stop_inhibitor; }
 restore_caffeine() { caffeine_requested || return 0; start_caffeine; }
 toggle_caffeine() { if caffeine_requested || caffeine_active; then stop_caffeine; else start_caffeine; fi; }

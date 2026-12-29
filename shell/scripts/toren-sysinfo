@@ -67,9 +67,9 @@ if [ -z "$disp_res" ]; then
     done
 fi
 
-# Installed packages, the dpkg way: only entries whose status is "ii" count, so
-# a removed-but-configured package (rc) does not inflate the figure.
-pkgs=$(dpkg-query -W -f='${db:Status-Abbrev}\n' 2>/dev/null | grep -c '^ii')
+# Installed packages: only state "ii" counts, so a half-installed or half-removed
+# one does not inflate the figure.
+pkgs=$(xbps-query -l 2>/dev/null | grep -c '^ii')
 
 whoami
 cat /etc/hostname 2>/dev/null || hostname

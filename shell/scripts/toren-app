@@ -74,8 +74,8 @@ first_of() {
 	return 1
 }
 
-# Debian's alternatives and the XDG default-browser setting are what the user
-# picked system-wide, so they come before a guess from a list of names.
+# The XDG default-browser setting is what the user picked system-wide (and
+# x-www-browser, where a system has it), so they come before a guess from a list of names.
 default_browser() {
 	local id alt
 	if have xdg-settings && have gtk-launch; then

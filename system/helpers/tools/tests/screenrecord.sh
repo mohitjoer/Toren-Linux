@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One runnable check for the recorder chain on a box that has wf-recorder and no
-# gpu-screen-recorder, which is every stock Ubuntu install: the backend must be
+# gpu-screen-recorder, which not every install has: the backend must be
 # wf, the clip must land where Recorder.qml and Paths.qml look, last-recording
 # must point at it, and the post-save hook must be the one next to the script.
 # wf-recorder is a stub that writes its output file and exits, so nothing is

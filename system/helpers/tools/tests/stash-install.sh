@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # hermetic test for shell/scripts/stash-install.sh, ported from upstream's. stash
 # makes dropped files launchable: AppImages + self-contained tarballs get a synth
-# desktop entry; a .deb is a system package and must go through `apt-get install`
-# via pkexec, never extracted into ~/.local where its /opt binary would not work.
-# pkexec + flatpak stubbed; this asserts the dispatch without touching the system.
+# desktop entry; a .xbps is a system package and must go through `xbps-install`
+# via pkexec, never extracted into ~/.local. xbps-install takes package names and
+# not files, so what it is handed must be a repository holding the dropped file.
+# pkexec, flatpak and the xbps tools are stubbed; this asserts the dispatch without touching the system.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
@@ -24,6 +25,7 @@ mkdir -p "$stub"
 cat >"$stub/pkexec" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$work/pkexec.log"
+[ "\$3" = -R ] && ls "\$4" | grep xbps >>"$work/pkexec.log"
 [ -e "$work/PKEXEC_FAILS" ] && exit 1
 exit 0
 EOF
@@ -36,22 +38,33 @@ for t in notify-send update-desktop-database; do printf '#!/bin/sh\nexit 0\n' >"
 chmod +x "$stub"/*
 export PATH="$stub:$PATH"
 
-# a real, minimal .deb (built, never installed): dpkg-deb -f reads its Package.
-mkdeb() {
-  local out="$1" name="$2" d="$work/debsrc"
-  rm -rf "$d"; mkdir -p "$d/DEBIAN"
-  printf 'Package: %s\nVersion: 1\nArchitecture: all\nMaintainer: test <t@example.com>\nDescription: fixture\n' "$name" >"$d/DEBIAN/control"
-  dpkg-deb --build --root-owner-group "$d" "$out" >/dev/null 2>&1
-}
+# the xbps tools, over a "package" that is a text file naming its pkgver. The
+# index takes that from the contents, as the real one does, not the file name.
+cat >"$stub/xbps-rindex" <<'EOF'
+#!/bin/sh
+grep -q '^pkgver ' "$2" || exit 1
+cp "$2" "$(dirname "$2")/index"
+EOF
+cat >"$stub/xbps-query" <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+  case "$a" in --repository=*) repo=${a#--repository=} ;; architecture) echo noarch; exit ;; esac
+done
+echo "[-] $(sed -n 's/^pkgver //p' "$repo/index") fixture"
+EOF
+printf '#!/bin/sh\nexit 0\n' >"$stub/xbps-install"
+chmod +x "$stub"/*
+
+mkpkg() { printf 'pkgver %s-1.0_1\n' "$2" >"$1"; }
 
 run_stash() {
   rm -rf "${work:?}/home"
   HOME="$work/home" bash "$SCRIPT" >"$work/out" 2>&1
 }
 
-# case 1: .deb installs via pkexec apt-get install, not extracted.
+# case 1: .xbps installs by name from a repository of its own.
 s1="$work/stash1"; mkdir -p "$s1"
-mkdeb "$s1/foo.deb" foo
+mkpkg "$s1/foo (1).xbps" foo
 : >"$work/pkexec.log"
 STASH_DIR="$s1" run_stash
 if grep -q "Installed foo" "$work/out"; then
@@ -60,17 +73,22 @@ else
   echo "::error::FAIL: did not report package name; out: $(cat "$work/out")" >&2
   fail=1
 fi
-check "$(cat "$work/pkexec.log")" "apt-get install -y $s1/foo.deb" \
-  ".deb handed to pkexec apt-get install"
-absent "$work/home/.local/share/toren-apps/foo" ".deb NOT extracted into ~/.local"
-absent "$s1/foo.deb" "source removed from the stash after a successful install"
-if grep -qx "@AUTH" "$work/out"; then
-  echo "  ok: .deb install signals the deck to step aside (@AUTH)"
+log=$(cat "$work/pkexec.log")
+if [[ $log =~ ^xbps-install\ -y\ -R\ ([^ ]+)\ foo-1\.0_1$'\n'foo-1\.0_1\.noarch\.xbps$ ]]; then
+  echo "  ok: .xbps handed to pkexec xbps-install in a repository"
+  absent "${BASH_REMATCH[1]}" "that repository is removed afterwards"
 else
-  echo "::error::FAIL: .deb install did not emit @AUTH" >&2; fail=1
+  echo "::error::FAIL: .xbps handed to pkexec xbps-install (got '$log')" >&2; fail=1
+fi
+absent "$work/home/.local/share/toren-apps/foo" ".xbps NOT extracted into ~/.local"
+absent "$s1/foo (1).xbps" "source removed from the stash after a successful install"
+if grep -qx "@AUTH" "$work/out"; then
+  echo "  ok: .xbps install signals the deck to step aside (@AUTH)"
+else
+  echo "::error::FAIL: .xbps install did not emit @AUTH" >&2; fail=1
 fi
 
-# case 2: generic tarball stays the extract path, never apt.
+# case 2: generic tarball stays the extract path, never escalated.
 s2="$work/stash2"; mkdir -p "$s2"
 g="$work/gen"; rm -rf "$g"; mkdir -p "$g"
 printf '#!/bin/sh\necho hi\n' >"$g/plainbin"; chmod +x "$g/plainbin"
@@ -101,19 +119,31 @@ check "$(cat "$work/pkexec.log")" "" "flatpak never escalated"
 
 # case 4: TOREN_STASH_KEEP=1 keeps the source after a successful install.
 s4="$work/stash4"; mkdir -p "$s4"
-mkdeb "$s4/keep.deb" keep
+mkpkg "$s4/keep.xbps" keep
 TOREN_STASH_KEEP=1 STASH_DIR="$s4" run_stash
-present "$s4/keep.deb" "TOREN_STASH_KEEP=1 keeps the source in the stash"
+present "$s4/keep.xbps" "TOREN_STASH_KEEP=1 keeps the source in the stash"
 
-# case 5: a failed install (polkit denied, apt error) leaves the source in place.
+# case 5: a failed install (polkit denied, xbps error) leaves the source in place.
 s5="$work/stash5"; mkdir -p "$s5"
-mkdeb "$s5/broken.deb" broken
+mkpkg "$s5/broken.xbps" broken
 touch "$work/PKEXEC_FAILS"
 STASH_DIR="$s5" run_stash || true
 rm -f "$work/PKEXEC_FAILS"
-present "$s5/broken.deb" "a failed install keeps its source in the stash"
+present "$s5/broken.xbps" "a failed install keeps its source in the stash"
 grep -q "Install failed" "$work/out" && echo "  ok: a failed install says so" ||
   { echo "::error::FAIL: failed install was silent" >&2; fail=1; }
+
+# case 6: a sweep that half works says so.
+s6="$work/stash6"; mkdir -p "$s6"
+mkpkg "$s6/good.xbps" good
+echo junk >"$s6/junk.xbps"
+STASH_DIR="$s6" run_stash
+if grep -q "Installed good.*1 failed: junk.xbps" "$work/out"; then
+  echo "  ok: a partly failed sweep names what failed"
+else
+  echo "::error::FAIL: partly failed sweep; out: $(cat "$work/out")" >&2; fail=1
+fi
+present "$s6/junk.xbps" "the file that failed stays in the stash"
 
 if (( fail )); then echo "stash-install: FAILED" >&2; exit 1; fi
 echo "stash-install: all checks passed"

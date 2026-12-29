@@ -44,6 +44,7 @@ fetch() {
     | stdbuf -oL grep -oE '[0-9]{1,3}\.[0-9]' \
     | while read -r p; do emit PROGRESS "${p%.*}"; done
   rc=${PIPESTATUS[0]}
+  [ "$rc" -eq 0 ] || rm -f "$dest"   # half a file is not a download
   return "$rc"
 }
 
@@ -167,6 +168,7 @@ download)
 remux)
   src="${2:-}"
   [ -f "$src" ] || { emit ERROR "file not found"; exit 2; }
+  command -v ffmpeg >/dev/null 2>&1 || { emit ERROR "ffmpeg is not installed (tpm install ffmpeg)"; exit 127; }
   base=$(basename "$src"); stem="${base%.*}"; ext="${base##*.}"
   [ "$stem" = "$base" ] && ext="mp4"
   dest=$(dest_for "$stem.remux.$ext")
