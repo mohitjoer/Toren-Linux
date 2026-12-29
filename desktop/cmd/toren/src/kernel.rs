@@ -201,22 +201,58 @@ fn set_grub_default_kernel(_name: &str) -> Result<(), String> {
     fs::write(path, content).map_err(|e| e.to_string())
 }
 
+/// The version series a kernel name stands for ("7.3" for linux-mainline, whose
+/// package only depends on linux7.3), or the name itself when it is a version.
+fn kernel_series(name: &str, run_depends: &str) -> Option<String> {
+    let version = |s: &str| {
+        let v = s.strip_prefix("linux").unwrap_or(s);
+        let v: String = v.chars().take_while(|c| !">=<".contains(*c)).collect();
+        (v.contains('.') && v.starts_with(|c: char| c.is_ascii_digit())).then_some(v)
+    };
+    version(name).or_else(|| run_depends.split_whitespace().find_map(version))
+}
+
+/// 7.3.11_1 is in the series 7.3, and 7.30.1_1 is not.
+fn in_series(kernel: &str, series: &str) -> bool {
+    kernel == series || kernel.strip_prefix(series).is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// Why this series has to stay, if it does.
+fn keep_reason(series: &str, running: &str, installed: &[String]) -> Option<String> {
+    if in_series(running, series) {
+        return Some(format!(
+            "it is the running kernel ({running}). Reboot into another kernel first."
+        ));
+    }
+    if installed.iter().all(|k| in_series(k, series)) {
+        return Some("it is the only installed kernel on this machine.".into());
+    }
+    None
+}
+
+fn kernel_run_depends(name: &str) -> String {
+    Command::new("xbps-query")
+        .args(["-p", "run_depends", name])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+}
+
 pub fn kernel_remove(name: &str) -> i32 {
     let name = name.trim();
-    let running = kernel_uname_r().unwrap_or_default();
-    if !running.is_empty()
-        && (name == running || running.contains(name.trim_start_matches("linux-")))
-    {
-        eprintln!(
-            "toren kernel remove: cannot remove running kernel {name:?} ({running}). Reboot into another kernel first."
-        );
+    let Some(series) = kernel_series(name, &kernel_run_depends(name)) else {
+        eprintln!("toren kernel remove: {name:?} is not an installed kernel.");
         return EXIT_FAIL;
-    }
-    let installed = get_installed_kernels(&boot_dir());
-    if installed.len() <= 1 {
-        eprintln!(
-            "toren kernel remove: cannot remove {name:?}: it is the only installed kernel on this machine."
-        );
+    };
+    let running = match kernel_uname_r() {
+        Ok(r) if !r.is_empty() => r,
+        _ => {
+            eprintln!("toren kernel remove: cannot tell which kernel is running, so nothing was removed.");
+            return EXIT_FAIL;
+        }
+    };
+    if let Some(why) = keep_reason(&series, &running, &get_installed_kernels(&boot_dir())) {
+        eprintln!("toren kernel remove: cannot remove {name:?}: {why}");
         return EXIT_FAIL;
     }
     let mut pkgs = vec![name.to_string()];
@@ -231,6 +267,12 @@ pub fn kernel_remove(name: &str) -> i32 {
         eprintln!("toren kernel remove: xbps-remove failed: {err}");
         return EXIT_FAIL;
     }
+    // Void keeps a removed kernel's files in /boot, but not its initramfs. Left
+    // there, it stays first in the boot menu and cannot start.
+    if let Err(err) = kernel_privileged(&["vkpurge", "rm", &format!("{series}.*")]) {
+        eprintln!("toren kernel remove: clearing the old kernel's files failed: {err}");
+        return EXIT_FAIL;
+    }
     println!("toren kernel remove: regenerating GRUB configuration...");
     if let Err(err) = kernel_privileged(&["grub-mkconfig", "-o", "/boot/grub/grub.cfg"]) {
         eprintln!("toren kernel remove: grub-mkconfig failed: {err}");
@@ -243,4 +285,30 @@ pub fn kernel_remove(name: &str) -> i32 {
 #[allow(dead_code)]
 fn _unused_path() {
     let _ = Path::new("/");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_stands_for_its_series() {
+        let deps = "linux7.3>=0\nlinux-base>=0\n";
+        assert_eq!(kernel_series("linux-mainline", deps).as_deref(), Some("7.3"));
+        assert_eq!(kernel_series("linux", "linux-base>=0 linux6.18>=0").as_deref(), Some("6.18"));
+        assert_eq!(kernel_series("linux7.3", "").as_deref(), Some("7.3"));
+        assert_eq!(kernel_series("7.3.11_1", "").as_deref(), Some("7.3.11_1"));
+        assert_eq!(kernel_series("linux-lts", ""), None);
+    }
+
+    #[test]
+    fn the_running_and_the_last_kernel_stay() {
+        let both = ["7.3.11_1".to_string(), "6.18.71_1".to_string()];
+        assert!(keep_reason("7.3", "7.3.11_1", &both).unwrap().contains("running"));
+        assert!(keep_reason("7.3.11_1", "7.3.11_1", &both).unwrap().contains("running"));
+        assert_eq!(keep_reason("7.3", "6.18.71_1", &both), None);
+        assert_eq!(keep_reason("7.3", "7.30.1_1", &["7.3.11_1".into(), "7.30.1_1".into()]), None);
+        let two_of_one = ["7.3.10_1".to_string(), "7.3.11_1".to_string()];
+        assert!(keep_reason("7.3", "6.18.71_1", &two_of_one).unwrap().contains("only"));
+    }
 }
