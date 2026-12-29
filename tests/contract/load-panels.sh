@@ -16,8 +16,11 @@ t=$(mktemp -d)
 weston=""
 trap '[ -z "$weston" ] || kill "$weston" 2>/dev/null; rm -rf "$t"' EXIT
 mkdir -m 700 "$t/run"
+sh "$(dirname "$0")/stand-ins.sh" "$t/bin"
+# exec: a kill must reach the program, or the desktop of the last round would go on,
+# see the next tree being copied and write its errors into the next log.
 clean() {
-	env -i PATH="$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" LIBGL_ALWAYS_SOFTWARE=1 GVFS_DISABLE_FUSE=1 "$@"
+	exec env -i PATH="$t/bin:$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" LIBGL_ALWAYS_SOFTWARE=1 GVFS_DISABLE_FUSE=1 "$@"
 }
 clean weston --backend=headless --renderer=pixman --width=1920 --height=1080 --socket=wl-panels >"$t/weston.log" 2>&1 &
 weston=$!
@@ -50,4 +53,9 @@ for panels in DesktopFamily.qml LaterPanels.qml waffle/WaffleFamily.qml; do
 		echo "load-panels: ok, $name"
 	fi
 done
+# Showing the desktop must not change the brightness
+if grep -E '^brightnessctl .*(^| )(s|set) ' "$t/bin/asked"; then
+	echo "load-panels: the brightness was set at start"
+	rc=1
+fi
 exit "$rc"

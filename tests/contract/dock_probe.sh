@@ -19,6 +19,7 @@ tree=${1:-$(dirname "$0")/../../shell}
 command -v quickshell >/dev/null || { echo "dock: skip, no quickshell"; exit 0; }
 t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT
 mkdir -m 700 "$t/run"
+sh "$(dirname "$0")/stand-ins.sh" "$t/bin"
 cp -r "$tree" "$t/tree" || exit 2
 sed -i 's/WindowManager\.windowsets/[]/' "$t/tree/Ui/Singletons/Wm.qml"
 mkdir -p "$t/share/applications"
@@ -44,7 +45,7 @@ ShellRoot {
     }
 }
 EOF
-env -i PATH="$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_HOME="$t/c" XDG_CACHE_HOME="$t/k" \
+env -i PATH="$t/bin:$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_HOME="$t/c" XDG_CACHE_HOME="$t/k" \
     XDG_STATE_HOME="$t/s" XDG_DATA_HOME="$t/d" XDG_DATA_DIRS="$t/share" QT_QPA_PLATFORM=offscreen \
     timeout -k 2 14 quickshell -p "$t/tree" >"$t/log" 2>&1 </dev/null || true
 got=$(sed 's/\x1b\[[0-9;]*m//g' "$t/log" | sed -n 's/.*PROBE //p' | head -1)

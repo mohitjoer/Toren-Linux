@@ -18,7 +18,8 @@ tree=${1:-$(dirname "$0")/../../shell-desktop}
 command -v quickshell >/dev/null || { echo "load: skip, no quickshell"; exit 0; }
 t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT
 mkdir -m 700 "$t/run"
-env -i PATH="$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_HOME="$t/c" XDG_CACHE_HOME="$t/k" \
+sh "$(dirname "$0")/stand-ins.sh" "$t/bin"
+env -i PATH="$t/bin:$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_HOME="$t/c" XDG_CACHE_HOME="$t/k" \
     XDG_STATE_HOME="$t/s" XDG_DATA_HOME="$t/d" QT_QPA_PLATFORM=offscreen \
     timeout -k 2 10 quickshell -p "$tree" >"$t/log" 2>&1 || true
 # A type that fails to compile (a property the element does not have, a syntax
