@@ -319,7 +319,7 @@ where
     }
 
     for path in cpu_frequency_files(&paths.cpu_sys_dir, "scaling_governor") {
-        let _ = fs::write(path, governor);
+        let _ = fs::write(&path, governor_for(&path, governor));
     }
     for path in cpu_frequency_files(&paths.cpu_sys_dir, "energy_performance_preference") {
         let _ = fs::write(path, epp);
@@ -330,6 +330,32 @@ where
         let _ = fs::write(&paths.platform_profile, platform);
     }
     Ok(())
+}
+
+/// "powersave" adapts to the load only with intel_pstate and amd_pstate. The other
+/// drivers hold the lowest speed with it, and have governors that do adapt.
+fn governor_for<'a>(path: &Path, wanted: &'a str) -> &'a str {
+    let offered = fs::read_to_string(path.with_file_name("scaling_available_governors")).unwrap_or_default();
+    if wanted == "powersave" {
+        for better in ["schedutil", "ondemand"] {
+            if offered.split_whitespace().any(|g| g == better) {
+                return better;
+            }
+        }
+    }
+    wanted
+}
+
+/// Tells the power menu whether hibernating works: this start knew where to resume
+/// from, and the swapfile it named is in use.
+fn mark_hibernation(cmdline: &str, swaps: &str, ready: &Path) {
+    let resumes = cmdline.split_whitespace().any(|w| w.starts_with("resume="));
+    let swapfile = swaps.lines().any(|l| l.split_whitespace().next().is_some_and(|f| f.ends_with("/swapfile")));
+    if resumes && swapfile {
+        let _ = fs::write(ready, "1\n");
+    } else {
+        let _ = fs::remove_file(ready);
+    }
 }
 
 fn dispatch(request: Request, paths: &SystemPaths) -> Response {
@@ -470,6 +496,11 @@ fn run_daemon() -> Result<(), DaemonError> {
     let socket = Path::new(SOCKET_PATH);
     let parent = socket.parent().unwrap_or_else(|| Path::new("/run/toren"));
     fs::create_dir_all(parent).map_err(DaemonError::Create)?;
+    mark_hibernation(
+        &fs::read_to_string("/proc/cmdline").unwrap_or_default(),
+        &fs::read_to_string("/proc/swaps").unwrap_or_default(),
+        &parent.join("hibernate.ready"),
+    );
     SHUTDOWN_REQUESTED.store(false, Ordering::Relaxed);
     install_signal_handlers();
     run_server_at(
@@ -667,6 +698,39 @@ mod tests {
         shutdown.store(true, Ordering::Relaxed);
         server.join().unwrap();
         assert!(!socket.exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn balanced_does_not_hold_the_lowest_speed() {
+        let root = temp_dir("governor");
+        let file = root.join("scaling_governor");
+        fs::create_dir_all(&root).unwrap();
+        assert_eq!(governor_for(&file, "powersave"), "powersave");
+        for (offered, want) in [
+            ("performance powersave\n", "powersave"),
+            ("conservative ondemand userspace powersave performance schedutil\n", "schedutil"),
+            ("ondemand powersave performance\n", "ondemand"),
+        ] {
+            fs::write(root.join("scaling_available_governors"), offered).unwrap();
+            assert_eq!(governor_for(&file, "powersave"), want);
+            assert_eq!(governor_for(&file, "performance"), "performance");
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hibernation_is_offered_only_when_it_can_resume() {
+        let root = temp_dir("hibernate");
+        fs::create_dir_all(&root).unwrap();
+        let ready = root.join("hibernate.ready");
+        let swaps = "Filename Type Size Used Priority\n/swap/swapfile file 8 0 -2\n";
+        mark_hibernation("quiet resume=UUID=1 resume_offset=5", swaps, &ready);
+        assert_eq!(fs::read_to_string(&ready).unwrap(), "1\n");
+        mark_hibernation("quiet", swaps, &ready);
+        assert!(!ready.exists());
+        mark_hibernation("resume=UUID=1", "Filename\n/dev/zram0 partition 8 0 100\n", &ready);
+        assert!(!ready.exists());
         let _ = fs::remove_dir_all(root);
     }
 

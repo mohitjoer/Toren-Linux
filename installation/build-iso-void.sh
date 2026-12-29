@@ -526,7 +526,9 @@ for skel_skills in "$INCLUDE_DIR/etc/skel/.agents/skills" "$INCLUDE_DIR/etc/skel
 	done
 done
 
-# Hardware models and components for quirks engine
+# Hardware models and components for quirks engine, and the files they lay down
+mkdir -p "$INCLUDE_DIR/usr/share/toren/hardware/system"
+cp -r "$REPO_ROOT/system/udev" "$REPO_ROOT/system/modprobe.d" "$INCLUDE_DIR/usr/share/toren/hardware/system/"
 mkdir -p "$INCLUDE_DIR/usr/share/toren/hardware/models" "$INCLUDE_DIR/usr/share/toren/hardware/components"
 if [ -d "$REPO_ROOT/system/hardware/models" ]; then
 	cp -r "$REPO_ROOT/system/hardware/models"/* "$INCLUDE_DIR/usr/share/toren/hardware/models/" 2>/dev/null || true

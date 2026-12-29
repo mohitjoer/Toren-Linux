@@ -70,6 +70,8 @@ for f in \
 	usr/share/toren/session/binds.json \
 	usr/share/toren/store/catalog/plugins/media-hud.json \
 	usr/share/toren/hardware/models/generic-laptop.yaml \
+	usr/share/toren/hardware/system/udev/80-nvidia-pm.rules \
+	usr/share/toren/hardware/system/modprobe.d/nvidia-optimus.conf \
 	usr/share/glib-2.0/schemas/org.toren.shell.gschema.xml \
 	usr/share/toren/backgrounds/forest.png \
 	usr/bin/toren-session \

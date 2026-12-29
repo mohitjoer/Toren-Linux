@@ -102,6 +102,9 @@ put packaging/xbps/update-apps.sh /usr/share/toren/packaging
 put system/runit/user-services /usr/share/toren/runit/services
 put system/hardware/models /usr/share/toren/hardware/models
 put system/hardware/components /usr/share/toren/hardware/components
+# The files the models lay down (source: system/...)
+put system/udev /usr/share/toren/hardware/system/udev
+put system/modprobe.d /usr/share/toren/hardware/system/modprobe.d
 
 # ── The session ─────────────────────────────────────────────────────────────
 log "session files and scripts"

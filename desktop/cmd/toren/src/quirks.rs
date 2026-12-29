@@ -455,6 +455,8 @@ fn run_quirks_apply(args: &[String]) -> i32 {
             }
         }
     }
+    let earlier = get_applied_state();
+    let mut failed_files = Vec::new();
     let mut applied_files = Vec::new();
     let _ = fs::create_dir_all(backups_dir());
     for rf in files {
@@ -462,7 +464,13 @@ fn run_quirks_apply(args: &[String]) -> i32 {
         if !rf.file.content.is_empty() {
             content = rf.file.content.as_bytes().to_vec();
         } else if !rf.file.source.is_empty() {
+            // beside the models on an installed system, else in a checkout
+            let shipped = Path::new(&resolve_hardware_dirs().0)
+                .parent()
+                .map(|d| d.join(&rf.file.source).to_string_lossy().into_owned())
+                .unwrap_or_default();
             for c in [
+                shipped,
                 rf.file.source.clone(),
                 format!("../{}", rf.file.source),
                 format!("../../{}", rf.file.source),
@@ -474,10 +482,15 @@ fn run_quirks_apply(args: &[String]) -> i32 {
             }
         }
         if content.is_empty() {
+            eprintln!("Could not read {}, for {}", rf.file.source, rf.file.target);
+            failed_files.push(rf.file.target.clone());
             continue;
         }
         let mut backup_path = String::new();
-        if let Ok(orig) = fs::read(&rf.file.target) {
+        // Laid down before: what is there now is Toren's, not the original.
+        if let Some(before) = earlier.as_ref().and_then(|e| e.files.iter().find(|f| f.target == rf.file.target)) {
+            backup_path = before.backup_path.clone();
+        } else if let Ok(orig) = fs::read(&rf.file.target) {
             let safe = rf.file.target.trim_start_matches('/').replace('/', "_");
             backup_path = Path::new(&backups_dir())
                 .join(format!("{safe}.bak"))
@@ -505,6 +518,8 @@ fn run_quirks_apply(args: &[String]) -> i32 {
                 reason: rf.file.reason,
                 backup_path,
             });
+        } else {
+            failed_files.push(rf.file.target);
         }
     }
     if !params.is_empty() {
@@ -521,9 +536,28 @@ fn run_quirks_apply(args: &[String]) -> i32 {
             reasons: m.reasons.clone(),
         })
         .collect();
+    // One fix applied by itself must not make `remove` forget the others.
+    let mut recorded_layers = applied_layers.clone();
+    let (mut params, mut pkgs, mut svcs) = (params, pkgs, svcs);
+    if let Some(before) = earlier {
+        recorded_layers.extend(before.layers.into_iter().filter(|l| !applied_layers.iter().any(|n| n.id == l.id)));
+        let new: Vec<String> = applied_files.iter().map(|f| f.target.clone()).collect();
+        applied_files.extend(before.files.into_iter().filter(|f| !new.contains(&f.target)));
+        for (to, from) in [
+            (&mut params, before.kernel_parameters),
+            (&mut pkgs, before.packages),
+            (&mut svcs, before.services),
+        ] {
+            for x in from {
+                if !to.contains(&x) {
+                    to.push(x);
+                }
+            }
+        }
+    }
     let state = AppliedState {
         applied_at: utc_rfc3339(),
-        layers: applied_layers.clone(),
+        layers: recorded_layers,
         files: applied_files,
         kernel_parameters: params,
         packages: pkgs,
@@ -545,6 +579,10 @@ fn run_quirks_apply(args: &[String]) -> i32 {
             failed_pkgs.join(", "),
             failed_pkgs.join(" ")
         );
+        return EXIT_FAIL;
+    }
+    if !failed_files.is_empty() {
+        eprintln!("Applied hardware quirks, but without: {}", failed_files.join(", "));
         return EXIT_FAIL;
     }
     println!("Successfully applied hardware quirks.");

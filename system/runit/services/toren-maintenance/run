@@ -68,12 +68,17 @@ MONTH=2592000
 if [ -f "$STATE_DIR/hostonly-initramfs-pending" ] && command -v dracut >/dev/null 2>&1; then
 	(
 		sleep 20
-		ok=0
+		# Built beside the old image, which stays if the power goes or /boot is full.
+		ok=1
 		for kdir in /usr/lib/modules/*; do
 			[ -d "$kdir" ] || continue
 			kver=${kdir##*/}
-			if dracut --force --hostonly "/boot/initramfs-$kver.img" "$kver" >/dev/null 2>&1; then
-				ok=1
+			img="/boot/initramfs-$kver.img"
+			if dracut --force --hostonly "$img.toren-new" "$kver" >/dev/null 2>&1 && [ -s "$img.toren-new" ]; then
+				mv -f "$img.toren-new" "$img"
+			else
+				rm -f "$img.toren-new"
+				ok=0
 			fi
 		done
 		[ "$ok" -eq 1 ] && rm -f "$STATE_DIR/hostonly-initramfs-pending"
@@ -111,9 +116,9 @@ while true; do
 	last=$(cat "$STATE_DIR/fstrim" 2>/dev/null || echo 0)
 	if [ "$((now - last))" -ge "$WEEK" ]; then
 		if command -v fstrim >/dev/null 2>&1; then
-			fstrim -av / >/dev/null 2>&1 || true
+			fstrim -av >/dev/null 2>&1 &&
+				echo "$now" > "$STATE_DIR/fstrim" 2>/dev/null || true
 		fi
-		echo "$now" > "$STATE_DIR/fstrim" 2>/dev/null || true
 	fi
 
 	# Monthly btrfs scrub on btrfs roots (skips other filesystems).

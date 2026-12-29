@@ -185,7 +185,12 @@ fn set_power_profile(profile: &str) -> i32 {
     let mut applied = false;
     if let Ok(paths) = glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor") {
         for p in paths.flatten() {
-            if fs::write(&p, governor).is_ok() {
+            // as in toren-sysd: with other drivers "powersave" is the lowest speed
+            let offered = fs::read_to_string(p.with_file_name("scaling_available_governors")).unwrap_or_default();
+            let adapts = ["schedutil", "ondemand"]
+                .into_iter()
+                .find(|g| governor == "powersave" && offered.split_whitespace().any(|o| o == *g));
+            if fs::write(&p, adapts.unwrap_or(governor)).is_ok() {
                 applied = true;
             }
         }

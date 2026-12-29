@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use regex::Regex;
@@ -298,12 +298,15 @@ fn run_hibernate_setup() -> i32 {
 
     let (swapfile_path, resume_offset) = if fs_type == "btrfs" {
         let swapfile = "/swap/swapfile";
-        let _ = fs::create_dir_all("/swap");
-        let mut subvol_created = false;
-        if !Path::new(swapfile).exists() {
-            if Command::new("btrfs").args(["subvolume", "show", "/swap"]).status().map(|s| !s.success()).unwrap_or(true) {
-                let _ = Command::new("btrfs").args(["subvolume", "create", "/swap"]).status();
-                subvol_created = true;
+        // A subvolume of its own: Btrfs refuses to snapshot one with a swapfile in use,
+        // so inside the system's it would end the snapshots before updates.
+        let ok = |args: &[&str]| Command::new("btrfs").args(args).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
+        if !ok(&["subvolume", "show", "/swap"]) {
+            // an empty folder may be there; one with something in it is not ours
+            let _ = fs::remove_dir("/swap");
+            if !ok(&["subvolume", "create", "/swap"]) {
+                eprintln!("toren hibernate: could not make the Btrfs subvolume /swap; nothing was changed");
+                return EXIT_FAIL;
             }
         }
         let _ = Command::new("chattr").args(["+C", "/swap"]).status();
@@ -352,13 +355,12 @@ fn run_hibernate_setup() -> i32 {
         };
         let fstab_path = path_or(&FSTAB, "/etc/fstab");
         let mut fstab = fs::read_to_string(&fstab_path).unwrap_or_default();
-        if subvol_created && !fstab.contains("/swap") {
-            if let Ok(uuid) = get_device_uuid(&root_dev) {
-                fstab.push_str(&format!("\nUUID={uuid} /swap btrfs defaults,noatime,subvol=@swap 0 0\n"));
-            }
-        }
         if !fstab.contains(swapfile) {
-            fstab.push_str(&format!("{swapfile} none swap defaults 0 0\n"));
+            if !fstab.is_empty() && !fstab.ends_with('\n') {
+                fstab.push('\n');
+            }
+            // nofail: without the file, as after a rollback, the start must go on
+            fstab.push_str(&format!("{swapfile} none swap defaults,nofail 0 0\n"));
             let _ = fs::write(&fstab_path, fstab);
         }
         (swapfile.to_string(), offset)
@@ -398,7 +400,7 @@ fn run_hibernate_setup() -> i32 {
         let fstab_path = path_or(&FSTAB, "/etc/fstab");
         let fstab = fs::read_to_string(&fstab_path).unwrap_or_default();
         if !fstab.contains(swapfile) {
-            let _ = fs::write(&fstab_path, format!("{fstab}\n{swapfile} none swap defaults 0 0\n"));
+            let _ = fs::write(&fstab_path, format!("{fstab}\n{swapfile} none swap defaults,nofail 0 0\n"));
         }
         (swapfile.to_string(), offset)
     };
@@ -446,9 +448,7 @@ fn run_hibernate_setup() -> i32 {
     if let Err(err) = hibernate_privileged(&["dracut", "--force"]) {
         eprintln!("toren hibernate: rebuilding initramfs: {err}");
     }
-    let ready = path_or(&READY, "/run/toren/hibernate.ready");
-    let _ = fs::create_dir_all(Path::new(&ready).parent().unwrap_or(Path::new(".")));
-    let _ = fs::write(&ready, "ready\n");
+    // toren-sysd marks it ready once the computer started with resume=.
     println!("\nHibernation setup completed successfully!");
     println!("Reboot your system to activate kernel resume parameters.");
     EXIT_OK
@@ -477,7 +477,7 @@ fn run_hibernate_remove() -> i32 {
             .lines()
             .filter(|l| !l.contains("/swap") && !l.contains("swapfile"))
             .collect();
-        let _ = fs::write(&fstab_path, kept.join("\n"));
+        let _ = fs::write(&fstab_path, format!("{}\n", kept.join("\n")));
     }
     let grub_path = path_or(&GRUB, "/etc/default/grub");
     if let Ok(grub) = fs::read_to_string(&grub_path) {
