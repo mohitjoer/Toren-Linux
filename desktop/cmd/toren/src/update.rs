@@ -406,7 +406,7 @@ fn update_brave() -> Result<(), String> {
     }
 }
 
-/// Updates Toren Files, Viewer, Connect and Assistant.
+/// Updates Toren Files, Viewer, Connect, Assistant and tpm.
 const APPS_SCRIPT: &str = "/usr/share/toren/packaging/update-apps.sh";
 
 /// Toren's apps have repositories of their own, so a new version of one does

@@ -21,16 +21,21 @@ run() {
 	PATH="$t/bin:$PATH" TOREN_APP_URL="file://$t/rel" TOREN_APP_CACHE="$t/cache" \
 		sh "$s/update-apps.sh" "$t/root" >"$t/log" 2>&1
 }
+name() { [ "$1" = tpm ] && echo tpm || echo "toren-$1"; }
 publish() { # APP COMMIT TEXT
-	gz=$t/rel/toren-$1-$2-x86_64.gz
+	gz=$t/rel/$(name "$1")-$2-x86_64.gz
 	echo "$3" | gzip -c >"$gz"
-	echo "$2 $(sha256sum "$gz" | cut -d' ' -f1)" >"$t/rel/toren-$1-x86_64.latest"
+	echo "$2 $(sha256sum "$gz" | cut -d' ' -f1)" >"$t/rel/$(name "$1")-x86_64.latest"
 }
-has() { [ "$(cat "$t/root/usr/bin/toren-$1")" = "$2" ] || fail "toren-$1 is not '$2'"; }
+has() { [ "$(cat "$t/root/usr/bin/$(name "$1")")" = "$2" ] || fail "$(name "$1") is not '$2'"; }
 
-for a in yazi viewer connect assistant; do publish "$a" aaaa one; done
+for a in yazi viewer connect assistant tpm; do publish "$a" aaaa one; done
+# the tpm that used to come with Toren is replaced, not taken for the new one
+mkdir -p "$t/root/usr/bin"
+echo old >"$t/root/usr/bin/tpm"
+chmod +x "$t/root/usr/bin/tpm"
 run || fail "the apps were not installed"
-for a in yazi viewer connect assistant; do has "$a" one; done
+for a in yazi viewer connect assistant tpm; do has "$a" one; done
 [ -x "$t/root/usr/bin/toren-assistant" ] || fail "not a program"
 
 run || fail "nothing to do is not an error"

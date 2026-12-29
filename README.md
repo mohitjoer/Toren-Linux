@@ -172,7 +172,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Seat Management  | seatd (`LIBSEAT_BACKEND=seatd`) / elogind                                                                                                                                                 |
 | Compositor       | Hyprland (Wayland)                                                                                                                                                                        |
 | Desktop shell    | Quickshell (QML). The default desktop is `shell-desktop/` (bar, dock, launcher, overview, control centre). `shell/` is the optional Toren shell, plus Hub, Store, the installer window and other Quickshell surfaces. Toren builds the Quickshell engine and ships that binary unmodified (LGPL-3.0-only) |
-| Control tools    | Go, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-store`, `toren-wallpaper`, and `tpm` (`tpm` forwards to `toren pkg`) |
+| Control tools    | Go, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-store`, and `toren-wallpaper` |
 | Settings store   | GSettings schemas + dconf, one writer per setting                                                                                                                                         |
 | GPU & Power      | `toren gpu` (PCI inspection, hybrid/integrated/discrete switch, `toren gpu run` offload) and `prime-run` (`system/helpers/prime-run`); `toren power` (profiles, charge limit, sleep mode, NVIDIA runtime D3cold) |
 | Terminal         | Ghostty (shipped default, configured by Toren), with full support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
@@ -182,7 +182,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Installer        | `toren install` / `toren-installer.desktop` guided system installer                                                                                                                       |
 | Desktop services | pipewire + wireplumber, tlp, NetworkManager, seatd                                                                                                                                        |
 | Portals          | `xdg-desktop-portal-hyprland` + `-gtk`, and `-lxqt` for Secret interface                                                                                                                  |
-| Package manager  | XBPS, with first-party repository `toren-xbps-repo`, plus `tpm` package manager frontend                                                                                                  |
+| Package manager  | [`tpm`](https://github.com/Toren-Linux/tpm), over XBPS and Flatpak, with first-party repository `toren-xbps-repo`                                                                                                  |
 | Software Store   | [Toren Store](https://github.com/Toren-Linux/toren-store) — Graphical showroom window & Rust data plane (`toren-store`), multi-provider XBPS/plugin/theme catalogue                         |
 | Login & lock     | [Toren Lock](session/toren-lock/) — the default lock screen: a static-wallpaper Quickshell surface in `session/toren-lock/`, also used by the login screen                                             |
 | Resource Monitor | `btop` — Real-time telemetry, process manager & task manager with Toren adaptive color theming                                                                                            |
@@ -242,7 +242,7 @@ into a union of working setups that grows without anyone owning a hardware lab.
 ```
 apps/                shipped app configuration (btop, ghostty, gtk, mimeapps, starship, wireplumber, zsh)
 desktop/             Go control tools under cmd/: toren, toren-sysd, toren-userd, toren-shell,
-                     toren-hubd, toren-agent, toren-store, toren-wallpaper, tpm
+                     toren-hubd, toren-agent, toren-store, toren-wallpaper
 system/hardware/     detection, matching, redaction, reports, profiles and tiers
 system/kernel/       pinned kernel fleet (fleet.yaml)
 installation/        text installer (toren-installer.sh) and ISO builder (build-iso-void.sh)

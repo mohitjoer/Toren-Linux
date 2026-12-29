@@ -22,7 +22,7 @@ set -eu
 REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 URL=${TOREN_TOOLS_URL:-https://mohitjoer.github.io/Toren-Linux/tools}
 PATHS="Cargo.toml Cargo.lock rust-toolchain.toml desktop system/hardware/Cargo.toml system/hardware/src system/plymouth/toren/logo.png"
-TOOLS="toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent toren-store"
+TOOLS="toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent toren-store"
 KEEP=6
 
 git_() { git -c safe.directory='*' -C "$REPO" "$@"; }

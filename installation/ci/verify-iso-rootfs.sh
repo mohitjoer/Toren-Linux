@@ -130,6 +130,12 @@ if [ ! -x "$TARGET_ROOT/usr/bin/toren-assistant" ] || [ ! -f "$TARGET_ROOT/usr/s
 	failed=$((failed + 1))
 fi
 
+# The package manager
+if [ ! -x "$TARGET_ROOT/usr/bin/tpm" ]; then
+	echo "::error::tpm, the package manager, is missing!"
+	failed=$((failed + 1))
+fi
+
 # Plymouth label plugin
 if [ ! -f "$TARGET_ROOT/usr/lib/plymouth/label.so" ]; then
 	echo "::error::Plymouth label.so is missing from /usr/lib/plymouth!"

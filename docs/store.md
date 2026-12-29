@@ -33,7 +33,7 @@ A catalogue item may name the window manager it was written for (`requiredWindow
 The apps shelf mixes curated native packages with Flatpak application ids.
 
 1. Native packages are queried with `xbps-query` and changed with `xbps-install -y` or `xbps-remove -y`.
-2. Those transactions run through `pkexec`, which asks the desktop authentication agent (`toren-shell`'s polkit agent). This path is separate from `toren pkg` / `tpm`: that front end runs `xbps-install` behind `sudo` in the terminal (`desktop/cmd/toren/pkg.go`).
+2. Those transactions run through `pkexec`, which asks the desktop authentication agent (`toren-shell`'s polkit agent). This path is separate from `toren pkg` and `tpm`: they run `xbps-install` behind `sudo` in the terminal (`desktop/cmd/toren/pkg.go`).
 3. A native install emits `AUTHORIZING`, then `INSTALLING`. A native removal emits `AUTHORIZING`, then `REMOVING`.
 4. When `pkexec` exits 126 or 127, the store reports that authorization was declined or that no authentication agent is running.
 5. An id with at least three dot-separated labels (the Flatpak application-id shape, such as `org.mozilla.firefox`) is installed or removed with `flatpak` for the current user. Install adds the `flathub` remote when it is missing (`flatpak remote-add --user --if-not-exists`), then runs `flatpak install --user -y --noninteractive flathub ID`. Install emits `AUTHORIZING` then `INSTALLING`; removal runs `flatpak uninstall --user -y` and emits `REMOVING`.

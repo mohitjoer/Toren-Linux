@@ -27,7 +27,7 @@ g commit -qm one
 tools() { TOREN_TOOLS_URL="file://$T/site" sh "$R/packaging/xbps/tools.sh" "$@"; }
 
 mkdir -p "$T/stage/usr/bin" "$T/stage/usr/share/toren"
-for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent toren-store toren-prowl; do
+for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent toren-store toren-prowl; do
 	printf '#!/bin/sh\necho %s one\n' "$b" >"$T/stage/usr/bin/$b"
 	chmod +x "$T/stage/usr/bin/$b"
 done

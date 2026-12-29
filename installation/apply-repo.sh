@@ -9,7 +9,7 @@
 #   --no-packages  do not install packages new in system/packages-void.yaml
 #   --no-build     do not rebuild the control binaries (the Rust workspace
 #                  tools, toren-store, toren-prowl, toren-yazi, toren-viewer,
-#                  toren-connect, toren-assistant)
+#                  toren-connect, toren-assistant, tpm)
 #
 # Runs as root. Mirrors the repository-to-system copies in
 # installation/build-iso-void.sh; installation/apply-repo_test.sh fails if the
@@ -288,7 +288,7 @@ fi
 # (packaging/xbps/tools.sh). Only without those are they compiled here, which takes
 # minutes; the build directory under /var/cache/toren is kept for the next time. An
 # image build (ROOT set) always compiles, in a throwaway directory.
-rust_bins="toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent toren-store"
+rust_bins="toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent toren-store"
 tools="$REPO/packaging/xbps/tools.sh"
 rust_unchanged() {
 	[ "$ROOT" = "" ] || return 1
@@ -352,10 +352,10 @@ if [ "$BUILD" -eq 1 ]; then
 			if (
 				cd "$REPO"
 				cargo build --release --locked --target-dir "$target" \
-					-p toren -p toren-sysd -p toren-userd -p tpm \
+					-p toren -p toren-sysd -p toren-userd \
 					-p toren-agent -p toren-hubd -p toren-shell -p toren-wallpaper
 			); then
-				for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent; do
+				for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent; do
 					[ -f "$target/release/$b" ] && cp -f "$target/release/$b" "$out/$b"
 				done
 			else

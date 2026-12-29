@@ -11,7 +11,6 @@ members = [
     "desktop/cmd/toren-sysd",
     "desktop/cmd/toren-userd",
     "desktop/cmd/toren-wallpaper",
-    "desktop/cmd/tpm",
     "desktop/internal/backlight",
     "desktop/internal/desktopstate",
     "desktop/internal/gschema",

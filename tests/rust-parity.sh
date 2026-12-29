@@ -24,7 +24,7 @@ WANT_GO=0
 DO_BUILD=1
 TIMEOUT_SECS=${TOREN_PARITY_TIMEOUT:-20}
 
-BINS="toren-sysd toren-userd tpm toren-agent toren-hubd toren-shell toren-wallpaper toren"
+BINS="toren-sysd toren-userd toren-agent toren-hubd toren-shell toren-wallpaper toren"
 
 for arg in "$@"; do
 	case $arg in
@@ -166,7 +166,7 @@ build_rust() {
 	mkdir -p "$TOREN_RUST_TARGET"
 	# Build one package at a time so a single crate that does not compile
 	# still leaves the others available for CLI checks.
-	for pkg in toren-sysd toren-userd tpm toren-agent toren-hubd toren-shell toren-wallpaper toren; do
+	for pkg in toren-sysd toren-userd toren-agent toren-hubd toren-shell toren-wallpaper toren; do
 		if (
 			cd "$ROOT"
 			# In-progress crates may deny warnings; CLI checks only need the bins.

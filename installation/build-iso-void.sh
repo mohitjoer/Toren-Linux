@@ -691,9 +691,9 @@ echo "build-iso-void: building Toren control binaries..."
 	cargo build --release --locked \
 		--manifest-path "$REPO_ROOT/Cargo.toml" \
 		--target-dir "$RUST_TARGET" \
-		-p toren -p toren-sysd -p toren-userd -p tpm \
+		-p toren -p toren-sysd -p toren-userd \
 		-p toren-agent -p toren-hubd -p toren-shell -p toren-wallpaper
-	for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent; do
+	for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent; do
 		cp "$RUST_TARGET/release/$b" "$INCLUDE_DIR/usr/bin/$b"
 	done
 
@@ -740,6 +740,8 @@ echo "build-iso-void: building Toren control binaries..."
 	# Toren Assistant (https://github.com/Toren-Linux/Toren-assistant): the chat
 	# panel on Super+Z, which uses the AI tools of this computer.
 	sh "$REPO_ROOT/packaging/xbps/build-app.sh" assistant "$INCLUDE_DIR/usr/bin"
+	# tpm (https://github.com/Toren-Linux/tpm), the package manager.
+	sh "$REPO_ROOT/packaging/xbps/build-app.sh" tpm "$INCLUDE_DIR/usr/bin"
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks

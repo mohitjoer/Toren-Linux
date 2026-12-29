@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bring Toren Files, Viewer, Connect and Assistant to the newest published
+# Bring Toren Files, Viewer, Connect, Assistant and tpm to the newest published
 # version. They have repositories of their own, so a new version of one comes
 # without a commit in this repository.
 #
@@ -25,8 +25,9 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT INT TERM
 
 rc=0
-for app in yazi viewer connect assistant; do
+for app in yazi viewer connect assistant tpm; do
 	name=toren-$app
+	[ "$app" != tpm ] || name=tpm
 	stamp=""
 	if [ -n "$CACHE" ]; then
 		stamp=$CACHE/$name.commit

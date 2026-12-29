@@ -22,26 +22,28 @@ run() {
 		sh "$t/repo/packaging/xbps/build-app.sh" "$app" "$t/out" >"$t/log" 2>&1
 }
 
-for app in yazi viewer connect assistant; do
+for app in yazi viewer connect assistant tpm; do
+	bin=toren-$app
+	[ "$app" != tpm ] || bin=tpm
 	rm -f "$t/stamp" "$t/rel"/*
 	commit=0123456789abcdef0123456789abcdef01234567
-	gz=$t/rel/toren-$app-$commit-x86_64.gz
+	gz=$t/rel/$bin-$commit-x86_64.gz
 	printf 'the binary\n' | gzip -c >"$gz"
-	echo "$commit $(sha256sum "$gz" | cut -d' ' -f1)" >"$t/rel/toren-$app-x86_64.latest"
+	echo "$commit $(sha256sum "$gz" | cut -d' ' -f1)" >"$t/rel/$bin-x86_64.latest"
 
 	run "$t/rel" || fail "a fresh install did not get the binary"
-	[ "$(cat "$t/out/toren-$app")" = "the binary" ] && [ -x "$t/out/toren-$app" ] || fail "wrong binary"
+	[ "$(cat "$t/out/$bin")" = "the binary" ] && [ -x "$t/out/$bin" ] || fail "wrong binary"
 	[ "$(cat "$t/stamp.new")" = "$commit" ] || fail "the commit was not recorded"
 
 	echo "$commit" >"$t/stamp"
 	run "$t/rel" || fail "an unchanged binary is not an error"
-	[ ! -e "$t/out/toren-$app" ] || fail "an unchanged binary was downloaded again"
+	[ ! -e "$t/out/$bin" ] || fail "an unchanged binary was downloaded again"
 
 	echo 1111 >"$t/stamp"
 	! run "$t/missing" || fail "an unreachable release was not reported"
 	echo tampered >>"$gz"
 	! run "$t/rel" || fail "a binary that does not match its checksum was accepted"
-	[ ! -e "$t/out/toren-$app" ] && [ ! -e "$t/stamp.new" ] || fail "a bad download left files behind"
+	[ ! -e "$t/out/$bin" ] && [ ! -e "$t/stamp.new" ] || fail "a bad download left files behind"
 done
 
 # the Android app comes along, once, and only an intact one
