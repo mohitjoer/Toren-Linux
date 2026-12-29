@@ -114,6 +114,11 @@ grep -q ' nouveau nvidia nvidia_drm ' "$T/mig/etc/dracut.conf.d/30-toren-second-
 MIG3="$REPO_ROOT/migrations/system/1798539371.sh"
 ROOT="$T/mig" sh "$MIG3" >/dev/null; ROOT="$T/mig" sh "$MIG3" >/dev/null
 [ "$(grep -cx 'blacklist nvidia' "$T/mig/etc/modprobe.d/toren-second-gpu.conf")" = 1 ] || { echo "apply-repo_test: the start still waits for the second card" >&2; exit 1; }
+MIG4="$REPO_ROOT/migrations/system/1798562796.sh"
+ROOT="$T/mig" sh "$MIG4" >/dev/null; ROOT="$T/mig" sh "$MIG4" >/dev/null
+[ "$(grep -cx 'blacklist nvidia_drm' "$T/mig/etc/modprobe.d/toren-second-gpu.conf")" = 1 ] || { echo "apply-repo_test: nvidia_drm still brings the second card's driver in early" >&2; exit 1; }
+mkdir -p "$T/mig-none"; ROOT="$T/mig-none" sh "$MIG4" >/dev/null
+[ ! -e "$T/mig-none/etc" ] || { echo "apply-repo_test: a driver was held back without a second card" >&2; exit 1; }
 rm "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf"
 ROOT="$T/mig" sh "$MIG2" >/dev/null
 [ ! -e "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" ] || { echo "apply-repo_test: a driver was left out without a second card" >&2; exit 1; }
