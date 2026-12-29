@@ -72,8 +72,8 @@ the next restart tries the newer system again.
   which Toren it holds.
 - `sudo toren rollback --system NAME`: boot the system as it was in that
   snapshot (from the next restart). Your files in /home are not touched.
-  A snapshot taken before the installed kernel is refused unless `--force`
-  is given, because /boot is not rolled back.
+  The kernel goes back too, except on an encrypted install: there a snapshot
+  that does not fit the installed kernel is refused unless `--force` is given.
 - `sudo toren snapshot create`: take one by hand before you try something.
 
 ## A fresh system with the same files

@@ -26,13 +26,13 @@ Modes:
 Flags:
   --root DIR           operate on a tree under this directory
   --force              (--system) restore even when the snapshot has no modules
-                       for the installed kernel
+                       for the kernel it would start with
 
 A system restore renames the current root subvolume (@) aside as
 @pre-rollback-<time>, makes a writable copy of @snapshots/<name> the new @,
 and takes effect at the next reboot; fstab and GRUB already mount @. The old
-root is kept until you delete it. /boot is its own partition and is not
-rolled back.
+root is kept until you delete it. The kernel comes back with it, except on an
+encrypted install, where /boot is its own partition and is not rolled back.
 "#;
 
 static FORCE: Mutex<bool> = Mutex::new(false);
@@ -143,14 +143,11 @@ fn rollback_system(target: &str) -> i32 {
     println!("==> Restoring system snapshot: {name}");
     let force = *FORCE.lock().unwrap_or_else(|e| e.into_inner());
     let kernel = running_kernel();
-    if !kernel.is_empty() && !force {
-        let modules = Path::new(&snap_path).join("usr/lib/modules").join(&kernel);
-        if !modules.exists() {
-            eprintln!(
-                "toren rollback: {name} has no modules for the installed kernel {kernel} (/boot is not rolled back),\nso the restored system would boot without them. Install a kernel the snapshot has, or pass --force."
-            );
-            return EXIT_FAIL;
-        }
+    if !force && !kernel.is_empty() && !starts(Path::new(&snap_path), &kernel) {
+        eprintln!(
+            "toren rollback: {name} has no modules for the installed kernel {kernel} and no kernel of its own,\nso the restored system would start without drivers. Install a kernel the snapshot has, or pass --force."
+        );
+        return EXIT_FAIL;
     }
     let device = match root_device() {
         Ok(d) => d,
@@ -240,6 +237,25 @@ pub fn system_rollback_plan(device: &str, top: &str, name: &str, stamp: &str) ->
     )
 }
 
+/// Whether the system in `snap` has the drivers for the kernel it would start with.
+/// Without encryption /boot is part of the system, so the snapshot has its own
+/// kernel; else it starts with the `installed` one.
+pub fn starts(snap: &Path, installed: &str) -> bool {
+    let fits = |kernel: &str| snap.join("usr/lib/modules").join(kernel).is_dir();
+    let own: Vec<String> = fs::read_dir(snap.join("boot"))
+        .map(|d| {
+            d.flatten()
+                .filter_map(|e| e.file_name().to_string_lossy().strip_prefix("vmlinuz-").map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    if own.is_empty() {
+        fits(installed)
+    } else {
+        own.iter().any(|k| fits(k))
+    }
+}
+
 fn mount_source(path: &str) -> Result<String, String> {
     let out = Command::new("findmnt")
         .args(["-no", "SOURCE", path])
@@ -325,4 +341,28 @@ fn utc_stamp() -> String {
         tm.tm_min,
         tm.tm_sec
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::starts;
+    use std::fs;
+
+    #[test]
+    fn a_snapshot_starts_with_its_own_kernel() {
+        let snap = std::env::temp_dir().join(format!("toren-starts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&snap);
+        fs::create_dir_all(snap.join("usr/lib/modules/6.18.68_1")).unwrap();
+        // /boot is elsewhere: it starts with the installed kernel
+        fs::create_dir_all(snap.join("boot")).unwrap();
+        assert!(starts(&snap, "6.18.68_1"));
+        assert!(!starts(&snap, "6.18.71_1"));
+        // /boot is part of it
+        fs::write(snap.join("boot/vmlinuz-6.18.68_1"), "").unwrap();
+        assert!(starts(&snap, "6.18.71_1"));
+        // a kernel without its drivers is no help
+        fs::rename(snap.join("boot/vmlinuz-6.18.68_1"), snap.join("boot/vmlinuz-6.18.60_1")).unwrap();
+        assert!(!starts(&snap, "6.18.71_1"));
+        let _ = fs::remove_dir_all(&snap);
+    }
 }

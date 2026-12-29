@@ -226,9 +226,10 @@ sudo toren rollback --system pre-update-20261122-140000
 Snapshots are named `pre-update-YYYYMMDD-HHMMSS`, `pre-install-YYYYMMDD-HHMMSS`,
 or `manual-YYYYMMDD-HHMMSS`. A restore stages the snapshot as the new root
 subvolume and takes effect at the next reboot; the current root is kept aside
-as `@pre-rollback-<time>`. `/boot` is its own partition and is not rolled
-back, so a snapshot with no modules for the installed kernel is refused
-unless you pass `--force` (`sudo toren rollback --system --force <name>`).
+as `@pre-rollback-<time>`. The snapshot's kernel comes back with it. On an
+encrypted install `/boot` is its own partition and is not rolled back, so there
+a snapshot with no modules for the installed kernel is refused unless you pass
+`--force` (`sudo toren rollback --system --force <name>`).
 
 ---
 
