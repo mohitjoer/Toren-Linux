@@ -95,6 +95,15 @@ crash 23 5 chromium
 expect 'quiet: it ran without a window' 'a browser without a window'
 
 # shellcheck disable=SC2086
+proc 31 chromium 1 31 'chromium --type=gpu-process --x' $mine
+crash 31 5 chromium
+expect 'quiet: its program starts this part again' 'the graphics part of a browser'
+# shellcheck disable=SC2086
+proc 32 chromium 1 32 'chromium --x' $mine
+crash 32 5 chromium
+expect 'chromium crashed' 'a whole browser'
+
+# shellcheck disable=SC2086
 proc 24 orca-ide 1 24 '/tmp/.mount_orca-abc/orca-ide --type=utility' $mine
 crash 24 7 Chrome_ChildIOT
 expect 'quiet: its AppImage was closing' 'an AppImage that quits'
@@ -117,6 +126,15 @@ expect 'quiet: the desktop it was on had closed' 'after the session ended'
 proc 28 Hyprland 1 28 'Hyprland -c test' WAYLAND_DISPLAY=wayland-1
 crash 28 6 Hyprland
 expect 'quiet: it was a test desktop' 'a test desktop'
+proc 30 Hyprland 1 30 'Hyprland --config /tmp/x.conf'
+touch -d @0 "$t/run/4242/hypr/real/hyprland.lock"
+crash 30 6 Hyprland
+expect 'quiet: it was a test desktop, and yours' 'a test desktop without a screen'
+# started again after the crash: the lock is newer than it
+touch "$t/run/4242/hypr/real/hyprland.lock"
+crash 30 6 Hyprland
+expect 'Hyprland crashed' 'the desktop crashed and was started again'
+rm -f "$t"/run/4242/toren-crashes/.shown-Hyprland-*
 rm "$t/run/4242/hypr/real/hyprland.lock"
 proc 29 Hyprland 1 29 'Hyprland'
 crash 29 6 Hyprland

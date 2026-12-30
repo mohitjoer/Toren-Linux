@@ -78,6 +78,8 @@ if [ "$(field "$PID" CoreDumping)" = 1 ] && [ "$(field "$PID" Uid)" = "$UID_NUM"
 	has_env "$PID" 'QT_QPA_PLATFORM=offscreen' && QUIET="it ran without a window"
 	# An AppImage takes its own files away when it quits.
 	case "$SIG:$FILE$CMDLINE" in 7:/tmp/.mount_*) QUIET="its AppImage was closing" ;; esac
+	# A browser starts these parts of itself again, and nothing on the page is lost.
+	case " $CMDLINE" in *" --type=gpu-process "* | *" --type=utility "*) QUIET="its program starts this part again by itself" ;; esac
 	case "$EXE" in
 		chrome_crashpad*) QUIET="it is the crash helper of another program" ;;
 		# A compositor inside another one, or one that only reads its settings.
@@ -152,6 +154,20 @@ desktop() {
 	done
 }
 
+# Is a desktop still running that was there before this crash? Then the Hyprland
+# that crashed was not the one in use, such as a test without a screen.
+older_desktop() {
+	for lock in "$RUNTIME_DIR"/hypr/*/hyprland.lock; do
+		[ -f "$lock" ] && [ ! -L "$lock" ] || continue
+		read -r pid <"$lock" 2>/dev/null || continue
+		case "$pid" in ''|*[!0-9]*|"$PID") continue ;; esac
+		[ "$(cat "$PROC/$pid/comm" 2>/dev/null)" = Hyprland ] || continue
+		has_env "$pid" 'WAYLAND_DISPLAY=' && continue
+		[ "$(stat -c %Y "$lock" 2>/dev/null || echo "$STAMP")" -lt "$STAMP" ] && return 0
+	done
+	return 1
+}
+
 # Not in the kernel's time: it holds the dead program until this script ends.
 {
 	# When the session ends the programs fall over first. Look again after that.
@@ -159,7 +175,8 @@ desktop() {
 	why=""
 	pid=$(desktop)
 	if [ "$EXE" = Hyprland ]; then
-		: # the desktop itself is always news
+		# the desktop itself is always news
+		if older_desktop; then why="it was a test desktop, and yours kept running"; fi
 	elif [ -z "$pid" ]; then
 		why="the desktop it was on had closed"
 	elif has_env "$pid" 'WAYLAND_DISPLAY='; then
