@@ -633,6 +633,12 @@ done
 # native quickshell package is installed via packages-void.yaml
 rm -f "$INCLUDE_DIR/usr/bin/quickshell"
 
+# The lid, the sleep keys and the power button
+install -Dm644 "$REPO_ROOT/system/elogind/90-toren-powerkey.conf" "$INCLUDE_DIR/etc/elogind/logind.conf.d/90-toren-powerkey.conf"
+install -Dm755 "$REPO_ROOT/system/acpi/handler.sh" "$INCLUDE_DIR/usr/share/toren/acpi/handler.sh"
+install -Dm644 "$REPO_ROOT/system/acpi/events/power" "$INCLUDE_DIR/usr/share/toren/acpi/events/power"
+install -Dm644 "$REPO_ROOT/system/runit/sv-conf/acpid/conf" "$INCLUDE_DIR/etc/sv/acpid/conf"
+
 # Copy udev power rules (99-toren-power.rules, 80-nvidia-pm.rules, 99-battery-threshold.rules)
 cp "$REPO_ROOT/system/udev"/*.rules "$INCLUDE_DIR/etc/udev/rules.d/"
 if [ -d "$REPO_ROOT/system/modprobe.d" ]; then
@@ -1280,9 +1286,10 @@ if [ -f "$ROOTFS/etc/pam.d/system-login" ] && ! grep -q 'pam_elogind.so' "$ROOTF
 	echo "session optional pam_elogind.so" >> "$ROOTFS/etc/pam.d/system-login"
 fi
 
-# The power key stays with acpid: elogind must not also handle it (one writer)
-mkdir -p "$ROOTFS/etc/elogind/logind.conf.d"
-printf '[Login]\nHandlePowerKey=ignore\nHandleSuspendKey=ignore\nHandleHibernateKey=ignore\nHandleLidSwitch=ignore\n' > "$ROOTFS/etc/elogind/logind.conf.d/90-toren-powerkey.conf"
+# The lid and the sleep keys are elogind's, the power button is acpid's (one writer)
+mkdir -p "$ROOTFS/etc/elogind/logind.conf.d" "$ROOTFS/etc/sv/acpid"
+cp "$INCLUDE_DIR/etc/elogind/logind.conf.d/90-toren-powerkey.conf" "$ROOTFS/etc/elogind/logind.conf.d/"
+cp "$INCLUDE_DIR/etc/sv/acpid/conf" "$ROOTFS/etc/sv/acpid/conf"
 
 # Configure seat permissions and groups for default user
 chroot "$ROOTFS" getent group toren-hw >/dev/null 2>&1 || chroot "$ROOTFS" groupadd -r toren-hw || true

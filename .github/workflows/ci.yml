@@ -139,6 +139,8 @@ jobs:
         run: sh session/live_restart_test.sh
       - name: system/helpers/start_elogind_test.sh
         run: sh system/helpers/start_elogind_test.sh
+      - name: system/acpi/handler_test.sh
+        run: sh system/acpi/handler_test.sh
       - name: system/helpers/gpu_mux_test.sh
         run: sh system/helpers/gpu_mux_test.sh
       - name: session/welcome_test.sh

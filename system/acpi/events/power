@@ -1,0 +1,2 @@
+event=button/power.*
+action=/usr/share/toren/acpi/handler.sh power

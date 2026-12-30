@@ -1,0 +1,3 @@
+# acpid with Toren's events. The ones of its package put the computer to sleep
+# without telling the desktop, which then could not lock the screen.
+OPTS="-l -c /usr/share/toren/acpi/events"

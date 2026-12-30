@@ -243,6 +243,17 @@ put system/runit/shutdown.d /etc/runit/shutdown.d
 put_as system/xbps.d/toren.conf /etc/xbps.d/toren.conf
 # thermald starts only where it can work (system/runit/sv-conf/thermald/conf)
 put_as system/runit/sv-conf/thermald/conf /etc/sv/thermald/conf
+# The lid and the sleep keys (elogind, which has the screen locked first) and the
+# power button (acpid). Both read their settings again here, so one never acts
+# together with what the other used to do.
+put_as system/elogind/90-toren-powerkey.conf /etc/elogind/logind.conf.d/90-toren-powerkey.conf
+put_bin system/acpi/handler.sh /usr/share/toren/acpi/handler.sh
+put_as system/acpi/events/power /usr/share/toren/acpi/events/power
+put_as system/runit/sv-conf/acpid/conf /etc/sv/acpid/conf
+if [ "$ROOT" = "" ]; then
+	pkill -HUP -x elogind 2>/dev/null || true
+	sv restart acpid >/dev/null 2>&1 || true
+fi
 # elogind is started by runit only; takes effect at the next start of the computer
 put_as system/dbus/org.freedesktop.login1.service /usr/local/share/dbus-1/system-services/org.freedesktop.login1.service
 put system/runit/sv-conf/zramen/log /etc/sv/zramen/log
