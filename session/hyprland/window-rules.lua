@@ -17,6 +17,12 @@ hl.window_rule({
     match = { class = "(pavucontrol|nm-connection-editor|blueman-manager|org.kde.polkit-kde-authentication-agent-1|xdg-desktop-portal-gtk)" },
     float = true,
 })
+-- The file chooser asks for more than a small screen has, its buttons outside it.
+hl.window_rule({
+    match = { class = "xdg-desktop-portal-gtk" },
+    size = "(monitor_w*0.61) (monitor_h*0.70)",
+    center = true,
+})
 hl.window_rule({
     match = { class = "hyprpolkitagent" },
     float = true,
@@ -33,38 +39,36 @@ hl.window_rule({
 hl.window_rule({
     match = { class = "org.gnome.Nautilus" },
     float = true,
-    size = "78% 79%",
+    size = "(monitor_w*0.78) (monitor_h*0.79)",
     center = true,
 })
 hl.window_rule({
     match = { class = "^([Tt]hunar)$" },
     float = true,
-    size = "78% 79%",
+    size = "(monitor_w*0.78) (monitor_h*0.79)",
     center = true,
 })
 -- Toren Settings follows the active workspace layout rule (tile/scroll/master/monocle/float).
 hl.window_rule({
     match = { title = "^(Toren Store)$" },
     float = true,
-    size = "61% 70%",
     center = true,
 })
 hl.window_rule({
     match = { class = "toren-store" },
     float = true,
-    size = "47% 56%",
     center = true,
 })
 hl.window_rule({
     match = { class = "looking-glass-client" },
     float = true,
-    size = "83% 83%",
+    size = "(monitor_w*0.83) (monitor_h*0.83)",
     center = true,
 })
 hl.window_rule({
     match = { class = "[Qq]emu" },
     float = true,
-    size = "67% 74%",
+    size = "(monitor_w*0.67) (monitor_h*0.74)",
     center = true,
 })
 hl.window_rule({
