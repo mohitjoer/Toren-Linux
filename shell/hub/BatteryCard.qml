@@ -89,7 +89,8 @@ SettingCard {
         command: ["sh", "-c", "u=org.freedesktop.UPower; call() { gdbus call --system --timeout 5 -d $u \"$@\" 2>/dev/null; }\n"
             + "for d in $(call -o /org/freedesktop/UPower -m $u.EnumerateDevices | grep -o \"/org/[^']*/battery_[^']*\"); do\n"
             + "p=$(call -o $d -m org.freedesktop.DBus.Properties.GetAll $u.Device); case $p in *\"'PowerSupply': <true>\"*) ;; *) continue;; esac\n"
-            + "echo \"$p\"; echo @; call -o $d -m $u.Device.GetHistory charge 604800 10000; exit; done"]
+            + "echo \"$p\"; n=$(echo \"$p\" | sed -n \"s/.*'NativePath': <'\\([A-Za-z0-9_-]*\\)'>.*/\\1/p\"); echo \"limit=$(cat /sys/class/power_supply/$n/charge_control_end_threshold 2>/dev/null)\"\n"
+            + "echo @; call -o $d -m $u.Device.GetHistory charge 604800 10000; exit; done"]
         stdout: StdioCollector {
             onStreamFinished: {
                 var parts = ("" + text).split("\n@\n");
