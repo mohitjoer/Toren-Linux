@@ -130,10 +130,10 @@ File these as normal issues, using the hardware support form where it applies:
 
 | Toren release                                                     | Status            | Security fixes |
 | ----------------------------------------------------------------- | ----------------- | -------------- |
-| `0.3.0-beta.1` (tag `v0.3.0-beta.1`)                              | Current           | Yes            |
-| Earlier beta tags (`0.2.x-beta.1`, `0.1.0-beta.x`)                | Superseded        | No             |
+| `0.3.1-beta.1` (tag `v0.3.1-beta.1`)                              | Current           | Yes            |
+| Earlier betas (`0.3.0-beta.1`, `0.2.x-beta.1`, `0.1.0-beta.x`)    | Superseded        | No             |
 
-`v0.3.0-beta.1` is the latest tagged release. Installed machines do not all follow the same
+`0.3.1-beta.1` is the latest release. Installed machines do not all follow the same
 branch: `toren update` follows `main` by default, and follows `dev-unstable` only when the
 machine selects it (`toren update --unstable`, `--channel unstable`, or
 `toren channel set unstable` — see `desktop/cmd/toren/src/lib.rs` and

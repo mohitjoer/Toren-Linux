@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "toren"
-version = "0.3.0-beta.1"
+version = "0.3.1-beta.1"
 dependencies = [
  "flate2",
  "glob",

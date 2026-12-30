@@ -136,7 +136,7 @@ for p in cargo gcc pkg-config dbus-devel gdk-pixbuf-devel zlib-devel; do
 	grep -qx "    - $p" "$REPO_ROOT/system/packages-void.yaml" || { echo "apply-repo_test: $p is not in the package list; the tools do not build on a machine" >&2; exit 1; }
 done
 
-# The system's name follows toren's version: 0.3.0-beta.1 is "Toren Linux 0.3.0 Beta".
+# The system's name follows toren's version: 0.3.1-beta.1 is "Toren Linux 0.3.1 Beta".
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO_ROOT/desktop/cmd/toren/Cargo.toml" | head -1)
 grep -qF "VERSION: &str = \"$ver\"" "$REPO_ROOT/desktop/cmd/toren/src/helpers.rs" || { echo "apply-repo_test: helpers.rs is not version $ver" >&2; exit 1; }
 case $ver in *-beta*) name="Toren Linux ${ver%%-*} Beta" ;; *) name="Toren Linux ${ver%%-*}" ;; esac
@@ -147,17 +147,22 @@ for f in build-iso-void.sh toren-installer.sh; do
 	fi
 done
 
-# An installed system gets the new name; one with another name keeps it.
-MIG="$REPO_ROOT/migrations/system/1798361258.sh"
+# An installed system gets the new name; one with another name keeps it. The
+# first beta takes both steps.
+rename() {
+	for m in 1798361258 1798647355; do
+		ROOT="$T/name" sh "$REPO_ROOT/migrations/system/$m.sh" >/dev/null
+	done
+}
 mkdir -p "$T/name/usr/lib" "$T/name/etc"
 printf 'NAME="Toren Linux"\nPRETTY_NAME="Toren Linux Beta 001"\nID=toren\nVERSION_ID="0.1"\nVERSION_CODENAME=beta-001\n' >"$T/name/usr/lib/os-release"
 echo '  #   Toren Linux Beta 001 (\m)' >"$T/name/etc/issue"
-ROOT="$T/name" sh "$MIG" >/dev/null
-ROOT="$T/name" sh "$MIG" >/dev/null
-grep -qx 'PRETTY_NAME="Toren Linux 0.3.0 Beta"' "$T/name/usr/lib/os-release" && grep -qx 'VERSION_ID="0.3.0"' "$T/name/usr/lib/os-release" &&
-	grep -qxF '  #   Toren Linux 0.3.0 Beta (\m)' "$T/name/etc/issue" || { echo "apply-repo_test: the system kept its old name" >&2; exit 1; }
+rename
+rename
+grep -qx "PRETTY_NAME=\"$name\"" "$T/name/usr/lib/os-release" && grep -qx "VERSION_ID=\"${ver%%-*}\"" "$T/name/usr/lib/os-release" &&
+	grep -qxF "  #   $name (\\m)" "$T/name/etc/issue" || { echo "apply-repo_test: the system kept its old name" >&2; exit 1; }
 printf 'PRETTY_NAME="Void Linux"\nID=void\n' >"$T/name/usr/lib/os-release"
-ROOT="$T/name" sh "$MIG" >/dev/null
+rename
 grep -qx 'PRETTY_NAME="Void Linux"' "$T/name/usr/lib/os-release" || { echo "apply-repo_test: a Void system was renamed" >&2; exit 1; }
 
 # An installed system points at the website; an address the user changed stays.

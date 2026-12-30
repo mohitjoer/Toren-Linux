@@ -1917,10 +1917,10 @@ printf '%s\n' "$HOSTNAME_INPUT" > "$TARGET_DIR/etc/hostname"
 
 cat >"$TARGET_DIR/etc/os-release" <<'EOF'
 NAME="Toren Linux"
-PRETTY_NAME="Toren Linux 0.3.0 Beta"
+PRETTY_NAME="Toren Linux 0.3.1 Beta"
 ID=toren
 ID_LIKE="void linux"
-VERSION_ID="0.3.0"
+VERSION_ID="0.3.1"
 VERSION_CODENAME=beta
 HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
@@ -2187,7 +2187,7 @@ fi
 
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
-       #                    #         Toren Linux 0.3.0 Beta
+       #                    #         Toren Linux 0.3.1 Beta
      %##                    ##%       https://torenlinux.dev
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -2209,7 +2209,7 @@ cat >"$TARGET_DIR/etc/motd" <<'MOTD'
 MOTD
 
 cat >"$TARGET_DIR/etc/issue" <<'ISSUE'
-       #                    #         Toren Linux 0.3.0 Beta (\m)
+       #                    #         Toren Linux 0.3.1 Beta (\m)
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
