@@ -1,7 +1,7 @@
 # shellcheck shell=sh
 # Sourced, not run: `. /usr/share/toren/session/toren-graphics-env`.
 #
-# The one place Toren decides on software rendering. In a virtual machine
+# 1. Software rendering. This is the one place Toren decides on it. In a virtual machine
 # (VirtualBox VMSVGA, VMware vmwgfx, QEMU/KVM virtio without 3D) QtWayland
 # cannot get a hardware EGL surface, and every Quickshell window dies at
 # start with "wl_display error 1: invalid arguments for wl_surface.attach".
@@ -23,3 +23,37 @@ if [ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then
 		export TOREN_IS_VM=1
 	fi
 fi
+
+# 2. A second NVIDIA card stays asleep. With its own driver installed, every program
+# that draws loads that driver as well as the one of the card in use, only to find
+# that it is not needed. That starts the card, which took Hyprland over two seconds
+# at login, and keeps it awake afterwards. So, where another card drives the screen
+# and nobody chose the NVIDIA one, programs are told to use Mesa. `prime-run` and
+# `toren gpu run` take this back for the program they start; Flatpak never passes it on.
+_toren_mesa_only() {
+	_sys=${TOREN_SYSFS:-/sys}
+	_egl=${TOREN_EGL_DIR:-/usr/share/glvnd/egl_vendor.d}
+	[ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ] && [ -z "${__EGL_VENDOR_LIBRARY_DIRS:-}" ] || return 0
+	[ -f "$_egl/50_mesa.json" ] && [ -f "$_egl/10_nvidia.json" ] || return 0
+	_main=""
+	for _d in "$_sys"/bus/pci/devices/*; do
+		case "$(cat "$_d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+		[ "$(cat "$_d/boot_vga" 2>/dev/null)" = 1 ] || continue
+		_main=$(cat "$_d/vendor" 2>/dev/null)
+	done
+	case "$_main" in 0x8086 | 0x1002) ;; *) return 0 ;; esac
+	# The cards chosen for the desktop: by the session, or in Settings (toren-gpu)
+	for _c in $(printf '%s\n' "${AQ_DRM_DEVICES:-}" | tr ':' ' ') \
+		$(sed -n 's/^env = AQ_DRM_DEVICES,//p' "${XDG_CONFIG_HOME:-$HOME/.config}/toren/hyprland/gpu.conf" 2>/dev/null | tail -n 1 | tr ':' ' '); do
+		_c=${_c##*/}
+		case "$_c" in
+		toren-gpu-*) _d=$(echo "${_c#toren-gpu-}" | sed 's/^\(.*\)-\(.*\)-\(.*\)-\(.*\)$/\1:\2:\3.\4/') && _d=$_sys/bus/pci/devices/$_d ;;
+		*) _d=$_sys/class/drm/$_c/device ;;
+		esac
+		[ "$(cat "$_d/vendor" 2>/dev/null)" != 0x10de ] || return 0
+	done
+	export __EGL_VENDOR_LIBRARY_FILENAMES="$_egl/50_mesa.json"
+}
+_toren_mesa_only
+unset -f _toren_mesa_only
+unset _sys _egl _main _d _c

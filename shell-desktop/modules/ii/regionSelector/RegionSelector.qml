@@ -16,16 +16,26 @@ Scope {
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     
+    // While recording, only that screen keeps its (click-through) border.
+    property string recordingScreen: ""
+    Connections {
+        target: GlobalStates
+        function onRegionSelectorOpenChanged() {
+            if (!GlobalStates.regionSelectorOpen) root.recordingScreen = "";
+        }
+    }
+
     Variants {
         model: Quickshell.screens
         delegate: Loader {
             id: regionSelectorLoader
             required property var modelData
-            active: GlobalStates.regionSelectorOpen
+            active: GlobalStates.regionSelectorOpen && (root.recordingScreen === "" || root.recordingScreen === modelData.name)
 
             sourceComponent: RegionSelection {
                 screen: regionSelectorLoader.modelData
                 onDismiss: root.dismiss()
+                onRecordingStarted: root.recordingScreen = regionSelectorLoader.modelData.name
                 action: root.action
                 selectionMode: root.selectionMode
             }

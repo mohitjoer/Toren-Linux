@@ -16,7 +16,8 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const CLIP_MAX_ENTRIES: usize = 100;
-pub const CLIP_MAX_ENTRY_BYTES: usize = 10 << 20;
+pub const CLIP_MAX_ENTRY_BYTES: usize = 64 << 20;
+pub const CLIP_MAX_TOTAL_BYTES: usize = 256 << 20;
 pub const CLIP_TEXT_PREVIEW_LEN: usize = 200;
 pub const CLIP_THUMBNAIL_SIZE: i32 = 512;
 pub const CLIP_PERSIST_ENV: &str = "TOREN_CLIP_PERSIST";
@@ -212,6 +213,10 @@ impl ClipState {
     }
 
     pub fn load(&self) {
+        self.load_with_budget(CLIP_MAX_TOTAL_BYTES);
+    }
+
+    fn load_with_budget(&self, max_total_bytes: usize) {
         if self.state_dir.as_os_str().is_empty() {
             return;
         }
@@ -226,8 +231,6 @@ impl ClipState {
         if p.last_prune > 0 {
             g.last_prune = Some(p.last_prune);
         }
-        let mut keep = std::collections::HashSet::new();
-        let mut thumbs = std::collections::HashSet::new();
         for pe in p.entries {
             let Ok(data) = fs::read(self.data_path(pe.hash)) else {
                 continue;
@@ -266,13 +269,20 @@ impl ClipState {
             if e.id > g.next_id {
                 g.next_id = e.id;
             }
-            keep.insert(pe.hash);
+            g.entries.push(e);
+        }
+        if trim_unstarred(&mut g, self, max_total_bytes) {
+            self.persist_locked(&g);
+        }
+        let mut keep = std::collections::HashSet::new();
+        let mut thumbs = std::collections::HashSet::new();
+        for e in &g.entries {
+            keep.insert(e.hash);
             if !e.thumb_path.is_empty() {
                 if let Some(name) = Path::new(&e.thumb_path).file_name() {
                     thumbs.insert(name.to_string_lossy().into_owned());
                 }
             }
-            g.entries.push(e);
         }
         drop(g);
         if let Ok(files) = fs::read_dir(&self.data_dir) {
@@ -327,23 +337,24 @@ impl ClipState {
 
     pub fn push_locked_for_test(&self, e: ClipEntry) {
         let mut g = self.inner.lock().unwrap();
-        push_locked(&mut g, e, self);
+        push_locked(&mut g, e, self, CLIP_MAX_TOTAL_BYTES);
+    }
+
+    #[cfg(test)]
+    fn push_with_budget_for_test(&self, e: ClipEntry, max_total_bytes: usize) {
+        let mut g = self.inner.lock().unwrap();
+        push_locked(&mut g, e, self, max_total_bytes);
     }
 
     pub fn ingest(&self, mime: &str, data: &[u8]) {
-        if data.is_empty() {
+        if data.is_empty() || data.len() > CLIP_MAX_ENTRY_BYTES {
             return;
         }
-        let data = if data.len() > CLIP_MAX_ENTRY_BYTES {
-            &data[..CLIP_MAX_ENTRY_BYTES]
-        } else {
-            data
-        };
         let e = self.build_entry(mime, data);
         self.write_data(e.hash, data);
         {
             let mut g = self.inner.lock().unwrap();
-            push_locked(&mut g, e, self);
+            push_locked(&mut g, e, self, CLIP_MAX_TOTAL_BYTES);
             self.persist_locked(&g);
         }
         self.publish();
@@ -391,14 +402,12 @@ impl ClipState {
     }
 
     pub fn copy_file(&self, mime: &str, path: &str) -> Result<(), String> {
-        let mut data = fs::read(path).map_err(|e| e.to_string())?;
+        let data = fs::read(path).map_err(|e| e.to_string())?;
         if data.is_empty() {
             return Err(format!("clip-copy: empty file {path}"));
         }
-        if data.len() > CLIP_MAX_ENTRY_BYTES {
-            data.truncate(CLIP_MAX_ENTRY_BYTES);
-        }
         wl_copy(mime, &data)?;
+        // Leave oversized entries out of history; wl-copy still got the whole file.
         self.ingest(mime, &data);
         Ok(())
     }
@@ -516,12 +525,13 @@ impl ClipState {
     }
 }
 
-fn push_locked(g: &mut ClipInner, mut e: ClipEntry, state: &ClipState) {
+fn push_locked(g: &mut ClipInner, mut e: ClipEntry, state: &ClipState, max_total_bytes: usize) {
     if let Some(i) = g.entries.iter().position(|ex| ex.hash == e.hash) {
         e.id = g.entries[i].id;
         e.starred = g.entries[i].starred;
         g.entries.remove(i);
         g.entries.insert(0, e);
+        trim_unstarred(g, state, max_total_bytes);
         return;
     }
     g.next_id += 1;
@@ -530,10 +540,30 @@ fn push_locked(g: &mut ClipInner, mut e: ClipEntry, state: &ClipState) {
     if g.entries.len() > CLIP_MAX_ENTRIES {
         drop_oldest_unstarred(g, state);
     }
+    trim_unstarred(g, state, max_total_bytes);
 }
 
-fn drop_oldest_unstarred(g: &mut ClipInner, state: &ClipState) {
-    for i in (0..g.entries.len()).rev() {
+fn unstarred_bytes(g: &ClipInner) -> usize {
+    g.entries
+        .iter()
+        .filter(|e| !e.starred)
+        .fold(0usize, |acc, e| acc.saturating_add(e.data.len()))
+}
+
+fn trim_unstarred(g: &mut ClipInner, state: &ClipState, max_total_bytes: usize) -> bool {
+    let mut dropped = false;
+    while unstarred_bytes(g) > max_total_bytes {
+        if !drop_oldest_unstarred(g, state) {
+            break;
+        }
+        dropped = true;
+    }
+    dropped
+}
+
+fn drop_oldest_unstarred(g: &mut ClipInner, state: &ClipState) -> bool {
+    // Start at 1 so the newest entry at index 0 is never evicted.
+    for i in (1..g.entries.len()).rev() {
         if g.entries[i].starred {
             continue;
         }
@@ -544,8 +574,9 @@ fn drop_oldest_unstarred(g: &mut ClipInner, state: &ClipState) {
         if !state.data_dir.as_os_str().is_empty() {
             let _ = fs::remove_file(state.data_path(old.hash));
         }
-        return;
+        return true;
     }
+    false
 }
 
 fn promote_locked(g: &mut ClipInner, id: u64) -> Option<ClipEntry> {
@@ -736,7 +767,9 @@ impl ClipState {
         let self_s = self_path.to_string_lossy().into_owned();
         reap_stray_clip_watchers(&self_s);
         loop {
+            let display = wait_for_display();
             let mut cmd = Command::new("wl-paste");
+            cmd.env("WAYLAND_DISPLAY", display);
             cmd.args(["--watch", &self_s, "__clip-ingest"]);
             // wl-paste guesses the type it wants from the name of its output file:
             // the daemon's log ends in .log, so it watched text and skipped images.
@@ -760,7 +793,9 @@ impl ClipState {
     fn keep_selection(&self) {
         reap_stray_clip_persist();
         loop {
+            let display = wait_for_display();
             let mut cmd = Command::new(CLIP_PERSIST_BIN);
+            cmd.env("WAYLAND_DISPLAY", display);
             cmd.args(["--clipboard", "regular"]);
             cmd.env(CLIP_PERSIST_ENV, "1");
             unsafe {
@@ -777,6 +812,36 @@ impl ClipState {
             }
             thread::sleep(Duration::from_secs(2));
         }
+    }
+}
+
+/// The compositor's socket in `dir`: the one this service was started with while
+/// it is there, else the first there is.
+fn display_in(dir: &Path, inherited: Option<String>) -> Option<String> {
+    use std::os::unix::fs::FileTypeExt;
+    let socket = |name: &str| fs::metadata(dir.join(name)).is_ok_and(|m| m.file_type().is_socket());
+    if let Some(name) = inherited.filter(|n| !n.is_empty() && socket(n)) {
+        return Some(name);
+    }
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.strip_prefix("wayland-").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())) && socket(n))
+        .collect();
+    names.sort();
+    names.into_iter().next()
+}
+
+/// Waits for a compositor. The daemon can be older than the desktop: at login they
+/// start together, and the desktop can be started again.
+fn wait_for_display() -> String {
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| format!("/run/user/{}", unsafe { libc::getuid() }));
+    loop {
+        if let Some(name) = display_in(Path::new(&dir), std::env::var("WAYLAND_DISPLAY").ok()) {
+            return name;
+        }
+        thread::sleep(Duration::from_secs(2));
     }
 }
 
@@ -862,7 +927,7 @@ fn wl_copy(mime: &str, data: &[u8]) -> Result<(), String> {
 
 pub fn run_clip_ingest() {
     thread::spawn(|| {
-        thread::sleep(Duration::from_secs(5));
+        thread::sleep(Duration::from_secs(15));
         std::process::exit(0);
     });
     // wl-paste --watch pipes the copied data in here. The app that owns it serves
@@ -888,12 +953,9 @@ pub fn run_clip_ingest() {
     let Ok(data_out) = Command::new("wl-paste").args(["-n", "-t", &mime]).output() else {
         return;
     };
-    let mut data = data_out.stdout;
-    if data.is_empty() {
+    let data = data_out.stdout;
+    if data.is_empty() || data.len() > CLIP_MAX_ENTRY_BYTES {
         return;
-    }
-    if data.len() > CLIP_MAX_ENTRY_BYTES {
-        data.truncate(CLIP_MAX_ENTRY_BYTES);
     }
     let Ok(mut conn) = UnixStream::connect(sock_path()) else {
         return;
@@ -1585,8 +1647,114 @@ mod tests {
         s.ingest("text/plain", &[]);
         assert!(s.list().is_empty());
         s.ingest("text/plain", &vec![b'a'; CLIP_MAX_ENTRY_BYTES + 100]);
-        assert_eq!(s.list().len(), 1);
-        assert_eq!(s.list()[0].size, CLIP_MAX_ENTRY_BYTES);
+        assert!(s.list().is_empty());
+    }
+
+    #[test]
+    fn clip_ingest_over_limit_not_stored() {
+        let (s, dir) = persist_state();
+        s.ingest("application/octet-stream", &vec![b'x'; CLIP_MAX_ENTRY_BYTES + 1]);
+        assert!(s.list().is_empty());
+        assert_eq!(fs::read_dir(dir.join("data")).unwrap().count(), 0);
+        assert!(!s.index_path().exists());
+    }
+
+    #[test]
+    fn clip_ingest_12mb_stored_whole() {
+        let (s, _) = persist_state();
+        let len = 12 << 20;
+        let mut data = vec![b'z'; len];
+        data[0] = 1;
+        data[len - 1] = 2;
+        s.ingest("application/octet-stream", &data);
+        let entries = s.list();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].size, len);
+        assert_eq!(entries[0].data.len(), len);
+        assert!(entries[0].data == data);
+        let on_disk = fs::read(s.data_path(entries[0].hash)).unwrap();
+        assert!(on_disk == data);
+    }
+
+    #[test]
+    fn clip_budget_drops_oldest_unstarred() {
+        let (s, _) = persist_state();
+        let make = |h: u64, len: usize| {
+            let data = vec![h as u8; len];
+            s.write_data(h, &data);
+            ClipEntry {
+                hash: h,
+                kind: "binary".into(),
+                size: len,
+                data,
+                ..ClipEntry::default()
+            }
+        };
+        let thumb1 = s.cache_dir.join("thumb-1.png");
+        fs::write(&thumb1, b"t1").unwrap();
+        let mut e1 = make(1, 40);
+        e1.thumb_path = thumb1.to_string_lossy().into_owned();
+        s.push_with_budget_for_test(e1, 100);
+        s.push_with_budget_for_test(make(2, 50), 100);
+        s.star(2, true).unwrap();
+        s.push_with_budget_for_test(make(3, 40), 100);
+        s.push_with_budget_for_test(make(4, 40), 100);
+        // Starred 2 (50 bytes) does not count, so 3 and 4 stay (80 bytes <= 100) and 1 is dropped.
+        assert_eq!(s.ids_for_test(), vec![4, 3, 2]);
+        assert!(!thumb1.exists());
+        assert!(!s.data_path(1).exists());
+        assert!(s.data_path(2).exists());
+        assert!(s.data_path(3).exists());
+        assert!(s.data_path(4).exists());
+
+        // A newest entry larger than the budget drops older unstarred entries but stays itself.
+        s.push_with_budget_for_test(make(5, 120), 100);
+        assert_eq!(s.ids_for_test(), vec![5, 2]);
+        assert!(!s.data_path(3).exists());
+        assert!(!s.data_path(4).exists());
+        assert!(s.data_path(2).exists());
+        assert!(s.data_path(5).exists());
+
+        // load() applies the same budget and persists the trimmed index.
+        let (sl, dirl) = persist_state();
+        let makel = |id: u64, len: usize, starred: bool| {
+            let data = vec![id as u8; len];
+            sl.write_data(id, &data);
+            ClipEntry {
+                id,
+                hash: id,
+                kind: "binary".into(),
+                size: len,
+                starred,
+                data,
+                ..ClipEntry::default()
+            }
+        };
+        {
+            let mut g = sl.inner.lock().unwrap();
+            g.entries = vec![
+                makel(10, 40, false),
+                makel(9, 80, true),
+                makel(8, 40, false),
+                makel(7, 40, false),
+            ];
+            g.next_id = 10;
+            sl.persist_locked(&g);
+        }
+        let s2 = ClipState::new(None, sl.cache_dir.clone(), dirl.clone(), dirl.join("data"));
+        s2.load_with_budget(100);
+        assert_eq!(s2.ids_for_test(), vec![10, 9, 8]);
+        assert!(!s2.data_path(7).exists());
+        assert!(s2.data_path(8).exists());
+        assert!(s2.data_path(9).exists());
+        assert!(s2.data_path(10).exists());
+        let s3 = ClipState::new(None, sl.cache_dir.clone(), dirl.clone(), dirl.join("data"));
+        s3.load_with_budget(1000);
+        assert_eq!(s3.ids_for_test(), vec![10, 9, 8]);
+        let s4 = ClipState::new(None, sl.cache_dir.clone(), dirl.clone(), dirl.join("data"));
+        s4.load_with_budget(10);
+        assert_eq!(s4.ids_for_test(), vec![10, 9]);
+        assert!(!s4.data_path(8).exists());
     }
 
     #[test]
@@ -1774,6 +1942,22 @@ mod tests {
         s2.load();
         assert!(!orphan.exists());
         assert!(Path::new(&live).exists());
+    }
+
+    #[test]
+    fn clip_finds_the_display() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("toren-display-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("wayland-0"), "").unwrap();
+        fs::write(dir.join("wayland-1.lock"), "").unwrap();
+        assert_eq!(display_in(&dir, Some("wayland-0".into())), None);
+        let _one = UnixListener::bind(dir.join("wayland-1")).unwrap();
+        let _two = UnixListener::bind(dir.join("wayland-2")).unwrap();
+        assert_eq!(display_in(&dir, None).as_deref(), Some("wayland-1"));
+        assert_eq!(display_in(&dir, Some("wayland-2".into())).as_deref(), Some("wayland-2"));
+        assert_eq!(display_in(&dir, Some("wayland-7".into())).as_deref(), Some("wayland-1"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

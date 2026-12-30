@@ -45,6 +45,8 @@ pub struct NightlightState {
     threads: Mutex<Vec<JoinHandle<()>>>,
     ready: Mutex<bool>,
     ready_cv: Condvar,
+    stop_wait: Mutex<()>,
+    stop_cv: Condvar,
 }
 
 fn make_stop_pipe() -> (i32, i32) {
@@ -90,6 +92,8 @@ impl NightlightState {
             threads: Mutex::new(Vec::new()),
             ready: Mutex::new(false),
             ready_cv: Condvar::new(),
+            stop_wait: Mutex::new(()),
+            stop_cv: Condvar::new(),
         }
     }
 
@@ -99,18 +103,9 @@ impl NightlightState {
 
     /// Sleep up to `dur`, returning true if the state was stopped meanwhile.
     pub(crate) fn wait_for_stop(&self, dur: Duration) -> bool {
-        let deadline = Instant::now() + dur;
-        loop {
-            if self.stopped() {
-                return true;
-            }
-            let now = Instant::now();
-            if now >= deadline {
-                return false;
-            }
-            let step = (deadline - now).min(Duration::from_millis(50));
-            thread::sleep(step);
-        }
+        let g = self.stop_wait.lock().unwrap();
+        let _ = self.stop_cv.wait_timeout_while(g, dur, |_| !self.stopped());
+        self.stopped()
     }
 
     fn mark_ready(&self) {
@@ -127,7 +122,11 @@ impl NightlightState {
     }
 
     fn signal_stop(&self) {
-        self.stop_flag.store(true, Ordering::SeqCst);
+        {
+            let _g = self.stop_wait.lock().unwrap();
+            self.stop_flag.store(true, Ordering::SeqCst);
+            self.stop_cv.notify_all();
+        }
         if let Ok(g) = self.stop_fds.lock() {
             if g.w >= 0 {
                 let b = 1u8;

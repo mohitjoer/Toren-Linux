@@ -21,10 +21,20 @@ use std::fs;
 use std::io::{BufRead,BufReader,Write};
 use std::os::unix::net::{UnixListener,UnixStream};
 use std::path::{Path,PathBuf};
-use std::sync::{Arc,Mutex,atomic::{AtomicBool,Ordering},mpsc};
+use std::sync::{Arc,Mutex,Weak,atomic::{AtomicBool,Ordering},mpsc};
 use std::thread;
 use std::time::Duration;
 
+/// What a connection waits for: the client's next line, news for it, or its end.
+enum Heard{Line(String),Event(u32,String),End}
+/// Hands EVENTS to the connection until that is gone; without news it looks now and then.
+fn pass_on(events:mpsc::Receiver<String>,to:mpsc::Sender<Heard>,subscription:u32,connected:Weak<()>){
+    thread::spawn(move||loop{match events.recv_timeout(Duration::from_secs(10)){
+        Ok(x)=>if to.send(Heard::Event(subscription,x)).is_err(){return},
+        Err(mpsc::RecvTimeoutError::Timeout)=>if connected.strong_count()==0{return},
+        Err(_)=>{let _=to.send(Heard::End);return;}
+    }});
+}
 #[derive(Clone)]pub struct Daemon{pub(crate) inner:Arc<Inner>}
 pub(crate) struct Inner{pub(crate) cfg:Mutex<Config>,pub(crate) surface:WallSurface,pub(crate) store:Store,pub(crate) events:EventHub,pub(crate) current:Mutex<String>,pub(crate) video:VideoPlayer,pub(crate) ui:ManagedProcess,pub(crate) random:Mutex<RandomRotation>,pub(crate) daynight:Arc<Mutex<DayNightRotation>>,pub(crate) optimizer:Optimizer,pub(crate) grader:Grader,pub(crate) playlists:PlaylistManager,pub(crate) last_transition:Mutex<isize>,pub(crate) scanning:AtomicBool,pub(crate) restore_lock:Mutex<()>}
 impl Daemon{
@@ -56,9 +66,31 @@ impl Daemon{
  pub fn daemon_live(sock:&Path)->bool{UnixStream::connect(sock).is_ok()}
  pub fn run(&self)->std::io::Result<()> {let sock=config::socket_path();if let Some(p)=sock.parent(){fs::create_dir_all(p)?;}if Self::daemon_live(&sock){return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse,format!("a daemon is already running on {}",sock.display())));}let _=fs::remove_file(&sock);let listener=UnixListener::bind(&sock)?;eprintln!("toren-wallpaper: listening on {}",sock.display());self.inner.surface.publish_current();self.heal_animated_webp();if self.config().restore_enabled(){self.migrate_legacy_outputs();let(want,applied)=self.restore_outputs();if want==0{self.apply_default_wallpaper();}else if applied==0{let d=self.clone();thread::spawn(move||d.retry_restore());}}self.rescan(false);self.playlists().resume_all();self.broadcast("toren-wallpaper.wall.scan_done",json!({}));self.start_watchers();for conn in listener.incoming(){match conn{Ok(c)=>{let d=self.clone();thread::spawn(move||d.handle(c));},Err(e)=>return Err(e)}}Ok(())}
  fn start_watchers(&self){let d=self.clone();thread::spawn(move||{let mut last=fs::metadata(config::config_path()).and_then(|m|m.modified()).ok();loop{thread::sleep(Duration::from_secs(2));let now=fs::metadata(config::config_path()).and_then(|m|m.modified()).ok();if now.is_some()&&now!=last{last=now;d.reload_config();d.broadcast("toren-wallpaper.wall.config_changed",json!({}));}}});self.clone().watch_library();}
- fn handle(&self,mut conn:UnixStream){let _=conn.set_read_timeout(Some(Duration::from_millis(75)));let Ok(r)=conn.try_clone()else{return};let(tx,rx)=mpsc::channel::<Option<String>>();thread::spawn(move||{let mut br=BufReader::new(r);loop{let mut l=String::new();match br.read_line(&mut l){Ok(0)=>{let _=tx.send(None);break;},Ok(_)=>{let _=tx.send(Some(l));},Err(e)if e.kind()==std::io::ErrorKind::WouldBlock||e.kind()==std::io::ErrorKind::TimedOut=>continue,Err(_)=>{let _=tx.send(None);break;}}}});
-    let first=match rx.recv(){Ok(Some(x))=>x.trim().to_string(),_=>return};if let Some(topic)=first.strip_prefix("subscribe "){if topic!="wallpaper"{let _=writeln!(conn,"err unknown topic: {topic}");return;}let(last,events)=self.inner.surface.topic.subscribe();if let Some(x)=last{let _=writeln!(conn,"{x}");}loop{match events.recv_timeout(Duration::from_millis(75)){Ok(x)=>if writeln!(conn,"{x}").is_err(){break},Err(mpsc::RecvTimeoutError::Disconnected)=>break,Err(mpsc::RecvTimeoutError::Timeout)=>if matches!(rx.try_recv(),Ok(None)){break}}}return;}
-    let mut event_rx:Option<mpsc::Receiver<String>>=None;let mut current=Some(first);let mut closed=false;loop{let line=if let Some(l)=current.take(){Some(l)}else{match rx.recv_timeout(Duration::from_millis(40)){Ok(Some(x))=>Some(x),Ok(None)=>{closed=true;None},Err(mpsc::RecvTimeoutError::Timeout)=>None,Err(_)=>{closed=true;None}}};if let Some(l)=line.as_ref(){let cmd=l.trim();if !cmd.is_empty(){let reply=if cmd.starts_with('{'){self.dispatch_json(cmd,&mut event_rx)}else{self.dispatch_verb(cmd)};if writeln!(conn,"{reply}").is_err(){break;}}}if let Some(events)=&event_rx{if let Ok(ev)=events.try_recv(){if writeln!(conn,"{ev}").is_err(){break;}}}if closed{break;}}
+ fn handle(&self,conn:UnixStream){
+    // The reader below holds the connection too, so it has to be closed by name.
+    let whole=conn.try_clone();self.talk(conn);if let Ok(c)=whole{let _=c.shutdown(std::net::Shutdown::Both);}
+ }
+ fn talk(&self,mut conn:UnixStream){
+    let Ok(r)=conn.try_clone()else{return};let(tx,rx)=mpsc::channel::<Heard>();let lines=tx.clone();let connected=Arc::new(());
+    thread::spawn(move||{let mut br=BufReader::new(r);loop{let mut l=String::new();match br.read_line(&mut l){Ok(n)if n>0=>if lines.send(Heard::Line(l)).is_err(){return},_=>{let _=lines.send(Heard::End);return;}}}});
+    let Ok(Heard::Line(first))=rx.recv()else{return};let first=first.trim().to_string();
+    if let Some(topic)=first.strip_prefix("subscribe "){
+        if topic!="wallpaper"{let _=writeln!(conn,"err unknown topic: {topic}");return;}
+        let(last,events)=self.inner.surface.topic.subscribe();if let Some(x)=last{let _=writeln!(conn,"{x}");}
+        pass_on(events,tx,0,Arc::downgrade(&connected));
+        while let Ok(h)=rx.recv(){match h{Heard::Event(_,x)=>if writeln!(conn,"{x}").is_err(){break},Heard::Line(_)=>{},Heard::End=>break}}
+        return;
+    }
+    // Only the newest subscription of a connection counts.
+    let mut subscription=0u32;let mut next=Heard::Line(first);
+    loop{
+        match next{
+            Heard::Line(l)=>{let cmd=l.trim();if !cmd.is_empty(){let mut events=None;let reply=if cmd.starts_with('{'){self.dispatch_json(cmd,&mut events)}else{self.dispatch_verb(cmd)};if writeln!(conn,"{reply}").is_err(){break;}if let Some(e)=events{subscription+=1;pass_on(e,tx.clone(),subscription,Arc::downgrade(&connected));}}}
+            Heard::Event(n,x)=>if n==subscription&&writeln!(conn,"{x}").is_err(){break},
+            Heard::End=>break,
+        }
+        match rx.recv(){Ok(h)=>next=h,Err(_)=>break}
+    }
  }
  fn dispatch_json(&self,line:&str,events:&mut Option<mpsc::Receiver<String>>)->String{let req:Request=match serde_json::from_str(line){Ok(x)=>x,Err(e)=>return format!("err parse: {e}")};if req.method=="subscribe"{if events.is_none(){*events=Some(self.inner.events.subscribe());}return serde_json::to_string(&proto::ok(req.id,json!({"subscribed":true}))).unwrap_or_default();}let r=self.dispatch_request(&req);serde_json::to_string(&r).unwrap_or_else(|e|format!("err serialize: {e}"))}
  pub fn dispatch_request(&self,req:&Request)->proto::Response{
@@ -68,7 +100,7 @@ impl Daemon{
       "wm.caps"=>Some(crate::compositor::caps()),"wm.focusedOutput"=>Some(json!({"name":self.handle_focused()})),
       "state.get"=>Some(json!({"value":self.inner.store.state_get(&proto::str_param(&p,"key","")).map(Value::String).unwrap_or(Value::Null)})),
       "state.set"=>{let key=proto::str_param(&p,"key","");if key.is_empty(){return proto::err(id,1,"missing 'key' parameter");}let v=p.get("value").and_then(Value::as_str).map(str::to_owned);self.inner.store.state_set(&key,v);Some(json!({"ok":true}))},
-      "wall.list"=>{let rows=self.inner.store.list(proto::bool_param(&p,"favourites",false));Some(json!({"count":rows.len(),"wallpapers":rows}))},
+      "wall.list"=>{let rows=self.inner.store.list(proto::bool_param(&p,"favourites",false));Some(json!({"count":rows.len(),"wallpapers":rows,"dir":self.config().wallpaper_dir()}))},
       "wall.apply"=>{let kind=proto::str_param(&p,"type","static");if kind!="static"&&kind!="video"{return proto::err(id,1,format!("unsupported type: {kind}"));}let outs=proto::strs_param(&p,"outputs");let mute=map_bool(p.get("outputs_audio").unwrap_or(&Value::Null));let volume=map_int(p.get("outputs_volume").unwrap_or(&Value::Null));match apply::apply_wallpaper(self,&kind,&proto::str_param(&p,"path",""),"set",&outs,&mute,&volume){Ok(())=>Some(json!({"applied":self.current_name()})),Err(e)=>return proto::err(id,4,e)}},
       "wall.restore"=>{let _=self.restore_outputs();Some(json!({"ok":true}))},"effects.list"=>Some(json!({"effects":effects::effects_list()})),
       "effects.preview"=>match effects::effects_preview(&self.config().cache_dir(),Path::new(&proto::str_param(&p,"input","")),&proto::str_param(&p,"effect",""),p.get("params").unwrap_or(&Value::Null)){Ok(x)=>Some(json!({"output":x})),Err(e)=>return proto::err(id,3,e)},

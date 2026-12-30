@@ -124,7 +124,10 @@ fn reset_desktop_config(root: &str, paths: &Paths) -> i32 {
     let _ = fs::remove_dir_all(Path::new(&home).join(".local/state/quickshell"));
     if let Ok(entries) = fs::read_dir(&state_dir) {
         for e in entries.flatten() {
-            if e.file_name() == "backups" {
+            // without the records of what already ran, the next update would run
+            // every one-time fix again
+            let name = e.file_name();
+            if name == "backups" || name == "migrations" {
                 continue;
             }
             let _ = fs::remove_dir_all(e.path());

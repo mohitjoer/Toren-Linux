@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::io::Write;
 
-const TRIAGE_LOG_FILES: [&str; 4] = ["session.log", "quickshell.log", "session-safe.log", "torend.log"];
+const TRIAGE_LOG_FILES: [&str; 5] = ["session.log", "ai-tools.log", "quickshell.log", "session-safe.log", "torend.log"];
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct HandoffArgs {
@@ -62,7 +62,8 @@ pub fn doctor_triage() -> String {
         return "doctor unavailable: the toren binary is not installed".to_string();
     };
     match Command::new(toren).args(["doctor", "--json"]).output() {
-        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        // A failed check makes doctor exit non-zero; its report is still whole.
+        Ok(output) if output.status.success() || serde_json::from_slice::<serde_json::Value>(&output.stdout).is_ok() => String::from_utf8_lossy(&output.stdout).trim().to_string(),
         Ok(output) => {
             let status = output.status.code().map(|code| format!("exit status {code}")).unwrap_or_else(|| "signal: killed".to_string());
             format!("doctor failed: {status}")

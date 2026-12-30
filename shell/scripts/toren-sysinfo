@@ -10,7 +10,21 @@ clean_gpu() {
     sed -E 's/^[^ ]+ [^:]*: //; s/ \(rev [0-9a-f]+\)//; s/NVIDIA Corporation //; s/Advanced Micro Devices, Inc\. //; s/Intel Corporation //; s/\[AMD\/ATI\] //; s/.*\[([^]]+)\].*/\1/' | xargs | cut -c1-30
 }
 
-gpus=$(lspci 2>/dev/null | grep -iE 'vga compatible|3d controller|display controller')
+# "slot class: vendor device" per display controller. The ids come from sysfs and
+# the names from pci.ids: lspci reads PCI config space, which wakes a sleeping
+# discrete GPU, and Settings polls this script.
+list_gpus() {
+    for c in /sys/bus/pci/devices/*/class; do
+        case "$(cat "$c" 2>/dev/null)" in 0x0300* | 0x0302* | 0x0380*) ;; *) continue ;; esac
+        d="${c%/class}"
+        awk -v slot="${d##*/}" -v v="$(cat "$d/vendor")" -v d="$(cat "$d/device")" '
+            BEGIN { v = substr(v, 3); d = substr(d, 3); dev = "Device " d }
+            /^[0-9a-f]/ { if (ven != "") exit; if ($1 == v) { sub(/^[^ ]+ +/, ""); ven = $0 }; next }
+            ven != "" && /^\t[0-9a-f]/ && $1 == d { sub(/^\t[^ ]+ +/, ""); dev = $0; exit }
+            END { print slot " GPU: " ven " " dev }' /usr/share/hwdata/pci.ids 2>/dev/null
+    done
+}
+gpus=$(list_gpus)
 gpu1=$(printf '%s\n' "$gpus" | sed -n '1p' | clean_gpu)
 gpu2=$(printf '%s\n' "$gpus" | sed -n '2p' | clean_gpu)
 
@@ -53,9 +67,9 @@ if [ -z "$disp_res" ]; then
     done
 fi
 
-# Installed packages, the dpkg way: only entries whose status is "ii" count, so
-# a removed-but-configured package (rc) does not inflate the figure.
-pkgs=$(dpkg-query -W -f='${db:Status-Abbrev}\n' 2>/dev/null | grep -c '^ii')
+# Installed packages: only state "ii" counts, so a half-installed or half-removed
+# one does not inflate the figure.
+pkgs=$(xbps-query -l 2>/dev/null | grep -c '^ii')
 
 whoami
 cat /etc/hostname 2>/dev/null || hostname

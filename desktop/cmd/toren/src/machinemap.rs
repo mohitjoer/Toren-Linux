@@ -394,7 +394,7 @@ impl<R: Runner> MachineMap<R> {
             (".config/toren/desktop/config.json", "the desktop's settings (Settings → General, and Toren Tweaks)"),
             (".config/toren/hyprland/user.lua", "your own Hyprland lines"),
             (".config/toren/hyprland/settings.lua", "Window Manager and Input settings (written by Settings)"),
-            (".config/toren/hyprland/rebinds.lua", "changed keyboard shortcuts (Settings → Keybinds)"),
+            (".config/toren/hyprland/rebinds.lua", "changed keyboard shortcuts (Toren Tweaks → Keybinds)"),
             (".config/toren/hyprland/monitors-user.lua", "screen layout (Settings → Displays)"),
             (".config/toren/layouts.json", "per-workspace layouts (`toren layout`)"),
             (".config/toren/performance.json", "Performance settings"),

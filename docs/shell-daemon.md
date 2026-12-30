@@ -21,10 +21,14 @@ nothing else is supervising `~/.config/service`, starts and restarts both. The d
 start or supervise Quickshell. The quickshell run script
 ([`system/runit/user-services/quickshell/run`](../system/runit/user-services/quickshell/run))
 starts `quickshell -p /usr/share/toren/shell-desktop` unless `TOREN_SHELL_DIR` or
-`TOREN_SHELL_DIR` names another directory. There is no other desktop shell to choose. The daemon's IPC path is separate:
-`quickshell ipc -p <dir> call ...`, where `<dir>` is `TOREN_SHELL_DIR` or
-`/usr/share/toren/shell` (`shellRoot` in `desktop/cmd/toren-shell/actions.go`). It does
-not read `TOREN_SHELL_DIR`.
+`TOREN_SHELL_DIR` names another directory. There is no other desktop shell to choose. The
+daemon asks the desktop there (`TOREN_DESKTOP_SHELL_DIR`, or that same directory) to lock, and whether
+it is back after a reload; Settings and Toren Tweaks are in `/usr/share/toren/shell` (`shell_root` in
+`desktop/cmd/toren-shell/src/paths.rs`).
+
+The daemon also keeps the logs in `~/.local/state/toren` small: one that passes 2 MB is cut to its
+newest 512 KB (`cap_logs` in `desktop/cmd/toren-shell/src/qsruntime.rs`), when it starts and every
+five minutes.
 
 `toren-shell reload` runs `systemctl --user reload toren-shell.service`. Toren's `systemctl`
 helper ([`system/helpers/systemctl`](../system/helpers/systemctl)) maps that user unit to the

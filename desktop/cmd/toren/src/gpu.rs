@@ -137,7 +137,10 @@ fn run_gpu_switch(args: &[String]) -> i32 {
         "hybrid" | "auto" => {
             if let Some(g) = &dgpu {
                 let ctrl = format!("/sys/bus/pci/devices/{}/power/control", g.address);
-                let _ = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]);
+                if let Err(err) = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]) {
+                    eprintln!("toren gpu switch: the mode was not changed: {err}");
+                    return EXIT_FAIL;
+                }
                 println!("GPU mode switched to hybrid: dGPU will enter D3cold dynamically when idle.");
             } else {
                 println!("GPU mode set to hybrid.");
@@ -146,7 +149,10 @@ fn run_gpu_switch(args: &[String]) -> i32 {
         "discrete" | "performance" => {
             if let Some(g) = &dgpu {
                 let ctrl = format!("/sys/bus/pci/devices/{}/power/control", g.address);
-                let _ = gpu_privileged(&["sh", "-c", &format!("echo on > {ctrl}")]);
+                if let Err(err) = gpu_privileged(&["sh", "-c", &format!("echo on > {ctrl}")]) {
+                    eprintln!("toren gpu switch: the mode was not changed: {err}");
+                    return EXIT_FAIL;
+                }
                 println!("GPU mode switched to discrete: dGPU kept awake in D0.");
             } else {
                 println!("GPU mode set to discrete.");
@@ -155,7 +161,10 @@ fn run_gpu_switch(args: &[String]) -> i32 {
         "integrated" => {
             if let Some(g) = &dgpu {
                 let ctrl = format!("/sys/bus/pci/devices/{}/power/control", g.address);
-                let _ = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]);
+                if let Err(err) = gpu_privileged(&["sh", "-c", &format!("echo auto > {ctrl}")]) {
+                    eprintln!("toren gpu switch: the mode was not changed: {err}");
+                    return EXIT_FAIL;
+                }
                 println!("GPU mode switched to integrated: dGPU dynamic power management active.");
             } else {
                 println!("GPU mode set to integrated.");
@@ -178,7 +187,8 @@ fn run_gpu_offload(args: &[String]) -> i32 {
         eprintln!("toren gpu run: executable {:?} not found", args[0]);
         return EXIT_FAIL;
     };
-    let mut env: Vec<(String, String)> = env::vars().collect();
+    // toren-graphics-env keeps programs off the NVIDIA card; this one is meant to use it
+    let mut env: Vec<(String, String)> = env::vars().filter(|(k, _)| k != "__EGL_VENDOR_LIBRARY_FILENAMES").collect();
     for v in [
         ("__NV_PRIME_RENDER_OFFLOAD", "1"),
         ("__GLX_VENDOR_LIBRARY_NAME", "nvidia"),

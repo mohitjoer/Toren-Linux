@@ -27,7 +27,8 @@ terminal, `toren-agent agent` lists the choices and `toren-agent agent use
 claude` changes it. If the chosen tool is uninstalled, OpenCode is used again.
 
 `toren-agent status` shows which assistants on this machine have Toren's
-knowledge; the installed ones are set up at every login. The same switches are
+knowledge; the installed ones are set up at every login, and
+`~/.local/state/toren/ai-tools.log` says how that went. The same switches are
 in **Settings** (**Super + comma**), under **Agents**, **AI tools**: connect Toren's
 skills to each coding tool, see where your API keys come from (`toren-agent
 keys` names the file and line, never the value), and write the map of this

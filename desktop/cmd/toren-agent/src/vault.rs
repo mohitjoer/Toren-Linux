@@ -51,7 +51,6 @@ non-zero when a check fails. A desktop that will not load is triaged from
 - settings: ~/.config/toren/desktop/config.json
 - compositor: session/hyprland (Hyprland)
 - shell: /usr/share/toren/shell-desktop (the one desktop shell)
-- overlay: /usr/share/toren/shell-desktop/
 
 ## When the desktop will not load
 - "tail -n 60 ~/.local/state/toren/quickshell.log" and "sv status ~/.config/service/quickshell"
@@ -65,13 +64,15 @@ the desktop ignores a settings file that is not valid JSON; check with "jq . ~/.
     VaultFile { name: "packages.md", title: "Toren Linux package knowledge", body: r#"# Toren Linux package knowledge
 
 ## Listing
-"toren pkg search NAME" searches the package sources; "toren bundle" lists the curated
+"tpm search WORDS" searches Void, Toren and Flathub; "tpm info NAME" tells about one;
+"tpm list" shows what is installed; "toren bundle" lists the curated
 app sets (gaming, dev, editors, apps, creative, office), and "toren-store
 search QUERY" searches the store.
 
 ## Installing
-"toren pkg install NAME..." installs through XBPS; an org.example.Name id goes
-to Flatpak. "toren bundle install NAME..." installs a curated set, snapshotting
+"tpm install NAME..." shows what comes with it and how big it is, asks, then installs;
+an org.example.Name id comes from Flathub. "tpm install -n NAME" only shows the plan.
+"tpm remove NAME" removes, "tpm undo" takes the last install or removal back. "toren bundle install NAME..." installs a curated set, snapshotting
 first. "toren update" updates packages and refreshes the desktop.
 "# },
     VaultFile { name: "habits.md", title: "Toren Linux agent habits", body: r#"# Toren Linux agent habits

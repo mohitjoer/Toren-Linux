@@ -20,7 +20,15 @@ Scope {
         property string searchingText: ""
         readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
         property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
-        visible: GlobalStates.overviewOpen
+        // 0 closed, 1 open: the launcher rises and fades in, and leaves faster.
+        property real shown: GlobalStates.overviewOpen ? 1 : 0
+        Behavior on shown {
+            NumberAnimation {
+                duration: GlobalStates.overviewOpen ? 200 : 130
+                easing.type: GlobalStates.overviewOpen ? Easing.OutCubic : Easing.InCubic
+            }
+        }
+        visible: GlobalStates.overviewOpen || shown > 0
 
         WlrLayershell.namespace: "quickshell:overview"
         WlrLayershell.layer: WlrLayer.Top
@@ -71,7 +79,13 @@ Scope {
 
         Item {
             id: columnLayout
-            visible: GlobalStates.overviewOpen
+            visible: panelWindow.visible
+            opacity: panelWindow.shown
+            // One picture while it moves, so the whole grid is not redrawn each frame.
+            layer.enabled: panelWindow.shown > 0 && panelWindow.shown < 1
+            transform: Translate {
+                y: (1 - panelWindow.shown) * 28
+            }
             anchors.centerIn: parent
             readonly property bool windowsMode: GlobalStates.overviewWindowsMode
             implicitWidth: windowsMode ? (windowsLoader.item?.implicitWidth ?? 0) : searchWidget.implicitWidth
@@ -99,6 +113,7 @@ Scope {
 
             SearchWidget {
                 id: searchWidget
+                settled: panelWindow.shown === 1
                 visible: !columnLayout.windowsMode
                 anchors.centerIn: parent
                 Synchronizer on searchingText {

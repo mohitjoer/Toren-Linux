@@ -25,7 +25,9 @@
   Hyprland builds before 0.57, which read the older config format).
 - **Kernels**: Switch Void kernel series with `toren kernel [list | set NAME | remove NAME]`.
   Series include `linux` (stable), `linux-lts` (long-term support), and `linux-mainline`.
-  `set` installs the kernel, updates GRUB, and preserves the current kernel as fallback.
+  `set` installs the kernel if needed and makes it the one that starts; the others stay
+  in the boot menu under Advanced options. The installer asks for one too, and
+  **Settings > System > Linux kernel** switches between the standard and the newest.
   If an NVIDIA driver package (`nvidia`, `nvidia-dkms`, or `nvidia-open`) is
   installed, `set` verifies the matching `<kernel>-headers` package exists in
   the repositories — refusing the switch if it does not — and installs it too.

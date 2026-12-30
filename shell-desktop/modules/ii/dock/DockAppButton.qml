@@ -16,7 +16,12 @@ DockButton {
     property var appToplevel
     property var appListRoot
     property int lastFocused: -1
-    property real iconSize: 35
+    // A lower dock has smaller icons.
+    property real iconSize: Math.round((bubble ? 29 : 35) * Math.min(1, Config.options.dock.height / 60))
+    readonly property bool bubble: Config.options.dock.style === "bubbles" && !isSeparator
+    buttonRadius: bubble ? Appearance.rounding.full : Appearance.rounding.normal
+    colBackground: bubble ? Appearance.colors.colPrimaryContainer : ColorUtils.transparentize(Appearance.colors.colLayer1Hover, 1)
+    colBackgroundHover: bubble ? Appearance.colors.colPrimaryContainerHover : Appearance.colors.colLayer1Hover
     property real countDotWidth: 10
     property real countDotHeight: 4
     property bool appIsActive: appToplevel?.toplevels ? (appToplevel.toplevels.find(t => (t.activated == true)) !== undefined) : false

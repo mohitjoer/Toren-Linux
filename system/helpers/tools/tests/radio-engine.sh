@@ -15,7 +15,8 @@ work="$(mktemp -d)"
 # stop FIRST: the state file (the only record of the supervisor's pgid) lives
 # inside $work, deleting it first would turn stop into a no-op and strand the
 # stub player for its full 600s nap whenever a case aborts mid-broadcast.
-trap '"$radio" stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+# The stub player goes last, for a case that failed by losing its supervisor.
+trap '"$radio" stop >/dev/null 2>&1 || true; rm -rf "$work"; pkill -f "$work/bin/mpv" || true' EXIT
 
 export TOREN_RADIO_STATE_FILE="$work/state.json"
 export TOREN_RADIO_ASIDE_FILE="$work/aside.json"
@@ -147,7 +148,7 @@ fi
 "$radio" start lofi
 "$radio" start lofi
 sleep 2
-sup_count="$(pgrep -fc "_supervise lofi" || true)"
+sup_count="$(pgrep -fc "$radio _supervise lofi" || true)"
 mpv_count="$(pgrep -fc "$work/bin/mpv" || true)"
 if [ "${sup_count:-0}" -eq 1 ] && [ "${mpv_count:-0}" -eq 1 ]; then
   ok "double start keeps a single broadcast"
@@ -156,10 +157,10 @@ else
 fi
 "$radio" stop
 sleep 1
-if ! pgrep -f "_supervise lofi" >/dev/null && ! pgrep -f "$work/bin/mpv" >/dev/null; then
+if ! pgrep -f "$radio _supervise lofi" >/dev/null && ! pgrep -f "$work/bin/mpv" >/dev/null; then
   ok "stop after double start leaves nothing behind"
 else
-  bad "stop after double start leaves nothing behind" "$(pgrep -af "_supervise lofi|$work/bin/mpv" || true)"
+  bad "stop after double start leaves nothing behind" "$(pgrep -af "$radio _supervise lofi|$work/bin/mpv" || true)"
 fi
 
 # ---- toggle;toggle is on-then-off, never a second radio -----------------------
@@ -167,22 +168,20 @@ fi
 "$radio" toggle lofi
 sleep 1
 if "$radio" status | jq -e '.on==false' >/dev/null \
-  && ! pgrep -f "_supervise lofi" >/dev/null; then
+  && ! pgrep -f "$radio _supervise lofi" >/dev/null; then
   ok "rapid toggle pair lands off"
 else
-  bad "rapid toggle pair lands off" "$("$radio" status); $(pgrep -af '_supervise lofi' || true)"
+  bad "rapid toggle pair lands off" "$("$radio" status); $(pgrep -af "$radio _supervise lofi" || true)"
 fi
 
 # ---- one title prefix across the stack ----------------------------------------
-# the engine's forced title, the launcher's matcher and the media service's copy
-# must agree, or the broadcast dress silently falls off a surface.
+# the engine's forced title and the media service's matcher must agree, or the broadcast dress silently falls off a surface.
 eng="$here/../../../../shell/scripts/toren-cmd-radio"
 if grep -q 'force-media-title="LIVE · ' "$eng" \
-  && grep -q 'TITLE_PREFIX = "LIVE · "' "$here/../../../../shell/modules/launcher/shared/lib/radio.js" \
   && grep -q '"LIVE · "' "$here/../../../../shell/Services/Media.qml"; then
-  ok "LIVE title prefix agrees across engine, launcher, media"
+  ok "LIVE title prefix agrees across engine and media"
 else
-  bad "LIVE title prefix agrees across engine, launcher, media" "grep the three files for 'LIVE · '"
+  bad "LIVE title prefix agrees across engine and media" "grep the two files for 'LIVE · '"
 fi
 
 printf '%d passed, %d failed\n' "$pass" "$fail"

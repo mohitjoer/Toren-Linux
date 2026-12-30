@@ -137,7 +137,7 @@ acceptable, and is not the same as a check that ran and failed.
 | A bug                          | The issue forms. If it is about one specific laptop, use the **hardware support** form — it is the intake path that becomes a profile.                                         |
 | A design decision              | An issue. [`docs/architecture.md`](docs/architecture.md) separates settled decisions from open questions; check which side of that line your question is on before arguing it. |
 | Packaging, repository, release | An issue. Say which command failed and paste what it printed.                                                                                                                  |
-| Conduct                        | `conduct@torenos.dev`. See [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).                                                                                                         |
+| Conduct                        | `conduct@torenlinux.dev`. See [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).                                                                                                         |
 | A vulnerability                | **Not** a public issue. See [`SECURITY.md`](SECURITY.md).                                                                                                                      |
 
 Before opening an issue, read [`docs/architecture.md`](docs/architecture.md) and

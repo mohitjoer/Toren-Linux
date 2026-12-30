@@ -20,6 +20,7 @@ import "schema/PageRows.js" as PageRows
 import "schema/UpdatesPage.js" as UpdatesSchema
 import "ReloadCoverModel.js" as ReloadCoverModel
 import "UserPages.js" as UserPages
+import "Merge.js" as Merge
 import qs.FrameBars
 
 // Toren Settings, assembled. The rail owns navigation and global search; the
@@ -41,13 +42,18 @@ Rectangle {
     focus: true
 
     // ── which page ───────────────────────────────────────────────────────
-    // Which app this is: "settings", or "tweaks", which is the Appearance page
-    // alone (tweaks.qml).
+    // Which app this is: "settings", or "tweaks" (tweaks.qml), which has the
+    // Appearance page and those of the compositor.
     property string app: "settings"
     readonly property bool tweaks: hub.app === "tweaks"
-    // Appearance is not in Settings: a link or a search result for it opens Tweaks.
-    function openTweaks(key) {
-        Quickshell.execDetached(["toren-shell", "hub", "open", "appearance" + (key ? ":" + key : "")]);
+    // The pages of Tweaks are not in Settings: a link or a search result for one
+    // opens Tweaks. The name goes behind "tweaks:", which every toren-shell takes
+    // to Tweaks: one from before an update would send a bare name back here.
+    function inTweaks(s) {
+        return hub.tweaksGroups.some(function (g) { return g.items.some(function (i) { return i.key === s; }); });
+    }
+    function openTweaks(section, key) {
+        Quickshell.execDetached(["toren-shell", "hub", "open", "tweaks:" + section + (key ? ":" + key : "")]);
     }
 
     // Opens on General (homeSection below): naming another page here would flash
@@ -74,7 +80,7 @@ Rectangle {
         if (s === "general") return "global";
         // Appearance keeps the key of the Desktop page it grew out of, and the
         // older shell's pages, long gone, open it too.
-        if (["appearance", "bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
+        if (["appearance", "tweaks", "bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
             return "desktop-shell";
         return s;
     }
@@ -150,17 +156,14 @@ Rectangle {
 
     // `target` is a section, or "section:key" to land on one setting.
     function navigate(target) {
+        target = target.replace(/^tweaks:/, "");
         var at = target.indexOf(":");
         var key = at < 0 ? "" : target.substring(at + 1);
         target = hub.canonicalSection(at < 0 ? target : target.substring(0, at));
         if (!target)
             return;
-        if (hub.tweaks) {
-            if (key) hub.focusSetting(key);
-            return;
-        }
-        if (target === "desktop-shell") {
-            hub.openTweaks(key);
+        if (hub.inTweaks(target) !== hub.tweaks) {
+            if (!hub.tweaks) hub.openTweaks(target, key);
             return;
         }
         if (hub.pageFile(target) === "" || !hub.sectionAvailable(target)) {
@@ -193,11 +196,17 @@ Rectangle {
     // `needs` is always available. The rail lists every section it can back,
     // grouped by task, so a control is never shown that nothing would write.
     // Compositor-owned pages (window manager, its rules, overrides and binds)
-    // sit together under COMPOSITOR, so a compositor's settings live in one
-    // place, not sprinkled through the list. Search results, deep links and
+    // sit together under COMPOSITOR in Tweaks, so a compositor's settings live in
+    // one place, not sprinkled through the list. Search results, deep links and
     // saved sections all name pages by these labels.
     readonly property var groups: hub.tweaks ? hub.tweaksGroups : hub.settingsGroups
-    readonly property var tweaksGroups: [ { name: "", items: [ { key: "desktop-shell", name: "Appearance" } ] } ]
+    readonly property var tweaksGroups: [
+        { name: "", items: [ { key: "desktop-shell", name: "Appearance" } ] },
+        { name: "COMPOSITOR", items: [
+            { key: "windowmanager", name: "Window Manager", needs: { provider: true } },
+            { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
+            { key: "keybinds", name: "Keybinds" } ] }
+    ]
     readonly property var settingsGroups: [
         { name: "DESKTOP", items: [
             { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
@@ -206,14 +215,11 @@ Rectangle {
             { key: "input", name: "Input" }, { key: "printers", name: "Printers" }, { key: "gpu", name: "Graphics & Power" } ] },
         { name: "LOOK", items: [
             { key: "lockscreen", name: "Lock screen" } ] },
-        { name: "COMPOSITOR", items: [
-            { key: "windowmanager", name: "Window Manager", needs: { provider: true } },
-            { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
-            { key: "keybinds", name: "Keybinds" } ] },
         { name: "SYSTEM", items: [
             { key: "users", name: "Users" }, { key: "firewall", name: "Firewall" },
             { key: "default-apps", name: "Default apps" }, { key: "startup", name: "Startup apps" },
             { key: "storage", name: "Storage" }, { key: "performance", name: "Performance" },
+            { key: "kernel", name: "Linux kernel" },
             { key: "fastfetch", name: "Fastfetch" } ] },
         { name: "AGENTS", items: [
             { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
@@ -246,6 +252,7 @@ Rectangle {
         "startup": "startup autostart start login boot automatically run launch apps background",
         "storage": "storage disk drive space full free size cleanup clean trash bin cache downloads snapshots ssd health smart",
         "performance": "performance battery power saving save lowpower potato lag cpu gpu ram memory idle freeze reduce motion fps",
+        "kernel": "linux kernel version newest mainline standard lts long-term switch boot hardware driver",
         "updates": "update upgrade version channel commit behind check origin",
         "about": "about toren os linux version hardware specs distribution system license thanks contributor",
         "ai": "ai assistant default crash agent agents coding claude codex opencode gemini cursor zed windsurf pi skills prowl search api key keys token machine map llm",
@@ -258,8 +265,11 @@ Rectangle {
     // anywhere. Ranking is fuzzy: exact word > substring > subsequence.
     // section -> its schema rows, the one source for both global search and the
     // compositor-driving classification, so the two cannot drift apart.
-    // Settings lists Appearance's rows too, so its search can lead to Tweaks.
-    readonly property var sectionRows: hub.tweaks ? ({ "desktop-shell": PageRows.appearance }) : ({
+    // Settings lists the rows of Tweaks too, so its search can lead there.
+    readonly property var sectionRows: hub.tweaks ? ({
+        "desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows, "keybinds": KeybindsSchema.rows,
+        "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows
+    }) : ({
         "global": PageRows.general, "desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows,
         "input": InputSchema.rows, "keybinds": KeybindsSchema.rows,
         "displays": DisplaysSchema.rows, "gpu": GpuSchema.rows,
@@ -312,8 +322,13 @@ Rectangle {
                 desc: "How long the battery lasts, its health and where the charge went", kw: "battery life history graph usage consumption capacity wear remaining", key: "batteryCard", isPage: false });
         }
         if (!hub.tweaks) {
-            nameOf["desktop-shell"] = "Toren Tweaks";
-            out.push({ section: "desktop-shell", sectionName: "Toren Tweaks", group: "", tab: "", label: "Appearance", desc: "", kw: sectionKeywords["desktop-shell"], key: "", isPage: true });
+            tweaksGroups.forEach(function (g) {
+                g.items.forEach(function (it) {
+                    nameOf[it.key] = "Toren Tweaks";
+                    if (hub.needsMet(it))
+                        out.push({ section: it.key, sectionName: "Toren Tweaks", group: "", tab: "", label: it.name, desc: "", kw: sectionKeywords[it.key], key: "", isPage: true });
+                });
+            });
         }
         for (var k in srcs) {
             // rows on a filtered page never surface either, or the gate is cosmetic.
@@ -335,12 +350,12 @@ Rectangle {
         // search still reaches a migrated setting (a tiling knob, a plugin toggle,
         // a bezier curve) at the page it now lives on. Each carries its own `page`
         // tag; a row on a filtered page is skipped, the same as the Hub's own rows.
-        var prows = hub.tweaks ? [] : (ProviderSchema.rows || []);
+        var prows = ProviderSchema.rows || [];
         for (var pi = 0; pi < prows.length; pi++) {
             var pr = prows[pi];
             if (!isSetting(pr)) continue;
             var psec = pr.page || "windowmanager";
-            if (!hub.sectionAvailable(psec)) continue;
+            if (!hub.sectionAvailable(psec) || (hub.tweaks && !hub.inTweaks(psec))) continue;
             if (pr.caps && !Settings.supports(pr.caps)) continue;
             if (!Settings.modelsKey(pr.key)) continue;
             var poptkw = pr.opts ? pr.opts.filter(function (o) { return typeof o === "string" && /^[a-z0-9][a-z0-9 ._/-]*$/.test(o); }).join(" ") : "";
@@ -567,7 +582,7 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "AppearancePage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "AppearancePage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "kernel": "KernelPage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
@@ -715,6 +730,7 @@ Rectangle {
     function val(k) { var v = draft[k]; return v === undefined ? committed[k] : v; }
     function edit(k, v) {
         hub.pristine = false;
+        hub.saveError = "";
         var d = {}; for (var x in draft) d[x] = draft[x];
         d[k] = v; hub.draft = d;
     }
@@ -805,7 +821,10 @@ Rectangle {
         hub.draft = d;
         return true;
     }
+    // why the last save was refused; shown in the action bar until the next edit
+    property string saveError: ""
     function save() {
+        hub.saveError = "";
         var files = {};
         for (var k in defs) {
             if (draft[k] === undefined || committed[k] === undefined) continue;
@@ -826,14 +845,14 @@ Rectangle {
         // retranslates. Set it here too so this window switches deterministically.
         if (files.shell) I18n.configLang = hub.committed.language || "auto";
         if (hub.hyprChanges().length) {
-            hyprSave.command = ["toren-hubd", "desktop", "save", JSON.stringify(hub.hyprDraft)];
-            hyprSave.running = true;
+            hyprSave.save(JSON.stringify(hub.hyprDraft), JSON.stringify(hub.hyprCommitted));
             hub.hyprCommitted = JSON.parse(JSON.stringify(hub.hyprDraft));
         }
         hub.captureLiveBaseline();
         hub.savePage();
     }
     function revert() {
+        hub.saveError = "";
         hub.invalidatePageWork();
         hub.draft = JSON.parse(JSON.stringify(hub.committed));
         hub.restoreLiveUnsaved();
@@ -843,16 +862,38 @@ Rectangle {
         hub.requestReloadCoverPrune(hub.committed.reloadCover);
     }
     function resetDefaults() {
-        // Tweaks resets only what it shows, not the pages of Settings
-        if (hub.tweaks) {
+        // Tweaks resets only the page it shows
+        if (hub.section === "desktop-shell") {
             hub.edit("fontFamily", hub.defs.fontFamily);
             hub.edit("fontSize", hub.defs.fontSize);
+            return;
+        }
+        var known = Object.keys(hub.hyprDefaults).length > 0;
+        if (hub.tweaks) {
+            if (!known) return;
+            hub.pristine = false;
+            hub.hyprDraft = hub.hyprWith(hub.hyprDraft, hub.hyprDefaults, [hub.section]);
             return;
         }
         hub.invalidatePageWork();
         hub.pristine = false;
         hub.draft = JSON.parse(JSON.stringify(hub.defs));
-        if (Object.keys(hub.hyprDefaults).length) hub.hyprDraft = JSON.parse(JSON.stringify(hub.hyprDefaults));
+        // the window settings and shortcuts belong to Tweaks, and stay
+        if (known) hub.hyprDraft = hub.hyprWith(hub.hyprDefaults, hub.hyprDraft, ["windowmanager", "windowrules", "appoverrides", "keybinds"]);
+    }
+    // `store` with the settings of these pages as `from` has them.
+    function hyprWith(store, from, sections) {
+        var d = JSON.parse(JSON.stringify(store));
+        var keys = sections.indexOf("keybinds") >= 0 ? ["desktop.keybinds", "desktop.keybindRebinds", "desktop.apps"] : [];
+        sections.forEach(function (s) {
+            hub.effectiveRows(s).forEach(function (r) { if (/^(desktop|wm)\./.test(r.key || "")) keys.push(r.key); });
+        });
+        keys.forEach(function (k) {
+            var v = hub.pathGet(from, k);
+            if (v !== undefined) hub.pathSet(d, k, JSON.parse(JSON.stringify(v)));
+            else if (hub.pathGet(d, k) !== undefined) d = Merge.without(d, k);
+        });
+        return d;
     }
 
     property string reloadCoverCleanupError: ""
@@ -923,7 +964,7 @@ Rectangle {
                 if (hub.navigated || hub.tweaks)
                     return;
                 var s = hub.canonicalSection(this.text.trim());
-                if (s === "desktop-shell") return; // in Tweaks now
+                if (hub.inTweaks(s)) return; // not here any more
                 if (s && hub.pageFile(s) !== "" && hub.sectionAvailable(s)) { hub.section = s; hub.restored = true; }
                 else if (s) { hub.pendingRestoredSection = s; }
             }
@@ -949,7 +990,15 @@ Rectangle {
             }
         }
     }
-    Process { id: userPluginSaveProc }
+    Process {
+        id: userPluginSaveProc
+        stderr: StdioCollector { id: userPluginSaveErr }
+        onExited: code => {
+            if (code === 0) return;
+            hub.saveError = userPluginSaveErr.text.trim().split("\n").pop() || I18n.tr("That did not work.");
+            pluginsJsonFV.reload();
+        }
+    }
     FileView {
         id: pluginsJsonFV
         path: hub.cfgDir + "/plugins.json"
@@ -1066,12 +1115,28 @@ Rectangle {
             onStreamFinished: {
                 try {
                     var o = JSON.parse(this.text);
+                    // what the other window saved meanwhile, and what was changed here
+                    var d = hub.wmLoaded ? Merge.merge(hub.hyprCommitted, hub.hyprDraft, o) : JSON.parse(JSON.stringify(o));
                     hub.hyprCommitted = o;
-                    if (hub.pristine || !hub.wmLoaded) hub.hyprDraft = JSON.parse(JSON.stringify(o));
+                    if (JSON.stringify(d) !== JSON.stringify(hub.hyprDraft)) hub.hyprDraft = d;
                     hub.wmLoaded = true;
                 } catch (e) { console.log("hub: hypr get parse failed: " + e); }
             }
         }
+    }
+    // Settings and Tweaks edit the same file, and Save writes all of it: a window
+    // that did not follow it would put back what the other one had changed.
+    FileView {
+        path: hub.cfgDir + "/desktop.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: { reload(); hyprFollow.restart(); }
+    }
+    Timer {
+        id: hyprFollow
+        interval: 60
+        // not in the middle of a save of its own
+        onTriggered: if (hyprSave.running || hyprGet.running) hyprFollow.restart(); else hyprGet.running = true
     }
     Process {
         id: hyprDefaultsGet
@@ -1081,7 +1146,32 @@ Rectangle {
             onStreamFinished: { try { hub.hyprDefaults = JSON.parse(this.text); } catch (e) {} }
         }
     }
-    Process { id: hyprSave }
+    // The bar reads "saved" as soon as Save is pressed. When toren-hubd refuses,
+    // take that back, say why, and read again what the file really holds.
+    Process {
+        id: hyprSave
+        property string before: ""   // the saved state when this save began
+        property string next: ""     // a save asked for while one was running
+        function save(json, was) {
+            if (running) { next = json; return; }
+            before = was;
+            command = ["toren-hubd", "desktop", "save", json];
+            running = true;
+        }
+        stderr: StdioCollector { id: hyprSaveErr }
+        onExited: code => {
+            if (next !== "") {
+                var json = next;
+                next = "";
+                save(json, before);
+                return;
+            }
+            if (code === 0) return;
+            hub.saveError = hyprSaveErr.text.trim().split("\n").pop().replace(/^toren-hubd: /, "") || I18n.tr("That did not work.");
+            hub.hyprCommitted = JSON.parse(before);
+            hyprGet.running = true;
+        }
+    }
 
     // live preview: the shell owns it, not the pages. A hypr edit applies to the
     // running compositor (throttled) so "previewing live" is honest; revert and
@@ -1129,6 +1219,7 @@ Rectangle {
     function hyprCommittedVal(path) { return hub.pathGet(hub.hyprCommitted, path); }
     function hyprEdit(path, v) {
         hub.pristine = false;
+        hub.saveError = "";
         var d = JSON.parse(JSON.stringify(hub.hyprDraft));
         hub.pathSet(d, path, v);
         hub.hyprDraft = d;
@@ -1137,18 +1228,8 @@ Rectangle {
     // Plugins page dropped): out of the draft so the next Save does not put it
     // back, and out of committed so nothing reads as an unsaved change.
     function hyprDrop(path) {
-        var drop = function (root) {
-            var d = JSON.parse(JSON.stringify(root));
-            var parts = path.split("."), cur = d;
-            for (var i = 0; i < parts.length - 1; i++) {
-                cur = cur[parts[i]];
-                if (typeof cur !== "object" || cur === null) return root;
-            }
-            delete cur[parts[parts.length - 1]];
-            return d;
-        };
-        hub.hyprDraft = drop(hub.hyprDraft);
-        hub.hyprCommitted = drop(hub.hyprCommitted);
+        hub.hyprDraft = Merge.without(hub.hyprDraft, path);
+        hub.hyprCommitted = Merge.without(hub.hyprCommitted, path);
     }
     function pathGet(obj, path) {
         var parts = path.split("."), cur = obj;
@@ -1227,7 +1308,7 @@ Rectangle {
         "input": "mouse", "printers": "print", "users": "group", "firewall": "shield", "gpu": "memory", "lockscreen": "lock",
         "windowmanager": "select_window", "keybinds": "keyboard",
         "appoverrides": "app_registration", "windowrules": "rule",
-        "performance": "speed",
+        "performance": "speed", "kernel": "developer_board",
         "fastfetch": "terminal", "default-apps": "apps", "startup": "rocket_launch", "storage": "hard_drive", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
     })
     readonly property var groupIcon: ({
@@ -1449,9 +1530,7 @@ Rectangle {
 
                                 RailRow {
                                     id: secRow
-                                    // Tweaks has one page: its tabs are the menu
-                                    visible: !hub.tweaks
-                                    height: visible ? Tokens.px(38) : 0
+                                    height: Tokens.px(38)
                                     level: grp.folds ? 1 : 0
                                     icon: sec.modelData.icon || hub.sectionIcon[sec.modelData.key] || "settings"
                                     label: I18n.tr(sec.modelData.name)
@@ -1469,7 +1548,7 @@ Rectangle {
                                     model: sec.tabs
                                     RailRow {
                                         required property string modelData
-                                        level: hub.tweaks ? 0 : (grp.folds ? 2 : 1)
+                                        level: grp.folds ? 2 : 1
                                         icon: hub.tabIcon[modelData] || ""
                                         label: I18n.tr(modelData)
                                         selected: hub.pageSchema !== null && hub.pageSchema.tab === modelData
@@ -1740,10 +1819,10 @@ Rectangle {
     // layer (kept on update, edits win) and the shipped base it overrides.
     Item {
         id: filesBtn
-        anchors { top: parent.top; right: updatesBtn.left }
-        anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: Tokens.s3
+        anchors { top: parent.top; right: hub.tweaks ? parent.right : updatesBtn.left }
+        anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: hub.tweaks ? Tokens.s6 : Tokens.s3
         z: 60
-        visible: !hub.tweaks && hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
+        visible: hub.section !== "desktop-shell" && hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
         width: fbLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
         Rectangle {
@@ -1776,6 +1855,7 @@ Rectangle {
         visible: !pageArea.full && !pageArea.live
         anchors { left: Tokens.cards ? rail.right : parent.left; right: parent.right; bottom: parent.bottom }
         dirty: hub.dirty
+        errorText: hub.saveError
         onSaved: hub.save()
         onReverted: hub.revert()
         onReset: hub.resetDefaults()
@@ -1834,8 +1914,8 @@ Rectangle {
         hub.query = "";
         searchField.clear();
         hub.searchOpen = false;
-        if (!hub.tweaks && r.section === "desktop-shell") {
-            hub.openTweaks(key);
+        if (!hub.tweaks && hub.inTweaks(r.section)) {
+            hub.openTweaks(r.section, key);
             return;
         }
         hub.section = r.section;

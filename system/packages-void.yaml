@@ -35,6 +35,7 @@ essential:
     - xz
     - zstd
     - curl
+    - dnsmasq # addresses and names for devices on the Wi-Fi hotspot; NetworkManager starts it
     - ca-certificates
     - sudo
     - psmisc
@@ -90,11 +91,14 @@ desktop:
     - xdg-desktop-portal-hyprland
     - xdg-desktop-portal-gtk
     - xdg-desktop-portal-lxqt
+    - qrencode # the Wi-Fi password as a code to scan (Network.qml)
     - wl-clipboard
     - wlr-randr
     - gammastep
     - grim
     - slurp
+    - cava # the moving bars behind the player in the media controls
+    - swappy # Edit in the region selector: draw on a screenshot
     - wf-recorder # the record button (shell-desktop/scripts/videos/record.sh)
     # The region selector's text recognition: the engine and its English
     # training data. Void renames the binary to tesseract-ocr because the
@@ -102,6 +106,7 @@ desktop:
     # command builder calls.
     - tesseract-ocr
     - tesseract-ocr-eng
+    - zbar # QR codes and barcodes in the same tool (toren-cmd-read-image)
     - swaybg
     - xorg-server-xwayland
     # Qt6 & QML runtime for Quickshell

@@ -9,7 +9,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | Command | What it does |
 | --- | --- |
 | `toren layout [status]` | The current workspace's layout. |
-| `toren layout set tile\|scroll\|master\|monocle\|float\|default [--workspace ID]` | Set one workspace's layout (`default` follows Settings → Window Manager → Layout). With `--workspace all` it sets every workspace. Also in the power menu and on the bar's layout mark. |
+| `toren layout set tile\|scroll\|master\|monocle\|float\|default [--workspace ID]` | Set one workspace's layout (`default` follows Toren Tweaks → Window Manager → Layout). With `--workspace all` it sets every workspace. Also in the power menu and on the bar's layout mark. |
 | `toren layout next\|prev` | Cycle the current workspace's layout. |
 | `toren app new <id> [flags]` / `toren app remove <id>` | Scaffold `~/.local/bin/<id>` (sh, python, qml with Settings `Tokens`, or `--exec`) + `~/.local/share/applications/<id>.desktop`, or remove only what `app new` wrote. |
 | `toren page new\|list\|remove\|audit` | Scaffold and manage user Settings pages under `~/.local/share/toren/hub/pages/<id>/` (shown in **Yours**; `--for-plugin` binds to `pluginApi.saveSetting`). |
@@ -25,7 +25,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren refresh` | Apply installed changes to the running session (services, Hyprland, the shell, the daemons). |
 | `toren reload` | Restart the running shell and daemon. |
 | `toren map [--out DIR]` | Write the machine map: hardware, software, services and changed Toren files as Markdown in `~/.local/share/toren/machine/`. |
-| `toren-agent status\|wire\|unwire [agent]` | Toren's skills in coding tools (OpenCode, Pi, Claude Code, Gemini). |
+| `toren-agent status\|wire\|unwire [agent]` | Toren's skills in coding tools (OpenCode, Pi, Claude Code, Gemini CLI, Antigravity). The last login's result: `~/.local/state/toren/ai-tools.log`. |
 | `toren-agent agent [use NAME]` | List or choose the default assistant that explains crashes (OpenCode unless changed; also in Settings, Agents). |
 | `toren-agent desktop` | Open apps, manage windows, set volume, brightness, theme and layout for the user, when they have allowed it: [`control.md`](control.md). |
 | `toren-agent keys [--json]` | Which AI API key variables are set, and the file and line that set them (never the value). |
@@ -33,7 +33,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren-prowl search\|read\|files\|wire\|status` | Masked project search for coding agents, over the CLI and MCP: [`prowl.md`](prowl.md). The session wires it at login. |
 | `toren-agent diagnose` | First-boot / crash triage: doctor report plus recent logs, to the default agent. Opens a terminal window at once, also with `--help`. |
 | `toren-agent vault` | Write the missing documents of the resident agent knowledge vault and its engine config; existing ones are kept. |
-| `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open keybinds`; `appearance` opens Toren Tweaks. Sections: [`settings.md`](settings.md). |
+| `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open displays`; `appearance`, `windowmanager`, `windowrules`, `appoverrides` and `keybinds` open Toren Tweaks. Sections: [`settings.md`](settings.md). |
 
 ## Power and hardware
 

@@ -492,6 +492,27 @@ fn ff_build_logo(l: &FfLogo) -> Value {
     Value::Object(out)
 }
 
+/// The folder whose creation says when Toren was first installed. A reinstall
+/// makes a new / and keeps the @home subvolume; without one, / is all there is.
+fn ff_age_folder(mountinfo: &str) -> &'static str {
+    let own_home = mountinfo.lines().any(|l| {
+        let mut f = l.split(' ').skip(3);
+        f.next() == Some("/@home") && f.next() == Some("/home")
+    });
+    if own_home {
+        "/home"
+    } else {
+        "/"
+    }
+}
+
+fn ff_age_from_first_install(mut row: Value) -> Value {
+    if row["key"] == "OS AGE" && row["folders"] == "/" {
+        row["folders"] = json!(ff_age_folder(&fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()));
+    }
+    row
+}
+
 fn ff_build_row(r: &FfRow, accent: &str) -> Result<Option<Value>> {
     match r.kind.as_str() {
         "break" => {
@@ -514,7 +535,7 @@ fn ff_build_row(r: &FfRow, accent: &str) -> Result<Option<Value>> {
             if !r.key.is_empty() {
                 obj.insert("key".into(), json!(r.key));
             }
-            Ok(Some(Value::Object(obj)))
+            Ok(Some(ff_age_from_first_install(Value::Object(obj))))
         }
         _ => Ok(r.raw.clone()),
     }
@@ -1477,6 +1498,22 @@ mod tests {
 
     fn row_by_kind<'a>(rows: &'a [FfRow], kind: &str) -> Option<&'a FfRow> {
         rows.iter().find(|r| r.kind == kind)
+    }
+
+    #[test]
+    fn os_age_counts_from_the_first_install() {
+        let toren = "28 1 0:25 /@ / rw - btrfs /dev/x rw\n35 31 0:29 /@home /home rw,noatime - btrfs /dev/x rw\n";
+        assert_eq!(ff_age_folder(toren), "/home");
+        assert_eq!(ff_age_folder("28 1 259:2 / / rw - ext4 /dev/x rw\n"), "/");
+        assert_eq!(ff_age_folder("28 1 259:2 / / rw - ext4 /dev/x rw\n29 28 259:3 / /home rw - ext4 /dev/y rw\n"), "/");
+        let disk = json!({"type": "disk", "key": "DISK", "folders": "/"});
+        assert_eq!(ff_age_from_first_install(disk.clone()), disk);
+
+        // what Settings saves, whichever folder this machine calls for
+        let want = ff_age_folder(&fs::read_to_string("/proc/self/mountinfo").unwrap());
+        let mut row = mk_row("disk", "OS AGE");
+        row.raw = Some(json!({"type": "disk", "key": "OS AGE", "folders": "/"}));
+        assert_eq!(ff_build_row(&row, FF_ACCENT).unwrap().unwrap()["folders"], want);
     }
 
     #[test]

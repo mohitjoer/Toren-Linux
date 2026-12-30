@@ -2,8 +2,9 @@
 # Invoked by kernel.core_pattern: %P %u %g %s %t %e
 # Captures crash metadata, and notifies the desktop user when it is news to them.
 # Every crash is written down; most need nobody's attention: what falls over
-# because the session ends, what an agent tries in a sandbox, or the same
-# program for the second time today. Those reports say why they were quiet.
+# because the session ends, what an agent tries in a sandbox, or a program that
+# crashed once. Shown are the desktop itself, and a program that crashed three
+# times in a day. The other reports say why they were quiet.
 set -u
 
 # Set only by the test; the kernel passes no environment of a user.
@@ -78,6 +79,8 @@ if [ "$(field "$PID" CoreDumping)" = 1 ] && [ "$(field "$PID" Uid)" = "$UID_NUM"
 	has_env "$PID" 'QT_QPA_PLATFORM=offscreen' && QUIET="it ran without a window"
 	# An AppImage takes its own files away when it quits.
 	case "$SIG:$FILE$CMDLINE" in 7:/tmp/.mount_*) QUIET="its AppImage was closing" ;; esac
+	# A browser starts these parts of itself again, and nothing on the page is lost.
+	case " $CMDLINE" in *" --type=gpu-process "* | *" --type=utility "*) QUIET="its program starts this part again by itself" ;; esac
 	case "$EXE" in
 		chrome_crashpad*) QUIET="it is the crash helper of another program" ;;
 		# A compositor inside another one, or one that only reads its settings.
@@ -152,6 +155,20 @@ desktop() {
 	done
 }
 
+# Is a desktop still running that was there before this crash? Then the Hyprland
+# that crashed was not the one in use, such as a test without a screen.
+older_desktop() {
+	for lock in "$RUNTIME_DIR"/hypr/*/hyprland.lock; do
+		[ -f "$lock" ] && [ ! -L "$lock" ] || continue
+		read -r pid <"$lock" 2>/dev/null || continue
+		case "$pid" in ''|*[!0-9]*|"$PID") continue ;; esac
+		[ "$(cat "$PROC/$pid/comm" 2>/dev/null)" = Hyprland ] || continue
+		has_env "$pid" 'WAYLAND_DISPLAY=' && continue
+		[ "$(stat -c %Y "$lock" 2>/dev/null || echo "$STAMP")" -lt "$STAMP" ] && return 0
+	done
+	return 1
+}
+
 # Not in the kernel's time: it holds the dead program until this script ends.
 {
 	# When the session ends the programs fall over first. Look again after that.
@@ -159,11 +176,25 @@ desktop() {
 	why=""
 	pid=$(desktop)
 	if [ "$EXE" = Hyprland ]; then
-		: # the desktop itself is always news
+		# the desktop itself is always news
+		if older_desktop; then why="it was a test desktop, and yours kept running"; fi
 	elif [ -z "$pid" ]; then
 		why="the desktop it was on had closed"
 	elif has_env "$pid" 'WAYLAND_DISPLAY='; then
 		why="it was on a test desktop inside this one"
+	fi
+	# A program that crashed once is not worth a message; the third time today is.
+	SAVED="saved only: it is shown when it crashes three times in a day"
+	if [ -z "$why" ] && [ "$EXE" != Hyprland ]; then
+		# shellcheck disable=SC2016
+		times=$(as_user '
+			n=0
+			for f in $(find "${1%/*}" -maxdepth 1 -name "$2-[0-9]*.txt" -newermt "$(date +%Y-%m-%d)"); do
+				q=$(sed -n "s/^Quiet: //p" "$f")
+				case "$q" in ""|"$3"|"it was shown today already") n=$((n + 1)) ;; esac
+			done
+			echo "$n"' _ "$REPORT" "$SAFE_EXE" "$SAVED" 2>/dev/null)
+		[ "${times:-0}" -ge 3 ] || why=$SAVED
 	fi
 	# Once a day for each program: making the file succeeds only the first time.
 	# shellcheck disable=SC2016 # expanded by the shell of the user

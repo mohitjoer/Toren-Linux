@@ -57,13 +57,19 @@ adds the stack repository to machines installed before it existed.
      update.
    - `/etc/nftables.conf` and `/etc/turnstile/turnstile.conf` belong to other
      Void packages, so they stay out of the package; `apply-repo.sh` still
-     installs Toren's copies. `/usr/bin/hyprland-dialog` is removed for the
-     same reason: `hyprland-guiutils` owns it (`system/packages-void.yaml`).
+     installs Toren's copies.
 3. The package is installed in a clean Void container with both
    repositories, so a broken package fails CI. Until the stack repository is
    published, the job builds the stack (`packaging/xbps/build-stack.sh`) into
    this repository, as before, so a publish never leaves machines and the ISO
    without Hyprland; once the stack repository answers, it stops.
+
+4. `packaging/xbps/tools.sh pack` puts Toren's own programs alone into
+   `tools/ID.tar.zst` (about 7 MB), signed with the same key. ID names the Rust
+   sources they were made from. `toren update` downloads the bundle with the ID
+   of its own checkout, checks the signature, and compiles only when there is
+   none: before `Packages` has finished, or when the sources were changed by hand.
+   The bundles of the last few source changes, and the one `main` needs, are kept.
 
 A pull request into `main` or `dev-unstable` that changes `packaging/xbps/`,
 `installation/apply-repo.sh`, `system/xbps.d/`, or

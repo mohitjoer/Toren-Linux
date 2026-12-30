@@ -19,7 +19,7 @@ Singleton {
 
     property bool wifiEnabled: false
     property bool wifiScanning: false
-    property bool wifiConnecting: connectProc.running
+    property bool wifiConnecting: connectProc.running || loginProc.running
     property WifiAccessPoint wifiConnectTarget
     readonly property list<WifiAccessPoint> wifiNetworks: []
     readonly property WifiAccessPoint active: wifiNetworks.find(n => n.active) ?? null
@@ -31,6 +31,15 @@ Singleton {
         return b.strength - a.strength;
     })
     property string wifiStatus: "disconnected"
+
+    // Networks this computer has joined before: SSID -> { uuid, keyMgmt }.
+    property var savedNetworks: ({})
+    // The one network whose password is on screen. The password and its QR code
+    // are held only while it is.
+    property string sharedSsid: ""
+    property string sharedPassword: ""
+    property string sharedQr: ""
+    property bool sharedFailed: false
 
     property string networkName: ""
     property int networkStrength
@@ -70,10 +79,54 @@ Singleton {
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
         accessPoint.askingPassword = false;
+        accessPoint.loginError = "";
+        // nmcli cannot join these by name: they need a username first.
+        if (accessPoint.isEnterprise && !accessPoint.active && !isSaved(accessPoint.ssid)) {
+            accessPoint.askingPassword = true;
+            return;
+        }
         root.wifiConnectTarget = accessPoint;
         // We use this instead of `nmcli connection up SSID` because this also creates a connection profile
         connectProc.exec(["nmcli", "dev", "wifi", "connect", accessPoint.ssid])
 
+    }
+
+    function isSaved(ssid: string): bool {
+        return savedNetworks[ssid] !== undefined;
+    }
+
+    // Only a password everyone shares can be passed on: not a company login.
+    function canShare(ssid: string): bool {
+        return ["wpa-psk", "sae"].includes(savedNetworks[ssid]?.keyMgmt);
+    }
+
+    function sharePassword(ssid: string): void {
+        stopSharing();
+        if (!canShare(ssid)) return;
+        sharedSsid = ssid;
+        passwordProc.exec(["nmcli", "-s", "-e", "no", "-g", "connection.uuid,802-11-wireless-security.psk", "connection", "show", "uuid", savedNetworks[ssid].uuid]);
+    }
+
+    function stopSharing(): void {
+        passwordProc.running = false;
+        qrProc.running = false;
+        sharedSsid = "";
+        sharedPassword = "";
+        sharedQr = "";
+        sharedFailed = false;
+    }
+
+    // What phone cameras read; these characters carry meaning in it.
+    function wifiCode(ssid: string, password: string): string {
+        const esc = s => s.replace(/([\\;,:"])/g, "\\$1");
+        return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;`;
+    }
+
+    // wl-copy's --sensitive keeps it out of the clipboard history.
+    function copySharedPassword(): void {
+        copyProc.running = false;
+        copyProc.stdinEnabled = true;
+        copyProc.running = true;
     }
 
     function disconnectWifiNetwork(): void {
@@ -84,8 +137,19 @@ Singleton {
         Quickshell.execDetached(["xdg-open", "https://nmcheck.gnome.org/"]) // From some StackExchange thread, seems to work
     }
 
-    function changePassword(network: WifiAccessPoint, password: string, username = ""): void {
-        // TODO: enterprise wifi with username
+    // method is peap or ttls; server is the name the network must prove it has.
+    function signIn(network: WifiAccessPoint, username: string, password: string, method: string, server: string): void {
+        if (loginProc.running || username.trim() === "" || password === "") return;
+        network.askingPassword = false;
+        network.loginError = "";
+        root.wifiConnectTarget = network;
+        loginProc.target = network;
+        loginProc.password = password;
+        loginProc.stdinEnabled = true;
+        loginProc.exec(["toren-wifi-login", network.ssid, username.trim(), method, server.trim()]);
+    }
+
+    function changePassword(network: WifiAccessPoint, password: string): void {
         network.askingPassword = false;
         changePasswordProc.exec({
             "environment": {
@@ -98,6 +162,69 @@ Singleton {
 
     Process {
         id: enableWifiProc
+    }
+
+    Process {
+        id: savedProc
+        running: true
+        environment: ({
+            LANG: "C",
+            LC_ALL: "C"
+        })
+        command: ["sh", "-c", `nmcli -t -f UUID,TYPE connection show | sed -n 's/:802-11-wireless$//p' | while read -r u; do echo "$u"; nmcli -e no -g 802-11-wireless.ssid connection show uuid "$u"; echo "$(nmcli -g 802-11-wireless-security.key-mgmt connection show uuid "$u")"; done`]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.split("\n");
+                const saved = {};
+                for (let i = 0; i + 2 < lines.length; i += 3)
+                    saved[lines[i + 1]] = { uuid: lines[i], keyMgmt: lines[i + 2] };
+                root.savedNetworks = saved;
+            }
+        }
+    }
+
+    Process {
+        id: passwordProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.sharedSsid === "") return;
+                const [uuid, password] = text.split("\n");
+                // An answer about another network came late.
+                if (uuid && uuid !== root.savedNetworks[root.sharedSsid]?.uuid) return;
+                root.sharedPassword = password ?? "";
+                root.sharedFailed = root.sharedPassword === "";
+                if (root.sharedFailed) return;
+                qrProc.ssid = root.sharedSsid;
+                qrProc.stdinEnabled = true;
+                qrProc.running = true;
+            }
+        }
+    }
+
+    // The password goes in on stdin: anyone can read a command line.
+    Process {
+        id: qrProc
+        property string ssid
+        command: ["sh", "-c", "command -v qrencode >/dev/null && qrencode -t PNG -s 8 -m 2 -o - | base64 -w0"]
+        onStarted: {
+            write(root.wifiCode(root.sharedSsid, root.sharedPassword));
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.sharedSsid !== "" && root.sharedSsid === qrProc.ssid && text.length > 0)
+                    root.sharedQr = "data:image/png;base64," + text;
+            }
+        }
+    }
+
+    Process {
+        id: copyProc
+        command: ["wl-copy", "--sensitive"]
+        onStarted: {
+            write(root.sharedPassword);
+            stdinEnabled = false;
+        }
     }
 
     Process {
@@ -128,6 +255,27 @@ Singleton {
     }
 
     Process {
+        id: loginProc
+        property WifiAccessPoint target
+        property string password
+        onStarted: {
+            write(password + "\n");
+            password = "";
+            stdinEnabled = false;
+        }
+        onExited: exitCode => {
+            if (target && exitCode !== 0) {
+                target.loginError = exitCode === 2 ? Translation.tr("The username or password was refused") : Translation.tr("Could not connect to this network");
+                target.askingPassword = true;
+            }
+            target = null;
+            root.wifiConnectTarget = null;
+            root.update();
+            getNetworks.running = true;
+        }
+    }
+
+    Process {
         id: disconnectProc
         stdout: SplitParser {
             onRead: getNetworks.running = true
@@ -145,11 +293,10 @@ Singleton {
     Process {
         id: rescanProcess
         command: ["nmcli", "dev", "wifi", "list", "--rescan", "yes"]
-        stdout: SplitParser {
-            onRead: {
-                wifiScanning = false;
-                getNetworks.running = true;
-            }
+        // also when it failed or found nothing, or the panel would search for ever
+        onExited: {
+            wifiScanning = false;
+            getNetworks.running = true;
         }
     }
 
@@ -157,8 +304,10 @@ Singleton {
     function update() {
         updateConnectionType.startCheck();
         wifiStatusProcess.running = true
+        savedProc.running = true;
         updateNetworkName.running = true;
         updateNetworkStrength.running = true;
+        getNetworks.running = true; // the bar's icon shows the strength from this list
     }
 
     Process {
@@ -191,7 +340,7 @@ Singleton {
             let hasWifi = false;
             let wifiStatus = "disconnected";
             lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
+                if (line.includes("ethernet") && line.includes(":connected"))
                     hasEthernet = true;
                 else if (line.includes("wifi:")) {
                     if (line.includes("disconnected")) {
@@ -234,7 +383,7 @@ Singleton {
     Process {
         id: updateNetworkStrength
         running: true
-        command: ["sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi | awk '/^\\*/{if (NR!=1) {print $2}}'"]
+        command: ["sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi list --rescan no | awk '/^\\*/{if (NR!=1) {print $2}}'"]
         stdout: SplitParser {
             onRead: data => {
                 root.networkStrength = parseInt(data);
@@ -260,7 +409,8 @@ Singleton {
     Process {
         id: getNetworks
         running: true
-        command: ["nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "d", "w"]
+        // Without a scan of its own: this runs on every network event.
+        command: ["nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "d", "w", "list", "--rescan", "no"]
         environment: ({
             LANG: "C",
             LC_ALL: "C"

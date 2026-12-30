@@ -351,10 +351,15 @@ fn remove(name: &str, delete_files: bool) -> Result<String, String> {
         None,
     )?;
     let _ = fs::remove_file(Path::new(PICTURES).join(name));
+    if !delete_files {
+        // The next account made may get this one's number, and with it these files.
+        let _ = run("chown", &["-R", "-h", "root:root", &format!("/home/{name}")], None);
+        let _ = run("chmod", &["0700", &format!("/home/{name}")], None);
+    }
     Ok(if delete_files {
         format!("{name} and their files are gone")
     } else {
-        format!("{name} is removed; their files are still in /home/{name}")
+        format!("{name} is removed; their files are still in /home/{name}, for administrators only")
     })
 }
 

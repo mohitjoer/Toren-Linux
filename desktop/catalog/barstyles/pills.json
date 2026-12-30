@@ -1,0 +1,36 @@
+{
+  "id": "pills",
+  "name": "Pills",
+  "category": "barstyles",
+  "summary": "Small islands in place of one long bar",
+  "description": "Each group of the bar gets a rounded box of its own, with the wallpaper between them.\n\nApply changes only the bar. Your dock, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Top edge",
+    "Boxes"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/pills.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/pills.jpg"
+  ],
+  "tags": [
+    "bar",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "bar": {
+        "cornerStyle": 2,
+        "showBackground": false,
+        "borderless": false,
+        "vertical": false,
+        "bottom": false
+      }
+    }
+  }
+}

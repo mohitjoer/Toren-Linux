@@ -27,6 +27,10 @@ pub const WAKE_STEP: Duration = Duration::from_secs(1);
 pub const WAKE_ACTION_WAIT: Duration = Duration::from_millis(750);
 pub const SLEEP_GUARD_RETRY: Duration = Duration::from_secs(2);
 pub const LOGIN1_CALL_WAIT: Duration = Duration::from_secs(2);
+/// How often the signal loop looks at its flags while idle. Sleep signals wake
+/// the loop themselves; this only bounds how late a quit, a lost connection or
+/// a retry request is noticed.
+pub const SLEEP_FLAG_POLL: Duration = Duration::from_secs(1);
 pub const SLEEP_RECONNECT_STEP: Duration = Duration::from_millis(100);
 pub const DEFAULT_LOCK_WAIT: Duration = Duration::from_secs(3);
 
@@ -513,7 +517,10 @@ pub fn run_sleep_signals(
                 retry_at = None;
             }
         }
-        match sigs.recv_timeout(Duration::from_millis(5)) {
+        let wait = retry_at.map_or(SLEEP_FLAG_POLL, |at| {
+            at.saturating_duration_since(Instant::now()).min(SLEEP_FLAG_POLL)
+        });
+        match sigs.recv_timeout(wait) {
             Ok(sig) => {
                 if login1_owner_changed(&sig) {
                     cycle.delay.release();

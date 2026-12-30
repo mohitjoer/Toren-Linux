@@ -288,7 +288,7 @@ fn keybind_lua(k: &Keybind) -> String {
             format!("hl.dsp.exec_cmd({})", lua_q(v))
         }
         "close" => "hl.dsp.window.close()".into(),
-        "fullscreen" => "hl.dsp.window.fullscreen(0)".into(),
+        "fullscreen" => "hl.dsp.window.fullscreen()".into(),
         "togglefloating" => "hl.dsp.window.float()".into(),
         _ => return String::new(),
     };

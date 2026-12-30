@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import qs.Ui.Singletons
 
 // One command at a time for a page that changes the system: `run` takes the
 // command and, for a password, what to write to its standard input. `done` says

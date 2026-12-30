@@ -275,23 +275,9 @@ pub fn monitor_spec_lua(spec: &str) -> String {
         toren_hypr::quote_lua(&parts[2]),
         toren_hypr::quote_lua(&parts[3])
     );
-    let mut i = 4;
-    while i + 1 < parts.len() {
-        match parts[i].as_str() {
-            "transform" | "vrr" => {
-                if parts[i + 1].parse::<i32>().is_ok() {
-                    b.push_str(&format!("    {} = {},\n", parts[i], parts[i + 1]));
-                }
-            }
-            "mirror" => {
-                b.push_str(&format!(
-                    "    mirror = {},\n",
-                    toren_hypr::quote_lua(&parts[i + 1])
-                ));
-            }
-            _ => {}
-        }
-        i += 2;
+    let rest: Vec<&str> = parts[4..].iter().map(String::as_str).collect();
+    for (key, value) in toren_hypr::monitor_options(&rest) {
+        b.push_str(&format!("    {key} = {value},\n"));
     }
     b.push_str("})\n");
     b

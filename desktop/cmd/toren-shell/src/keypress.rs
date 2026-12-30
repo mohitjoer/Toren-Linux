@@ -20,6 +20,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const LINUX_INPUT_EVENT_SIZE: usize = 24;
 const EV_KEY: u16 = 1;
 const EVIOCSCLOCKID: libc::c_ulong = 0x400445a0;
+/// How often to look for keyboards that came or went.
+const KEY_DEVICE_REFRESH: Duration = Duration::from_secs(2);
 const KEY_EVENT_REORDER_DELAY: Duration = Duration::from_millis(8);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1132,7 +1134,7 @@ fn run_reader(
             }
             return;
         }
-        if last_refresh.elapsed() >= Duration::from_secs(2) {
+        if last_refresh.elapsed() >= KEY_DEVICE_REFRESH {
             last_refresh = Instant::now();
             match keyboard_event_paths(&sys_root, &dev_root) {
                 Err(_) => publish_frame(KeypressFrame {
@@ -1194,7 +1196,7 @@ fn run_reader(
 
         let timeout = match reorder_deadline {
             Some(d) => d.saturating_duration_since(Instant::now()),
-            None => Duration::from_millis(50),
+            None => KEY_DEVICE_REFRESH.saturating_sub(last_refresh.elapsed()),
         };
         match rx.recv_timeout(timeout) {
             Ok(message) => {

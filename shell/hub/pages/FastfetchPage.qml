@@ -56,7 +56,7 @@ Item {
         removeEmblemProc.command = ["rm", "--", String(path).replace(/^~/, Quickshell.env("HOME"))];
         removeEmblemProc.running = true;
     }
-    function resetToDefault() { resetProc.running = true; }
+    function resetToDefault() { pg.pageError = ""; resetProc.running = true; }
 
     readonly property bool dirty: {
         void pg.rev;
@@ -138,7 +138,13 @@ Item {
     Process {
         id: resetProc
         command: ["toren-hubd", "fastfetch", "reset"]
-        onExited: function (code) { if (code === 0) getProc.running = true; }
+        stderr: StdioCollector { id: resetError }
+        onExited: function (code) {
+            if (code === 0)
+                getProc.running = true;
+            else
+                pg.pageError = resetError.text.trim() || I18n.tr("That did not work.");
+        }
     }
     // ---- edit helpers (reassign model so bindings + dirty re-evaluate) -------
     function clone() { return JSON.parse(JSON.stringify(pg.model)); }
@@ -391,12 +397,36 @@ Item {
     }
 
     // ---- save / revert ------------------------------------------------------
-    Process { id: saveProc }
+    Process {
+        id: saveProc
+        property string before: ""   // the saved state when this save began
+        property string next: ""     // a save asked for while one was running
+        function save(json, was) {
+            if (running) { next = json; return; }
+            before = was;
+            command = ["toren-hubd", "fastfetch", "save", json];
+            running = true;
+        }
+        stderr: StdioCollector { id: saveError }
+        onExited: function (code) {
+            if (next !== "") {
+                var json = next;
+                next = "";
+                save(json, before);
+                return;
+            }
+            if (code === 0)
+                return;
+            pg.pageError = saveError.text.trim() || I18n.tr("That did not work.");
+            pg.committed = JSON.parse(before); // not written: still unsaved
+            pg.rev++;
+        }
+    }
     function save() {
         throttle.stop();
         pg.previewPending = false;
-        saveProc.command = ["toren-hubd", "fastfetch", "save", JSON.stringify(pg.model)];
-        saveProc.running = true;
+        pg.pageError = "";
+        saveProc.save(JSON.stringify(pg.model), JSON.stringify(pg.committed));
         pg.committed = pg.clone();
         pg.rev++;
     }
@@ -429,8 +459,14 @@ Item {
                 }
             }
         }
+        stderr: StdioCollector { id: importError }
+        onExited: function (code) {
+            if (code !== 0)
+                pg.pageError = importError.text.trim() || I18n.tr("That did not work.");
+        }
     }
     function importLogo(path, kind) {
+        pg.pageError = "";
         importProc.pendingKind = kind;
         importProc.command = ["toren-hubd", "fastfetch", "import-logo", path];
         importProc.running = true;

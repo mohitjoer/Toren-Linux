@@ -17,7 +17,7 @@ for xbps_dir in "$ROOT/etc/xbps.d" "$ROOT/usr/share/xbps.d"; do
 		grep -qxF "$STACK_REPO" "$f" 2>/dev/null && continue
 		tmp=$(mktemp "${f}.tmp.XXXXXX") || continue
 		awk -v toren="$TOREN_REPO" -v stack="$STACK_REPO" '{ print } $0 == toren { print stack }' "$f" >"$tmp" &&
-			mv -f "$tmp" "$f" || rm -f "$tmp"
+			chmod 0644 "$tmp" && mv -f "$tmp" "$f" || rm -f "$tmp"
 	done
 done
 exit 0

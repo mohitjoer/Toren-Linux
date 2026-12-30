@@ -122,7 +122,7 @@ Singleton {
     ]
 
     // Combined built-in and user actions
-    property var allActions: searchActions.concat(userActionScripts)
+    property var allActions: searchActions.filter(a => a.action !== "superpaste" || Ydotool.available).concat(userActionScripts)
 
     property string mathResult: ""
     property bool clipboardWorkSafetyActive: {

@@ -2,6 +2,7 @@ import qs.modules.common
 import qs.modules.common.models
 import qs.modules.common.functions
 import QtQuick
+import QtQuick.Dialogs
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
@@ -36,7 +37,17 @@ Singleton {
     function load () {} // For forcing initialization
     
     function openFallbackPicker(darkMode = Appearance.m3colors.darkmode) {
-        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light"]);
+        systemPicker.darkMode = darkMode;
+        systemPicker.open();
+    }
+
+    FileDialog {
+        id: systemPicker
+        property bool darkMode: true
+        title: Translation.tr("Choose a wallpaper")
+        currentFolder: root.directory
+        nameFilters: [`${Translation.tr("Pictures")} (${root.extensions.map(e => "*." + e).join(" ")})`]
+        onAccepted: root.apply(decodeURIComponent(FileUtils.trimFileProtocol(selectedFile.toString())), darkMode)
     }
 
     function apply(path, darkMode = Appearance.m3colors.darkmode) {

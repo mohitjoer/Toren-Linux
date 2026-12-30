@@ -13,4 +13,15 @@ RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 # a socket left by a bus that died would make the new one fail to bind
 [ -S "$RUNTIME_DIR/bus" ] && ! pgrep -u "$(id -u)" -f 'dbus-daemon --session' >/dev/null 2>&1 &&
 	rm -f "$RUNTIME_DIR/bus"
+# Until the portal service below is ready, a program that asks for a portal is told
+# so at once. Otherwise D-Bus starts a dispatcher of its own, which the service then
+# replaces while it is answering: the desktop, whose Qt asks for the settings before
+# it draws, hung on that for over a second at every login. The portal service takes
+# this away; D-Bus made the folder for rules that last one login.
+if [ -x ../portal/run ] && [ ! -e ../portal/down ]; then
+	rules=$RUNTIME_DIR/dbus-1/services
+	(umask 077 && mkdir -p "$rules" &&
+		printf '[D-BUS Service]\nName=%s\nExec=/bin/false\n' org.freedesktop.portal.Desktop \
+			>"$rules/org.freedesktop.portal.Desktop.service") || true
+fi
 exec dbus-daemon --session --nofork --nopidfile --address="unix:path=$RUNTIME_DIR/bus" ${OPTS:-}

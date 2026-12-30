@@ -71,7 +71,7 @@ QtObject {
                   "d=$(magick identify -format $'%w\\t%h' " + _shellQuote(_current.path + "[0]") + " 2>/dev/null) && " +
                   "printf '%s\\t%s\\n' \"$s\" \"$d\""
         }
-        _probeProcess.command = ["sh", "-c", cmd]
+        _probeProcess.command = ["bash", "-c", cmd] // $'\t' is not in sh
         _probeProcess.running = true
     }
 

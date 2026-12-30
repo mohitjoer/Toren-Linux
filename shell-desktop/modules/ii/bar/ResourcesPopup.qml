@@ -20,7 +20,26 @@ StyledPopup {
     backgroundRadius: Appearance.rounding.large
     backgroundPadding: 14
 
-    readonly property bool gpuHasLoad: ResourceUsage.gpuLoad >= 0
+    onActiveChanged: ResourceUsage.detailViewers += active ? 1 : -1
+    Component.onDestruction: if (active) ResourceUsage.detailViewers--
+
+    // Every GPU, read only while the pop-up is open
+    property var gpus: []
+    readonly property var busiestGpu: gpus.filter(g => g.load !== null).sort((a, b) => b.load - a.load)[0] ?? null
+    readonly property bool gpuHasLoad: busiestGpu !== null
+    property Process gpuProc: Process {
+        running: root.active
+        command: ["bash", `${Directories.scriptPath}/hardware/gpu-stats.sh`]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    root.gpus = JSON.parse(line);
+                } catch (e) {
+                    console.warn("[ResourcesPopup] unreadable GPU figures:", line);
+                }
+            }
+        }
+    }
 
     // The busiest processes, read only while the pop-up is open. top's first
     // pass has no interval to measure, so the second one is used. Its CPU
@@ -75,6 +94,31 @@ StyledPopup {
     function cleanGpuName(name) {
         const names = name.match(/\[([^\]]+)\]/g);
         return names ? names[names.length - 1].slice(1, -1) : (name || "GPU");
+    }
+
+    // What the GPU is doing: driving the screen, computing, or asleep
+    function gpuNote(gpu) {
+        if (gpu.state === "asleep")
+            return Translation.tr("Asleep");
+        const load = gpu.state === "idle" ? Translation.tr("Idle")
+            : gpu.load !== null ? Translation.tr("%1% load").arg(Math.round(gpu.load))
+            : Translation.tr("Active");
+        return gpu.display ? Translation.tr("Running the display") + " · " + load : load;
+    }
+    // Only what the driver reports: no rows of dashes
+    function gpuReadings(gpu) {
+        const list = [];
+        if (gpu.vramTotal > 0)
+            list.push({ label: "VRAM", value: (gpu.vramUsed / 1024).toFixed(1) + "/" + (gpu.vramTotal / 1024).toFixed(1) + " G" });
+        if (gpu.temp > 0)
+            list.push({ label: Translation.tr("Temperature"), value: Math.round(gpu.temp) + "°C" });
+        if (gpu.clock > 0)
+            list.push({ label: Translation.tr("Clock"), value: (gpu.clock / 1000).toFixed(1) + " GHz" });
+        if (gpu.power !== null)
+            list.push({ label: Translation.tr("Power"), value: Math.round(gpu.power) + " W" });
+        if (gpu.fan !== null)
+            list.push({ label: Translation.tr("Fan"), value: gpu.fan + " RPM" });
+        return list;
     }
 
     component Card: Rectangle {
@@ -323,12 +367,12 @@ StyledPopup {
                     warningThreshold: Config.options.bar.resources.memoryWarningThreshold
                     subtitle: root.fmtUsedOf(ResourceUsage.memoryUsed, ResourceUsage.memoryTotal)
                 }
-                Gauge { // The GPU when its driver reports a load, swap otherwise
+                Gauge { // The busiest GPU when one reports a load, swap otherwise
                     title: root.gpuHasLoad ? "GPU" : Translation.tr("Swap")
-                    fraction: root.gpuHasLoad ? ResourceUsage.gpuLoad / 100 : ResourceUsage.swapUsedPercentage
+                    fraction: root.gpuHasLoad ? root.busiestGpu.load / 100 : ResourceUsage.swapUsedPercentage
                     warningThreshold: root.gpuHasLoad ? 101 : Config.options.bar.resources.swapWarningThreshold
                     subtitle: !root.gpuHasLoad ? root.fmtUsedOf(ResourceUsage.swapUsed, ResourceUsage.swapTotal)
-                        : ResourceUsage.gpuTempC > 0 ? Math.round(ResourceUsage.gpuTempC) + "°C" : "--"
+                        : root.cleanGpuName(root.busiestGpu.name).replace(/^GeForce /, "")
                 }
             }
 
@@ -415,33 +459,22 @@ StyledPopup {
                 }
             }
 
-            Card {
-                id: gpuCard
-                visible: ResourceUsage.gpuName !== "" || ResourceUsage.gpuDriver !== ""
-                // Only what the driver reports: no rows of dashes
-                readonly property var readings: {
-                    const list = [];
-                    if (ResourceUsage.gpuVramTotalGiB > 0)
-                        list.push({ label: "VRAM", value: ResourceUsage.gpuVramUsedGiB.toFixed(1) + "/" + ResourceUsage.gpuVramTotalGiB.toFixed(1) + " G" });
-                    if (!root.gpuHasLoad && ResourceUsage.gpuTempC > 0)
-                        list.push({ label: Translation.tr("Temperature"), value: Math.round(ResourceUsage.gpuTempC) + "°C" });
-                    if (ResourceUsage.gpuClockGhz > 0)
-                        list.push({ label: Translation.tr("Clock"), value: ResourceUsage.gpuClockGhz.toFixed(1) + " GHz" });
-                    if (ResourceUsage.gpuPowerW >= 0)
-                        list.push({ label: Translation.tr("Power"), value: Math.round(ResourceUsage.gpuPowerW) + " W" });
-                    if (ResourceUsage.gpuFan && ResourceUsage.gpuFan !== "-")
-                        list.push({ label: Translation.tr("Fan"), value: ResourceUsage.gpuFan });
-                    return list;
-                }
-                CardTitle {
-                    icon: "developer_board"
-                    title: root.cleanGpuName(ResourceUsage.gpuName)
-                    note: gpuCard.readings.length > 0 || root.gpuHasLoad ? ResourceUsage.gpuDriver
-                        : Translation.tr("%1, no live readings").arg(ResourceUsage.gpuDriver)
-                }
-                Stats {
-                    visible: gpuCard.readings.length > 0
-                    entries: gpuCard.readings
+            Repeater { // One card per GPU
+                model: root.gpus.length
+                Card {
+                    id: gpuCard
+                    required property int index
+                    readonly property var gpu: root.gpus[index] ?? null
+                    readonly property var readings: gpu ? root.gpuReadings(gpu) : []
+                    CardTitle {
+                        icon: "developer_board"
+                        title: gpuCard.gpu ? root.cleanGpuName(gpuCard.gpu.name) : ""
+                        note: gpuCard.gpu ? root.gpuNote(gpuCard.gpu) : ""
+                    }
+                    Stats {
+                        visible: gpuCard.readings.length > 0
+                        entries: gpuCard.readings
+                    }
                 }
             }
 

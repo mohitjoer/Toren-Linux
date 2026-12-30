@@ -11,7 +11,7 @@ for xbps_dir in "$ROOT/etc/xbps.d" "$ROOT/usr/share/xbps.d"; do
 		[ -f "$f" ] || continue
 		if grep -qxF "$OLD_REPO" "$f" 2>/dev/null; then
 			tmp=$(mktemp "${f}.tmp.XXXXXX") || continue
-			awk -v old="$OLD_REPO" -v new="$NEW_REPO" '{ if ($0 == old) print new; else print }' "$f" >"$tmp" && mv -f "$tmp" "$f" || rm -f "$tmp"
+			awk -v old="$OLD_REPO" -v new="$NEW_REPO" '{ if ($0 == old) print new; else print }' "$f" >"$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$f" || rm -f "$tmp"
 		fi
 	done
 done

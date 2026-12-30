@@ -1,0 +1,36 @@
+{
+  "id": "floating",
+  "name": "Floating",
+  "category": "barstyles",
+  "summary": "A rounded bar with air around it",
+  "description": "The bar comes off the edge of the screen, with rounded ends and a soft shadow, so the wallpaper shows all around it.\n\nApply changes only the bar. Your dock, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Top edge",
+    "Rounded"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/floating.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/floating.jpg"
+  ],
+  "tags": [
+    "bar",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "bar": {
+        "cornerStyle": 1,
+        "showBackground": true,
+        "borderless": true,
+        "vertical": false,
+        "bottom": false
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 Toren has two settings windows. **Settings** (Super + comma, or the gear in the
 quick settings) is for the machine. **Toren Tweaks** (from the launcher) is for
-how the desktop looks. Both have a search box that finds a setting by name.
+how the desktop looks, its windows and its shortcuts. Both have a search box that finds a setting by name.
 A script or a keybinding can open a page: `toren-shell hub open SECTION`, with the
 section from the last column.
 
@@ -19,16 +19,13 @@ section from the last column.
 | **Printers** | Add, remove and test printers | `printers` |
 | **Graphics & Power** | Power mode, processor profiles, graphics mode (hybrid, integrated, discrete), missing graphics driver, battery health | `gpu` |
 | **Lock screen** | Lock and login wallpaper, when to dim, lock, turn the screen off and suspend, security keys | `lockscreen` |
-| **Window Manager** | Gaps, borders, rounded window corners, blur, shadow, animations, default layout | `windowmanager` |
-| **Window Rules** | Always float, pin or place an app's windows | `windowrules` |
-| **App Overrides** | Opacity and blur for one app | `appoverrides` |
-| **Keybinds** | See and change every shortcut | `keybinds` |
 | **Users** | Add people, change a password or picture, who is an administrator | `users` |
 | **Firewall** | What may connect to this machine | `firewall` |
 | **Default apps** | Which app opens links, pictures, music, videos, PDFs and text | `default-apps` |
 | **Startup apps** | Apps and commands that start at login | `startup` |
 | **Storage** | What fills the disk; empty the trash and the package cache | `storage` |
 | **Performance** | Fewer effects, for a slow machine or a longer battery | `performance` |
+| **Linux kernel** | The version that runs; switch between the standard and the newest | `kernel` |
 | **Fastfetch** | The system summary a terminal shows | `fastfetch` |
 | **AI tools** | The default assistant, Toren's skills in coding tools, API keys, the machine map | `ai` |
 | **AI control** | Let an assistant open apps, manage windows and set the volume | `agent-desktop` |
@@ -46,6 +43,10 @@ section from the last column.
 | **Clock & light** | 12 or 24 hours, seconds, the date, the clock on the desktop, night light on a schedule |
 | **Popups & sound** | How long notifications stay, the volume popup, the sound theme |
 | **Screenshots** | How the screenshot selection behaves |
+| **Window Manager** | Gaps, borders, rounded window corners, blur, shadow, animations, default layout (section `windowmanager`) |
+| **Window Rules** | Always float, pin or place an app's windows (`windowrules`) |
+| **App Overrides** | Opacity and blur for one app (`appoverrides`) |
+| **Keybinds** | See and change every shortcut (`keybinds`) |
 
 ## Common wishes
 

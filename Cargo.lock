@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "toren"
-version = "0.3.0-beta.1"
+version = "0.3.1-beta.1"
 dependencies = [
  "flate2",
  "glob",
@@ -1219,10 +1219,6 @@ dependencies = [
  "serde_json",
  "toren-hypr",
 ]
-
-[[package]]
-name = "tpm"
-version = "0.1.0"
 
 [[package]]
 name = "typenum"

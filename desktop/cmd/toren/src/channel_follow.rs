@@ -1,5 +1,6 @@
 //! How `toren update` follows its branch. Ported for Phase 2A tests; update itself stays deferred.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -125,6 +126,9 @@ struct CheckRun {
     status: String,
     #[serde(default)]
     conclusion: Option<String>,
+    /// Counts up, so the newest run of a check has the highest.
+    #[serde(default)]
+    id: u64,
 }
 
 pub fn commit_checks(repo: &str, sha: &str) -> Result<CiState, String> {
@@ -146,17 +150,25 @@ pub fn commit_checks(repo: &str, sha: &str) -> Result<CiState, String> {
         return Err(format!("GitHub answered {status}"));
     }
     let parsed: CheckRunsBody = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-    let runs: Vec<(String, String)> = parsed
-        .check_runs
-        .into_iter()
-        .filter(|r| !publishing_check(&r.name))
+    // A check that was stopped and passed when it ran again has passed
+    let mut newest: BTreeMap<String, CheckRun> = BTreeMap::new();
+    for r in parsed.check_runs {
+        if says_nothing_of_the_commit(&r.name) || newest.get(&r.name).is_some_and(|n| n.id > r.id) {
+            continue;
+        }
+        newest.insert(r.name.clone(), r);
+    }
+    let runs: Vec<(String, String)> = newest
+        .into_values()
         .map(|r| (r.status, r.conclusion.unwrap_or_default()))
         .collect();
     Ok(ci_verdict(runs.len(), &runs))
 }
 
-pub fn publishing_check(name: &str) -> bool {
-    name.starts_with("Packages")
+/// Checks that can fail on a good commit: publishing the packages, and store-sync's
+/// "parity", which fails on an old commit when the store's own repository moves on.
+pub fn says_nothing_of_the_commit(name: &str) -> bool {
+    name.starts_with("Packages") || name == "parity"
 }
 
 pub fn ci_verdict(total: usize, runs: &[(String, String)]) -> CiState {

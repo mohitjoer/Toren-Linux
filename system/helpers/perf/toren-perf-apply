@@ -10,7 +10,7 @@
 # straight back, and turning a switch off is a reload away from taking effect.
 #
 # It only ever switches an effect off. With every switch off it changes nothing,
-# so the blur and shadow settings the user chose in Settings > Window Manager are
+# so the blur and shadow settings the user chose in Toren Tweaks > Window Manager are
 # the ones in force.
 #
 #   toren-perf-apply            apply what the files say

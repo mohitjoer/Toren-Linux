@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Io
 import "Singletons"
 import qs.Ui.Singletons
 
@@ -12,27 +11,11 @@ Item {
 
     signal closeRequested()
     signal rebound()
+    signal folderRequested()
 
     readonly property int arrow: 7
     implicitWidth: card.implicitWidth
     implicitHeight: card.implicitHeight + arrow
-
-    Process {
-        id: folderDialog
-        stdout: StdioCollector { id: folderOut }
-        function open() {
-            command = ["sh", "-c",
-                "zenity --file-selection --directory 2>/dev/null || kdialog --getexistingdirectory ~ 2>/dev/null"];
-            running = true;
-        }
-        onExited: (code) => {
-            var chosen = folderOut.text.trim();
-            if (code === 0 && chosen.length > 0) {
-                Config.saveDir = chosen;
-                Config.save();
-            }
-        }
-    }
 
     Rectangle {
         id: card
@@ -181,7 +164,7 @@ Item {
                     }
 
                     HoverHandler { id: chooseHover }
-                    TapHandler { onTapped: folderDialog.open() }
+                    TapHandler { onTapped: panel.folderRequested() }
                 }
             }
         }

@@ -24,7 +24,7 @@ use toren::bundle::{
 };
 use toren::channel::toren_channel;
 use toren::channel_follow::{
-    ci_verdict, fetch_channel, gated_target, github_repo_of, publishing_check, set_ci_api_base,
+    ci_verdict, fetch_channel, gated_target, github_repo_of, says_nothing_of_the_commit, set_ci_api_base,
     sync_to_target, CiState,
 };
 use toren::doctor::{
@@ -162,6 +162,27 @@ fn adopt_preflight_rejections() {
     fs::remove_file(lib.join("ld-musl-x86_64.so.1")).unwrap();
     let rep = check_adopt_preflight(tmp.to_str().unwrap());
     assert!(rep.passed, "expected preflight to pass for Void glibc: {}", rep.error);
+}
+
+#[test]
+fn adopting_twice_keeps_the_first_backup() {
+    let _g = lock();
+    let tmp = tempdir();
+    let root = tmp.to_str().unwrap();
+    write_file(&tmp.join("etc/os-release"), "ID=void\n");
+    let session = tmp.join("usr/share/wayland-sessions/toren.desktop");
+    write_file(&session, "mine\n");
+    assert_eq!(run_adopt_execute(root), 0);
+    assert_ne!(fs::read_to_string(&session).unwrap(), "mine\n");
+    assert_eq!(run_adopt_execute(root), 0);
+
+    // a file that cannot be put back is said, and undo can be run again
+    fs::remove_file(&session).unwrap();
+    fs::create_dir(&session).unwrap();
+    assert_eq!(run_adopt_undo(root), 1);
+    fs::remove_dir(&session).unwrap();
+    assert_eq!(run_adopt_undo(root), 0);
+    assert_eq!(fs::read_to_string(&session).unwrap(), "mine\n");
 }
 
 #[test]
@@ -749,20 +770,20 @@ fn xbps_channel_cases() {
     let cases = [
         (
             "channel key",
-            "channel=stable\nrepository=https://repo.torenos.dev/current\n",
+            "channel=stable\nrepository=https://repo.torenlinux.dev/current\n",
             "stable",
             "",
         ),
         (
             "repository key",
-            "repository=https://repo.torenos.dev/current\n",
-            "https://repo.torenos.dev/current",
+            "repository=https://repo.torenlinux.dev/current\n",
+            "https://repo.torenlinux.dev/current",
             "",
         ),
         (
             "comment and spacing",
-            "# Toren OS\n  repository = https://repo.torenos.dev/testing  \n",
-            "https://repo.torenos.dev/testing",
+            "# Toren OS\n  repository = https://repo.torenlinux.dev/testing  \n",
+            "https://repo.torenlinux.dev/testing",
             "",
         ),
         ("empty file", "# Only comments\n\n", "", "names no channel or repository"),
@@ -902,6 +923,15 @@ fn start_ci_server(commits: Vec<String>, states: HashMap<usize, String>) -> Stri
                             status = "200 OK";
                             body = r#"{"total_count":1,"check_runs":[{"status":"completed","conclusion":"failure"}]}"#.into();
                         }
+                        // like a release: a first run was stopped, and store-sync fails daily
+                        "passed again" => {
+                            status = "200 OK";
+                            body = r#"{"check_runs":[{"id":9,"name":"parity","status":"completed","conclusion":"failure"},{"id":7,"name":"ISO","status":"completed","conclusion":"success"},{"id":3,"name":"ISO","status":"completed","conclusion":"cancelled"}]}"#.into();
+                        }
+                        "failed later" => {
+                            status = "200 OK";
+                            body = r#"{"check_runs":[{"id":3,"name":"ISO","status":"completed","conclusion":"success"},{"id":7,"name":"ISO","status":"completed","conclusion":"failure"}]}"#.into();
+                        }
                         "down" => {
                             status = "403 Forbidden";
                             body = "rate limited".into();
@@ -958,6 +988,8 @@ fn gated_target_cases() {
     let _g = lock();
     let cases: &[(&str, &[(usize, &str)], i32, &str, bool)] = &[
         ("tip passed", &[(2, "passed"), (1, "passed")], 2, "", false),
+        ("tip passed when it ran again", &[(2, "passed again"), (1, "passed")], 2, "", false),
+        ("tip failed when it ran again", &[(2, "failed later"), (1, "passed")], 1, "failed CI", false),
         ("tip running", &[(2, "running"), (1, "passed")], 1, "still running", false),
         (
             "tip failed",
@@ -1018,6 +1050,50 @@ fn sync_to_target_keeps_local_work() {
     assert_eq!(fs::read_to_string(Path::new(&clone).join("f")).unwrap(), "local edit");
 }
 
+/// A test version is installed, and the stable branch got a fix of its own: taking
+/// that branch would lose every change it does not have. The updater's copy is cut
+/// off after the newest commits, which must not make a normal update look like that.
+#[test]
+fn an_update_does_not_take_changes_away() {
+    let _g = lock();
+    let (from, commits, _) = gate_fixture(HashMap::new());
+    git(&from, &["branch", "-f", "test", &commits[2]]);
+    git(&from, &["checkout", "-q", "-b", "side", &commits[0]]);
+    write_file(&Path::new(&from).join("fix"), "fix");
+    git(&from, &["add", "fix"]);
+    git(&from, &["commit", "-qm", "a fix of its own"]);
+    let side = git_out(&from, &["rev-parse", "HEAD"]);
+
+    let copy = |branches: &[&str]| {
+        let dir = tempdir().join(".cache/toren/source");
+        fs::create_dir_all(&dir).unwrap();
+        let dir = dir.to_string_lossy().into_owned();
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["remote", "add", "origin", &format!("file://{from}")]);
+        for b in branches {
+            git(&dir, &["fetch", "-q", "--depth", "1", "origin", &format!("+refs/heads/{b}:refs/remotes/origin/{b}")]);
+        }
+        dir
+    };
+    let away = |dir: &str, branch: &str, applied: &str, target: &str| {
+        toren::update::takes_changes_away(dir, branch, applied, target)
+    };
+    let dir = copy(&["test", "side"]);
+    assert_eq!(away(&dir, "side", &commits[2], &side), Ok(true));
+    // the installed commit is older than what the copy holds
+    let dir = copy(&["test"]);
+    assert_eq!(away(&dir, "test", &commits[0], &commits[2]), Ok(false));
+    // it is nowhere any more
+    let dir = copy(&["side"]);
+    assert_eq!(away(&dir, "side", "0123456789012345678901234567890123456789", &side), Ok(false));
+    // no way to tell
+    let dir = copy(&["test"]);
+    git(&dir, &["remote", "set-url", "origin", "file:///nowhere"]);
+    assert!(away(&dir, "test", &commits[0], &commits[2]).is_err());
+    // a checkout of the person's own is not the updater's business
+    assert_eq!(away(&from, "side", &commits[2], &side), Ok(false));
+}
+
 #[test]
 fn fetch_channel_offline() {
     let _g = lock();
@@ -1042,15 +1118,16 @@ fn fetch_channel_offline() {
 }
 
 #[test]
-fn publishing_stage_does_not_gate_updates() {
+fn checks_that_do_not_gate_updates() {
     for name in [
         "Packages — build, sign and publish",
         "Packages — build, sign and publish / XBPS — build and install the package",
+        "parity",
     ] {
-        assert!(publishing_check(name), "{name:?} should not gate updates");
+        assert!(says_nothing_of_the_commit(name), "{name:?} should not gate updates");
     }
     for name in ["Go — desktop module", "ISO — build Toren OS", "Contract — full suite"] {
-        assert!(!publishing_check(name), "{name:?} must gate updates");
+        assert!(!says_nothing_of_the_commit(name), "{name:?} must gate updates");
     }
 }
 
@@ -1517,6 +1594,27 @@ fn report_plugins_fix_resets_slot() {
     assert_eq!(state["gone-bar"]["enabled"], false, "{state}");
     let (out, _) = capture_stdout(|| report_plugins("", false));
     assert!(!out.contains("is broken"), "{out}");
+}
+
+#[test]
+fn report_plugins_fix_keeps_settings() {
+    let _g = lock();
+    plugin_test_env();
+    plugin_test_break_slots();
+    let path = plugin_config_file();
+    let mine = r#"{"mine":{"enabled":true,"host":"desktopWidget","settings":{"city":"Oslo"},"desktopWidget":{"x":4,"y":2}},"gone-bar":{"enabled":true,"host":"slot:bar","settings":{"a":1}}}"#;
+    fs::write(&path, mine).unwrap();
+    let _ = capture_stdout(|| report_plugins("", true));
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(state["mine"]["settings"]["city"], "Oslo", "{state}");
+    assert_eq!(state["mine"]["desktopWidget"]["x"], 4, "{state}");
+    assert_eq!(state["gone-bar"]["settings"]["a"], 1, "{state}");
+    assert_eq!(state["toren-bar-ii"]["enabled"], true, "{state}");
+
+    // one that does not parse is the person's to mend, not ours to empty
+    fs::write(&path, "{\"mine\": ").unwrap();
+    let _ = capture_stdout(|| report_plugins("", true));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{\"mine\": ");
 }
 
 // --- user services ---

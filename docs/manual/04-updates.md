@@ -61,14 +61,19 @@ so you can look around first; `sudo toren rollback --system NAME` makes that
 snapshot your system for good. A new snapshot is in the menu within a few
 minutes.
 
+When Toren does not come up three times in a row, it does this by itself: it
+starts the newest snapshot, or an older one if that fails too, and tells you.
+**Keep this system** in that message makes it your system for good. Otherwise
+the next restart tries the newer system again.
+
 - `toren rollback`: your desktop settings as they were before the last change.
 - `toren snapshot`: the system snapshots, with the date, why each was taken
   (before an update, before installing or removing packages, by hand) and
   which Toren it holds.
 - `sudo toren rollback --system NAME`: boot the system as it was in that
   snapshot (from the next restart). Your files in /home are not touched.
-  A snapshot taken before the installed kernel is refused unless `--force`
-  is given, because /boot is not rolled back.
+  The kernel goes back too, except on an encrypted install: there a snapshot
+  that does not fit the installed kernel is refused unless `--force` is given.
 - `sudo toren snapshot create`: take one by hand before you try something.
 
 ## A fresh system with the same files

@@ -2,17 +2,36 @@
   "id": "media-hud",
   "name": "Media HUD",
   "category": "plugins",
-  "summary": "Wayland now-playing media controller with MPRIS2 playerctl integration",
-  "description": "High-contrast now-playing bar glyph and popout panel with media metadata, playback toggles (play/pause, next, previous), and volume integration.",
-  "author": "Toren Linux Core Team <core@torenlinux.org>",
-  "version": "1.0.0",
+  "summary": "What is playing, with its cover and controls, on your desktop",
+  "description": "The song or video that is playing, with its cover, artist and progress, and buttons to pause and to skip.\n\nIt works with any player that announces itself to the desktop, such as Brave, Firefox and Spotify. Covers that come from a website are loaded from there.\n\nDrag it anywhere on the desktop. The button in its corner changes its size, locks it in place or hides it.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "version": "1.1.0",
+  "released": "2026-12-28",
+  "size": "92 KB",
   "license": "GPL-3.0",
-  "kind": "bar",
+  "kind": "desktop",
+  "compatibility": "Toren Linux desktop",
   "verificationStatus": "verified",
-  "tags": ["media", "audio", "mpris2", "playerctl", "toren-native"],
-  "upstream": "https://github.com/mohitjoer/Toren-Linux",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/media-hud/1.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/media-hud/1.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/media-hud/2.jpg",
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/plugins/together.jpg"
+  ],
+  "tags": [
+    "music",
+    "media",
+    "player",
+    "cover",
+    "desktop",
+    "widget"
+  ],
+  "upstream": "https://github.com/Toren-Linux/Toren-store",
   "metadata": {
-    "hosts": ["topbarGlyph", "desktopWidget"],
+    "hosts": [
+      "desktopWidget"
+    ],
+    "path": "plugins/media-hud",
     "verified": true,
     "provider": "Toren Core"
   }

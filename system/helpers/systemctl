@@ -7,18 +7,24 @@ set -e
 SHOW_HELP=0
 NOW=0
 USER_MODE=0
+FIRMWARE=0
 ACTION=""
 UNIT=""
+UNITS=0
+MORE=""
+FLAGS=""
 
 # Parse flags and arguments
 while [ $# -gt 0 ]; do
     case "$1" in
         --now)
             NOW=1
+            FLAGS="$FLAGS --now"
             shift
             ;;
         --user)
             USER_MODE=1
+            FLAGS="$FLAGS --user"
             shift
             ;;
         --help|-h)
@@ -32,25 +38,93 @@ while [ $# -gt 0 ]; do
         --quiet|-q)
             shift
             ;;
-        daemon-reload)
-            echo "[toren-systemctl] daemon-reload intercepted: runit monitors dynamically"
-            exit 0
+        --firmware-setup)
+            FIRMWARE=1
+            shift
             ;;
-        start|stop|restart|try-restart|status|show|enable|disable|is-active|is-enabled|reload)
-            ACTION="$1"
+        -p|-t|-o|-n|-s|-H|-M|--type|--property|--output|--lines|--signal|--state)
+            # these take a value
+            [ $# -gt 1 ] && shift
             shift
             ;;
         -*)
             shift
             ;;
         *)
-            if [ -z "$UNIT" ]; then
-                UNIT="$1"
+            if [ -z "$ACTION" ]; then
+                ACTION="$1"
+            else
+                UNITS=$((UNITS + 1))
+                if [ -z "$UNIT" ]; then
+                    UNIT="$1"
+                else
+                    MORE="$MORE $1"
+                fi
             fi
             shift
             ;;
     esac
 done
+
+# What needs no service. A command that is not known fails, further down: a script
+# that is told "done" goes on as if it were.
+case "$ACTION" in
+    reenable) ACTION=enable ;;
+    reload-or-restart|force-reload) ACTION=restart ;;
+    condrestart|reload-or-try-restart|try-reload-or-restart) ACTION=try-restart ;;
+    halt) ACTION=poweroff ;;
+esac
+case "$ACTION" in
+    daemon-reload|daemon-reexec)
+        echo "[toren-systemctl] $ACTION intercepted: runit monitors dynamically"
+        exit 0
+        ;;
+    reset-failed|unmask|preset)
+        # nothing here can be masked, so there is nothing to undo
+        exit 0
+        ;;
+    is-system-running)
+        echo "running"
+        exit 0
+        ;;
+    suspend|hibernate|hybrid-sleep|suspend-then-hibernate|poweroff|reboot)
+        [ "$SHOW_HELP" -eq 1 ] || {
+            [ "$FIRMWARE" -eq 0 ] || exec loginctl "$ACTION" --firmware-setup
+            exec loginctl "$ACTION"
+        }
+        ;;
+    set-environment|unset-environment|import-environment)
+        # Services read their environment when the session starts.
+        [ "$SHOW_HELP" -eq 1 ] || [ "$USER_MODE" -eq 0 ] || exit 0
+        ;;
+esac
+
+# Several units: one after the other, and it fails if one did
+if [ "$SHOW_HELP" -eq 0 ] && [ "$UNITS" -gt 1 ]; then
+    rc=0
+    ok=0
+    set -f
+    service=0
+    for one in $UNIT $MORE; do
+        case "$one" in *.socket|*.timer|*.target|*.path) ;; *) service=1 ;; esac
+    done
+    for one in $UNIT $MORE; do
+        # runit has only services; the one named beside it does the work
+        case "$one" in
+            *.socket|*.timer|*.target|*.path)
+                if [ "$service" -eq 1 ]; then
+                    echo "[toren-systemctl] skipped $one: runit has only services"
+                    continue
+                fi
+                ;;
+        esac
+        # shellcheck disable=SC2086
+        sh "$0" $FLAGS "$ACTION" "$one" && ok=1 || rc=$?
+    done
+    # these two ask whether any of them is
+    case "$ACTION" in is-active|is-enabled) [ "$ok" -eq 0 ] || rc=0 ;; esac
+    exit "$rc"
+fi
 
 if [ "$SHOW_HELP" -eq 1 ] || [ -z "$ACTION" ]; then
     cat <<'EOF'
@@ -65,7 +139,10 @@ Toren Linux runit compatibility shim. Supported commands:
   disable <unit>       Disable service
   is-active <unit>     Check if service is active
   is-enabled <unit>    Check if service is enabled
+  suspend, hibernate, reboot, poweroff
   daemon-reload        No-op compatibility acknowledgment
+
+With --user: start, stop, restart, status, is-active, reload.
 EOF
     exit 0
 fi
@@ -77,6 +154,44 @@ if [ -n "$SVC" ]; then
         */*|*..*|*[!A-Za-z0-9@._-]*)
             echo "[toren-systemctl] error: invalid unit name: $UNIT" >&2
             exit 2
+            ;;
+    esac
+fi
+
+# Names that differ between systemd's units and Void's services
+if [ -n "$SVC" ] && [ "$USER_MODE" -eq 0 ] && [ ! -d "/etc/sv/$SVC" ]; then
+    case "$SVC" in
+        bluetooth) other=bluetoothd ;;
+        cups) other=cupsd ;;
+        ssh) other=sshd ;;
+        chrony) other=chronyd ;;
+        avahi) other=avahi-daemon ;;
+        *) other="" ;;
+    esac
+    if [ -n "$other" ] && [ -d "/etc/sv/$other" ]; then
+        SVC="$other"
+    fi
+fi
+
+# The session's own services are in the person's folder.
+if [ "$USER_MODE" -eq 1 ]; then
+    case "$ACTION" in
+        start|stop|restart|status)
+            [ "$SVC" = "toren-shell" ] && SVC="quickshell"
+            dir="${XDG_CONFIG_HOME:-$HOME/.config}/service/$SVC"
+            if [ -z "$SVC" ] || [ ! -d "$dir" ]; then
+                echo "[toren-systemctl] error: the session has no service $SVC" >&2
+                exit 5
+            fi
+            case "$ACTION" in
+                start) exec sv up "$dir" ;;
+                stop) exec sv down "$dir" ;;
+                *) exec sv "$ACTION" "$dir" ;;
+            esac
+            ;;
+        enable|disable)
+            echo "[toren-systemctl] error: $ACTION --user is not supported; services of the session are folders in ~/.config/service" >&2
+            exit 1
             ;;
     esac
 fi
@@ -111,7 +226,7 @@ generate_runit_from_service() {
     local workdir
     local envfile
 
-    execstart="$(grep -E '^[[:space:]]*ExecStart=' "$ufile" 2>/dev/null | sed 's/^[[:space:]]*ExecStart=[[:space:]]*//' | tail -n 1)"
+    execstart="$(grep -E '^[[:space:]]*ExecStart=' "$ufile" 2>/dev/null | sed 's/^[[:space:]]*ExecStart=[[:space:]]*//; s/^[-:+!]*//' | tail -n 1)"
     user="$(grep -E '^[[:space:]]*User=' "$ufile" 2>/dev/null | sed 's/^[[:space:]]*User=[[:space:]]*//' | tail -n 1)"
     group="$(grep -E '^[[:space:]]*Group=' "$ufile" 2>/dev/null | sed 's/^[[:space:]]*Group=[[:space:]]*//' | tail -n 1)"
     workdir="$(grep -E '^[[:space:]]*WorkingDirectory=' "$ufile" 2>/dev/null | sed 's/^[[:space:]]*WorkingDirectory=[[:space:]]*//' | tail -n 1)"
@@ -193,7 +308,7 @@ case "$ACTION" in
             fi
         fi
         mkdir -p /var/service
-        ln -sf "/etc/sv/$SVC" "/var/service/$SVC"
+        ln -sfn "/etc/sv/$SVC" "/var/service/$SVC"
         echo "[toren-systemctl] enabled service $SVC (/var/service/$SVC -> /etc/sv/$SVC)"
         if [ "$NOW" -eq 1 ]; then
             sv up "$SVC" 2>/dev/null || true
@@ -227,7 +342,7 @@ case "$ACTION" in
         fi
         if [ ! -L "/var/service/$SVC" ] && [ -d "/etc/sv/$SVC" ]; then
             mkdir -p /var/service
-            ln -sf "/etc/sv/$SVC" "/var/service/$SVC"
+            ln -sfn "/etc/sv/$SVC" "/var/service/$SVC"
         fi
         exec sv up "$SVC"
         ;;
@@ -300,6 +415,16 @@ case "$ACTION" in
 
     is-enabled)
         if [ -z "$SVC" ]; then
+            exit 1
+        fi
+        if [ "$USER_MODE" -eq 1 ]; then
+            [ "$SVC" = "toren-shell" ] && SVC="quickshell"
+            dir="${XDG_CONFIG_HOME:-$HOME/.config}/service/$SVC"
+            if [ -d "$dir" ] && [ ! -e "$dir/down" ]; then
+                echo "enabled"
+                exit 0
+            fi
+            echo "disabled"
             exit 1
         fi
         if [ -L "/var/service/$SVC" ]; then

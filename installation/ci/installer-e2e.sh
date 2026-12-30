@@ -7,6 +7,11 @@
 #               QEMU (BIOS), and the test passes when runit reaches stage 2.
 #               Then a snapshot of it is started from the boot menu, which must
 #               give a system that can be written to.
+#               Last, the installed system is broken on purpose, and has to start
+#               that snapshot by itself.
+#   MODE uefi   plain, on UEFI firmware: an EFI partition, GRUB for UEFI, and a
+#               boot through OVMF that has no saved boot entry, like a disk moved
+#               to another laptop.
 #   MODE luks   Btrfs on LUKS2. The installed disk is unlocked with the
 #               passphrase, its crypttab, fstab and GRUB command line are
 #               checked, then it is booted in QEMU and unlocked over serial.
@@ -18,9 +23,9 @@
 #
 # The installer that runs is this checkout's installation/toren-installer.sh,
 # inside the ISO's own live rootfs (read-only, with a tmpfs overlay on top),
-# so it copies exactly the system the ISO would install. Firmware is forced to
-# BIOS by hiding the host's /sys/firmware/efi: a UEFI install inside CI would
-# try to write the host's NVRAM.
+# so it copies exactly the system the ISO would install. The host's
+# /sys/firmware/efi is hidden, so nothing can write the host's NVRAM: that makes
+# it a BIOS install, and `uefi` puts an empty directory there instead.
 #
 # Needs root (sudo), loop devices, qemu-system-x86_64 (plain mode) and,
 # ideally, /dev/kvm. Writes OUTDIR/install.log, OUTDIR/serial.log (plain).
@@ -30,11 +35,13 @@ ISO=${1:?usage: installer-e2e.sh ISO MODE OUTDIR}
 MODE=${2:?usage: installer-e2e.sh ISO MODE OUTDIR}
 OUT=${3:?usage: installer-e2e.sh ISO MODE OUTDIR}
 AGAIN=0
+UEFI=0
 case "$MODE" in
+uefi) MODE=plain; UEFI=1 ;;
 plain|luks|copy) ;;
 reinstall) MODE=plain; AGAIN=1 ;;
 reinstall-luks) MODE=luks; AGAIN=1 ;;
-*) echo "installer-e2e: MODE must be plain, luks, copy, reinstall or reinstall-luks" >&2; exit 2 ;;
+*) echo "installer-e2e: MODE must be plain, uefi, luks, copy, reinstall or reinstall-luks" >&2; exit 2 ;;
 esac
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -91,8 +98,9 @@ sudo mount --bind /dev "$CHROOT/dev"
 sudo mount --bind /dev/pts "$CHROOT/dev/pts"
 sudo mount -t proc proc "$CHROOT/proc"
 sudo mount --bind /sys "$CHROOT/sys"
-# Force BIOS: the installer decides by /sys/firmware/efi.
+# BIOS or UEFI: the installer decides by /sys/firmware/efi.
 sudo mount -t tmpfs tmpfs "$CHROOT/sys/firmware"
+[ "$UEFI" = 0 ] || sudo mkdir "$CHROOT/sys/firmware/efi"
 sudo mount -t tmpfs tmpfs "$CHROOT/run"
 # The install medium, where the live system has it, so its image is checked too.
 sudo mkdir -p "$CHROOT/run/initramfs/live"
@@ -119,13 +127,13 @@ fi
 [ "$MODE" != copy ] || ENC_ENV="TOREN_INSTALL_COPY=1"
 
 # The answers, in the order the installer asks: filesystem (1 = Btrfs),
-# hostname, user, password twice, lock root (Y), the YES that erases the disk,
+# hostname, user, password twice, lock root (Y), the kernel (1 = standard), the YES that erases the disk,
 # no reboot, and the final Enter.
 log "running the installer"
 set +e
 # The log is written by this (unprivileged) shell on purpose: it lands in OUTDIR.
 # shellcheck disable=SC2024,SC2086
-printf '1\ntoren-ci\n%s\n%s\n%s\nY\nYES\nn\n\n' "$USER_NAME" "$USER_PASS" "$USER_PASS" |
+printf '1\ntoren-ci\n%s\n%s\n%s\nY\n1\nYES\nn\n\n' "$USER_NAME" "$USER_PASS" "$USER_PASS" |
 	sudo chroot "$CHROOT" /usr/bin/env -i PATH=/usr/bin:/usr/sbin:/bin:/sbin TERM=dumb HOME=/root $ENC_ENV \
 		sh /tmp/toren-installer.sh "$ENC_FLAG" "$LOOP" >"$OUT/install.log" 2>&1
 rc=$?
@@ -154,6 +162,8 @@ grep -q "All post-installation verification checks passed" "$OUT/install.log" ||
 	exit 1
 }
 log "installer finished and verified itself"
+# The partition that holds the system: UEFI has its EFI partition first.
+if [ "$UEFI" = 1 ]; then SYS=p2; else SYS=p1; fi
 
 # The installer unmounts what it mounted; close its LUKS mapping too if it is
 # still open, then re-attach the image so the partitions are read afresh.
@@ -264,8 +274,18 @@ else
 # ── 3b. Plain: boot the installed disk ──────────────────────────────────────
 # The installed command line is quiet and ends on console=tty0. For the test,
 # make the serial port the console and drop the quiet, in the test's copy only.
-ROOT_PART="${LOOP}p1"
+ROOT_PART="$LOOP$SYS"
+if [ "$UEFI" = 1 ]; then
+	[ "$(sudo blkid -s TYPE -o value "${LOOP}p1")" = vfat ] || { echo "::error::the first partition is not an EFI partition"; exit 1; }
+	sudo mount -o ro "${LOOP}p1" "$TARGET_MNT"
+	for f in EFI/BOOT/BOOTX64.EFI EFI/Toren/grubx64.efi; do
+		sudo test -s "$TARGET_MNT/$f" || { echo "::error::$f is not on the EFI partition"; exit 1; }
+	done
+	sudo umount "$TARGET_MNT"
+	log "UEFI install: the EFI partition has GRUB, also as the default"
+fi
 sudo mount -o subvol=@ "$ROOT_PART" "$TARGET_MNT"
+sudo cat "$TARGET_MNT/etc/fstab" >"$WORK/fstab"
 GRUB_CFG="$TARGET_MNT/boot/grub/grub.cfg"
 sudo test -s "$GRUB_CFG" || { echo "::error::no grub.cfg on the installed disk"; exit 1; }
 # Verify greetd session & Plymouth handling on the installed rootfs
@@ -303,6 +323,8 @@ RUN
 sudo chmod 0755 "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root/run"
 sudo ln -s /etc/sv/toren-ci-root "$TARGET_MNT/.snapshots/$SNAP/etc/runit/runsvdir/default/toren-ci-root"
 sudo btrfs property set -ts "$TARGET_MNT/.snapshots/$SNAP" ro true
+# An older one whose name sorts after it: the rescue must go by the date.
+sudo btrfs subvolume snapshot -r "$TARGET_MNT" "$TARGET_MNT/.snapshots/pre-update-20250101-000000" >/dev/null
 for m in dev proc sys; do sudo mount --bind "/$m" "$TARGET_MNT/$m"; done
 sudo chroot "$TARGET_MNT" grub-mkconfig -o /boot/grub/grub.cfg >"$OUT/grub-mkconfig.log" 2>&1 || {
 	cat "$OUT/grub-mkconfig.log"
@@ -325,6 +347,18 @@ fi
 
 ACCEL="-cpu qemu64"
 [ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
+if [ "$UEFI" = 1 ]; then
+	sudo grep -qE ' /boot/efi +vfat' "$WORK/fstab" || { echo "::error::fstab has no /boot/efi"; exit 1; }
+	for d in /usr/share/OVMF /usr/share/edk2/x64; do
+		for v in _4M .4m ""; do
+			[ -f "$d/OVMF_CODE$v.fd" ] && [ -f "$d/OVMF_VARS$v.fd" ] || continue
+			cp "$d/OVMF_VARS$v.fd" "$WORK/vars.fd"
+			ACCEL="$ACCEL -machine q35 -drive if=pflash,format=raw,readonly=on,file=$d/OVMF_CODE$v.fd -drive if=pflash,format=raw,file=$WORK/vars.fd"
+			break 2
+		done
+	done
+	[ -f "$WORK/vars.fd" ] || { echo "::error::no OVMF firmware; install ovmf"; exit 1; }
+fi
 SERIAL_SOCKET="$WORK/serial.sock"
 if [ "$MODE" = luks ]; then
 	sudo python3 - "$SERIAL_SOCKET" "$OUT/serial.log" "$PASSPHRASE" <<'PY' &
@@ -405,7 +439,7 @@ if [ "$MODE" = plain ]; then
 	sudo kill "$QPID"
 	for _ in $(seq 1 20); do sudo kill -0 "$QPID" 2>/dev/null || break; sleep 0.5; done
 	LOOP=$(sudo losetup -fP --show "$DISK")
-	sudo mount -o subvol=@ "${LOOP}p1" "$TARGET_MNT"
+	sudo mount -o subvol=@ "$LOOP$SYS" "$TARGET_MNT"
 	printf 'set default="Toren Linux snapshots>Toren Linux (snapshot %s)"\n' "$SNAP" | sudo tee -a "$GRUB_CFG" >/dev/null
 	sudo umount "$TARGET_MNT"
 	sudo losetup -d "$LOOP"
@@ -429,10 +463,59 @@ if [ "$MODE" = plain ]; then
 		exit 1
 	}
 	log "the snapshot starts from the boot menu, with a writable root"
+
+	# ── 5. The system does not come up: toren-boot-guard starts the snapshot ──
+	stop_vm() {
+		QPID=$(sudo cat "$WORK/qemu.pid")
+		sudo kill "$QPID"
+		for _ in $(seq 1 20); do sudo kill -0 "$QPID" 2>/dev/null || break; sleep 0.5; done
+	}
+	open_disk() {
+		LOOP=$(sudo losetup -fP --show "$DISK")
+		sudo mount -o subvol=@ "$LOOP$SYS" "$TARGET_MNT"
+	}
+	close_disk() {
+		sudo umount "$TARGET_MNT"
+		sudo losetup -d "$LOOP"
+		LOOP=""
+	}
+	stop_vm
+	open_disk
+	sudo sed -i '/^set default="Toren Linux snapshots>/d' "$GRUB_CFG"
+	sudo rm -f "$TARGET_MNT/etc/runit/runsvdir/default/seatd" "$TARGET_MNT/etc/runit/runsvdir/default/toren-sysd"
+	sudo mkdir -p "$TARGET_MNT/var/lib/toren"
+	printf 'status=degraded\nfailed_count=2\n' | sudo tee "$TARGET_MNT/var/lib/toren/boot-status" >/dev/null
+	close_disk
+	log "booting a system without its core services"
+	# shellcheck disable=SC2086
+	sudo qemu-system-x86_64 $ACCEL -m 2048 -smp 2 -vga std \
+		-drive file="$DISK",format=raw,if=virtio \
+		-display none -serial file:"$OUT/serial-rescue.log" \
+		-daemonize -pidfile "$WORK/qemu.pid"
+	for _ in $(seq 1 180); do
+		sleep 2
+		! sudo grep -qa "TOREN-CI snapshot root:" "$OUT/serial-rescue.log" 2>/dev/null || break
+	done
+	sleep 45 # the guard gives the services 30 seconds
+	stop_vm
+	sudo chmod a+r "$OUT/serial-rescue.log" 2>/dev/null || true
+	echo "== serial, rescue (last 60 lines) =="
+	tail -n 60 "$OUT/serial-rescue.log" 2>/dev/null || true
+	open_disk
+	echo "== boot-status, boot-rescue, grubenv =="
+	sudo cat "$TARGET_MNT/var/lib/toren/boot-status" "$TARGET_MNT/var/lib/toren/boot-rescue" || true
+	sudo grep -a next_entry "$TARGET_MNT/boot/grub/grubenv" || true
+	rescued=1
+	grep -qa "TOREN-CI snapshot root: overlay writable" "$OUT/serial-rescue.log" || { echo "::error::a system that does not come up was not rescued"; rescued=0; }
+	sudo grep -qxF "works $SNAP" "$TARGET_MNT/var/lib/toren/boot-rescue" || { echo "::error::the rescue did not note that $SNAP works"; rescued=0; }
+	! sudo grep -qa '^next_entry=.' "$TARGET_MNT/boot/grub/grubenv" || { echo "::error::the snapshot would be started at every boot"; rescued=0; }
+	close_disk
+	[ "$rescued" = 1 ] || exit 1
+	log "a system that does not come up is rescued by its newest snapshot"
 fi
 
 if [ "$MODE" = luks ]; then
-	sleep 15
+	sleep 40 # the login starts the desktop; a busy runner needs more than half a minute
 	sudo python3 - "$WORK/qmp.sock" <<'PY' || true
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

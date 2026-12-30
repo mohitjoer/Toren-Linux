@@ -6,6 +6,7 @@
 //! palette into the terminal, window border, system monitor, Qt, and (when app
 //! theming is on) the GTK / GUI app suite.
 
+use crate::filewatch::FileWatch;
 use crate::theme_palettes::THEME_PALETTES;
 use crate::util;
 use serde::Deserialize;
@@ -1462,26 +1463,6 @@ pub fn matugen_render_templates(shell: &HashMap<String, String>, k: &MatugenKnob
     }
 }
 
-fn ipc_call_n(path: &str, target: &str, func: &str) -> String {
-    let argv = ["ipc", "-p", path, "call", target, func];
-    let mut last = String::new();
-    for _ in 0..10 {
-        match run_cmd("quickshell", &argv) {
-            Ok(()) => return "ok".into(),
-            Err(e) => last = e,
-        }
-        thread::sleep(Duration::from_millis(150));
-    }
-    if last.is_empty() {
-        last = "quickshell ipc failed".into();
-    }
-    format!("err quickshell ipc {target}.{func}: {last}")
-}
-
-fn nudge_palette() {
-    let _ = ipc_call_n(&util::shell_root(), "theme", "reload");
-}
-
 fn matugen_nudge_gtk(want: &str) {
     let placeholder = if want == "Adwaita" {
         "Adwaita-dark"
@@ -1701,7 +1682,6 @@ pub fn matugen_reload(mode: &str) {
         matugen_nudge_gtk(&name);
     }
     let _ = run_cmd("pkill", &["-USR1", "-x", "kitty"]);
-    nudge_palette();
 }
 
 pub fn matugen_theme_sig(frame: &[u8]) -> String {
@@ -2135,17 +2115,14 @@ pub fn watch_matugen_knobs(stop: Arc<AtomicBool>, on_change: impl Fn() + Send + 
         let path = matugen_knobs_path();
         let mut last = fs::metadata(&path).and_then(|m| m.modified()).ok();
         while !stop.load(Ordering::SeqCst) {
-            thread::sleep(Duration::from_millis(500));
-            if stop.load(Ordering::SeqCst) {
-                break;
+            let watch = FileWatch::new(&path);
+            if let Ok(mtime) = fs::metadata(&path).and_then(|m| m.modified()) {
+                if last != Some(mtime) {
+                    last = Some(mtime);
+                    on_change();
+                }
             }
-            let Ok(mtime) = fs::metadata(&path).and_then(|m| m.modified()) else {
-                continue;
-            };
-            if last != Some(mtime) {
-                last = Some(mtime);
-                on_change();
-            }
+            watch.wait();
         }
     });
 }

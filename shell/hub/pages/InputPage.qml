@@ -292,10 +292,8 @@ Item {
     }
 
     // ── system-wide keymap: greeter and TTY (privileged) ──
-    // Out of band: this is a write to /etc made by systemd-localed, not the
-    // draft, and it escalates through polkit (the session's agent raises the
-    // prompt). localectl is the tool that owns /etc/default/keyboard on Ubuntu,
-    // so the page asks it rather than writing the file. The disk passphrase
+    // Out of band: this is a write to /etc, not the draft, and it escalates
+    // through polkit (the session's agent raises the prompt). The disk passphrase
     // prompt is not covered: the initramfs bakes its keymap in when it is built,
     // and rebuilding it needs root.
     property string sysApplyState: ""
@@ -304,8 +302,14 @@ Item {
     function applyOptionsArg() { return String(pg.hv("desktop.input.kbOptions") || ""); }
     Process {
         id: sysApplyProc
-        // set-x11-keymap takes LAYOUT MODEL VARIANT OPTIONS; on Void Linux falls back to rc.conf/loadkeys.
-        command: ["sh", "-c", "localectl set-x11-keymap \"$1\" \"\" \"$2\" \"$3\" 2>/dev/null || (pkexec sh -c \"grep -q '^KEYMAP=' /etc/rc.conf 2>/dev/null && sed -i 's/^KEYMAP=.*/KEYMAP=$1/' /etc/rc.conf || echo 'KEYMAP=$1' >> /etc/rc.conf; command -v loadkeys >/dev/null 2>&1 && loadkeys $1 || true\")", "sh", pg.applyLayoutArg(), pg.applyVariantArg(), pg.applyOptionsArg()]
+        command: ["pkexec", "sh", "-c",
+            "case \"$1$2$3\" in *[!A-Za-z0-9_:,.+\\(\\)-]*) exit 1 ;; esac; "
+            // the sign-in screen
+            + "printf 'XKBLAYOUT=\"%s\"\\nXKBVARIANT=\"%s\"\\nXKBOPTIONS=\"%s\"\\n' \"$1\" \"$2\" \"$3\" >/etc/default/keyboard || exit 1; "
+            // the console knows one layout, by nearly the same names
+            + "map=${1%%,*}; loadkeys \"$map\" >/dev/null 2>&1 || exit 0; "
+            + "if grep -q '^KEYMAP=' /etc/rc.conf; then sed -i \"s/^KEYMAP=.*/KEYMAP=$map/\" /etc/rc.conf; else echo \"KEYMAP=$map\" >>/etc/rc.conf; fi",
+            "sh", pg.applyLayoutArg(), pg.applyVariantArg(), pg.applyOptionsArg()]
         onExited: (code, status) => {
             pg.sysApplyState = code === 0 ? "ok" : "err";
             sysApplyClear.restart();

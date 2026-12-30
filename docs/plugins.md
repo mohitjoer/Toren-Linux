@@ -138,8 +138,11 @@ toren plugin update [<id>] | --all
 
 `catalog` lists the built-in plugins and the third-party catalogue (the
 store's plugin index is reused). `clone` copies a built-in or git plugin to
-the user's `toren-plugins/` folder under a new id. `update` git-pulls
-installed plugins, re-audits them and rolls back on a failed audit.
+the user's `toren-plugins/` folder under a new id. `update` fetches
+the new version from the git address a plugin was installed from, and puts it in
+place only when it is the same plugin, passes the audit and asks for nothing
+new. A plugin installed before Toren kept that address has to be installed once
+more.
 
 ## Write your own bar (slot:bar)
 
@@ -231,9 +234,9 @@ bolted-on instead of native.
 ```
 
 - **Installed** to `~/.local/share/toren/plugins/<id>/`.
-- **Shipped examples** live in the repo at `plugins/media-hud/` and
-  `plugins/sysmon-glance/` (both `topbarGlyph` + `desktopWidget`, `official: false`,
-  panel width 320) — read their `manifest.json` and `content/` for working shapes.
+- **Examples**: `github-graph`, `media-hud` and `sysmon-glance` live in the
+  `toren-store` repository under `plugins/` (all `desktopWidget`); read their
+  `manifest.json` and `content/` for working shapes.
 - **For local dev**, point `TOREN_PLUGINS_DIR` at a folder of plugins (colon-
   separated for several): they shadow installed ones of the same id, and the
   shell discovers them live.
@@ -253,7 +256,8 @@ It sits on the wallpaper next to the clock and weather, and behaves **exactly
 like them**, because Toren gives it the identical host code:
 
 - **Left-drag** to move it anywhere (snaps to a grid).
-- **Right-click** it for its menu (Lock to freeze it, Hide to turn it off).
+- **Its menu**, from the button in its corner or a right click: size, its
+  `toggle` and `choice` settings, Lock to freeze it, Hide to turn it off.
 - **Drag the bottom-right corner** to resize (scales 50%–250%, live).
 - It's drawn on a **card** (rounded, translucent, soft shadow) matching the
   clock/weather.
@@ -273,8 +277,7 @@ dragging the popout chip around a mock of their screen in Toren Settings.
 Dropped in the **middle** of that screen instead, the popout becomes a centred
 surface: it floats in the middle of the display, all four corners rounded, with
 no hover edge. A centred popout opens only when it is asked for, by
-`toren-shell plugin <id>` or a click, which makes it the placement
-for a modal view. It shares the middle of the screen with quick settings
+a click, which makes it the placement for a modal view. It shares the middle of the screen with quick settings
 (`Super+Escape`), but the shell only ever shows one
 surface at a time, so they take turns rather than overlap.
 
@@ -296,8 +299,6 @@ surface at a time, so they take turns rather than overlap.
     outside, or toggling the shortcut (`autoDismiss: false`).
   - To override this behavior on any popout, set `"autoDismiss": true` or `false`
     in `defaults.framePopout`.
-
-`toren-shell plugin <id>` toggles your frame popout open (bind it to a key).
 
 ### 3. Bar glyph - rides the bar
 
@@ -591,9 +592,7 @@ value for it, and `undefined` must not become your poll interval.
   other plugin lists on the bar's Community page under the community warning.
 - **A plugin never gets a keybind of its own.** Toren has no plugins-menu leader
   and reads no `key` field from your manifest; do not ship one, and do not tell
-  users a chord opens your plugin. A frame popout opens on hover at its edge, or
-  through `toren-shell plugin <id>`, which the user can bind to whatever chord
-  they like in Settings → Keybinds. The shipped bind table stays Toren's.
+  users a chord opens your plugin. A frame popout opens on hover at its edge. The shipped bind table stays Toren's.
 - `files` - any extra files the plugin ships beyond its entry points and
   `commands` (helper QML a view imports, images, data). Install fetches the entry
   points, `commands`, `README.md`, and everything listed here; a file you forget

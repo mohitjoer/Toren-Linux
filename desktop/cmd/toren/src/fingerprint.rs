@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use regex::Regex;
 
 use crate::helpers::{EXIT_FAIL, EXIT_OK, EXIT_USAGE};
+use crate::pamblock::{block_position, read_pam_file, vendor_pam_file};
 use crate::sys::{run_privileged, sv_installed, SV_DEFINITIONS, SV_ENABLED};
 
 pub const FINGERPRINT_USAGE: &str = r#"Usage: toren fingerprint [status | enroll | verify | enable | disable]
@@ -106,13 +107,6 @@ fn fprint_installed(pkg: &str) -> bool {
     sv_installed(pkg)
 }
 
-fn pam_password_line_re() -> Regex {
-    Regex::new(
-        r#"(?m)^([ \t]*(?:auth\s+(?:(?:sufficient|required|requisite|include)\s+\S+|\[[^\]]+\]\s+pam_unix\.so)|@include\s+(?:common-auth|system-auth)).*)$"#,
-    )
-    .expect("pam password line")
-}
-
 pub struct PamBlock {
     pub begin: &'static str,
     pub end: &'static str,
@@ -129,11 +123,8 @@ impl PamBlock {
         if content.contains(self.begin) {
             return content.to_string();
         }
-        if let Some(m) = pam_password_line_re().find(content) {
-            format!("{}{}{}", &content[..m.start()], self.text(), &content[m.start()..])
-        } else {
-            format!("{}{content}", self.text())
-        }
+        let at = block_position(content);
+        format!("{}{}{}", &content[..at], self.text(), &content[at..])
     }
 
     pub fn remove(&self, content: &str) -> String {
@@ -150,10 +141,8 @@ impl PamBlock {
     }
 
     pub fn apply(&self, path: &str) -> Result<(), String> {
-        let data = match fs::read(path) {
-            Ok(d) => d,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(err) => return Err(err.to_string()),
+        let Some((data, from_package)) = read_pam_file(path)? else {
+            return Ok(());
         };
         let orig = String::from_utf8_lossy(&data).into_owned();
         if orig.contains(self.begin) {
@@ -162,7 +151,7 @@ impl PamBlock {
         let tmp_dir = env::temp_dir().join(format!("toren-pam-{}", std::process::id()));
         fs::create_dir_all(&tmp_dir).map_err(|e| format!("creating staging dir: {e}"))?;
         let backup = format!("{path}{}", self.backup_suffix);
-        if !Path::new(&backup).exists() {
+        if !from_package && !Path::new(&backup).exists() {
             if fs::write(&backup, &data).is_err() {
                 let tmp_bak = tmp_dir.join(Path::new(&backup).file_name().unwrap_or_default());
                 if fs::write(&tmp_bak, &data).is_ok() {
@@ -197,6 +186,11 @@ impl PamBlock {
                 let _ = fprint_privileged(&["rm", "-f", &backup]);
                 return Ok(());
             }
+        }
+        // The copy made from the package's file has nothing left to say.
+        if vendor_pam_file(path).as_deref() == Some(cleaned.as_bytes()) {
+            fprint_privileged(&["rm", "-f", path, &backup]).map_err(|e| format!("removing {path}: {e}"))?;
+            return Ok(());
         }
         let tmp_dir = env::temp_dir().join(format!("toren-pam-revert-{}", std::process::id()));
         fs::create_dir_all(&tmp_dir).map_err(|e| format!("creating staging dir: {e}"))?;
@@ -254,16 +248,32 @@ pub fn fprint_block_end() -> &'static str {
     FPRINT_BLOCK_END
 }
 
+/// The reader in what fprintd-list printed. Only the lines that name one count:
+/// its help and its errors (no user, no fprintd, no permission) are not readers.
+fn reader_in_fprintd_list(text: &str) -> Option<String> {
+    let device = |l: &&str| l.starts_with("Device at ") || l.starts_with("Using device ");
+    // "Fingerprints for user NAME on READER (press):", or "... enrolled for READER."
+    let name = |l: &str| {
+        let rest = l
+            .strip_prefix("Fingerprints for user ")
+            .and_then(|r| r.split_once(" on "))
+            .or_else(|| l.split_once(" fingers enrolled for "))?
+            .1;
+        Some(rest.trim_end_matches([':', '.']).to_string())
+    };
+    let first = text.lines().map(str::trim).find(device)?;
+    Some(text.lines().map(str::trim).find_map(name).unwrap_or_else(|| first.to_string()))
+}
+
 pub fn has_supported_fingerprint_reader() -> (bool, String) {
-    if let Ok(out) = fprint_command_exec("fprintd-list", &[]) {
-        let out_str = String::from_utf8_lossy(&out).trim().to_string();
-        if !out_str.is_empty() && !out_str.to_ascii_lowercase().contains("no devices available") {
-            for line in out_str.lines() {
-                if line.to_ascii_lowercase().contains("device") {
-                    return (true, line.trim().to_string());
-                }
-            }
-            return (true, out_str.lines().next().unwrap_or("").to_string());
+    // fprintd-list names the readers only when it is asked about a user
+    let user = ["SUDO_USER", "USER", "LOGNAME"]
+        .iter()
+        .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_else(|| "root".into());
+    if let Ok(out) = fprint_command_exec("fprintd-list", &[&user]) {
+        if let Some(reader) = reader_in_fprintd_list(&String::from_utf8_lossy(&out)) {
+            return (true, reader);
         }
     }
     let known = ["06cb", "27c6", "04f3", "138a", "2808", "1c7a", "0bda"];
@@ -509,6 +519,31 @@ pub fn toren_fingerprint(args: &[String]) -> i32 {
         other => {
             eprint!("toren fingerprint: unknown verb {other:?}\n\n{FINGERPRINT_USAGE}");
             EXIT_USAGE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reader_in_fprintd_list;
+
+    #[test]
+    fn only_a_named_reader_counts() {
+        for none in [
+            "",
+            "Usage: fprintd-list <username> [usernames...]\n",
+            "No devices available\n",
+            "Impossible to get devices: The name net.reactivated.Fprint was not provided by any .service files\n",
+        ] {
+            assert_eq!(reader_in_fprintd_list(none), None, "{none}");
+        }
+        let at = "found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\n";
+        for (rest, want) in [
+            ("User me has no fingers enrolled for Goodix MOC Fingerprint Sensor.\n", "Goodix MOC Fingerprint Sensor"),
+            ("Fingerprints for user me on Synaptics Sensors (press):\n - #0: right-index-finger\n", "Synaptics Sensors (press)"),
+            ("", "Device at /net/reactivated/Fprint/Device/0"),
+        ] {
+            assert_eq!(reader_in_fprintd_list(&format!("{at}{rest}")).as_deref(), Some(want));
         }
     }
 }

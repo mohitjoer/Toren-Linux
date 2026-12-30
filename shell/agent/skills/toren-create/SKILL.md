@@ -78,9 +78,10 @@ page:
     `~/.config/toren/plugins.json`. Pass `--with-page` (or `toren page new --for-plugin`)
     to wire a custom Settings page directly to `pluginApi.saveSetting`.
   - **Not wired up yet:** `shell-desktop/shell.qml` still renders `DesktopFamily`
-    (`ii`) and `WaffleFamily` directly and does not yet mount custom user QML
-    widgets or third-party `slot:*` QML components live on the desktop. Tell the
-    user this plainly before they spend time expecting a live bar/desktop widget,
+    (`ii`) and `WaffleFamily` directly and does not yet mount bar marks,
+    popouts or third-party `slot:*` QML components. Desktop widgets (`--desktop`)
+    do show, on the `ii` desktop. Tell the
+    user this plainly before they spend time expecting a live bar mark or popout,
     and offer `toren app new --lang qml` if they want a live window today.
 - **Command:**
   ```sh

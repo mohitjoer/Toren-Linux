@@ -47,16 +47,12 @@ const BUNDLED_PLUGINS: &[BundledPlugin] = &[
 
 fn unpackaged_reason(id: &str) -> &'static str {
     match id {
-        "dynamicCursors" => "The dynamic cursors plugin has no Ubuntu package.",
-        "imgborders" => "The image borders plugin has no Ubuntu package.",
-        "hyprglass" => "The glass plugin has no Ubuntu package.",
+        "dynamicCursors" => "The dynamic cursors plugin has no package on Toren.",
+        "imgborders" => "The image borders plugin has no package on Toren.",
+        "hyprglass" => "The glass plugin has no package on Toren.",
         "keysounds" => "The key sounds plugin is upstream's own and Toren does not build it.",
         _ => "",
     }
-}
-
-fn bundled_by_id(id: &str) -> Option<&'static BundledPlugin> {
-    BUNDLED_PLUGINS.iter().find(|d| d.id == id)
 }
 
 fn plugin_dirs() -> Vec<PathBuf> {
@@ -131,30 +127,16 @@ fn loaded_plugins() -> HashMap<String, bool> {
 }
 
 fn pkg_version(pkg: &str) -> String {
-    if which("dpkg-query").is_none() {
-        return String::new();
-    }
-    let Ok(out) = Command::new("dpkg-query")
-        .args(["-W", "-f=${Version}", pkg])
-        .output()
+    let Ok(out) = Command::new("xbps-query").args(["-p", "pkgver", pkg]).output()
     else {
         return String::new();
     };
     if !out.status.success() {
         return String::new();
     }
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-fn which(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path) {
-        let p = dir.join(name);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    None
+    // "hyprland-1.2_3" is version 1.2_3
+    let all = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    all.rsplit_once('-').map(|(_, v)| v.to_string()).unwrap_or_default()
 }
 
 #[derive(Serialize)]
@@ -257,7 +239,7 @@ fn build_plugin_roster(o: &Overrides) -> PluginRoster {
         };
         if so.is_empty() {
             p.status = "missing".into();
-            p.detail = format!("Install {} to use this.", d.package);
+            p.detail = "This plugin has no package on Toren yet.".into();
         } else if p.loaded {
             p.status = "running".into();
         } else {
@@ -387,10 +369,8 @@ pub fn gen_plugins(o: &Overrides) -> String {
     let mut b = String::new();
     let mut opts = HlOpts::default();
     for pb in plugin_blocks(o) {
-        let d = bundled_by_id(&pb.id);
         if pb.so.is_empty() {
-            let pkg = d.map(|d| d.package).unwrap_or("");
-            b.push_str(&format!("# {}: not installed (apt install {pkg})\n", pb.id));
+            b.push_str(&format!("# {}: not installed\n", pb.id));
             continue;
         }
         b.push_str(&format!("plugin = {}\n", pb.so));
@@ -402,7 +382,7 @@ pub fn gen_plugins(o: &Overrides) -> String {
         if !so.is_empty() {
             b.push_str(&format!("plugin = {so}\n"));
         } else {
-            b.push_str("# hyprscrolling: not installed (apt install hyprland-plugin-hyprscrolling)\n");
+            b.push_str("# hyprscrolling: not installed\n");
         }
     }
     if !opts.is_empty() {

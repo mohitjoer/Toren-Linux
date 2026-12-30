@@ -56,8 +56,8 @@ Process {
   function _pollSize() {
     _pollOutput = ""
     _pollProc.command = ["bash", "-c",
-      "(du -sb " + JSON.stringify(_dlPath) + " 2>/dev/null || du -sb " + JSON.stringify(_contentPath) + " 2>/dev/null || echo '0\tx')"
-      + " | awk '{print $1}'"
+      "(du -sb \"$1\" 2>/dev/null || du -sb \"$2\" 2>/dev/null || echo '0 x') | awk '{print $1}'",
+      "sh", _dlPath, _contentPath
     ]
     _pollProc.running = true
   }

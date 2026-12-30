@@ -632,13 +632,16 @@ fn monitor_spec_lua_cases() {
         monitor_spec_lua("DP-1, disable"),
         "hl.monitor({ output = \"DP-1\", disabled = true })\n"
     );
-    let got = monitor_spec_lua("eDP-1, 1920x1080@60, 0x0, 1.25, transform, 1, vrr, 1, mirror, DP-2");
+    let got = monitor_spec_lua("eDP-1, 1920x1080@60, 0x0, 1.25, transform, 1, vrr, 1, mirror, DP-2, cm, hdr, sdrbrightness, 1.3");
     for want in [
         r#"output = "eDP-1""#,
         r#"scale = "1.25""#,
         "transform = 1,",
         "vrr = 1,",
         r#"mirror = "DP-2""#,
+        r#"cm = "hdr""#,
+        "sdrbrightness = 1.3,",
+        "disabled = false,",
     ] {
         assert!(got.contains(want), "monitor lacks {want}:\n{got}");
     }
@@ -768,4 +771,15 @@ fn an_old_store_keeps_what_the_user_sees() {
     let again = map.clone();
     crate::store::upgrade_store(map);
     assert_eq!(*map, again);
+}
+
+#[test]
+fn an_entry_for_all_arrows_names_them_all() {
+    use crate::binds::display_keys_with;
+    let also: Vec<String> = ["Right", "Up", "Down"].iter().map(|k| format!("SUPER + ALT + {k}")).collect();
+    assert_eq!(display_keys_with("SUPER + ALT + Left", &also), ["Super", "Alt", "Arrows"]);
+    assert_eq!(display_keys_with("SUPER + ALT + Left", &also[..1]), ["Super", "Alt", "Left"]);
+    assert_eq!(display_keys_with("SUPER + Left", &also), ["Super", "Left"]);
+    assert_eq!(display_keys_with("SUPER + bracketleft", &["SUPER + bracketright".into()]), ["Super", "[ or ]"]);
+    assert_eq!(display_keys_with("Print", &["SUPER + SHIFT + S".into()]), ["Print"]);
 }

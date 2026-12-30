@@ -19,9 +19,8 @@ portal instead (PipeWire ScreenCast, still GPU-encoded, and works regardless of
 which card scans out); it only falls back to wf-recorder if gpu-screen-recorder
 is missing.
 
-gpu-screen-recorder is not in the Ubuntu archive, so on a stock install
-wf-recorder (sudo apt install wf-recorder) is the backend; gsr is used when it
-is installed.
+Either is one package away: tpm install gpu-screen-recorder, or
+tpm install wf-recorder.
 
 Override the backend with TOREN_SCREENRECORD_BACKEND=auto|gsr|portal|wf.
 Portal capture reuses the last chosen screen; set pickEachTime true in the Hub's
@@ -71,14 +70,13 @@ cfg_bool() { # -> yes|no
   if [[ $v == true || $v == yes || $v == 1 ]]; then printf 'yes'; else printf 'no'; fi
 }
 
-# The optional third argument is the apt package that provides the tool; it is
-# left off for gpu-screen-recorder, which the Ubuntu archive does not carry.
+# The optional third argument is the package that provides the tool.
 require_command() {
   local command_name="$1"
   local label="$2"
 
   if ! command -v "$command_name" >/dev/null 2>&1; then
-    notify -u critical "Screen recording failed" "$label is not installed${3:+ (sudo apt install $3)}"
+    notify -u critical "Screen recording failed" "$label is not installed${3:+ (tpm install $3)}"
     echo "toren-cmd-screenrecord: missing command: $command_name" >&2
     exit 127
   fi
@@ -145,7 +143,7 @@ signal_recorder() {
   local signal="$1"
   local pattern="$2"
 
-  require_command pkill pkill
+  require_command pkill pkill procps-ng
   pkill "$signal" -f "$pattern" >/dev/null 2>&1 || true
 }
 
@@ -599,7 +597,7 @@ start_gsr() {
   encoder="${TOREN_SCREENRECORD_ENCODER:-$(cfg_get '.encoder' gpu)}"
   cursor="$(cfg_bool '.cursor' true)"
 
-  require_command "$recorder_cmd" gpu-screen-recorder
+  require_command "$recorder_cmd" gpu-screen-recorder gpu-screen-recorder
 
   if [[ $mode == "region" ]]; then
     region_geom="$(region_geometry_gsr)"
@@ -680,7 +678,7 @@ start_portal() {
   pick_each_time="${TOREN_SCREENRECORD_PICK:-}"
   [[ -n $pick_each_time ]] || pick_each_time="$(cfg_bool '.pickEachTime' false)"
 
-  require_command "$recorder_cmd" gpu-screen-recorder
+  require_command "$recorder_cmd" gpu-screen-recorder gpu-screen-recorder
 
   if [[ $desktop_audio == "true" && $microphone_audio == "true" ]]; then
     audio_source="default_output|default_input"

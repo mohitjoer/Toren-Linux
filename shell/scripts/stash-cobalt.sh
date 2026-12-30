@@ -44,6 +44,7 @@ fetch() {
     | stdbuf -oL grep -oE '[0-9]{1,3}\.[0-9]' \
     | while read -r p; do emit PROGRESS "${p%.*}"; done
   rc=${PIPESTATUS[0]}
+  [ "$rc" -eq 0 ] || rm -f "$dest"   # half a file is not a download
   return "$rc"
 }
 
@@ -155,7 +156,7 @@ download)
     exit 0
   fi
   # no cobalt, or it declined (auth/unsupported): fall back to yt-dlp.
-  command -v yt-dlp >/dev/null 2>&1 || { emit ERROR "yt-dlp is not installed (sudo apt install yt-dlp)"; exit 127; }
+  command -v yt-dlp >/dev/null 2>&1 || { emit ERROR "yt-dlp is not installed (tpm install yt-dlp)"; exit 127; }
   if ytdlp "$url" "$mode"; then
     notify-send "Stash" "Downloaded" -i emblem-ok-symbolic 2>/dev/null || true
     exit 0
@@ -167,6 +168,7 @@ download)
 remux)
   src="${2:-}"
   [ -f "$src" ] || { emit ERROR "file not found"; exit 2; }
+  command -v ffmpeg >/dev/null 2>&1 || { emit ERROR "ffmpeg is not installed (tpm install ffmpeg)"; exit 127; }
   base=$(basename "$src"); stem="${base%.*}"; ext="${base##*.}"
   [ "$stem" = "$base" ] && ext="mp4"
   dest=$(dest_for "$stem.remux.$ext")

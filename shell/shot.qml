@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import qs.Ui
 import qs.Ui.Singletons
 import "shot"
 import "shot/Singletons"
@@ -603,7 +604,7 @@ ShellRoot {
         Quickshell.execDetached(["sh", "-c",
             "if toren-shell clip-copy image/png \"$1\" >/dev/null 2>&1 || wl-copy --type image/png < \"$1\"; then "
             + "[ -z \"$2\" ] || notify-send -a toren \"$2\"; "
-            + "else notify-send -a toren \"Screenshot not copied\" \"Install wl-clipboard: sudo apt install wl-clipboard\"; fi",
+            + "else notify-send -a toren \"Screenshot not copied\" \"Install wl-clipboard: tpm install wl-clipboard\"; fi",
             "sh", file, okTitle]);
     }
     function copyImageAndQuit(file) {
@@ -1002,6 +1003,7 @@ ShellRoot {
             }
 
             FocusScope {
+                id: keys
                 anchors.fill: parent
                 focus: true
 
@@ -1147,6 +1149,7 @@ ShellRoot {
                     y: Math.max(8, toolbar.y - height - 6)
                     onCloseRequested: root.settingsOpen = false
                     onRebound: Qt.quit()
+                    onFolderRequested: folderPick.open()
                 }
 
                 ShortcutSheet {
@@ -1154,6 +1157,24 @@ ShellRoot {
                     visible: root.shortcutsOpen && root.anchorOverlay() === win
                     tools: root.toolDescriptors
                     onCloseRequested: root.shortcutsOpen = false
+                }
+
+                // The Settings card's "Choose": a window of another program would
+                // open under this overlay.
+                PickFile {
+                    id: folderPick
+                    title: I18n.tr("Choose a folder")
+                    foldersOnly: true
+                    onPicked: (p) => {
+                        folderPick.close();
+                        Config.saveDir = decodeURIComponent(("" + p).replace("file://", ""));
+                        Config.save();
+                    }
+                    onCanceled: folderPick.close()
+                    function close() {
+                        folderPick.active = false;
+                        keys.forceActiveFocus();
+                    }
                 }
             }
 

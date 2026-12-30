@@ -25,27 +25,27 @@ FooterRectangle {
         spacing: 0
 
         SmallBorderedIconButton {
-            visible: !TimerService.pomodoroRunning
+            visible: !TimerService.countdownRunning
             icon.name: "subtract"
-            onClicked: Config.options.time.pomodoro.focus -= 300 // 5 mins
+            onClicked: TimerService.setCountdownDuration(TimerService.countdownDuration - 300) // 5 mins
         }
 
         WTextWithFixedWidth {
-            visible: !TimerService.pomodoroRunning
+            visible: !TimerService.countdownRunning
             implicitWidth: 81
             horizontalAlignment: Text.AlignHCenter
             color: Looks.colors.subfg
-            text: Translation.tr("%1 mins").arg(`<font color="${Looks.colors.fg.toString()}">${TimerService.focusTime / 60}</font>`)
+            text: Translation.tr("%1 mins").arg(`<font color="${Looks.colors.fg.toString()}">${TimerService.countdownDuration / 60}</font>`)
         }
 
         SmallBorderedIconButton {
-            visible: !TimerService.pomodoroRunning
+            visible: !TimerService.countdownRunning
             icon.name: "add"
-            onClicked: Config.options.time.pomodoro.focus += 300 // 5 mins
+            onClicked: TimerService.setCountdownDuration(TimerService.countdownDuration + 300) // 5 mins
         }
 
         WText {
-            visible: TimerService.pomodoroRunning
+            visible: TimerService.countdownRunning
             font.pixelSize: Looks.font.pixelSize.large
             text: Translation.tr("Focusing")
         }
@@ -55,15 +55,14 @@ FooterRectangle {
         }
 
         SmallBorderedIconAndTextButton {
-            iconName: TimerService.pomodoroRunning ? "stop" : "play"
-            text: TimerService.pomodoroRunning ? Translation.tr("End session") : Translation.tr("Focus")
+            iconName: TimerService.countdownRunning ? "stop" : "play"
+            text: TimerService.countdownRunning ? Translation.tr("End session") : Translation.tr("Focus")
 
             onClicked: {
-                if (TimerService.pomodoroRunning) {
-                    TimerService.togglePomodoro();
-                    TimerService.resetPomodoro();
+                if (TimerService.countdownRunning) {
+                    TimerService.resetCountdown();
                 } else {
-                    TimerService.togglePomodoro();
+                    TimerService.toggleCountdown();
                     Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "sidebarRight", "toggle"]);
                 }
             }

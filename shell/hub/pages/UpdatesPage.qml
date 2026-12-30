@@ -64,6 +64,7 @@ Item {
     function setInterval(k) {
         if (pg.interval === k)
             return;
+        pg.intervalError = "";
         pg.interval = k;
         saveInterval.command = ["toren-hubd", "config", "set", "update_interval", k];
         saveInterval.running = true;
@@ -82,7 +83,16 @@ Item {
         }
     }
 
-    Process { id: saveInterval }
+    property string intervalError: ""
+    Process {
+        id: saveInterval
+        stderr: StdioCollector { id: saveIntervalErr }
+        onExited: code => {
+            if (code === 0) return;
+            pg.intervalError = saveIntervalErr.text.trim().split("\n").pop().replace(/^toren-hubd: /, "") || I18n.tr("That did not work.");
+            loadInterval.running = true;
+        }
+    }
 
     property var snapshots: []
     Process {
@@ -236,10 +246,10 @@ Item {
             pg.dismiss();
     }
 
-    // The base system packages use XBPS: `toren update` moves the
-    // Toren packages only. xbps asks for root password and confirmation in terminal.
+    // The base system's packages. tpm shows what it would change, asks, and asks
+    // for the password.
     function upgradeSystem() {
-        pg.inTerminal("sudo xbps-install -Syu");
+        pg.inTerminal("tpm update");
     }
 
     // dismiss a finished/failed run: clear the run-state file so the page and
@@ -442,8 +452,8 @@ Item {
                     }
                     Text {
                         anchors.right: parent.right
-                        text: pg.intervalBlurb(pg.interval)
-                        color: Tokens.inkMuted; font.family: Tokens.ui
+                        text: pg.intervalError !== "" ? pg.intervalError : pg.intervalBlurb(pg.interval)
+                        color: pg.intervalError !== "" ? Tokens.err : Tokens.inkMuted; font.family: Tokens.ui
                         font.pixelSize: Tokens.fSmall
                     }
                 }
@@ -636,7 +646,7 @@ Item {
                 // the section has to name what moves the rest.
                 Text {
                     width: idleCol.width
-                    text: I18n.tr("From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  sudo xbps-install -Syu")
+                    text: I18n.tr("From the base archive, kernel included. `toren update` moves Toren's own packages; take the rest with:  tpm update")
                     color: Tokens.inkFaint
                     font.family: Tokens.ui; font.pixelSize: Tokens.fTiny
                     wrapMode: Text.WordWrap

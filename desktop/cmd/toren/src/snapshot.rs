@@ -272,19 +272,68 @@ pub fn booted_snapshot(cmdline: &str) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
-/// At login, from the toren-updates user service.
-pub fn toren_notify_snapshot(_args: &[String]) -> i32 {
-    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
-    if let Some(name) = booted_snapshot(&cmdline) {
-        crate::upkeep::notify_warning(
-            "Started from a snapshot",
-            &format!(
-                "Your files are the current ones, but changes to the system are gone after a restart. To keep this older system, run: sudo toren rollback --system {name}"
+/// The title and text for a session that runs from a snapshot. `rescued` is the
+/// snapshot toren-boot-guard started because the system did not come up.
+fn snapshot_notice(name: &str, rescued: &str) -> (&'static str, String) {
+    if name == rescued.trim() {
+        return (
+            "Toren was started from a snapshot",
+            format!(
+                "Your system did not start three times in a row, so this is the snapshot {name}. Your files are the current ones. After a restart Toren tries the newer system again, and changes you make to the system here are gone. If it keeps failing, keep this one."
             ),
-            true,
         );
     }
-    EXIT_OK
+    (
+        "Started from a snapshot",
+        "Your files are the current ones, but changes to the system are gone after a restart, unless you keep this older system.".into(),
+    )
+}
+
+/// At login, from the toren-updates user service. Waits for the answer.
+pub fn toren_notify_snapshot(_args: &[String]) -> i32 {
+    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let Some(name) = booted_snapshot(&cmdline) else {
+        return EXIT_OK;
+    };
+    let rescued = fs::read_to_string("/run/toren/rescue").unwrap_or_default();
+    let (title, body) = snapshot_notice(name, &rescued);
+    let answer = std::process::Command::new("notify-send")
+        .args(["-a", "Toren", "-i", "drive-harddisk", "-u", "critical", "-A", "keep=Keep this system", "--", title, &body])
+        .output();
+    let keep = answer.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "keep");
+    if !keep {
+        return EXIT_OK;
+    }
+    // The desktop asks for the password
+    let done = std::process::Command::new("pkexec")
+        .args(["toren", "rollback", "--system", name])
+        .output();
+    match done {
+        Ok(o) if o.status.success() => {
+            crate::upkeep::notify_warning(
+                "This system is kept",
+                "Restart to start it. The newer one is put aside, not deleted.",
+                true,
+            );
+            EXIT_OK
+        }
+        // the password window was closed
+        Ok(o) if o.status.code() == Some(126) => EXIT_OK,
+        Ok(o) => {
+            let said = String::from_utf8_lossy(&o.stderr);
+            let why = said.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+            crate::upkeep::notify_warning(
+                "This system could not be kept",
+                &format!("{why} Nothing was changed. In a terminal: sudo toren rollback --system {name}"),
+                true,
+            );
+            EXIT_FAIL
+        }
+        Err(err) => {
+            eprintln!("toren notify-snapshot: pkexec: {err}");
+            EXIT_FAIL
+        }
+    }
 }
 
 pub fn is_btrfs_root() -> bool {
@@ -350,7 +399,14 @@ fn local_stamp() -> String {
 
 #[cfg(test)]
 mod boot_tests {
-    use super::booted_snapshot;
+    use super::{booted_snapshot, snapshot_notice};
+
+    #[test]
+    fn a_rescue_is_told_apart_from_a_choice() {
+        assert!(snapshot_notice("manual-1", "manual-1\n").1.contains("three times"));
+        assert!(!snapshot_notice("manual-1", "").1.contains("three times"));
+        assert!(!snapshot_notice("manual-1", "manual-2").1.contains("three times"));
+    }
 
     #[test]
     fn the_command_line_names_the_snapshot() {

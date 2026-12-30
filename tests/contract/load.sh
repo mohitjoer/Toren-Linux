@@ -18,7 +18,8 @@ tree=${1:-$(dirname "$0")/../../shell-desktop}
 command -v quickshell >/dev/null || { echo "load: skip, no quickshell"; exit 0; }
 t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT
 mkdir -m 700 "$t/run"
-env -i PATH="$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_HOME="$t/c" XDG_CACHE_HOME="$t/k" \
+sh "$(dirname "$0")/stand-ins.sh" "$t/bin"
+env -i PATH="$t/bin:$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_HOME="$t/c" XDG_CACHE_HOME="$t/k" \
     XDG_STATE_HOME="$t/s" XDG_DATA_HOME="$t/d" QT_QPA_PLATFORM=offscreen \
     timeout -k 2 10 quickshell -p "$tree" >"$t/log" 2>&1 || true
 # A type that fails to compile (a property the element does not have, a syntax
@@ -29,7 +30,10 @@ env -i PATH="$PATH" LANG=C.UTF-8 HOME="$t" XDG_RUNTIME_DIR="$t/run" XDG_CONFIG_H
 # Offscreen has no layer-shell, so a PanelWindow produces "No PanelWindow backend
 # loaded" which cascades into "Type ... unavailable" and "Failed to load configuration".
 # We allow that expected offscreen cascade while catching real syntax/property errors.
-bad=$(grep -E 'is not installed|is not a type|unresolvable import|ReferenceError|non-existent property|Cannot assign to|Syntax ?Error|Expected token' "$t/log" | sort -u | head -20)
+#
+# DEBUG lines are left out: they are what our own code prints, such as an answer it
+# could not read because the program behind it is a stand-in here.
+bad=$(grep -v ' DEBUG' "$t/log" | grep -E 'is not installed|is not a type|unresolvable import|ReferenceError|non-existent property|Cannot assign to|Syntax ?Error|Expected token' | sort -u | head -20)
 if [ -z "$bad" ] && ! grep -qF 'No PanelWindow backend loaded.' "$t/log"; then
 	bad=$(grep -E 'Failed to load configuration|Type [A-Za-z_.]+ unavailable' "$t/log" | sort -u | head -20)
 fi

@@ -26,7 +26,6 @@ pub mod look;
 pub mod matugen;
 pub mod openrgb;
 pub mod outputs;
-pub mod palettebridge;
 pub mod profile;
 pub mod reloadcover;
 pub mod rice;
@@ -81,7 +80,6 @@ pub fn run(args: &[String]) -> i32 {
         "fastfetch" => finish(fastfetch::run_fastfetch(&args[1..])),
         "profile" => finish(profile::run_profile(&args[1..])),
         "reload-cover" => finish(reloadcover::run_reload_cover(&args[1..])),
-        "palette-bridge" => finish(palettebridge::run_palette_bridge(&args[1..])),
         "share" => finish(sharestatus::run_share(&args[1..])),
         "clipboard" => finish(clipboard::run_clipboard(&args[1..])),
         "rules" => finish(rules::run_rules(&args[1..])),
@@ -141,7 +139,6 @@ fn usage() {
     eprintln!("  toren-hubd lighting accent [#RRGGBB]");
     eprintln!("  toren-hubd lighting save|release <device>");
     eprintln!("  toren-hubd voxtype ...   (answers \"unavailable\": no dictation engine on Toren)");
-    eprintln!("  toren-hubd palette-bridge status|install|service|integration|doctor [<source>]");
     eprintln!("  toren-hubd share status");
     eprintln!("  toren-hubd rice list|preflight|capture|apply|restore|save|fork|delete|import|setwall|files|export");
     eprintln!("  toren-hubd fastfetch get|preview <json>");

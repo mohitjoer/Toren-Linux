@@ -11,13 +11,7 @@ packages: []
 
 kernel_parameters: []
 
-files:
-  udev:
-    - target: "/etc/udev/rules.d/90-xiaomi-backlight.rules"
-      content: |
-        # Permissions for Xiaomi keyboard backlight
-        SUBSYSTEM=="leds", KERNEL=="*::kbd_backlight", ACTION=="add", RUN+="/bin/chmod a+w /sys/class/leds/%k/brightness"
-      reason: "Grant write permissions to Xiaomi keyboard backlight"
+files: []
 
 services: []
 

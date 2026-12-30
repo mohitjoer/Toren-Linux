@@ -1,4 +1,8 @@
 hl.layer_rule({
+    match = { namespace = "^session-cover$" },
+    no_anim = true,
+})
+hl.layer_rule({
     match = { namespace = "^launcher" },
     no_anim = true,
 })

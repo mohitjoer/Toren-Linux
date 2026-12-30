@@ -102,7 +102,7 @@ Singleton {
         property real brightnessMultiplier: 1.0
         property real multipliedBrightness: Math.max(0, Math.min(1, brightness * (Config.options.light.antiFlashbang.enable ? brightnessMultiplier : 1)))
         property bool ready: false
-        property bool animateChanges: !monitor.isDdc
+        property bool animateChanges: monitor.ready && !monitor.isDdc
 
         onBrightnessChanged: {
             if (!monitor.ready) return;
@@ -118,6 +118,9 @@ Singleton {
             }
         }
         onMultipliedBrightnessChanged: {
+            // Reading the brightness must not set it: rounded to a percent, it
+            // would go down a little at every start.
+            if (!monitor.ready) return;
             if (monitor.animationEnabled) syncBrightness();
             else setTimer.restart();
         }

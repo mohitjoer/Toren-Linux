@@ -179,19 +179,10 @@ switch() {
             fi
             if [ ${#missing_deps[@]} -gt 0 ]; then
                 echo "Missing deps: ${missing_deps[*]}"
-                echo "Arch: sudo pacman -S ${missing_deps[*]}"
-                action=$(notify-send \
-                    -a "Wallpaper switcher" \
-                    -c "im.error" \
-                    -A "install_arch=Install (Arch)" \
+                echo "Install them with: tpm install ${missing_deps[*]}"
+                notify-send -a "Wallpaper switcher" -c "im.error" \
                     "Can't switch to video wallpaper" \
-                    "Missing dependencies: ${missing_deps[*]}")
-                if [[ "$action" == "install_arch" ]]; then
-                    kitty -1 sudo pacman -S "${missing_deps[*]}"
-                    if command -v mpvpaper &>/dev/null && command -v ffmpeg &>/dev/null; then
-                        notify-send 'Wallpaper switcher' 'Alright, try again!' -a "Wallpaper switcher"
-                    fi
-                fi
+                    "Install these first: tpm install ${missing_deps[*]}"
                 exit 0
             fi
 
@@ -385,10 +376,10 @@ main() {
         type_flag="auto"
     fi
 
-    # Only prompt for wallpaper if not using --color and not using --noswitch and no imgpath set
+    # A wallpaper has to be named, unless only the colours are asked for
     if [[ -z "$imgpath" && -z "$color_flag" && -z "$noswitch_flag" ]]; then
-        cd "$(xdg-user-dir PICTURES)/Wallpapers/showcase" 2>/dev/null || cd "$(xdg-user-dir PICTURES)/Wallpapers" 2>/dev/null || cd "$(xdg-user-dir PICTURES)" || return 1
-        imgpath="$(kdialog --getopenfilename . --title 'Choose wallpaper')"
+        echo "[switchwall.sh] name a picture: --image FILE" >&2
+        return 1
     fi
 
     if [[ -n "$imgpath" && -z "$noswitch_flag" ]]; then

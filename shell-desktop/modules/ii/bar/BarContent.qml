@@ -217,7 +217,7 @@ Item { // Bar content region
                 // or the panel it opens is showing.
                 readonly property color accent: Appearance.colors.colPrimary
                 readonly property color ink: Appearance.colors.colOnLayer0
-                colBackground: ColorUtils.transparentize(ink, 1)
+                colBackground: workspacesGroup.island ? Appearance.colors.colLayer0 : ColorUtils.transparentize(ink, 1)
                 colBackgroundHover: ColorUtils.transparentize(ink, 0.93)
                 colRipple: ColorUtils.transparentize(ink, 0.8)
                 colBackgroundToggled: ColorUtils.transparentize(accent, 0.82)

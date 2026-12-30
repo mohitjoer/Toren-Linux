@@ -11,10 +11,9 @@ pub mod details;
 pub mod flathub_shelf;
 pub mod helpers;
 pub mod model;
-pub mod provider_bars;
 pub mod provider_flatpak;
 pub mod provider_plugins;
-pub mod provider_themes;
+pub mod provider_styles;
 pub mod provider_xbps;
 pub mod routing;
 pub mod window_manager;
@@ -31,7 +30,6 @@ pub use context::transaction_context;
 pub use crashenv::scrub_quickshell_crash_env;
 pub use helpers::{emit_stage, have, utc_now_rfc3339, Context};
 pub use model::{Catalog, Category, Details, Item, Link, Metadata, SourceState};
-pub use provider_bars::{builtin_bar_styles, read_bar_style_selection, BarProvider};
 pub use provider_flatpak::{
     flatpak_install, flatpak_installed, flatpak_remove, flatpak_search, is_flatpak_id,
     SEED_APPS_FLATPAK,
@@ -39,10 +37,7 @@ pub use provider_flatpak::{
 pub use provider_plugins::{
     get_installed_plugins, plugin_dir, plugin_id_re, with_output, PluginProvider,
 };
-pub use provider_themes::{
-    current_theme_dir, get_current_theme, installed_theme_ids, load_theme_catalog, theme_id_re,
-    theme_install_dirs, ThemeProvider,
-};
+pub use provider_styles::StyleProvider;
 pub use provider_xbps::{
     rank_xbps_search, run_xbps_transaction, xbps_installed, xbps_package_show, xbps_pkg_name,
     XbpsProvider, APP_TOPICS, SEED_APPS_XBPS,

@@ -2,8 +2,7 @@
 
 use std::env;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::cell::RefCell;
@@ -12,7 +11,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use regex::Regex;
-use serde_json::json;
 use toren_overlay::{status_of, update as overlay_update, Paths};
 use toren_runner::exec;
 
@@ -31,7 +29,7 @@ use crate::snapshot::{
     create_btrfs_snapshot, is_btrfs_root, prune_btrfs_snapshots, KEEP_UPDATE_SNAPSHOTS,
 };
 use crate::status::overlay_paths;
-use crate::sys::{check_applyable, euid, git_out, only_root_writes, self_path, short, SYSTEM_SOURCE};
+use crate::sys::{check_applyable, euid, git_out, is_update_cache, only_root_writes, repo_git, self_path, short, SYSTEM_SOURCE};
 use crate::updateui::{summarize, tell, UpdateUi, UI_DIM, UI_RESET};
 use crate::upkeep::report_reboot_needed;
 
@@ -160,6 +158,7 @@ pub fn toren_update(args: &[String]) -> i32 {
     let update_system_pkgs = (is_root || set.get_bool("system")) && !set.get_bool("toren-only");
 
     let toren_err: RefCell<Option<String>> = RefCell::new(None);
+    let packages_err: RefCell<Option<String>> = RefCell::new(None);
     let ui: RefCell<Option<UpdateUi>> = RefCell::new(None);
     let snapshot_step = update_system_pkgs && !no_snapshot && is_btrfs_root();
     let snapshot_fn = |p: &Paths| -> std::io::Result<()> {
@@ -212,7 +211,10 @@ pub fn toren_update(args: &[String]) -> i32 {
                 ui_ref.begin("System packages");
                 match void_fetch() {
                     Ok(()) => ui_ref.end(None, ""),
-                    Err(err) => ui_ref.end(Some(&err), ""),
+                    Err(err) => {
+                        ui_ref.end(Some(&err), "");
+                        *packages_err.borrow_mut() = Some(err);
+                    }
                 }
             } else {
                 ui_ref.skip("System packages", "sudo toren update updates them");
@@ -341,8 +343,23 @@ pub fn toren_update(args: &[String]) -> i32 {
         }
         if !ui.borrow().as_ref().is_some_and(|ui| ui.fancy) {
             eprintln!("\n==> Toren update FAILED: {err}");
+            if let Some(err) = packages_err.borrow().as_ref() {
+                eprintln!("==> Not every system package was updated either: {err}");
+            }
         }
         eprintln!("==> The desktop was refreshed, but runs the code it had before. `toren doctor` checks the system.");
+        return EXIT_FAIL;
+    }
+
+    if let Some(err) = packages_err.borrow().clone() {
+        if let Some(ui) = ui.borrow_mut().as_mut() {
+            ui.finish(false, "Toren is up to date, but not every system package is");
+        }
+        if !ui.borrow().as_ref().is_some_and(|ui| ui.fancy) {
+            eprintln!("\n==> Toren is up to date, but not every system package was updated: {err}");
+        }
+        report_reboot_needed();
+        run_user_hooks("post-update", &[]);
         return EXIT_FAIL;
     }
 
@@ -384,12 +401,11 @@ pub fn toren_update(args: &[String]) -> i32 {
 const BRAVE_SCRIPT: &str = "/usr/share/toren/packaging/build-brave.sh";
 
 fn void_fetch() -> Result<(), String> {
-    if run_sysd_pkg_update().is_ok() {
-        println!("system packages updated via toren-sysd");
-    } else {
-        run_local_xbps_update()?;
-    }
-    update_brave()
+    // Here and nowhere else: two XBPS at once write into the same package list and break it
+    let packages = run_tpm_update().and_then(|done| if done { Ok(()) } else { run_local_xbps_update() });
+    // Brave gets its security fixes even while a repository is behind
+    let brave = update_brave();
+    packages.and(brave)
 }
 
 /// A browser cannot wait for the next Toren commit to get its security fixes.
@@ -406,7 +422,7 @@ fn update_brave() -> Result<(), String> {
     }
 }
 
-/// Updates Toren Files, Viewer, Connect and Assistant.
+/// Updates Toren Files, Viewer, Connect, Assistant and tpm.
 const APPS_SCRIPT: &str = "/usr/share/toren/packaging/update-apps.sh";
 
 /// Toren's apps have repositories of their own, so a new version of one does
@@ -441,24 +457,6 @@ pub fn updated_apps(out: &str) -> Vec<&str> {
         .filter_map(|l| l.strip_prefix("update-apps: updated "))
         .map(str::trim)
         .collect()
-}
-
-fn run_sysd_pkg_update() -> Result<(), String> {
-    let mut conn = UnixStream::connect("/run/toren/sysd.sock").map_err(|e| e.to_string())?;
-    let _ = conn.set_read_timeout(Some(Duration::from_secs(2)));
-    let req = json!({"action": "pkg_update"}).to_string() + "\n";
-    conn.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    let mut reader = BufReader::new(conn);
-    let mut line = String::new();
-    reader.read_line(&mut line).map_err(|e| e.to_string())?;
-    let v: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-    if v.get("status").and_then(|s| s.as_str()) != Some("ok") {
-        return Err(format!(
-            "sysd returned error: {}",
-            v.get("message").and_then(|s| s.as_str()).unwrap_or("")
-        ));
-    }
-    Ok(())
 }
 
 fn elevate(prog: &str, args: &[&str]) -> Command {
@@ -517,6 +515,61 @@ pub fn xbps_summary(out: &str) -> String {
     }
 }
 
+/// tpm repairs a damaged package list, downloads several packages at once and holds
+/// back what waits for a library. False when it is missing or older than these options
+/// (it answers 2): then XBPS does it, as before.
+fn run_tpm_update() -> Result<bool, String> {
+    // Toren had an older program of that name, which does not know its own version
+    let known = Command::new("tpm").arg("version").stderr(Stdio::null()).output();
+    if !known.is_ok_and(|o| o.status.success() && o.stdout.starts_with(b"tpm ")) {
+        return Ok(false);
+    }
+    // the snapshot of this update is taken already, and Flatpak has a step of its own
+    tpm_update(elevate("tpm", &["update", "-y", "--from", "void", "--no-snapshot"]))
+}
+
+pub fn tpm_update(mut cmd: Command) -> Result<bool, String> {
+    cmd.stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let (text, status) = run_echoed(&mut cmd)?;
+    match status.code() {
+        Some(0) => {
+            let (summary, waiting) = tpm_summary(&text);
+            summarize(&summary);
+            if !waiting.is_empty() {
+                tell(&format!(
+                    "==> Held back until their repository rebuilds: {}",
+                    waiting.join(" ")
+                ));
+            }
+            Ok(true)
+        }
+        Some(2) => Ok(false),
+        code => Err(format!("tpm update: exit {}", code.unwrap_or(1))),
+    }
+}
+
+/// What tpm did, in a few words, and the packages it left for later.
+pub fn tpm_summary(out: &str) -> (String, Vec<String>) {
+    let done = out
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix("Done: "))
+        .filter(|l| !l.starts_with("Everything"))
+        .map(|l| l.rsplit_once(" in ").map_or(l, |(what, _)| what))
+        .unwrap_or("up to date");
+    let waiting = out
+        .lines()
+        .skip_while(|l| !l.starts_with("Wait until their source has caught up"))
+        .skip(1)
+        .take_while(|l| l.starts_with("  "))
+        .flat_map(str::split_whitespace)
+        .map(str::to_string)
+        .collect();
+    (done.to_string(), waiting)
+}
+
 fn run_local_xbps_update() -> Result<(), String> {
     let run = || -> Result<(String, Option<i32>), String> {
         let mut cmd = elevate("xbps-install", &["-Su", "-y"]);
@@ -546,7 +599,13 @@ fn run_local_xbps_update() -> Result<(), String> {
             hold.push(owner);
         }
     }
-    hold = unique_strings(hold);
+    // What the person holds stays held: only our own holds are taken back below.
+    let held = Command::new("xbps-query")
+        .arg("-H")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    hold = not_held(unique_strings(hold), &held);
     if hold.is_empty() {
         return Err("xbps-install: unresolved shared libraries".into());
     }
@@ -569,15 +628,24 @@ fn run_local_xbps_update() -> Result<(), String> {
     unhold_args.extend(hold_refs.iter().copied());
     let _ = elevate("xbps-pkgdb", &unhold_args).status();
     if retry.1.is_some() {
-        summarize("not updated yet");
         tell("==> The system packages could not be updated yet; the desktop update continues.");
-        return Ok(());
+        return Err("a repository has not caught up with a library update; try again later".into());
     }
     tell(&format!(
         "==> System packages updated; held back until their repository rebuilds: {}",
         hold.join(" ")
     ));
     Ok(())
+}
+
+/// The `names` that are not in `held`, the output of `xbps-query -H`: a line such as
+/// `linux-firmware-20260101_1` for each package on hold.
+pub fn not_held(names: Vec<String>, held: &str) -> Vec<String> {
+    let held: Vec<&str> = held
+        .lines()
+        .filter_map(|l| l.trim().rsplit_once('-').map(|(name, _)| name))
+        .collect();
+    names.into_iter().filter(|n| !held.contains(&n.as_str())).collect()
 }
 
 pub fn parse_broken_shlibs(out: &str) -> (Vec<String>, Vec<String>) {
@@ -747,6 +815,43 @@ fn follow_branch(repo_dir: &str, branch: &str) -> Result<String, String> {
     }
 }
 
+/// Whether installing TARGET would take changes away: the installed commit is not part
+/// of it, since a test version is installed and the other branch got a fix of its own.
+/// A checkout of the person's own keeps their work by itself (sync_to_target).
+///
+/// The updater's copy holds only the newest commits, where an older installed one looks
+/// like a stranger. So "no" is believed only once TARGET's whole history is there.
+pub fn takes_changes_away(repo_dir: &str, branch: &str, applied: &str, target: &str) -> Result<bool, String> {
+    let known = || git_out(repo_dir, &["cat-file", "-t", applied]) == "commit";
+    if !is_update_cache(repo_dir)
+        || applied.len() != 40
+        || !applied.bytes().all(|b| b.is_ascii_hexdigit())
+        || is_ancestor_in(repo_dir, applied, target)
+    {
+        return Ok(false);
+    }
+    let shallow = || git_out(repo_dir, &["rev-parse", "--is-shallow-repository"]) == "true";
+    if shallow() {
+        println!("    reading the whole history, to compare it with the installed Toren (once)");
+        let r#ref = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+        let read = repo_git(repo_dir, &["fetch", "--quiet", "--no-tags", "--unshallow", "origin", &r#ref])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_ASKPASS", "true")
+            .env("GIT_HTTP_LOW_SPEED_LIMIT", "1000")
+            .env("GIT_HTTP_LOW_SPEED_TIME", "20")
+            .status()
+            .is_ok_and(|s| s.success());
+        if !read {
+            return Err("could not read Toren's history to compare it with the installed one; try again later".into());
+        }
+        if is_ancestor_in(repo_dir, applied, target) {
+            return Ok(false);
+        }
+    }
+    // A commit that is nowhere any more: the history was written anew, so go on.
+    Ok(known())
+}
+
 /// Whether a new Toren was applied, which also updates its apps.
 fn pull_git_updates(branch: &str, root: &str) -> Result<bool, String> {
     let repo_dir = install_source(branch).map_err(|e| format!("locating Toren repository: {e}"))?;
@@ -777,6 +882,21 @@ fn pull_git_updates(branch: &str, root: &str) -> Result<bool, String> {
             ));
             return Ok(false);
         }
+    }
+    if !applied.is_empty()
+        && !update_force()
+        && takes_changes_away(&repo_dir, branch, &applied, &target)?
+    {
+        tell(&format!(
+            "    the installed Toren ({}) has changes that {branch} does not have yet; nothing was applied",
+            short(&applied)
+        ));
+        if branch == "main" {
+            tell("    to follow the test version: sudo toren channel set unstable");
+        }
+        tell("    to go back to this one all the same: add --force");
+        summarize("the installed one is newer");
+        return Ok(false);
     }
     let (head, note) = sync_to_target(&repo_dir, branch, &target)?;
     if !note.is_empty() {
@@ -851,6 +971,19 @@ fn check_for_update(branch: &str, root: &str) -> i32 {
             short(&target)
         );
         return EXIT_OK;
+    }
+    if !applied.is_empty() {
+        match takes_changes_away(&repo_dir, branch, &applied, &target) {
+            Ok(false) => {}
+            Ok(true) => {
+                println!("up to date: {} has changes that {branch} does not have yet", short(&applied));
+                return EXIT_OK;
+            }
+            Err(err) => {
+                eprintln!("toren update --check: {err}");
+                return EXIT_FAIL;
+            }
+        }
     }
     println!(
         "update available: {} -> {} ({branch})",

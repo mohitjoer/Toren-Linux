@@ -274,8 +274,35 @@ Item {
         }
     }
 
-    Process { id: applyProc }
-    Process { id: profileProc } // save | load | rm
+    // What toren-hubd said when it refused; shown in the bar below.
+    property string failure: ""
+    function said(text) { return text.trim().split("\n").pop().replace(/^toren-hubd: /, ""); }
+    Process {
+        id: applyProc
+        stderr: StdioCollector { id: applyErr }
+        onExited: code => {
+            if (code === 0)
+                return;
+            pg.failure = pg.said(applyErr.text) || I18n.tr("COULD NOT APPLY THE LAYOUT");
+            // nothing to keep or take back, and the displays are as they were
+            revertTimer.stop();
+            pg.revertSecs = 0;
+            pg.revertBaseline = "";
+            pg.reload();
+        }
+    }
+    Process {
+        id: profileProc // save | load | rm
+        stderr: StdioCollector { id: profileErr }
+        onExited: code => {
+            if (code === 0)
+                return;
+            pg.failure = pg.said(profileErr.text) || I18n.tr("COULD NOT CHANGE THE PROFILE");
+            // saving one also applies it, so the layout shown may not be the real one
+            if (profileProc.command[2] !== "rm")
+                pg.reload();
+        }
+    }
 
     function reload() { listProc.running = true; profilesProc.running = true; }
     function reloadProfiles() { profilesProc.running = true; }
@@ -629,6 +656,7 @@ Item {
         var prev = pg.committed;
         var next = JSON.stringify(pg.specsAll());
         applyProc.command = ["toren-hubd", "outputs", "apply", next];
+        pg.failure = "";
         applyProc.running = true;
         pg.committed = next;
         pg.tick++;
@@ -670,6 +698,7 @@ Item {
         if (pg.revertBaseline === "")
             return;
         applyProc.command = ["toren-hubd", "outputs", "apply", pg.revertBaseline];
+        pg.failure = "";
         applyProc.running = true;
         pg.committed = pg.revertBaseline;
         pg.revertBaseline = "";
@@ -681,6 +710,7 @@ Item {
         if (name.trim() === "")
             return;
         profileProc.command = ["toren-hubd", "outputs", "save", name.trim(), JSON.stringify(pg.specsAll())];
+        pg.failure = "";
         profileProc.running = true;
         pg.committed = JSON.stringify(pg.specsAll());
         pg.tick++;
@@ -689,11 +719,13 @@ Item {
     }
     function loadProfile(name) {
         profileProc.command = ["toren-hubd", "outputs", "load", name];
+        pg.failure = "";
         profileProc.running = true;
         listRefresh.start();
     }
     function deleteProfile(name) {
         profileProc.command = ["toren-hubd", "outputs", "rm", name];
+        pg.failure = "";
         profileProc.running = true;
         profileRefresh.start();
     }
@@ -1490,6 +1522,7 @@ Item {
             spacing: Tokens.s3
 
             Rectangle {
+                id: statusDot
                 width: 6; height: 6
                 anchors.verticalCenter: parent.verticalCenter
                 color: Tokens.ink
@@ -1503,19 +1536,22 @@ Item {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: pg.dirty ? I18n.tr("UNAPPLIED LAYOUT CHANGES") : I18n.tr("LAYOUT MATCHES YOUR DISPLAYS")
-                color: pg.dirty ? Tokens.ink : Tokens.inkDim
+                text: pg.failure !== "" ? pg.failure : pg.dirty ? I18n.tr("UNAPPLIED LAYOUT CHANGES") : I18n.tr("LAYOUT MATCHES YOUR DISPLAYS")
+                color: pg.dirty || pg.failure !== "" ? Tokens.ink : Tokens.inkDim
                 font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
                 font.weight: Font.Medium; font.letterSpacing: Tokens.trackLabel
+                width: Math.min(implicitWidth, barButtons.x - Tokens.s6 - statusDot.width - Tokens.s3 * 2)
+                elide: Text.ElideRight
             }
         }
 
         Row {
+            id: barButtons
             anchors.right: parent.right; anchors.rightMargin: Tokens.s6
             anchors.verticalCenter: parent.verticalCenter
             spacing: Tokens.s3
 
-            Btn { text: I18n.tr("REVERT"); armed: pg.dirty; onAct: pg.reload() }
+            Btn { text: I18n.tr("REVERT"); armed: pg.dirty; onAct: { pg.failure = ""; pg.reload(); } }
             // Apply writes to the live displays and re-commits the baseline; the
             // armed primary inverts to bone while dirty.
             Btn { text: I18n.tr("APPLY"); primary: true; armed: pg.dirty; onAct: pg.apply() }

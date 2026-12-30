@@ -24,7 +24,7 @@ fn bundles() -> HashMap<&'static str, Bundle> {
         Bundle {
             about: "Steam, Lutris, Heroic, RetroArch, MangoHud, GameMode, Gamescope, Wine and 32-bit graphics drivers",
             packages: &[
-                "steam", "lutris", "retroarch", "mangohud", "gamemode", "gamescope", "wine",
+                "steam", "lutris", "retroarch", "MangoHud", "gamemode", "gamescope", "wine",
                 "winetricks", "vulkan-loader-32bit", "libgcc-32bit", "libstdc++-32bit", "libdrm-32bit",
                 "libglvnd-32bit",
             ],

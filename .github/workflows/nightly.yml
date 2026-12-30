@@ -32,6 +32,7 @@ jobs:
           sh installation/toren-installer_test.sh
           sh installation/apply-repo_test.sh
           sh installation/snapshot-menu_test.sh
+          sh installation/boot-guard_test.sh
       - name: Contract test suite
         run: sh tests/contract/run.sh --no-cargo
 
@@ -60,5 +61,5 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/build-iso
         with:
-          boot-mode: strict
+          strict-boot: "true"
           version: "nightly"

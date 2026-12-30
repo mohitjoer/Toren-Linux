@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
+import qs
 
 // Power profile state and cycling backed by `toren power profile` (via toren-sysd),
 // avoiding dependency on power-profiles-daemon while exposing PowerProfile enums.
@@ -117,13 +118,54 @@ Singleton {
         }
     }
 
-    Timer {
-        interval: 15000
-        repeat: true
-        running: true
-        onTriggered: {
-            if (!setProc.running)
+    // Settings, the charger or a terminal can change the profile too. Most
+    // computers have it in this file: reading that starts no program, and `toren`
+    // is asked only when it says something new. Without the file, ask rarely.
+    property string _platformProfile: ""
+    function check() {
+        if (root._platformProfile !== "")
+            platformFile.reload();
+        else if (!setProc.running)
+            root.refresh();
+    }
+
+    FileView {
+        id: platformFile
+        path: "/sys/firmware/acpi/platform_profile"
+        printErrors: false
+        onLoaded: {
+            const now = text().trim();
+            if (now === root._platformProfile)
+                return;
+            const first = root._platformProfile === "";
+            root._platformProfile = now;
+            if (!first && !setProc.running)
                 root.refresh();
         }
+    }
+
+    Timer {
+        interval: root._platformProfile !== "" ? 15000 : 300000
+        repeat: true
+        running: !GlobalStates.screenLocked
+        triggeredOnStart: true // also right after unlocking
+        onTriggered: root.check()
+    }
+
+    Connections {
+        target: GlobalStates
+        function onSidebarRightOpenChanged() { if (GlobalStates.sidebarRightOpen) root.check(); }
+        function onSidebarLeftOpenChanged() { if (GlobalStates.sidebarLeftOpen) root.check(); }
+    }
+
+    // toren-shell changes the profile within two seconds of the charger.
+    Connections {
+        target: UPower
+        function onOnBatteryChanged() { chargerTimer.restart(); }
+    }
+    Timer {
+        id: chargerTimer
+        interval: 3000
+        onTriggered: root.check()
     }
 }

@@ -115,26 +115,6 @@ fn test_ask_speaks_the_panel_protocol() {
 }
 
 #[test]
-fn test_chat_speaks_the_panel_protocol() {
-    let _serial = support::serial();
-    let _assistant = AssistantReset::new();
-    support::stub_assistant(Ok(()));
-    let mut out = Vec::new();
-    assert_eq!(crate::handoff::chat(&strings(&["hello"]), &mut out), 0);
-    let lines = String::from_utf8(out).unwrap();
-    let types: Vec<String> = lines.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["type"].as_str().unwrap().to_string()).collect();
-    assert_eq!(types, ["delta", "done"]);
-
-    let (_home, _root, _env) = support::setup_test_env();
-    for flag in ["--commands", "--skills"] {
-        let mut out = Vec::new();
-        crate::handoff::chat(&strings(&[flag]), &mut out);
-        let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
-        assert_eq!(value["type"], flag.trim_start_matches("--"), "{flag}: {value}");
-    }
-}
-
-#[test]
 fn test_diagnose_crash_handoff() {
     let _serial = support::serial();
     let _assistant = AssistantReset::new();
@@ -144,26 +124,6 @@ fn test_diagnose_crash_handoff() {
     assert_eq!(code, 0, "expected exit 0, got {}", String::from_utf8_lossy(&out));
     let prompt = support::last_prompt();
     assert!(prompt.contains("toren-store") && prompt.contains("SIGSEGV at 0x0"), "crash details missing: {prompt}");
-}
-
-#[test]
-fn test_chat_options_never_open_the_assistant() {
-    let _serial = support::serial();
-    let _assistant = AssistantReset::new();
-    for args in [vec!["--models"], vec!["--history"], vec!["--sessions"], vec!["--load", "7"], vec!["--made-up"]] {
-        support::stub_assistant(Ok(()));
-        support::clear_last_prompt();
-        let args: Vec<String> = args.into_iter().map(str::to_string).collect();
-        let mut out = Vec::new();
-        crate::handoff::chat(&args, &mut out);
-        assert_eq!(support::last_prompt(), "", "chat {:?} opened the assistant", args);
-    }
-    let (_home, root, _env) = support::setup_test_env();
-    support::clear_last_prompt();
-    let mut out = Vec::new();
-    crate::handoff::chat(&strings(&["--skills"]), &mut out);
-    let response: serde_json::Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(response["skills"].as_array().unwrap().len(), crate::wire::SKILL_NAMES.len(), "skills under {}", root.path().display());
 }
 
 #[test]
@@ -190,6 +150,7 @@ fn test_keys_reports_where_never_what() {
         (".config/fish/config.fish", "set -gx ANTHROPIC_API_KEY sk-ant-SECRETVALUE456\n"),
         (".config/environment.d/ai.conf", "GROQ_API_KEY=gsk_SECRETVALUE789\n"),
         (".claude/.credentials.json", "{\"token\":\"SECRETVALUE000\"}"),
+        (".grok/auth.json", "{\"token\":\"SECRETVALUE000\"}"),
     ] {
         write(&home.path().join(rel), body);
     }
@@ -201,6 +162,7 @@ fn test_keys_reports_where_never_what() {
     assert!(!anthropic.is_set && anthropic.sources.len() == 1 && anthropic.sources[0].file == "~/.config/fish/config.fish", "ANTHROPIC_API_KEY = {anthropic:?}");
     assert_eq!(by_name["GROQ_API_KEY"].sources.len(), 1);
     assert!(report.logins.iter().any(|login| login.tool == "Claude Code" && login.present), "Claude sign-in file not found");
+    assert!(report.logins.iter().any(|login| login.tool == "Grok" && login.present), "Grok sign-in file not found");
 
     let mut out = Vec::new();
     crate::keys::keys_main(&strings(&["--json"]), &mut out);
@@ -285,12 +247,12 @@ fn test_generate_resident_keeps_what_is_there() {
 fn test_wire_all_agents() {
     let _serial = support::serial();
     let (home, root, _env) = support::setup_test_env();
-    assert_eq!(crate::wire::wire("").unwrap(), 4);
+    assert_eq!(crate::wire::wire("").unwrap(), 5);
     assert_all_skills_wired(&home.path().join(".config/opencode/skills"), root.path());
     assert_all_skills_wired(&home.path().join(".pi/agent/skills"), root.path());
     assert_all_skills_wired(&home.path().join(".claude/skills"), root.path());
     assert_all_skills_wired(&home.path().join(".gemini/skills"), root.path());
-    assert_eq!(crate::wire::wire("").unwrap(), 4);
+    assert_eq!(crate::wire::wire("").unwrap(), 5);
     assert_all_skills_wired(&home.path().join(".claude/skills"), root.path());
 }
 
@@ -354,7 +316,7 @@ fn test_detect_agents() {
     let _serial = support::serial();
     let (home, root, _env) = support::setup_test_env();
     let agents = crate::wire::detect_agents();
-    assert_eq!(agents.len(), 4);
+    assert_eq!(agents.len(), 5);
     for agent in &agents { assert!(!agent.wired, "{} is wired initially", agent.id); }
     crate::wire::wire("gemini").unwrap();
     assert_all_skills_wired(&home.path().join(".gemini/skills"), root.path());
@@ -389,13 +351,6 @@ fn test_unwire_removes_stale_links() {
 }
 
 #[test]
-fn test_skill_list_names_every_wired_skill() {
-    let _serial = support::serial();
-    let (_home, _root, _env) = support::setup_test_env();
-    assert_eq!(crate::handoff::skill_list().len(), crate::wire::SKILL_NAMES.len());
-}
-
-#[test]
 fn test_wire_replaces_old_copies_only() {
     let _serial = support::serial();
     let (home, root, _env) = support::setup_test_env();
@@ -418,6 +373,144 @@ fn test_wire_replaces_old_copies_only() {
     }
     assert_eq!(backups.len(), 1, "old copy was not preserved aside: {backups:?}");
     assert!(mine.join("my-notes.md").exists(), "user folder was touched");
+}
+
+/// A real folder as an early install copied it, with files later removed.
+fn old_copy(dir: &Path, name: &str, files: &[&str]) {
+    write(&dir.join("SKILL.md"), &format!("---\nname: {name}\n---\nold\n"));
+    for file in files { write(&dir.join(file), "old"); }
+}
+
+#[test]
+fn test_wire_replaces_a_copy_with_files_no_longer_shipped() {
+    let _serial = support::serial();
+    let (home, root, _env) = support::setup_test_env();
+    let copy = home.path().join(".config/opencode/skills/toren");
+    old_copy(&copy, "toren", &["bar.md", "gui.md"]);
+    crate::wire::wire("opencode").unwrap();
+    assert_symlink(&copy, &root.path().join("toren"));
+    let backup = fs::read_dir(home.path().join(".local/state/toren/skill-backups")).unwrap().next().unwrap().unwrap();
+    assert!(backup.path().join("toren/bar.md").exists(), "the old copy was not kept");
+}
+
+/// Fails when a skill gains a file the list lacks: once listed, a file that is
+/// later removed is still known as Toren's.
+#[test]
+fn test_every_shipped_skill_file_is_listed() {
+    fn files(dir: &Path, root: &Path, found: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.ends_with("__pycache__") { continue; }
+            if path.is_dir() { files(&path, root, found); }
+            else { found.push(path.strip_prefix(root).unwrap().to_str().unwrap().to_string()); }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../shell/agent/skills");
+    let mut shipped = Vec::new();
+    files(&root, &root, &mut shipped);
+    assert!(shipped.len() > 20, "skills not found under {}", root.display());
+    shipped.retain(|file| !crate::wire::SHIPPED_FILES.lines().any(|line| line == file));
+    assert!(shipped.is_empty(), "add to desktop/cmd/toren-agent/src/shipped-skill-files.txt: {shipped:?}");
+    // Removed in the past, and still in the copies early installs made.
+    for gone in ["toren/bar.md", "toren/gui.md"] {
+        assert!(crate::wire::SHIPPED_FILES.lines().any(|line| line == gone), "{gone} was taken off the list");
+    }
+}
+
+#[test]
+fn test_login_refreshes_the_shared_skills_folder() {
+    use std::os::unix::fs::symlink;
+    let _serial = support::serial();
+    let (home, root, _env) = support::setup_test_env();
+    let _path = EnvGuard::set("PATH", home.path().join("bin").as_os_str());
+    let shared = home.path().join(".agents/skills");
+    crate::wire::wire_installed().unwrap();
+    assert!(!shared.exists(), "the shared folder was created");
+
+    old_copy(&shared.join("toren"), "toren", &["bar.md"]);
+    symlink("/nowhere/share/toren/skills/toren-create", shared.join("toren-create")).unwrap();
+    let theirs = TempDir::new();
+    symlink(theirs.path(), shared.join("toren-prowl")).unwrap();
+    old_copy(&shared.join("systemd-bridge"), "systemd-bridge", &["my-notes.md"]);
+    let err = crate::wire::wire_installed().unwrap_err();
+    assert!(err.contains("shared/systemd-bridge") && err.lines().count() == 1, "{err}");
+    assert_symlink(&shared.join("toren"), &root.path().join("toren"));
+    assert_symlink(&shared.join("toren-create"), &root.path().join("toren-create"));
+    assert_symlink(&shared.join("toren-prowl"), theirs.path());
+    assert!(shared.join("systemd-bridge/my-notes.md").exists(), "user folder was touched");
+    assert!(!shared.join("skill-creator").exists(), "a skill that was not there was added");
+    assert!(crate::wire::detect_agents().iter().all(|agent| !agent.skill_path.contains(".agents")), "listed as a coding tool");
+}
+
+#[test]
+fn test_gemini_and_antigravity_have_their_own_folders() {
+    let _serial = support::serial();
+    let (home, root, _env) = support::setup_test_env();
+    let _path = EnvGuard::set("PATH", home.path().join("bin").as_os_str());
+    let gemini = home.path().join(".gemini/skills");
+    let antigravity = home.path().join(".gemini/config/skills");
+    fake_tool(&home.path().join("bin"), "agy");
+    assert_eq!(crate::wire::wire_installed().unwrap(), 1);
+    assert_all_skills_wired(&antigravity, root.path());
+    assert!(!gemini.exists(), "Gemini CLI is not installed");
+
+    fake_tool(&home.path().join("bin"), "gemini");
+    assert_eq!(crate::wire::wire_installed().unwrap(), 2);
+    assert_all_skills_wired(&gemini, root.path());
+    let names: Vec<_> = crate::wire::detect_agents().into_iter().filter(|a| a.in_path).map(|a| (a.id, a.name)).collect();
+    assert_eq!(names, [("gemini".into(), "Gemini CLI".into()), ("antigravity".into(), "Antigravity".into())]);
+
+    crate::wire::unwire("antigravity").unwrap();
+    assert!(fs::symlink_metadata(antigravity.join("toren")).is_err());
+    assert_all_skills_wired(&gemini, root.path());
+    crate::wire::unwire("gemini").unwrap();
+    assert!(fs::symlink_metadata(gemini.join("toren")).is_err());
+}
+
+#[test]
+fn test_doctor_report_survives_a_failed_check() {
+    let _serial = support::serial();
+    let home = TempDir::new();
+    let bin = home.path().join("bin");
+    let _home = EnvGuard::set("HOME", home.path().as_os_str());
+    let _path = EnvGuard::set("PATH", bin.as_os_str());
+    fake_tool(&bin, "toren");
+    fs::write(bin.join("toren"), "#!/bin/sh\necho '{\"failed\": 1}'\nexit 1\n").unwrap();
+    assert_eq!(crate::diagnose::doctor_triage(), "{\"failed\": 1}");
+    for broken in ["", "echo '{\"failed\":'"] {
+        fs::write(bin.join("toren"), format!("#!/bin/sh\n{broken}\nexit 1\n")).unwrap();
+        assert_eq!(crate::diagnose::doctor_triage(), "doctor failed: exit status 1");
+    }
+}
+
+/// Runs the session's own lines that wire the coding tools at login.
+#[test]
+fn test_login_keeps_what_wiring_said() {
+    let _serial = support::serial();
+    let script = include_str!("../../../../session/toren-session");
+    let start = script.find("\nAI_LOG=").expect("AI_LOG in toren-session");
+    let end = script.find("# Fire user post-login").unwrap();
+    let home = TempDir::new();
+    let bin = home.path().join("bin");
+    for tool in ["toren-agent", "toren-prowl"] {
+        fake_tool(&bin, tool);
+        fs::write(bin.join(tool), format!("#!/bin/sh\necho {tool} failed >&2\nexit 1\n")).unwrap();
+    }
+    let state = home.path().join(".local/state/toren");
+    write(&state.join("ai-tools.log"), "last login\n");
+    let run = |log: &Path| {
+        let body = format!("set -eu\nLOG='{}'\n{}\nwait\necho started", log.display(), &script[start..end]);
+        let out = std::process::Command::new("/bin/sh").arg("-c").arg(body)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display())).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "started\n", "login stopped: {}", String::from_utf8_lossy(&out.stderr));
+    };
+    run(&state.join("session.log"));
+    let triage = crate::diagnose::triage_logs(&home.path().to_string_lossy(), 25);
+    assert!(triage.contains("=== ai-tools.log ===") && triage.contains("toren-agent failed") && triage.contains("toren-prowl failed"), "{triage}");
+    assert!(!triage.contains("last login"), "{triage}");
+    // No log to write to: the desktop starts anyway.
+    run(Path::new(""));
+    run(Path::new("/proc/session.log"));
 }
 
 
@@ -476,6 +569,32 @@ fn test_assistant_prompt_arguments() {
     }
     let claude = crate::assistant::installed("claude").unwrap();
     assert_eq!(claude.args("--dangerously-skip-permissions"), [" --dangerously-skip-permissions"]);
+}
+
+#[test]
+fn test_grok_is_known_by_every_name_it_runs_under() {
+    let _serial = support::serial();
+    let home = TempDir::new();
+    let _home = EnvGuard::set("HOME", home.path().as_os_str());
+    let _path = EnvGuard::set("PATH", home.path().join(".local/bin").as_os_str());
+    let (grok, bin) = (home.path().join(".grok/bin"), home.path().join(".local/bin"));
+    fake_tool(&grok, "agent-host");
+    fs::create_dir_all(&bin).unwrap();
+    for name in ["grok", "cursor-agent"] { std::os::unix::fs::symlink(grok.join("agent-host"), bin.join(name)).unwrap(); }
+    assert_eq!(crate::assistant::installed("grok").unwrap().args("why"), ["why"]);
+    assert!(crate::assistant::installed("cursor-agent").is_none(), "Grok's cursor-agent counted as Cursor CLI");
+    fs::remove_file(bin.join("cursor-agent")).unwrap();
+    fake_tool(&bin, "cursor-agent");
+    assert!(crate::assistant::installed("cursor-agent").is_some());
+
+    let host = Path::new("/home/x/.grok/downloads/agent-host-2.0-linux-x86_64");
+    for name in ["agent", "agent-host", "gork", "grok"] {
+        assert!(crate::assistant::is_coding_tool(host, format!("{name}\0").as_bytes()), "{name}");
+    }
+    assert!(crate::assistant::is_coding_tool(Path::new("/usr/bin/node"), b"node\0/usr/bin/grok\0"));
+    for name in ["agent", "ssh-agent", "agent-host"] {
+        assert!(!crate::assistant::is_coding_tool(Path::new("/usr/bin/other"), format!("{name}\0").as_bytes()), "{name}");
+    }
 }
 
 #[test]

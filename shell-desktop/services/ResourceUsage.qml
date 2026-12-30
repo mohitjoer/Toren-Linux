@@ -1,6 +1,7 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 
+import qs
 import qs.modules.common
 import QtQuick
 import Quickshell
@@ -30,15 +31,6 @@ Singleton {
     property real load1: 0
     property real load5: 0
     property real load15: 0
-    property string gpuName: ""
-    property int gpuLoad: -1
-    property real gpuTempC: 0
-    property real gpuClockGhz: 0
-    property real gpuPowerW: -1
-    property string gpuFan: "-"
-    property string gpuDriver: ""
-    property real gpuVramUsedGiB: 0
-    property real gpuVramTotalGiB: 0
 
     property string maxAvailableMemoryString: kbToGbString(ResourceUsage.memoryTotal)
     property string maxAvailableSwapString: kbToGbString(ResourceUsage.swapTotal)
@@ -71,6 +63,9 @@ Singleton {
             cpuUsageHistory.shift()
         }
     }
+    property int detailViewers: 0 // open hardware pop-ups; every bar has its own
+    readonly property bool detailsShown: detailViewers > 0
+    onDetailsShownChanged: if (detailsShown) hwDetailProc.running = true
     function updateHistories() {
         updateMemoryUsageHistory()
         updateSwapUsageHistory()
@@ -78,8 +73,10 @@ Singleton {
     }
 
 	Timer {
-		interval: 1
-        running: true 
+        property bool started: false
+        // Nobody sees the figures on a locked screen.
+		interval: !started ? 1 : GlobalStates.screenLocked ? 30000 : Config.options?.resources?.updateInterval ?? 3000
+        running: true
         repeat: true
 		onTriggered: {
             // Reload files
@@ -101,7 +98,8 @@ Singleton {
                 load5 = parseFloat(la[1]) || 0
                 load15 = parseFloat(la[2]) || 0
             }
-            if (!hwDetailProc.running) {
+            // the model and the thread count once, the rest while the pop-up shows it
+            if (!hwDetailProc.running && (root.cpuThreads === 0 || root.detailsShown)) {
                 hwDetailProc.running = true
             }
 
@@ -123,7 +121,7 @@ Singleton {
             }
 
             root.updateHistories()
-            interval = Config.options?.resources?.updateInterval ?? 3000
+            started = true
         }
 	}
 
@@ -131,6 +129,8 @@ Singleton {
     FileView { id: fileStat; path: "/proc/stat" }
     FileView { id: fileLoadavg; path: "/proc/loadavg" }
 
+    // Runs on every poll while the pop-up is open, and must not read a GPU: that can wake a sleeping
+    // one. The hardware pop-up reads them with scripts/hardware/gpu-stats.sh.
     Process {
         id: hwDetailProc
         environment: ({ LANG: "C", LC_ALL: "C" })
@@ -145,48 +145,17 @@ Singleton {
             "  case \"$n\" in k10temp|coretemp|zenpower|acpitz) " +
             "    d=${f%/name}; t=$(cat \"$d/temp1_input\" 2>/dev/null || echo 0); " +
             "    [ \"$t\" -gt 0 ] 2>/dev/null && { CTEMP=$((t/1000)); break; };; esac; done; " +
-            "GNAME=''; GDRV=''; GLOAD=-1; GTEMP=0; GCLK=0; GPWR=-1; GFAN='-'; GVU=0; GVT=0; " +
-            "for c in /sys/class/drm/card[0-9]/device; do [ -e \"$c\" ] || continue; " +
-            "  drv=$(basename \"$(readlink -f \"$c/driver\" 2>/dev/null)\" 2>/dev/null); " +
-            "  if [ \"$drv\" = 'amdgpu' ] || [ \"$drv\" = 'nvidia' ] || [ -z \"$GDRV\" ]; then " +
-            "    GDRV=$drv; " +
-            "    [ -r \"$c/gpu_busy_percent\" ] && GLOAD=$(cat \"$c/gpu_busy_percent\" 2>/dev/null || echo -1); " +
-            "    if [ -r \"$c/mem_info_vram_total\" ] && [ -r \"$c/mem_info_vram_used\" ]; then " +
-            "      vt=$(cat \"$c/mem_info_vram_total\" 2>/dev/null || echo 0); vu=$(cat \"$c/mem_info_vram_used\" 2>/dev/null || echo 0); " +
-            "      GVT=$(awk -v b=\"$vt\" 'BEGIN{printf \"%.1f\", b/1073741824}'); " +
-            "      GVU=$(awk -v b=\"$vu\" 'BEGIN{printf \"%.1f\", b/1073741824}'); " +
-            "    fi; " +
-            "    for h in \"$c\"/hwmon/hwmon*; do [ -d \"$h\" ] || continue; " +
-            "      [ -r \"$h/temp1_input\" ] && GTEMP=$(($(cat \"$h/temp1_input\" 2>/dev/null || echo 0)/1000)); " +
-            "      [ -r \"$h/power1_average\" ] && GPWR=$(($(cat \"$h/power1_average\" 2>/dev/null || echo 0)/1000000)); " +
-            "      [ -r \"$h/fan1_input\" ] && GFAN=\"$(cat \"$h/fan1_input\" 2>/dev/null) RPM\"; " +
-            "      [ -r \"$h/freq1_input\" ] && GCLK=$(awk -v f=\"$(cat \"$h/freq1_input\" 2>/dev/null || echo 0)\" 'BEGIN{printf \"%.1f\", f/1000000000}'); " +
-            "    done; " +
-            "    GNAME=$(lspci -s \"$(basename \"$(readlink -f \"$c\")\")\" 2>/dev/null | sed 's/.*: //' | sed 's/ (rev .*//'); " +
-            "    [ \"$drv\" = 'amdgpu' ] || [ \"$drv\" = 'nvidia' ] && break; " +
-            "  fi; done; " +
-            "printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$MODEL\" \"$CORES\" \"$THREADS\" \"$MHZ\" \"$CTEMP\" \"$GNAME\" \"$GLOAD\" \"$GTEMP\" \"$GCLK\" \"$GPWR\" \"$GFAN\" \"$GDRV\" \"$GVU\" \"$GVT\""
+            "printf '%s|%s|%s|%s|%s\\n' \"$MODEL\" \"$CORES\" \"$THREADS\" \"$MHZ\" \"$CTEMP\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split("|")
-                if (parts.length >= 14) {
+                if (parts.length >= 5) {
                     if (parts[0]) root.cpuModel = parts[0]
                     root.cpuCores = parseInt(parts[1]) || 0
                     root.cpuThreads = parseInt(parts[2]) || 0
                     root.cpuAvgGhz = parseFloat(parts[3]) || 0
                     root.cpuTempC = parseFloat(parts[4]) || 0
-                    root.gpuName = parts[5] || ""
-                    root.gpuLoad = parseInt(parts[6])
-                    if (isNaN(root.gpuLoad)) root.gpuLoad = -1
-                    root.gpuTempC = parseFloat(parts[7]) || 0
-                    root.gpuClockGhz = parseFloat(parts[8]) || 0
-                    root.gpuPowerW = parseFloat(parts[9])
-                    if (isNaN(root.gpuPowerW)) root.gpuPowerW = -1
-                    root.gpuFan = parts[10] || "-"
-                    root.gpuDriver = parts[11] || ""
-                    root.gpuVramUsedGiB = parseFloat(parts[12]) || 0
-                    root.gpuVramTotalGiB = parseFloat(parts[13]) || 0
                 }
             }
         }

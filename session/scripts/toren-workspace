@@ -32,6 +32,15 @@ active_ws() { hyprctl activeworkspace -j | jq -r '.id' 2>/dev/null || echo 0; }
 # The special workspace open on the focused monitor, or empty when none is.
 special_ws() { hyprctl monitors -j | jq -r '.[]|select(.focused)|.specialWorkspace.name' 2>/dev/null || echo ""; }
 
+# Focus the window last used on workspace $1, if it has one.
+focus_here() {
+  local addr
+  addr=$(hyprctl clients -j 2>/dev/null | jq -r --argjson ws "$1" \
+    'map(select(.workspace.id == $ws)) | sort_by(.focusHistoryID) | .[0].address // empty' \
+    || true)
+  [[ -z $addr ]] || hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null
+}
+
 current_desktop() {
   local a
   a=$(active_ws)
@@ -87,7 +96,12 @@ case "$cmd" in
       # invisible.
       [[ $(special_ws) == "special:$SCRATCH" ]] &&
         hyprctl dispatch "hl.dsp.workspace.toggle_special(\"$SCRATCH\")" >/dev/null
-      hyprctl dispatch "hl.dsp.focus({ workspace = \"$back\" })" >/dev/null
+      # Only when it did move: with workspace_back_and_forth, asking for the
+      # workspace you are on goes to the one before it.
+      [[ $(active_ws) == "$back" ]] ||
+        hyprctl dispatch "hl.dsp.focus({ workspace = \"$back\" })" >/dev/null
+      # The window that goes away had the focus; give it to the next one here.
+      focus_here "$back"
     fi
     ;;
   scratch)
@@ -104,13 +118,7 @@ case "$cmd" in
     # window, not the workspace: focusing an empty workspace leaves Hyprland with
     # nothing to focus, so it keeps the hidden window and re-reveals the
     # scratchpad on the spot. Nothing to hand focus to means leave it alone.
-    if [[ -z $(special_ws) && $back -ge 1 ]]; then
-      addr=$(hyprctl clients -j 2>/dev/null | jq -r --argjson ws "$back" \
-        'map(select(.workspace.id == $ws)) | sort_by(.focusHistoryID) | .[0].address // empty' \
-        || true)
-      [[ -n $addr ]] &&
-        hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null
-    fi
+    if [[ -z $(special_ws) && $back -ge 1 ]]; then focus_here "$back"; fi
     ;;
   *)
     echo "usage: toren-workspace {desktop|focus <1..$PER>|move <1..$PER>|movesilent <1..$PER>|hide|scratch}" >&2

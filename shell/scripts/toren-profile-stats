@@ -49,49 +49,27 @@ if [ -z "$monitors" ]; then
     done
 fi
 
-# Packages the user asked for, as opposed to pulled in as dependencies. This is
-# `apt-mark showmanual` without the apt cache: the dpkg status file says what is
-# installed, apt's extended_states says which of those were automatic. An
-# `Architecture: all` package is recorded under the native architecture there,
-# hence the normalisation. 11 ms, against most of a second for apt-mark.
-explicit=$(awk -v native="$(dpkg --print-architecture 2>/dev/null)" '
-    BEGIN { RS = ""; FS = "\n" }
-    FNR == NR {
-        pkg = ""; arch = ""; ok = 0
-        for (i = 1; i <= NF; i++) {
-            if ($i ~ /^Package: /) pkg = substr($i, 10)
-            else if ($i ~ /^Architecture: /) arch = substr($i, 15)
-            else if ($i ~ /^Status: / && $i ~ / installed$/) ok = 1
-        }
-        if (arch == "all") arch = native
-        if (ok) { inst[pkg ":" arch] = 1; n++ }
-        next
-    }
-    {
-        pkg = ""; arch = ""; auto = 0
-        for (i = 1; i <= NF; i++) {
-            if ($i ~ /^Package: /) pkg = substr($i, 10)
-            else if ($i ~ /^Architecture: /) arch = substr($i, 15)
-            else if ($i ~ /^Auto-Installed: 1/) auto = 1
-        }
-        if (auto && ((pkg ":" arch) in inst)) a++
-    }
-    END { print n - a }
-' /var/lib/dpkg/status /var/lib/apt/extended_states 2>/dev/null)
+# Packages the person asked for, as opposed to pulled in as dependencies.
+explicit="-"
+command -v xbps-query >/dev/null 2>&1 && explicit=$(xbps-query -m 2>/dev/null | grep -c .)
 
-# Packages no configured archive offers: a hand-installed .deb or a PPA that has
-# since been removed, the nearest thing apt has to a foreign package. Finding
-# them needs the apt cache, which costs most of a second, so the count is kept
-# until dpkg's status file changes (install and remove both rewrite it).
+# Installed packages that no configured repository carries. Reading the whole
+# repository index (the copy on disk, never the network) takes half a second,
+# so the count is kept until the package database changes. An index that was
+# never fetched reads as empty and gives no count, rather than all of them.
 foreign="-"
-stamp=$(stat -c %Y /var/lib/dpkg/status 2>/dev/null)
+stamp=$(stat -c %Y /var/db/xbps/pkgdb-*.plist 2>/dev/null | tail -n 1)
 fc="${XDG_CACHE_HOME:-$HOME/.cache}/toren/profile-foreign-pkgs"
 if [ -n "$stamp" ]; then
     { read -r cstamp ccount < "$fc"; } 2>/dev/null || true
     if [ "${cstamp:-}" = "$stamp" ] && [ -n "${ccount:-}" ]; then
         foreign="$ccount"
-    elif command -v apt >/dev/null 2>&1; then
-        foreign=$(apt list --installed 2>/dev/null | grep -c 'local\]')
+    elif offered=$(timeout 10 xbps-query -R -s '' 2>/dev/null) && [ -n "$offered" ]; then
+        foreign=$(awk '
+            { name = $2; sub(/-[^-]*$/, "", name) }
+            FNR == NR { have[name] = 1; next }
+            $1 == "ii" && !(name in have) { n++ }
+            END { print n + 0 }' <(printf '%s\n' "$offered") <(xbps-query -l 2>/dev/null))
         mkdir -p "$(dirname "$fc")" 2>/dev/null && printf '%s %s\n' "$stamp" "$foreign" > "$fc" 2>/dev/null
     fi
 fi

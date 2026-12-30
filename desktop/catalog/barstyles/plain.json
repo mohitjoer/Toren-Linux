@@ -1,0 +1,37 @@
+{
+  "id": "plain",
+  "name": "Plain",
+  "category": "barstyles",
+  "summary": "A straight strip across the top",
+  "description": "Toren's own bar: flat, edge to edge, and out of the way.\n\nApply changes only the bar. Your dock, your wallpaper and your apps stay as they are, and you can change back at any time.",
+  "author": "Toren Linux Core Team <core@torenlinux.dev>",
+  "compatibility": "Toren Linux desktop",
+  "contents": [
+    "Top edge",
+    "Flat"
+  ],
+  "verificationStatus": "verified",
+  "art": "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/plain.jpg",
+  "screenshots": [
+    "https://raw.githubusercontent.com/Toren-Linux/Toren-store/images/barstyles/plain.jpg"
+  ],
+  "tags": [
+    "bar",
+    "style",
+    "desktop"
+  ],
+  "metadata": {
+    "verified": true,
+    "provider": "Toren Core",
+    "settings": {
+      "bar": {
+        "cornerStyle": 2,
+        "showBackground": true,
+        "borderless": true,
+        "vertical": false,
+        "bottom": false
+      }
+    },
+    "default": true
+  }
+}

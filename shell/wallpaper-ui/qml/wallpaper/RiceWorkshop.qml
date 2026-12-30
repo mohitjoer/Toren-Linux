@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell.Io
 import ".."
 import "../components"
+import qs.Ui
 import qs.Ui.Singletons
 
 // The rice workshop: a wide info-and-manage drawer opened by clicking a rice in
@@ -45,7 +46,6 @@ FocusScope {
   readonly property var _tags: (rice && ("" + (rice.tags || "")) !== "") ? ("" + rice.tags).split(",") : []
 
   property string _touchBuf: ""
-  property string _pickBuf: ""
   property string _pickMode: ""
 
   Keys.onEscapePressed: root.closeRequested()
@@ -59,16 +59,11 @@ FocusScope {
     _filesProc.running = true
   }
 
-  // Native folder picker for export/import; the chosen path is emitted back to
-  // the parent, which runs the CLI. zenity first, kdialog as a fallback.
+  // Asks for the folder to export to or import from; the parent runs the CLI.
   function _pick(mode) {
-    var title = mode === "export" ? "Export rice to folder" : "Import rice from folder"
     root._pickMode = mode
-    root._pickBuf = ""
-    _pickProc.command = ["sh", "-c",
-      "if command -v zenity >/dev/null 2>&1; then zenity --file-selection --directory --title='" + title + "'; "
-      + "elif command -v kdialog >/dev/null 2>&1; then kdialog --getexistingdirectory \"$HOME\" --title '" + title + "'; fi"]
-    _pickProc.running = true
+    _folder.title = mode === "export" ? I18n.tr("Export rice to folder") : I18n.tr("Import rice from folder")
+    _folder.open()
   }
 
   ListModel { id: touchModel }
@@ -85,17 +80,6 @@ FocusScope {
         if (t[i].provided === true)
           touchModel.append({ touchLabel: "" + (t[i].label || "") })
       }
-    }
-  }
-
-  Process {
-    id: _pickProc
-    stdout: SplitParser { splitMarker: ""; onRead: data => root._pickBuf += data }
-    onExited: {
-      var path = root._pickBuf.trim()
-      if (path === "") return
-      if (root._pickMode === "export") root.exportRequested(root._slug, path)
-      else root.importRequested(path)
     }
   }
 
@@ -301,6 +285,23 @@ FocusScope {
           }
         }
       }
+    }
+  }
+
+  PickFile {
+    id: _folder
+    foldersOnly: true
+    startFolder: "file://" + _folder.home
+    onPicked: (p) => {
+      _folder.close()
+      var path = decodeURIComponent(("" + p).replace("file://", ""))
+      if (root._pickMode === "export") root.exportRequested(root._slug, path)
+      else root.importRequested(path)
+    }
+    onCanceled: _folder.close()
+    function close() {
+      _folder.active = false
+      root.forceActiveFocus()
     }
   }
 }

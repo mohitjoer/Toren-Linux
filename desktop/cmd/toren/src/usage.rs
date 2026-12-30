@@ -144,7 +144,8 @@ pub const PLUGIN_USAGE: &str = r#"Usage: toren plugin <command> [flags]
   clone <id|git-url> [--to DIR] [--id NEW]
                                      copy a plugin (a built-in included) to
                                      the user's toren-plugins folder as a new id
-  update [<id>] | --all           git pull installed plugins and re-audit them
+  update [<id>] | --all              fetch new versions from where they came from,
+                                     and check them before they replace the old
 
 A plugin runs unsandboxed inside the shell with your permissions: install only
 what you trust. See docs/plugins.md.

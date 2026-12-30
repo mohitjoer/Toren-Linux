@@ -50,3 +50,7 @@ SRC=$(CDPATH='' cd -- "$SRC" && pwd)
 echo "build-prowl: building toren-prowl from $SRC"
 cargo build --release --locked --manifest-path "$SRC/Cargo.toml" --target-dir "$TMP/prowl-target"
 cp "$TMP/prowl-target/release/toren-prowl" "$OUT_DIR/toren-prowl"
+# For tools.sh, which tells a machine whether this is the newest
+if [ -n "${TOREN_PROWL_STAMP:-}" ]; then
+	git -c safe.directory='*' -C "$SRC" rev-parse HEAD >"$TOREN_PROWL_STAMP" 2>/dev/null || rm -f "$TOREN_PROWL_STAMP"
+fi

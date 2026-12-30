@@ -37,6 +37,7 @@ for f in \
 	usr/bin/toren-viewer \
 	usr/bin/toren-connect \
 	usr/bin/toren-assistant \
+	usr/bin/tpm \
 	usr/share/toren/session/toren-activate \
 	usr/share/toren/shell-desktop/shell.qml \
 	usr/share/toren/hyprland/hyprland.lua \
@@ -47,13 +48,13 @@ for f in \
 		exit 1
 	fi
 done
-for f in usr/bin/toren usr/bin/toren-session usr/bin/toren-prowl usr/bin/toren-yazi usr/bin/toren-viewer usr/bin/toren-connect usr/bin/toren-assistant usr/share/toren/session/toren-activate; do
+for f in usr/bin/toren usr/bin/toren-session usr/bin/toren-prowl usr/bin/toren-yazi usr/bin/toren-viewer usr/bin/toren-connect usr/bin/toren-assistant usr/bin/tpm usr/share/toren/session/toren-activate; do
 	[ -x "$STAGE/$f" ] || { echo "build-repo: $f is not executable" >&2; exit 1; }
 done
 
 # Files another Void package owns cannot be in this one (xbps refuses the
 # install); apply-repo.sh keeps installing Toren's copies of them.
-for f in etc/nftables.conf etc/turnstile/turnstile.conf usr/bin/hyprland-dialog; do
+for f in etc/nftables.conf etc/turnstile/turnstile.conf; do
 	rm -f "$STAGE/$f"
 done
 
@@ -73,7 +74,7 @@ echo "build-repo: creating $PKGVER"
 		-s "Toren Linux: the desktop, its tools, and its system configuration" \
 		-m "mohitjoer <mohitjoe.r@gmail.com>" \
 		-l "GPL-3.0-only" \
-		-H "https://github.com/mohitjoer/Toren-Linux" \
+		-H "https://torenlinux.dev" \
 		-D "hyprland>=0.57 hyprland-guiutils>=0 quickshell>=0 seatd>=0 turnstile>=0" \
 		-F "$conf_files" \
 		"$STAGE"

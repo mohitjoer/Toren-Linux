@@ -247,12 +247,174 @@ sync_gdk_scale() {
   printf '%s\n' "$gdk"
 }
 
+# trim leading and trailing horizontal whitespace around a rule field.
+trim_field() {
+  local v="$1"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  printf '%s' "$v"
+}
+
+# convert one hyprlang rule ("name,mode,position,scale[,key,value...]" or
+# "name,disable") into one hl.monitor(...) Lua call, or nothing if invalid.
+monitor_rule_lua() {
+  local spec="$1"
+  local o_name o_mode o_pos o_scale o_rest key value extra=""
+  # the rule becomes Lua source, where these would end a string or line
+  case "$spec" in
+    *\"* | *\\* | *$'\n'* | *$'\r'*) return 0 ;;
+  esac
+  IFS=',' read -r o_name o_mode o_pos o_scale o_rest <<<"$spec"
+  o_name="$(trim_field "$o_name")"
+  o_mode="$(trim_field "$o_mode")"
+  o_pos="$(trim_field "$o_pos")"
+  o_scale="$(trim_field "$o_scale")"
+  # what follows the four fields comes in pairs: transform,1,mirror,DP-1
+  while [[ -n $o_rest ]]; do
+    IFS=',' read -r key value o_rest <<<"$o_rest"
+    key="$(trim_field "$key")"
+    value="$(trim_field "$value")"
+    case "$key" in
+      transform | vrr | bitdepth | sdrbrightness)
+        if [[ $value =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+          extra+=", $key = $value"
+        fi
+        ;;
+      mirror | cm)
+        if [[ -n $value ]]; then
+          extra+=", $key = \"$value\""
+        fi
+        ;;
+    esac
+  done
+  # Hyprland keeps what a new rule for the same screen leaves out, so a screen
+  # stays mirrored, turned or off unless the rule says otherwise.
+  [[ $extra == *", transform = "* ]] || extra+=", transform = 0"
+  [[ $extra == *", mirror = "* ]] || extra+=', mirror = ""'
+  extra+=", disabled = false"
+  if [[ -n $o_name && $o_mode == "disable" ]]; then
+    printf 'hl.monitor({ output = "%s", disabled = true })\n' "$o_name"
+  elif [[ -n $o_name && -n $o_mode && -n $o_pos && -n $o_scale ]]; then
+    printf 'hl.monitor({ output = "%s", mode = "%s", position = "%s", scale = "%s"%s })\n' \
+      "$o_name" "$o_mode" "$o_pos" "$o_scale" "$extra"
+  fi
+}
+
+# write the Lua twin of $monitors_conf (same path with .lua instead of .conf)
+# from the rules on stdin, written atomically via a temp file in the same folder.
+write_monitors_lua() {
+  local gdk="$1"
+  local source_label="${2:-toren-monitor}"
+  local monitors_lua drm_dir dir tmp
+  local rule lua o_name o_mode i
+  local -a enabled_rules=() enabled_outputs=() disabled_rules=()
+  local cond=""
+
+  if [[ $monitors_conf == *.conf ]]; then
+    monitors_lua="${monitors_conf%.conf}.lua"
+  else
+    monitors_lua="${monitors_conf}.lua"
+  fi
+
+  # tests replace /sys/class/drm while generating the file
+  drm_dir="${TOREN_MONITOR_DRM_DIR:-/sys/class/drm}"
+  case "$drm_dir" in
+    *\"* | *\\* | *$'\n'* | *$'\r'*)
+      echo "toren-monitor: invalid TOREN_MONITOR_DRM_DIR" >&2
+      return 1
+      ;;
+  esac
+
+  while IFS= read -r rule || [[ -n $rule ]]; do
+    [[ -n $rule ]] || continue
+    lua="$(monitor_rule_lua "$rule")"
+    [[ -n $lua ]] || continue
+    IFS=',' read -r o_name o_mode _ <<<"$rule"
+    o_name="$(trim_field "$o_name")"
+    o_mode="$(trim_field "$o_mode")"
+    # monitors.lua already has the empty-name catch-all
+    [[ -n $o_name ]] || continue
+    if [[ $o_mode == "disable" ]]; then
+      disabled_rules+=("$lua")
+    else
+      enabled_rules+=("$lua")
+      enabled_outputs+=("$o_name")
+    fi
+  done
+
+  dir="$(dirname "$monitors_lua")"
+  mkdir -p "$dir"
+  tmp="$(mktemp "$dir/.monitors-auto.XXXXXX")"
+  if {
+    printf -- '-- Managed by %s. Regenerated when the layout is written, so\n' "$source_label"
+    printf -- '-- edits here are lost: put durable manual overrides in\n'
+    printf -- '-- ~/.config/toren/hyprland/monitors-user.lua, which is sourced after this file and wins.\n'
+    if (( ${#enabled_rules[@]} > 0 )); then
+      printf '\n'
+      for lua in "${enabled_rules[@]}"; do
+        printf '%s\n' "$lua"
+      done
+    fi
+    # Guard saved disables on another enabled output being attached, so unplugging
+    # an external screen cannot leave the laptop on a black screen at login.
+    if (( ${#disabled_rules[@]} > 0 && ${#enabled_outputs[@]} > 0 )); then
+      printf '\n'
+      printf '%s\n' '-- Only disable an output when another enabled output of this layout is attached.'
+      printf '%s\n' 'local function connected(name)'
+      printf '%s\n' '    for n = 0, 9 do'
+      printf '        local f = io.open("%s/card" .. n .. "-" .. name .. "/status", "r")\n' "$drm_dir"
+      printf '%s\n' '        if f then'
+      printf '%s\n' '            local status = f:read("*l")'
+      printf '%s\n' '            f:close()'
+      printf '%s\n' '            if status == "connected" then'
+      printf '%s\n' '                return true'
+      printf '%s\n' '            end'
+      printf '%s\n' '        end'
+      printf '%s\n' '    end'
+      printf '%s\n' '    return false'
+      printf '%s\n' 'end'
+      printf '\n'
+      for i in "${!enabled_outputs[@]}"; do
+        if (( i > 0 )); then
+          cond+=" or "
+        fi
+        cond+="connected(\"${enabled_outputs[i]}\")"
+      done
+      printf 'if %s then\n' "$cond"
+      for lua in "${disabled_rules[@]}"; do
+        printf '    %s\n' "$lua"
+      done
+      printf '%s\n' 'end'
+    fi
+    printf '\n'
+    printf '%s\n' '-- Keep GTK and XWayland apps crisp (nearest whole scale when every monitor'
+    printf '%s\n' '-- agrees, else 1).'
+    printf 'hl.env("GDK_SCALE", "%s")\n' "$gdk"
+  } >"$tmp"; then
+    # the same layout again is not written, so the compositor has nothing to reload
+    if cmp -s "$tmp" "$monitors_lua"; then rm -f "$tmp"; return 0; fi
+    mv -f "$tmp" "$monitors_lua" || { rm -f "$tmp"; return 1; }
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
 # write the drop-in (hyprlang) from the live layout: one monitor rule per output,
-# the GDK_SCALE env, then the hotplug catch-all.
+# the GDK_SCALE env, then the hotplug catch-all, plus its Lua twin.
 write_monitors_conf() {
   local gdk="$1"
-  local pinned_json
+  local pinned_json rules r
   pinned_json="$(pinned_outputs | jq -R . | jq -s .)"
+  rules="$(monitors_json | jq -r --argjson pinned "$pinned_json" "$jq_rule_lib"'
+    .[] | select(.name as $n | ($pinned | index($n)) == null) |
+    (if .disabled then { output: .name, disabled: true }
+     else { output: .name,
+            mode: (if (.mirrorOf // "none") != "none" then "\(.width)x\(.height)@\(.refreshRate | round)" else "highrr" end),
+            position: "\(.x)x\(.y)", scale: .scale, transform: (.transform // 0),
+            vrr: (if .vrr then 1 else 0 end), mirror: (.mirrorOf // "none") } end)
+    | (if .disabled then disabled_rule else rule(.) end)
+  ')"
   mkdir -p "$(dirname "$monitors_conf")"
   {
     printf '%s\n' "# Managed by toren-monitor. Scale and position are captured from the live"
@@ -262,15 +424,11 @@ write_monitors_conf() {
     printf '%s\n' "# overrides in ~/.config/toren/hyprland/monitors-user.conf, which is sourced"
     printf '%s\n' "# after this file, wins, and is never rewritten."
     printf '\n'
-    monitors_json | jq -r --argjson pinned "$pinned_json" "$jq_rule_lib"'
-      .[] | select(.name as $n | ($pinned | index($n)) == null) |
-      (if .disabled then { output: .name, disabled: true }
-       else { output: .name,
-              mode: (if (.mirrorOf // "none") != "none" then "\(.width)x\(.height)@\(.refreshRate | round)" else "highrr" end),
-              position: "\(.x)x\(.y)", scale: .scale, transform: (.transform // 0),
-              vrr: (if .vrr then 1 else 0 end), mirror: (.mirrorOf // "none") } end)
-      | (if .disabled then disabled_rule else rule(.) end) | "monitor = " + .
-    '
+    if [[ -n $rules ]]; then
+      while IFS= read -r r; do
+        printf 'monitor = %s\n' "$r"
+      done <<<"$rules"
+    fi
     printf '\n'
     printf '%s\n' "# Keep GTK and XWayland apps crisp: the nearest whole scale when every"
     printf '%s\n' "# monitor agrees, else 1 (Wayland scales native apps fractionally itself)."
@@ -282,20 +440,17 @@ write_monitors_conf() {
     printf '%s\n' "# placed to the right at 1x, never mirrored."
     printf '%s\n' 'monitor = , preferred, auto, 1'
   } >"$monitors_conf"
+  write_monitors_lua "$gdk" "toren-monitor" <<<"$rules"
 }
 
 # apply one rule live. $1 is a whole hyprlang rule, "name,mode,position,scale[,...]";
 # a rule replaces the output's old one, so every caller passes all four fields.
 apply_monitor() {
   [[ -n ${TOREN_MONITOR_JSON:-} ]] && return 0
-  local spec="$1"
-  local o_name o_mode o_pos o_scale
-  IFS=',' read -r o_name o_mode o_pos o_scale _ <<<"$spec"
-  if [[ "$o_mode" == "disable" ]]; then
-    hyprctl eval "hl.monitor({ output = \"$o_name\", disabled = true })" >/dev/null 2>&1 || true
-  elif [[ -n "$o_name" && -n "$o_mode" && -n "$o_pos" && -n "$o_scale" ]]; then
-    hyprctl eval "hl.monitor({ output = \"$o_name\", mode = \"$o_mode\", position = \"$o_pos\", scale = \"$o_scale\" })" >/dev/null 2>&1 || true
-  fi
+  local lua
+  lua="$(monitor_rule_lua "$1")"
+  [[ -n $lua ]] || return 0
+  hyprctl eval "$lua" >/dev/null 2>&1 || true
 }
 
 # per-output intended mode from the generated monitors-auto.conf as a JSON object
@@ -625,11 +780,11 @@ expand_custom_modes() {
   printf '%s' "$layout"
 }
 
-# write monitors-auto.conf from an explicit layout (JSON array on stdin), keeping the
-# chosen modes (unlike persist, which captures highrr). syncs GDK_SCALE, appends
-# the hotplug catch-all.
+# write monitors-auto.conf and its Lua twin from an explicit layout (JSON array
+# on stdin), keeping the chosen modes (unlike persist, which captures highrr).
+# syncs GDK_SCALE, appends the hotplug catch-all to the hyprlang file.
 write_monitors_explicit() {
-  local specs gdk
+  local specs gdk rules r
   specs="$(cat)"
   gdk="$(printf '%s' "$specs" | jq -r '
     [ .[] | select(.disabled | not) | .scale ] as $s |
@@ -640,6 +795,7 @@ write_monitors_explicit() {
   if [[ -z ${TOREN_MONITOR_JSON:-} ]]; then
     hyprctl eval "hl.env(\"GDK_SCALE\", \"$gdk\")" >/dev/null 2>&1 || true
   fi
+  rules="$(printf '%s' "$specs" | jq -r "$jq_rule_lib"'.[] | (if .disabled then disabled_rule else hub_rule end)')"
   mkdir -p "$(dirname "$monitors_conf")"
   {
     printf '%s\n' "# Managed by toren-monitor (Toren Settings layout). The per-output modes are"
@@ -647,7 +803,11 @@ write_monitors_explicit() {
     printf '%s\n' "# here are lost: put durable manual overrides in"
     printf '%s\n' "# ~/.config/toren/hyprland/monitors-user.conf, which is sourced after this file and wins."
     printf '\n'
-    printf '%s' "$specs" | jq -r "$jq_rule_lib"'.[] | (if .disabled then disabled_rule else hub_rule end) | "monitor = " + .'
+    if [[ -n $rules ]]; then
+      while IFS= read -r r; do
+        printf 'monitor = %s\n' "$r"
+      done <<<"$rules"
+    fi
     printf '\n'
     printf '%s\n' "# Keep GTK and XWayland apps crisp (nearest whole scale when every monitor"
     printf '%s\n' "# agrees, else 1)."
@@ -658,6 +818,7 @@ write_monitors_explicit() {
     printf '%s\n' "# then raise it to highrr), placed to the right at 1x, never mirrored."
     printf '%s\n' 'monitor = , preferred, auto, 1'
   } >"$monitors_conf"
+  write_monitors_lua "$gdk" "toren-monitor (Toren Settings layout)" <<<"$rules"
 }
 
 # apply a layout live and remember it as the implicit applied layout, so the

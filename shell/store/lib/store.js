@@ -12,11 +12,23 @@ function statusLabels(item) {
         labels.push("ENABLED");
     else if (item && Number(item.installedCount || 0) > 0 && Number(item.totalCount || 0) > 0)
         labels.push(String(item.installedCount) + " / " + String(item.totalCount) + " INSTALLED");
-    else if (item && item.installed)
+    else if (item && item.installed && !isTheme(item))
         labels.push("INSTALLED");
     else if (!isDownloadPaused(item) && !isUnavailable(item))
         labels.push("AVAILABLE");
     return labels;
+}
+
+// Themes and the styles of the bar and the dock are all on the computer already;
+// one of each is on.
+function isTheme(item) {
+    return Boolean(item && ["themes", "barstyles", "dockstyles"].indexOf(item.category) >= 0);
+}
+
+// Themes and widgets are chosen by how they look, so their card is mostly picture.
+function hasPicture(item) {
+    return Boolean((isTheme(item) || item && item.category === "plugins")
+            && (item.artRaw || item.art));
 }
 
 function isInstalled(item) {
@@ -380,7 +392,7 @@ function linkLabel(kind) {
 
 // The Material symbol for a product that is not an app and so has no icon.
 function kindSymbol(item) {
-    var kinds = { plugins: "extension", barstyles: "toolbar", themes: "palette", colorschemes: "palette", rices: "palette", bundles: "package_2" };
+    var kinds = { plugins: "extension", barstyles: "toolbar", dockstyles: "dock_to_bottom", themes: "palette", colorschemes: "palette", rices: "palette", bundles: "package_2" };
     var category = String(item && item.category || "");
     return Object.prototype.hasOwnProperty.call(kinds, category) ? kinds[category] : "";
 }
@@ -409,6 +421,8 @@ function primaryAction(item) {
         return unavailableLabel(item);
     if (isDownloadPaused(item))
         return "UNDER CONSTRUCTION";
+    if (isTheme(item))
+        return item.active ? "INSTALLED" : "APPLY";
     if (item && item.busy)
         return "INSTALLING";
     if (item && item.updateAvailable)
@@ -464,4 +478,4 @@ function sortCategories(categories) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = { statusLabels, statusTag, initials, isInstalled, isDownloadPaused, downloadPauseReason, isUnavailable, unavailableLabel, unavailableReason, pluginKind, searchText, matchesQuery, filter, groupSearch, featured, installed, itemKey, sortAlphabetical, collection, home, rankSearch, isFlatpak, displayName, sourceLabel, appTopics, topicSymbol, sortPopular, withDetails, linkLabel, kindSymbol, selectionKey, categoryPlates, primaryAction, competingActionLabel, secondaryAction, sortCategories, shuffleSeeded };
+    module.exports = { statusLabels, statusTag, initials, isInstalled, hasPicture, isTheme, isDownloadPaused, downloadPauseReason, isUnavailable, unavailableLabel, unavailableReason, pluginKind, searchText, matchesQuery, filter, groupSearch, featured, installed, itemKey, sortAlphabetical, collection, home, rankSearch, isFlatpak, displayName, sourceLabel, appTopics, topicSymbol, sortPopular, withDetails, linkLabel, kindSymbol, selectionKey, categoryPlates, primaryAction, competingActionLabel, secondaryAction, sortCategories, shuffleSeeded };

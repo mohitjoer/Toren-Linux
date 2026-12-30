@@ -12,7 +12,10 @@ use std::thread;
 use std::time::Duration;
 
 use toren::doctor::{installed_compositor_config, report_migration_state};
-use toren::fingerprint::{fprint_block_line, inject_pam_block, remove_pam_block};
+use toren::fingerprint::{
+    apply_pam_to_target, fprint_block_line, inject_pam_block, remove_pam_block, revert_pam_from_target,
+    set_fprint_privileged,
+};
 use toren::helpers::{applied_commit, checkout_root, EXIT_FAIL, EXIT_NO_MATCH, EXIT_OK, EXIT_USAGE, TEST_LOCK};
 use toren::manual::{manual_chapters, set_manual_dir, set_manual_pager, toren_manual};
 use toren::menu::toren_menu;
@@ -51,8 +54,8 @@ use toren::snapshot::{
 };
 use toren::sys::{capture_stdout, git_out, set_pkg_sudo_pick};
 use toren::update::{
-    apply_repo, apply_repo_args, find_or_clone_repo, install_source, is_toren_repo, parse_broken_shlibs,
-    resolve_update_branch, toren_update, xbps_summary,
+    apply_repo, apply_repo_args, find_or_clone_repo, install_source, is_toren_repo, not_held, parse_broken_shlibs,
+    resolve_update_branch, toren_update, tpm_summary, tpm_update, xbps_summary,
 };
 use toren::upkeep::{
     reboot_needed, set_booted_kernel, set_modules_dir, set_notify_send, set_update_check_output,
@@ -614,6 +617,38 @@ fn passkey_login_is_opt_in_and_disable_restores_bytes() {
     reset_seams();
 }
 
+/// Void ships polkit-1 only under /usr/lib/pam.d, so there is no /etc file to edit.
+#[test]
+fn sign_in_blocks_start_from_the_packages_polkit_file() {
+    let _g = lock();
+    reset_seams();
+    let (home, etc) = passkey_fixture();
+    let root = tempdir();
+    let (lib, over) = (root.join("usr/lib/pam.d"), root.join("etc/pam.d"));
+    fs::create_dir_all(&lib).unwrap();
+    fs::create_dir_all(&over).unwrap();
+    let vendor = "auth required pam_env.so\nauth required pam_unix.so\n";
+    fs::write(lib.join("polkit-1"), vendor).unwrap();
+    let polkit = over.join("polkit-1");
+    let polkit = polkit.to_str().unwrap();
+    set_passkey_pam_paths(etc.join("sudo").to_str().unwrap(), polkit, etc.join("greetd").to_str().unwrap());
+    save_passkeys(home.join(".config/Yubico/u2f_keys").to_str().unwrap(), "alice:K1,p,es256,+presence\n").unwrap();
+    assert_eq!(toren_passkey(&s(&["enable"])), EXIT_OK);
+    assert!(current_passkey_state().polkit);
+    let body = fs::read_to_string(polkit).unwrap();
+    assert!(body.contains(passkey_block_line()) && body.ends_with(vendor), "{body}");
+
+    // With fingerprint sign-in on too, taking both away leaves only the package's file.
+    set_fprint_privileged(Some(passkey_priv));
+    apply_pam_to_target(polkit).unwrap();
+    assert_eq!(toren_passkey(&s(&["disable"])), EXIT_OK);
+    assert!(fs::read_to_string(polkit).unwrap().contains("pam_fprintd"));
+    revert_pam_from_target(polkit).unwrap();
+    assert_eq!(fs::read_dir(&over).unwrap().count(), 0);
+    assert_eq!(fs::read_to_string(lib.join("polkit-1")).unwrap(), vendor);
+    reset_seams();
+}
+
 #[test]
 fn passkey_enable_refuses_without_a_key() {
     let _g = lock();
@@ -647,6 +682,12 @@ fn fingerprint_and_passkey_blocks_coexist() {
     assert!(both.contains(fprint_block_line()));
     assert!(both.contains(passkey_block_line()));
     assert_eq!(remove_pam_block(&passkey_pam_block().remove(&both)), orig);
+    // Either one can go first, whichever was added last.
+    let other = inject_pam_block(&passkey_pam_block().inject(orig));
+    for both in [both, other] {
+        assert_eq!(passkey_pam_block().remove(&both), inject_pam_block(orig));
+        assert_eq!(remove_pam_block(&both), passkey_pam_block().inject(orig));
+    }
 }
 
 // --- pkg ---
@@ -671,11 +712,11 @@ fn pkg_argv_xbps() {
             "the repository rides first",
             "install",
             &["cpu"],
-            "https://torenos.dev/xbps/unstable",
+            "https://torenlinux.dev/xbps/unstable",
             &[
                 "xbps-install",
                 "-R",
-                "https://torenos.dev/xbps/unstable",
+                "https://torenlinux.dev/xbps/unstable",
                 "-S",
                 "-y",
                 "cpu",
@@ -890,6 +931,24 @@ fn power_subcommand() {
     assert_eq!(toren_power(&s(&["sleep", "s2idle"])), EXIT_OK);
     assert_eq!(toren_power(&s(&["sleep", "invalid"])), EXIT_USAGE);
     assert_eq!(toren_power(&s(&["unknown"])), EXIT_USAGE);
+    reset_seams();
+}
+
+#[test]
+fn power_reports_a_write_that_failed() {
+    let _g = lock();
+    reset_seams();
+    sandbox_home();
+    set_power_privileged(Some(|_| Err("denied".into())));
+    assert_eq!(toren_power(&s(&["sleep", "s2idle"])), EXIT_FAIL);
+    let limit = ["BAT0", "BAT1"].iter().any(|b| {
+        ["charge_control_end_threshold", "charge_stop_threshold"]
+            .iter()
+            .any(|n| Path::new(&format!("/sys/class/power_supply/{b}/{n}")).exists())
+    });
+    if limit {
+        assert_eq!(toren_power(&s(&["threshold", "80"])), EXIT_FAIL);
+    }
     reset_seams();
 }
 
@@ -1387,6 +1446,8 @@ fn reset_desktop_backup_and_restore() {
     write_file(&user_conf, std::str::from_utf8(fake_user).unwrap(), 0o644);
     write_file(&edits, std::str::from_utf8(fake_edits).unwrap(), 0o644);
     write_file(&walls, std::str::from_utf8(fake_walls).unwrap(), 0o644);
+    let ran = tmp_home.join(".local/state/toren/migrations/1790000000.sh");
+    write_file(&ran, "", 0o644);
     assert_eq!(
         toren_reset(&s(&["--desktop", "--root", tmp_home.to_str().unwrap()])),
         EXIT_OK
@@ -1395,6 +1456,7 @@ fn reset_desktop_backup_and_restore() {
     assert!(!user_conf.exists());
     assert!(!edits.exists());
     assert!(!walls.exists());
+    assert!(ran.exists(), "the record of a one-time fix is gone");
     let backups = tmp_home.join(".local/state/toren/backups");
     let entries: Vec<_> = fs::read_dir(&backups).unwrap().flatten().collect();
     assert!(!entries.is_empty());
@@ -1796,6 +1858,29 @@ fn xbps_summary_says_what_changed() {
 }
 
 #[test]
+fn tpm_summary_says_what_changed() {
+    let out = "Looking for updates\nWait until their source has caught up\n  aquamarine  hyprgraphics\n  hyprland\n12 MB to download\n1 of 2  curl\nDone: 1 installed, 2 updated in 4.2 s\n";
+    let (what, waiting) = tpm_summary(out);
+    assert_eq!(what, "1 installed, 2 updated");
+    assert_eq!(waiting.join(" "), "aquamarine hyprgraphics hyprland");
+    let (what, waiting) = tpm_summary("Looking for updates\nDone: Everything is up to date.\n");
+    assert_eq!((what.as_str(), waiting.len()), ("up to date", 0));
+}
+
+/// A tpm that is too old leaves the packages to XBPS; one that fails does not.
+#[test]
+fn the_packages_are_updated_by_tpm() {
+    let tpm = |script: &str| {
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", script]);
+        tpm_update(cmd)
+    };
+    assert_eq!(tpm("echo 'Done: 1 updated in 1.0 s'"), Ok(true));
+    assert_eq!(tpm("echo '--no-snapshot is not an option of tpm.' >&2; exit 2"), Ok(false));
+    assert!(tpm("exit 1").unwrap_err().contains("tpm update: exit 1"));
+}
+
+#[test]
 fn parse_broken_shlibs_collects_packages_and_libs() {
     let out = "[*] Updating repository ...\n\
 aquamarine-0.8.0_2: broken, unresolvable shlib `libdisplay-info.so.2'\n\
@@ -1808,6 +1893,16 @@ ERROR: Transaction aborted due to unresolved shlibs.\n";
         libs.join(" "),
         "libdisplay-info.so.2 libjxl.so.0.11 libjxl_threads.so.0.11"
     );
+}
+
+#[test]
+fn packages_the_person_holds_are_left_out() {
+    let held = "linux-firmware-20260101_1\nhyprgraphics-0.1.3_2\n";
+    assert_eq!(
+        not_held(s(&["aquamarine", "hyprgraphics", "linux"]), held),
+        s(&["aquamarine", "linux"])
+    );
+    assert_eq!(not_held(s(&["linux"]), ""), s(&["linux"]));
 }
 
 #[test]

@@ -40,5 +40,8 @@ currentWallpaperPath=$(jq -r '.background.wallpaperPath' $desktopConfigPath)
 if [ "$downloadPath" == "$currentWallpaperPath" ]; then
     downloadPath="$PICTURES_DIR/Wallpapers/random_wallpaper-1.$ext"
 fi
-curl "$link" -o "$downloadPath"
+if ! curl -f "$link" -o "$downloadPath" || [ ! -s "$downloadPath" ]; then
+    notify-send -a "Wallpaper" "No new wallpaper" "The picture could not be downloaded." 2>/dev/null
+    exit 1
+fi
 "$SCRIPT_DIR/../switchwall.sh" --image "$downloadPath"

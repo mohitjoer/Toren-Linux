@@ -29,8 +29,8 @@ fi
 
 # Started from a snapshot in the boot menu: say so, once the desktop is up.
 if grep -q 'subvol=@snapshots/' /proc/cmdline 2>/dev/null; then
-	sleep 20
-	toren notify-snapshot || true
+	# It waits for an answer, and nothing else should.
+	(sleep 20; toren notify-snapshot || true) &
 fi
 
 # A graphics card that needs its own driver: offered once, after the welcome

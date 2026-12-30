@@ -3,7 +3,7 @@ use std::env;
 use std::path::{Component, PathBuf};
 
 /// catalogDirFor finds the local catalogue directory for a product kind
-/// (plugins, themes, barstyles). The binary is installed under
+/// (plugins, barstyles, dockstyles). The binary is installed under
 /// /usr/share/toren/store/catalog/<kind>, while a checkout keeps it at
 /// <repo>/catalog/<kind>; `cargo test` runs in the package directory, so a
 /// walk up from both the working directory and the executable covers every

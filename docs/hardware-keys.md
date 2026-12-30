@@ -84,7 +84,7 @@ the config loads. Nothing outlives the session.
 |                  |                                                                                                                                                                                                    |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Screen           | `intel_backlight`, raw, 0..96000, on `card1-eDP-1`; `root:video 0664`                                                                                                                              |
-| Keyboard         | `asus::kbd_backlight`, 0..3. The kernel default is `root:input`. The TUF model quirk installs `/etc/udev/rules.d/90-asus-backlight.rules`, which runs `chmod a+w` on that brightness file (`system/hardware/models/asus-tuf-fx507zc4.yaml`) |
+| Keyboard         | `asus::kbd_backlight`, 0..3. `root:video 0664`, like the screen (`system/udev/99-toren-backlight.rules`) |
 | Touchpad         | `asup1205:00-093a:2003-touchpad`                                                                                                                                                                   |
 | Keys             | `Asus WMI hotkeys` advertises `KEY_BRIGHTNESSUP/DOWN`, `KEY_KBDILLUMUP/DOWN`, `KEY_TOUCHPAD_TOGGLE/ON`. The ASUS driver steps the keyboard LED itself, so the two `XF86Kbd*` binds do nothing here |
 | Platform profile | `balanced` of `quiet balanced performance`, root-writable. `toren-sysd` writes it; `toren power profile` is the command. `tlp` is installed with governor, EPP, and platform profile left to `toren-sysd` (`system/packages-void.yaml`, `system/udev/70-pwm-fan.rules`) |
@@ -105,5 +105,6 @@ in `/etc/toren/charge-limit`:
 `system/udev/99-battery-threshold.rules` writes `80` to `charge_control_end_threshold`
 on `BAT0` and `BAT1`. `system/udev/99-toren-charge-limit.rules` then runs
 `/usr/bin/toren-charge-limit-apply`, which reapplies `/etc/toren/charge-limit` to the
-end and stop threshold files when that file exists. There is no
-`battery-charge-limit` runit service; persistence is the udev rule plus that file.
+end and stop threshold files when that file exists. Some
+drivers, the ASUS one among them, add the threshold after that udev event and set it to 100,
+so `toren-maintenance` runs the helper once more for every battery after the start.

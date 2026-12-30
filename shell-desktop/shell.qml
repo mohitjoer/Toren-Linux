@@ -39,6 +39,13 @@ ShellRoot {
     }
 
 
+    // The boot logo stays on the screen until this file is there (cover/shell.qml).
+    Timer {
+        running: Config.ready
+        interval: 150
+        onTriggered: Quickshell.execDetached(["touch", Quickshell.env("XDG_RUNTIME_DIR") + "/toren-desktop-up"])
+    }
+
     // Panel families
     property list<string> families: ["ii", "waffle"]
     function cyclePanelFamily() {
@@ -58,10 +65,19 @@ ShellRoot {
         component: DesktopFamily {}
     }
 
-    PanelFamilyLoader {
-        identifier: "waffle"
-        // by its path: naming the type here would load all of it for nothing
-        source: "panelFamilies/WaffleFamily.qml"
+    LazyLoader {
+        id: waffle
+        readonly property bool chosen: Config.ready && Config.options.panelFamily === "waffle"
+        // By its path, in a folder nothing imports: Quickshell reads all that is
+        // imported before it shows anything (scripts/waffle-qmldir.sh). And a loader
+        // compiles a source as soon as it has one, so it gets it when it is chosen,
+        // before it is made active: it does not look again afterwards.
+        function choose() {
+            if (chosen) source = "panelFamilies/waffle/WaffleFamily.qml";
+            active = chosen;
+        }
+        onChosenChanged: choose()
+        Component.onCompleted: choose()
     }
 
 

@@ -4,12 +4,12 @@
 #
 # Usage: packaging/xbps/build-app.sh APP OUT_DIR [SRC]
 #   APP      yazi (Toren Files), viewer (Toren Viewer), connect (the phone
-#            service) or assistant (Toren Assistant)
-#   OUT_DIR  directory the toren-APP binary is written to
+#            service), assistant (Toren Assistant) or tpm (the package manager)
+#   OUT_DIR  directory the binary is written to: toren-APP, or tpm
 #   SRC      Toren-APP checkout to build instead of downloading (default:
 #            $TOREN_APP_SRC, or a checkout beside this repository)
 #
-# With no checkout, the binary Toren-Linux/Toren-APP publishes for x86_64 is
+# With no checkout, the binary its repository in Toren-Linux publishes for x86_64 is
 # downloaded and its checksum verified, so nobody fetches the whole repository.
 # TOREN_APP_URL replaces the address it is downloaded from.
 #
@@ -33,17 +33,18 @@ SRC=${3:-${TOREN_APP_SRC:-}}
 # CRATE is the cargo package, MANIFEST the file that tells its checkout, and
 # WORKSPACE the folder of the checkout that cargo runs in
 WORKSPACE=.
+BIN=toren-$APP NAME=Toren-$APP
 case $APP in
 yazi) CRATE=yazi-gui MANIFEST=yazi-gui/Cargo.toml ;;
 viewer) CRATE=toren-viewer MANIFEST=src/player.rs ;;
 connect) CRATE=toren-connect MANIFEST=pc/Cargo.toml WORKSPACE=pc ;;
 assistant) CRATE=toren-assistant MANIFEST=panel/Chat.qml ;;
+tpm) CRATE=tpm MANIFEST=src/fetch.rs BIN=tpm NAME=tpm ;;
 *) echo "build-app: unknown app: $APP" >&2; exit 2 ;;
 esac
-BIN=toren-$APP
 STAMP=${TOREN_APP_STAMP:-}
-GIT_URL=https://github.com/Toren-Linux/Toren-$APP.git
-URL=${TOREN_APP_URL:-https://github.com/Toren-Linux/Toren-$APP/releases/download/toren-linux}
+GIT_URL=https://github.com/Toren-Linux/$NAME.git
+URL=${TOREN_APP_URL:-https://github.com/Toren-Linux/$NAME/releases/download/toren-linux}
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 
 mkdir -p "$OUT_DIR"

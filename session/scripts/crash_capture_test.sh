@@ -57,6 +57,14 @@ crash() {
 	done
 	got="$(cut -d' ' -f7- "$t/shown")$(sed -n 's/^Quiet: /quiet: /p' "$f")"
 }
+# An app is shown the third time in a day: crash it twice before.
+third() {
+	crash "$@"
+	expect 'quiet: saved only' "$3, the first time"
+	crash "$@"
+	expect 'quiet: saved only' "$3, the second time"
+	crash "$@"
+}
 expect() {
 	case "$got" in "$1"*) echo "ok    $2" ;; *)
 		echo "FAIL  $2: expected \"$1\", got \"$got\""
@@ -68,8 +76,8 @@ expect() {
 
 # shellcheck disable=SC2086
 proc 20 editor 1 20 '/usr/bin/editor file' $mine
-crash 20 11 worker
-expect 'editor crashed (signal 11)' 'a real crash is shown, by the name of the program'
+third 20 11 worker
+expect 'editor crashed (signal 11)' 'the third crash in a day is shown, by the name of the program'
 grep -q '^Cmdline: /usr/bin/editor file' "$f"
 crash 20 11 worker
 expect 'quiet: it was shown today already' 'once a day'
@@ -81,7 +89,7 @@ proc 21 player 1 '21 2' 'player' $mine
 crash 21 11 player
 expect 'quiet: it ran in a sandbox' 'a sandbox is quiet'
 : >"$t/proc/21/root/.flatpak-info"
-crash 21 11 player
+third 21 11 player
 expect 'player crashed' 'a Flatpak app is an app of the person'
 
 proc 22 runit 0 22 'runit'
@@ -95,6 +103,15 @@ crash 23 5 chromium
 expect 'quiet: it ran without a window' 'a browser without a window'
 
 # shellcheck disable=SC2086
+proc 31 chromium 1 31 'chromium --type=gpu-process --x' $mine
+crash 31 5 chromium
+expect 'quiet: its program starts this part again' 'the graphics part of a browser'
+# shellcheck disable=SC2086
+proc 32 chromium 1 32 'chromium --x' $mine
+third 32 5 chromium
+expect 'chromium crashed' 'a whole browser'
+
+# shellcheck disable=SC2086
 proc 24 orca-ide 1 24 '/tmp/.mount_orca-abc/orca-ide --type=utility' $mine
 crash 24 7 Chrome_ChildIOT
 expect 'quiet: its AppImage was closing' 'an AppImage that quits'
@@ -104,7 +121,7 @@ proc 25 ghostty 1 25 'ghostty -e btop' $mine
 crash 25 11 ghostty
 expect 'quiet: its window was closing' 'a terminal that closes'
 echo '99 ' >"$t/proc/25/task/25/children"
-crash 25 11 renderer
+third 25 11 renderer
 expect 'ghostty crashed' 'a terminal in use'
 
 proc 26 quickshell 1 26 'quickshell' WAYLAND_DISPLAY=wayland-2 HYPRLAND_INSTANCE_SIGNATURE=test
@@ -117,6 +134,15 @@ expect 'quiet: the desktop it was on had closed' 'after the session ended'
 proc 28 Hyprland 1 28 'Hyprland -c test' WAYLAND_DISPLAY=wayland-1
 crash 28 6 Hyprland
 expect 'quiet: it was a test desktop' 'a test desktop'
+proc 30 Hyprland 1 30 'Hyprland --config /tmp/x.conf'
+touch -d @0 "$t/run/4242/hypr/real/hyprland.lock"
+crash 30 6 Hyprland
+expect 'quiet: it was a test desktop, and yours' 'a test desktop without a screen'
+# started again after the crash: the lock is newer than it
+touch "$t/run/4242/hypr/real/hyprland.lock"
+crash 30 6 Hyprland
+expect 'Hyprland crashed' 'the desktop crashed and was started again'
+rm -f "$t"/run/4242/toren-crashes/.shown-Hyprland-*
 rm "$t/run/4242/hypr/real/hyprland.lock"
 proc 29 Hyprland 1 29 'Hyprland'
 crash 29 6 Hyprland

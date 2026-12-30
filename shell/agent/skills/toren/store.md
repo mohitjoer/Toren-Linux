@@ -29,15 +29,18 @@ package names skipped). Bundles: gaming, dev, editors, apps, creative, office.
 ## Plain packages
 
 For a package the catalogue does not list, the system's package manager works
-directly; installing needs root, so say what you would run first:
+directly. `tpm` runs XBPS and Flatpak; it asks for the password when it needs it:
 
 ```sh
-xbps-query -Rs NAME               # search the repositories
-sudo xbps-install -S NAME         # install
-sudo xbps-remove NAME             # remove
+tpm search WORDS                  # Void, Toren, Flathub and what is installed
+tpm install -n NAME               # only show what would be installed
+tpm install -y NAME               # install; without -y it asks in a terminal
+tpm remove -y NAME                # remove
+tpm undo -y                       # take the last install or removal back
 ```
 
-`tpm` is Toren's shorthand for the same verbs (`tpm install NAME`).
+Show the plan (`-n`) and get a yes from the person before you use `-y`.
+`tpm help` lists the rest.
 
 ## Optional services
 

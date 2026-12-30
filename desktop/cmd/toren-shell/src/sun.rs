@@ -1,4 +1,4 @@
-use crate::timeutil::{parse_iso_time, LocalTime};
+use crate::timeutil::{parse_iso_time, unix_to_local, LocalTime};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -43,6 +43,17 @@ impl SunState {
         toren_shell_p2b_core::matugen::observe_sun_window(at(sr), at(ss));
     }
 
+    pub fn observe_unix(&self, sunrise_unix: i64, sunset_unix: i64) {
+        let mut g = self.inner.lock().unwrap();
+        g.sunrise = unix_to_local(sunrise_unix);
+        g.sunset = unix_to_local(sunset_unix);
+        g.observed = true;
+        drop(g);
+        // The theme pipeline's sun mode keeps its own copy of the window.
+        let at = |secs: i64| std::time::UNIX_EPOCH + Duration::from_secs(secs.max(0) as u64);
+        toren_shell_p2b_core::matugen::observe_sun_window(at(sunrise_unix), at(sunset_unix));
+    }
+
     pub fn window(&self) -> (LocalTime, LocalTime, bool) {
         let g = self.inner.lock().unwrap();
         (g.sunrise, g.sunset, g.observed)
@@ -78,6 +89,13 @@ pub fn in_nocturnal_window(
         let ss = base.with_hms(sunset_today.hour, sunset_today.min, 0);
         (sr, ss)
     };
+    // A remote zone's sunset can land earlier in this computer's day than its sunrise.
+    if (sunset_today.hour, sunset_today.min) < (sunrise_today.hour, sunrise_today.min) {
+        let (sunrise_t, sunset_t) = day(0);
+        let start = sunset_t.add_duration(margin);
+        let end = sunrise_t.sub_duration(margin);
+        return !end.before(start) && !now.before(start) && now.before(end);
+    }
     let (_, sunset_y) = day(-1);
     let (sunrise_t, _) = day(0);
     let start = sunset_y.add_duration(margin);
@@ -152,5 +170,25 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn nocturnal_window_handles_wrapped_local_times() {
+        let base = LocalTime {
+            year: 2026,
+            month: 12,
+            day: 29,
+            hour: 12,
+            min: 0,
+            sec: 0,
+        };
+        let sr = base.with_hms(20, 50, 0);
+        let ss = base.with_hms(6, 28, 0);
+        let margin = Duration::from_secs(3600);
+        assert!(in_nocturnal_window(base.with_hms(12, 0, 0), sr, ss, margin));
+        assert!(!in_nocturnal_window(base.with_hms(22, 0, 0), sr, ss, margin));
+        assert!(!in_nocturnal_window(base.with_hms(5, 0, 0), sr, ss, margin));
+        assert!(!in_nocturnal_window(base.with_hms(7, 0, 0), sr, ss, margin));
+        assert!(in_nocturnal_window(base.with_hms(8, 0, 0), sr, ss, margin));
     }
 }

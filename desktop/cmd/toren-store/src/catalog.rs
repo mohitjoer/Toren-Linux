@@ -1,8 +1,7 @@
 use crate::helpers::{utc_now_rfc3339, Context};
 use crate::model::{Catalog, Category, Item, SourceState};
-use crate::provider_bars::BarProvider;
 use crate::provider_plugins::PluginProvider;
-use crate::provider_themes::ThemeProvider;
+use crate::provider_styles::StyleProvider;
 use crate::provider_xbps::XbpsProvider;
 use crate::routing::has_settings_section;
 use crate::window_manager::running_window_manager;
@@ -41,9 +40,9 @@ impl<T: Provider + ?Sized> Provider for Box<T> {
 pub fn providers() -> Vec<Box<dyn Provider>> {
     vec![
         Box::new(XbpsProvider::new()),
-        Box::new(BarProvider::new()),
         Box::new(PluginProvider::new()),
-        Box::new(ThemeProvider::new()),
+        Box::new(StyleProvider::bar()),
+        Box::new(StyleProvider::dock()),
     ]
 }
 

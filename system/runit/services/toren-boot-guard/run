@@ -1,19 +1,110 @@
 #!/bin/sh
 # toren-boot-guard: monitors core runit daemon readiness and, after three
-# consecutive failed boots, rolls back to the most recent Btrfs snapshot via
-# GRUB (GRUB_DEFAULT=saved, grub-reboot by exact menuentry title).
+# consecutive failed boots, starts the newest Btrfs snapshot instead, once, with
+# grub-reboot by exact menuentry title.
+#
+# A snapshot runs in a temporary layer (session/grub/40_toren_snapshots), so the
+# notes about a rescue are kept on the installed system, in boot-rescue:
+#   tried NAME   this snapshot was started because the system did not come up
+#   works NAME   and it came up; it is used again until the system does
+# A snapshot that does not come up either is followed by the next older one. When
+# none is left the computer stays on: it must not restart for ever.
 exec 2>&1
 
-STATUS_DIR="/var/lib/toren"
+R=${TOREN_GUARD_ROOT:-} # tests
+STATUS_DIR="$R/var/lib/toren"
 STATUS_FILE="$STATUS_DIR/boot-status"
+RESCUE_FILE="$STATUS_DIR/boot-rescue"
+GRUB_CFG="$R/boot/grub/grub.cfg"
 
 mkdir -p "$STATUS_DIR"
 
+# The snapshot this system was started from, if any.
+booted=$(tr ' ,' '\n\n' <"$R/proc/cmdline" 2>/dev/null | sed -n 's#^\(rootflags=\)\{0,1\}subvol=/\{0,1\}@snapshots/##p' | head -n 1)
+
+# The boot menu's name for snapshot $1; fails when the menu does not have it.
+menu_entry() {
+    grep -qF "menuentry \"Toren Linux (snapshot $1)\"" "$GRUB_CFG" 2>/dev/null || return 1
+    # The snapshots sit in a submenu, which is part of an entry's name.
+    if grep -q '^submenu "Toren Linux snapshots"' "$GRUB_CFG"; then
+        echo "Toren Linux snapshots>Toren Linux (snapshot $1)"
+    else
+        echo "Toren Linux (snapshot $1)"
+    fi
+}
+
+# Every snapshot, newest first. By the time in the name: the kinds (manual-,
+# pre-install-, pre-update-) say nothing about the age.
+snapshots() {
+    for d in "$R"/.snapshots/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "$d")
+        case "$n" in
+        manual-* | pre-install-* | pre-update-*) echo "1$(echo "$n" | sed 's/^manual-//; s/^pre-install-//; s/^pre-update-//') $n" ;;
+        *) echo "0$n $n" ;;
+        esac
+    done | sort -r | cut -d' ' -f2-
+}
+
+# The snapshot to start: the one that came up before, or the newest not tried yet.
+choose() {
+    works=$(sed -n 's/^works //p' "$RESCUE_FILE" 2>/dev/null | tail -n 1)
+    if [ -n "$works" ] && [ -d "$R/.snapshots/$works" ] && menu_entry "$works" >/dev/null; then
+        echo "$works"
+        return
+    fi
+    snapshots | while read -r n; do
+        ! grep -qxF "tried $n" "$RESCUE_FILE" 2>/dev/null || continue
+        menu_entry "$n" >/dev/null || continue
+        echo "$n"
+        break
+    done
+}
+
+# Runs "$@" with the installed system's root in $disk.
+on_disk() {
+    top="$R/run/toren/disk"
+    dev=$(findmnt -no SOURCE "$R/.snapshots" 2>/dev/null | sed 's/\[.*//')
+    [ -n "$dev" ] || return 1
+    mkdir -p "$top"
+    mount -t btrfs -o subvolid=5 "$dev" "$top" || return 1
+    disk="$top/@"
+    rc=0
+    "$@" || rc=$?
+    sync
+    umount "$top" 2>/dev/null && rmdir "$top" 2>/dev/null
+    return "$rc"
+}
+
+# GRUB cannot write to Btrfs, so it does not forget by itself that a snapshot was
+# asked for once, and would start it for ever. The next start tries the system again.
+forget_choice() {
+    [ ! -f "$disk/boot/grub/grubenv" ] || grub-editenv "$disk/boot/grub/grubenv" unset next_entry
+}
+
+# Fails unless this snapshot was started as a rescue.
+note_rescue() {
+    grep -qxF "tried $booted" "$disk/var/lib/toren/boot-rescue" 2>/dev/null || return 1
+    if [ "$ready" -ne 1 ]; then
+        # it may have worked once; not any more
+        sed -i '/^works /d' "$disk/var/lib/toren/boot-rescue"
+        return
+    fi
+    printf 'tried %s\nworks %s\n' "$booted" "$booted" >"$disk/var/lib/toren/boot-rescue"
+    # `toren notify-snapshot` tells the person
+    echo "$booted" >"$R/run/toren/rescue"
+    chmod 0644 "$R/run/toren/rescue"
+}
+
 # A second NVIDIA card is kept out of the early boot (/etc/modprobe.d/toren-second-gpu.conf),
 # where everything waited about three seconds for it. Start it now, beside the login
-# screen. Not where the proprietary driver is installed.
-if [ -f /etc/modprobe.d/toren-second-gpu.conf ] && ! modinfo nvidia >/dev/null 2>&1; then
-    modprobe nouveau 2>/dev/null &
+# screen: NVIDIA's own driver where it is installed, else nouveau.
+if [ -f "$R/etc/modprobe.d/toren-second-gpu.conf" ]; then
+    if modinfo nvidia >/dev/null 2>&1; then
+        (modprobe nvidia_drm && modprobe nvidia_uvm) 2>/dev/null &
+    else
+        modprobe nouveau 2>/dev/null &
+    fi
 fi
 
 # Wait for seatd and toren-sysd readiness (max 30s)
@@ -22,11 +113,11 @@ for i in $(seq 1 30); do
     seatd_ok=0
     sysd_ok=0
 
-    if [ -S /run/seatd.sock ] || sv status seatd 2>/dev/null | grep -q "^run:"; then
+    if [ -S "$R/run/seatd.sock" ] || sv status seatd 2>/dev/null | grep -q "^run:"; then
         seatd_ok=1
     fi
 
-    if [ -S /run/toren/sysd.sock ] || sv status toren-sysd 2>/dev/null | grep -q "^run:"; then
+    if [ -S "$R/run/toren/sysd.sock" ] || sv status toren-sysd 2>/dev/null | grep -q "^run:"; then
         sysd_ok=1
     fi
 
@@ -37,9 +128,21 @@ for i in $(seq 1 30); do
     sleep 1
 done
 
-if [ "$ready" -eq 1 ]; then
+if [ -n "$booted" ]; then
+    echo "toren-boot-guard: started from snapshot $booted"
+    on_disk forget_choice || echo "toren-boot-guard: the boot menu may start this snapshot again"
+    if on_disk note_rescue; then
+        if [ "$ready" -eq 1 ]; then
+            echo "toren-boot-guard: the rescue worked"
+        else
+            echo "toren-boot-guard: this snapshot does not come up either; trying an older one"
+            reboot
+        fi
+    fi
+elif [ "$ready" -eq 1 ]; then
     printf "status=success\nlast_boot=%s\nfailed_count=0\nkernel=%s\n" \
         "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$(uname -r)" > "$STATUS_FILE"
+    rm -f "$RESCUE_FILE"
     echo "toren-boot-guard: core system services verified healthy"
 else
     prev_fail=0
@@ -52,28 +155,18 @@ else
         "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$fail_count" "$(uname -r)" > "$STATUS_FILE"
     echo "toren-boot-guard: WARNING: core services (seatd/toren-sysd) failed health check (failures: $fail_count)"
 
-    # Trigger recovery action if failure threshold reached (3 consecutive failures)
     if [ "$fail_count" -ge 3 ]; then
-        echo "toren-boot-guard: CRITICAL: 3 consecutive failed boots detected. Triggering rollback..."
-        # Find the most recent snapshot in /.snapshots
-        latest=""
-        if [ -d "/.snapshots" ]; then
-            latest=$(ls -1 "/.snapshots" 2>/dev/null | sort -r | head -n 1)
-        fi
-        if [ -n "$latest" ] && command -v grub-reboot >/dev/null 2>&1; then
-            echo "toren-boot-guard: rolling back to snapshot: $latest"
-            entry="Toren Linux (snapshot $latest)"
-            # The snapshots sit in a submenu, which is part of an entry's name.
-            if grep -q '^submenu "Toren Linux snapshots"' /boot/grub/grub.cfg 2>/dev/null; then
-                entry="Toren Linux snapshots>$entry"
-            fi
-            grub-reboot "$entry" 2>/dev/null || true
-            # Reboot into the selected snapshot
-            if command -v reboot >/dev/null 2>&1; then
-                reboot
-            fi
+        name=$(choose)
+        if [ -z "$name" ]; then
+            echo "toren-boot-guard: no snapshot in the boot menu is left to try; staying on"
+        elif grub-reboot "$(menu_entry "$name")"; then
+            echo "toren-boot-guard: $fail_count failed boots; starting snapshot $name"
+            # Without this note the next failure would choose the same one again
+            grep -qxF "tried $name" "$RESCUE_FILE" 2>/dev/null || echo "tried $name" >>"$RESCUE_FILE"
+            sync
+            if grep -qxF "tried $name" "$RESCUE_FILE"; then reboot; fi
         else
-            echo "toren-boot-guard: no snapshot available or grub-reboot missing; cannot roll back"
+            echo "toren-boot-guard: the boot menu could not be set; staying on"
         fi
     fi
 fi

@@ -89,9 +89,11 @@ pub fn ensure_loader_last(path: &Path, line: &str) -> Result<bool> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e.into()),
     }
-    let old_s = String::from_utf8_lossy(&old);
+    let Ok(old_s) = std::str::from_utf8(&old) else {
+        return Err(err(format!("{} holds characters that are not UTF-8; it was left alone", path.display())));
+    };
     let mut body = String::new();
-    let mut rest = old_s.as_ref();
+    let mut rest = old_s;
     while !rest.is_empty() {
         if let Some(idx) = rest.find('\n') {
             let part = &rest[..=idx];

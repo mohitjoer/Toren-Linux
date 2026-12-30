@@ -30,14 +30,21 @@ Singleton {
     property string collapsedCalendarFormat: Qt.locale().toString(clock.date, "dddd, MMMM dd")
     property string uptime: "0h, 0m"
 
+    // Shown to the minute, so read once a minute.
     Timer {
-        interval: 10
+        interval: 60000
         running: true
         repeat: true
-        onTriggered: {
-            fileUptime.reload();
-            const textUptime = fileUptime.text();
-            const uptimeSeconds = Number(textUptime.split(" ")[0] ?? 0);
+        onTriggered: fileUptime.reload()
+    }
+
+    FileView {
+        id: fileUptime
+
+        path: "/proc/uptime"
+        // Not right after reload(): text() is still the previous reading there.
+        onLoaded: {
+            const uptimeSeconds = Number(text().split(" ")[0] ?? 0);
 
             // Convert seconds to days, hours, and minutes
             const days = Math.floor(uptimeSeconds / 86400);
@@ -53,15 +60,6 @@ Singleton {
             if (minutes > 0 || !formatted)
                 formatted += `${formatted ? ", " : ""}${minutes}m`;
             uptime = formatted;
-            // Uptime is shown to the minute, so reading it every few seconds
-            // (the resource monitor's rate) only wakes the shell for nothing.
-            interval = 60000;
         }
-    }
-
-    FileView {
-        id: fileUptime
-
-        path: "/proc/uptime"
     }
 }

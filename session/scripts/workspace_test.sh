@@ -11,6 +11,9 @@ cat >"$tmp/hyprctl" <<'STUB'
 #!/usr/bin/env bash
 case "$1" in
   activeworkspace) printf '{"id": %s}\n' "$ACTIVE_WS" ;;
+  activewindow) echo '{"workspace": {"name": "5"}}' ;;
+  monitors) echo '[{"focused": true, "specialWorkspace": {"name": ""}}]' ;;
+  clients) echo '[{"address": "0xb", "workspace": {"id": 5}, "focusHistoryID": 2}, {"address": "0xa", "workspace": {"id": 5}, "focusHistoryID": 1}, {"address": "0xc", "workspace": {"id": 6}, "focusHistoryID": 0}]' ;;
   dispatch) shift; printf '%s\n' "$*" >>"$LOG" ;;
 esac
 STUB
@@ -28,6 +31,10 @@ run() { # active workspace, then the toren-workspace arguments; prints the dispa
 [[ "$(run 25 move 1)" == 'hl.dsp.window.move({ workspace = "21" })' ]] || fail "move 1 on desktop 2 did not go to workspace 21"
 [[ "$(run 25 movesilent 4)" == 'hl.dsp.window.move({ workspace = "24", follow = false })' ]] || fail "movesilent 4 on desktop 2 did not go to workspace 24"
 [[ "$(PATH="$tmp:$PATH" ACTIVE_WS=31 "$here/toren-workspace" desktop)" == "3" ]] || fail "workspace 31 is not desktop 3"
+hidden=$(run 5 hide)
+[[ "$hidden" == *'workspace = "special:scratch", follow = false'* ]] || fail "hide did not move the window to the scratchpad: $hidden"
+[[ "$hidden" != *'focus({ workspace'* ]] || fail "hide asked for the workspace it is on, which goes to the one before it"
+[[ "$hidden" == *'focus({ window = "address:0xa" })' ]] || fail "hide did not focus the next window: $hidden"
 "$here/toren-workspace" bogus 2>/dev/null && fail "an unknown command exited 0" || true
 
 echo "toren-workspace: all checks passed"

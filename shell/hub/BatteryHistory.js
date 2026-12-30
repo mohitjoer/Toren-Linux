@@ -14,6 +14,13 @@ function num(text, name) {
     return m ? Number(m[1]) : 0;
 }
 
+// The limit the battery really has. UPower's own number is only what it would
+// set if it were asked to.
+function limitOf(text) {
+    var m = String(text).match(/^limit=(\d+)$/m);
+    return m ? Number(m[1]) : 0;
+}
+
 // The battery as it is now, or null when the text describes none.
 function parseDevice(text) {
     if (!/'Percentage':/.test(String(text))) return null;
@@ -21,7 +28,7 @@ function parseDevice(text) {
         pct: num(text, "Percentage"), state: num(text, "State"),
         energy: num(text, "Energy"), full: num(text, "EnergyFull"), design: num(text, "EnergyFullDesign"),
         rate: num(text, "EnergyRate"), toEmpty: num(text, "TimeToEmpty"),
-        cycles: num(text, "ChargeCycles"), limit: num(text, "ChargeEndThreshold")
+        cycles: num(text, "ChargeCycles"), limit: limitOf(text)
     };
 }
 

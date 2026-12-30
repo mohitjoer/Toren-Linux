@@ -120,6 +120,14 @@ pub struct Item {
     pub verification_status: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub listed_at: String,
+    /// The day this version came out, as 2026-12-28, and how much disk it takes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub released: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub size: String,
+    /// What a product is made of, such as the shape of a bar.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contents: Vec<String>,
     pub installed: bool,
     pub active: bool,
     pub enabled: bool,

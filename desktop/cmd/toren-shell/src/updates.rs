@@ -47,7 +47,7 @@ fn run_updates(
         }
         let d = update_check_interval();
         if d.is_zero() {
-            match rx.recv_timeout(Duration::from_millis(200)) {
+            match rx.recv_timeout(Duration::from_secs(5)) {
                 Ok(()) => check(&s),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,

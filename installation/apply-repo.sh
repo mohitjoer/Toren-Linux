@@ -9,7 +9,7 @@
 #   --no-packages  do not install packages new in system/packages-void.yaml
 #   --no-build     do not rebuild the control binaries (the Rust workspace
 #                  tools, toren-store, toren-prowl, toren-yazi, toren-viewer,
-#                  toren-connect, toren-assistant)
+#                  toren-connect, toren-assistant, tpm)
 #
 # Runs as root. Mirrors the repository-to-system copies in
 # installation/build-iso-void.sh; installation/apply-repo_test.sh fails if the
@@ -102,6 +102,9 @@ put packaging/xbps/update-apps.sh /usr/share/toren/packaging
 put system/runit/user-services /usr/share/toren/runit/services
 put system/hardware/models /usr/share/toren/hardware/models
 put system/hardware/components /usr/share/toren/hardware/components
+# The files the models lay down (source: system/...)
+put system/udev /usr/share/toren/hardware/system/udev
+put system/modprobe.d /usr/share/toren/hardware/system/modprobe.d
 
 # ── The session ─────────────────────────────────────────────────────────────
 log "session files and scripts"
@@ -151,13 +154,16 @@ for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover to
 done
 put_bin session/toren-restore-apps /usr/share/toren/session/toren-restore-apps
 for f in "$REPO"/session/scripts/* "$REPO"/shell/scripts/*; do
-	case "$f" in *.md) continue ;; esac
+	case "$f" in *.md | *_test.sh) continue ;; esac
 	[ -f "$f" ] || continue
 	b=$(basename "$f")
 	put_bin "${f#"$REPO"/}" "/usr/bin/$b"
 done
 put session/applications /usr/share/applications
 if [ "$ROOT" = "" ]; then
+	# Tests that older versions installed with the scripts
+	rm -f /usr/bin/crash_capture_test.sh /usr/bin/gpu_driver_test.sh /usr/bin/monitor_test.sh \
+		/usr/bin/wifi_login_test.sh /usr/bin/workspace_test.sh
 	rm -f /usr/bin/toren-vm /usr/share/toren/session/toren-vm \
 		/usr/bin/toren-vmd /usr/bin/toren-vm-mon /usr/bin/toren-vm-ssh \
 		/usr/share/applications/toren-vm.desktop \
@@ -237,6 +243,17 @@ put system/runit/shutdown.d /etc/runit/shutdown.d
 put_as system/xbps.d/toren.conf /etc/xbps.d/toren.conf
 # thermald starts only where it can work (system/runit/sv-conf/thermald/conf)
 put_as system/runit/sv-conf/thermald/conf /etc/sv/thermald/conf
+# The lid and the sleep keys (elogind, which has the screen locked first) and the
+# power button (acpid). Both read their settings again here, so one never acts
+# together with what the other used to do.
+put_as system/elogind/90-toren-powerkey.conf /etc/elogind/logind.conf.d/90-toren-powerkey.conf
+put_bin system/acpi/handler.sh /usr/share/toren/acpi/handler.sh
+put_as system/acpi/events/power /usr/share/toren/acpi/events/power
+put_as system/runit/sv-conf/acpid/conf /etc/sv/acpid/conf
+if [ "$ROOT" = "" ]; then
+	pkill -HUP -x elogind 2>/dev/null || true
+	sv restart acpid >/dev/null 2>&1 || true
+fi
 # elogind is started by runit only; takes effect at the next start of the computer
 put_as system/dbus/org.freedesktop.login1.service /usr/local/share/dbus-1/system-services/org.freedesktop.login1.service
 put system/runit/sv-conf/zramen/log /etc/sv/zramen/log
@@ -282,21 +299,22 @@ if [ "$PACKAGES" -eq 1 ] && [ "$ROOT" = "" ] && command -v xbps-query >/dev/null
 fi
 
 # ── The control binaries ───────────────────────────────────────────────────
-# Rebuilding the whole Rust workspace from nothing took minutes on every
-# update. On a running system the build directory is kept under
-# /var/cache/toren, so cargo only recompiles what changed, and the build is
-# skipped outright when no Rust source changed since the commit this system
-# last applied and every binary is in place. An image build (ROOT set) keeps a
-# throwaway directory.
-rust_bins="toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent toren-store"
+# On a running system nothing is built when no Rust source changed since the commit
+# this system last applied and every binary is in place. When one did, the programs
+# CI built from the same sources are downloaded, signed with Toren's key
+# (packaging/xbps/tools.sh). Only without those are they compiled here, which takes
+# minutes; the build directory under /var/cache/toren is kept for the next time. An
+# image build (ROOT set) always compiles, in a throwaway directory.
+rust_bins="toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent toren-store"
+tools="$REPO/packaging/xbps/tools.sh"
 rust_unchanged() {
 	[ "$ROOT" = "" ] || return 1
 	[ "${TOREN_FORCE_BUILD:-0}" = 1 ] && return 1
 	prev=$(cat /usr/share/toren/applied-commit 2>/dev/null) || return 1
 	[ -n "$prev" ] || return 1
 	for b in $rust_bins; do [ -x "/usr/bin/$b" ] || return 1; done
-	git -c safe.directory='*' -C "$REPO" diff --quiet "$prev" HEAD -- \
-		Cargo.toml Cargo.lock desktop rust-toolchain.toml 2>/dev/null
+	# shellcheck disable=SC2046 # a list of paths
+	git -c safe.directory='*' -C "$REPO" diff --quiet "$prev" HEAD -- $(sh "$tools" paths) 2>/dev/null
 }
 # 0 when a tool that should have been rebuilt was not
 tools_ok=1
@@ -310,18 +328,51 @@ if [ "$BUILD" -eq 1 ]; then
 		target=$(mktemp -d)
 		keep_target=0
 	fi
+	# toren-prowl lives in its own repository (Toren-Linux/Toren-prowl), so a commit
+	# here says nothing about it. A machine records which commit it has.
+	prowl_stamp=/var/cache/toren/toren-prowl.commit
+	prowl_head=""
+	need_prowl=1
+	if [ "$ROOT" = "" ] && [ -z "${TOREN_PROWL_SRC:-}" ]; then
+		prowl_head=$(timeout 20 git ls-remote https://github.com/Toren-Linux/Toren-prowl.git HEAD 2>/dev/null | cut -f1) || prowl_head=""
+		if [ "${TOREN_FORCE_BUILD:-0}" != 1 ] && [ -x /usr/bin/toren-prowl ] &&
+			{ [ -z "$prowl_head" ] || [ "$prowl_head" = "$(cat "$prowl_stamp" 2>/dev/null)" ]; }; then
+			need_prowl=0
+		fi
+	fi
+	need_tools=1
 	if rust_unchanged; then
+		need_tools=0
 		log "no Rust source changed since the last update; control binaries are unchanged"
+	fi
+	if [ "$ROOT" = "" ] && [ "${TOREN_FORCE_BUILD:-0}" != 1 ] && [ $((need_tools + need_prowl)) -gt 0 ]; then
+		ready=$(mktemp -d)
+		if sh "$tools" fetch "$ready"; then
+			if [ "$need_tools" = 1 ]; then
+				log "downloaded the control binaries, signed with Toren's key"
+				for b in $rust_bins; do cp -f "$ready/$b" "$out/$b"; done
+				need_tools=0
+			fi
+			if [ "$need_prowl" = 1 ] && [ -n "$prowl_head" ] && [ -f "$ready/toren-prowl" ] &&
+				[ "$(cat "$ready/prowl-commit" 2>/dev/null)" = "$prowl_head" ]; then
+				cp -f "$ready/toren-prowl" "$out/toren-prowl"
+				need_prowl=0
+			fi
+		fi
+		rm -rf "$ready"
+	fi
+	if [ "$need_tools" = 0 ]; then
+		:
 	elif command -v cargo >/dev/null 2>&1; then
 		log "building the control binaries (Rust workspace)"
 		if [ -f "$REPO/Cargo.toml" ]; then
 			if (
 				cd "$REPO"
 				cargo build --release --locked --target-dir "$target" \
-					-p toren -p toren-sysd -p toren-userd -p tpm \
+					-p toren -p toren-sysd -p toren-userd \
 					-p toren-agent -p toren-hubd -p toren-shell -p toren-wallpaper
 			); then
-				for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent; do
+				for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent; do
 					[ -f "$target/release/$b" ] && cp -f "$target/release/$b" "$out/$b"
 				done
 			else
@@ -349,13 +400,16 @@ if [ "$BUILD" -eq 1 ]; then
 		tools_ok=0
 		warn "cargo is not installed; control binaries are unchanged"
 	fi
-	# toren-prowl lives in its own repository (Toren-Linux/Toren-prowl), as in
-	# the ISO build, so a commit here says nothing about it. The helper finds
-	# $TOREN_PROWL_SRC, a checkout beside this one, or a fresh clone. Offline
-	# with none of them, it leaves the binary as it is.
-	if command -v cargo >/dev/null 2>&1; then
-		sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
+	# The helper finds $TOREN_PROWL_SRC, a checkout beside this one, or a fresh
+	# clone. Offline with none of them, it leaves the binary as it is.
+	if [ "$need_prowl" = 1 ] && command -v cargo >/dev/null 2>&1; then
+		TOREN_PROWL_STAMP="${ROOT:+$ROOT/usr/share/toren/prowl-commit}" \
+			sh "$REPO/packaging/xbps/build-prowl.sh" "$out" ||
 			warn "toren-prowl did not build; the installed one is unchanged"
+	fi
+	if [ -f "$out/toren-prowl" ] && [ "$ROOT" = "" ] && [ -n "$prowl_head" ]; then
+		mkdir -p "$(dirname "$prowl_stamp")"
+		printf '%s\n' "$prowl_head" >"$prowl_stamp"
 	fi
 	# Toren Files, Viewer, Connect and Assistant are published as ready-made
 	# binaries, so they need no cargo.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# toren-charge-limit-apply BATTERY_SYSFS_DIR
+# toren-charge-limit-apply [BATTERY_SYSFS_DIR]
 #
 # The user's own charge limit (`toren power threshold N`, Settings -> General ->
 # Battery -> Charge limit), kept in /etc/toren/charge-limit. udev runs this for
@@ -7,9 +7,30 @@
 # every rule has set its attributes, so the user's choice lands after Toren's
 # default (99-battery-threshold.rules) and any laptop fix. Without the file the
 # default and the laptop fix stay as they are.
-limit=$(cat /etc/toren/charge-limit 2>/dev/null) || exit 0
-case "$limit" in '' | *[!0-9]*) exit 0 ;; esac
-for f in "$1/charge_control_end_threshold" "$1/charge_stop_threshold"; do
-	[ -w "$f" ] && echo "$limit" >"$f"
+#
+# Without a directory it looks at every battery, once the computer is up
+# (toren-maintenance): the ASUS driver, among others, adds the limit after the
+# battery's udev event, and sets it to 100. There Toren's default is due too.
+# It writes only what differs: some laptops report each write as a change.
+R=${TOREN_CHARGE_ROOT:-} # tests
+limit=$(cat "$R/etc/toren/charge-limit" 2>/dev/null)
+case "$limit" in *[!0-9]*) limit= ;; esac
+
+if [ $# -gt 0 ]; then
+	set -- "$1"
+	default=
+else
+	set -- "$R"/sys/class/power_supply/BAT[0-9]*
+	default=80
+fi
+for bat; do
+	for f in "$bat/charge_control_end_threshold" "$bat/charge_stop_threshold"; do
+		[ -w "$f" ] || continue
+		now=$(cat "$f" 2>/dev/null)
+		want=$limit
+		# 100 is no limit at all; any other number is a laptop fix.
+		[ -n "$want" ] || [ "$now" != 100 ] || want=$default
+		[ -z "$want" ] || [ "$now" = "$want" ] || echo "$want" >"$f"
+	done
 done
 exit 0

@@ -8,11 +8,12 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(new URL("./BatteryHistory.js", import.meta.url), "utf8").replace(/^\.pragma library\s*/, ""), ctx);
 const plain = v => JSON.parse(JSON.stringify(v));
 
-const props = "({'NativePath': <'BAT1'>, 'Energy': <52.7>, 'EnergyFull': <66.29>, 'EnergyFullDesign': <90.0>, 'EnergyRate': <0.0>, 'ChargeCycles': <-1>, 'TimeToEmpty': <int64 0>, 'Percentage': <80.0>, 'State': <uint32 5>, 'ChargeEndThreshold': <uint32 80>},)";
+const props = "({'NativePath': <'BAT1'>, 'Energy': <52.7>, 'EnergyFull': <66.29>, 'EnergyFullDesign': <90.0>, 'EnergyRate': <0.0>, 'ChargeCycles': <-1>, 'TimeToEmpty': <int64 0>, 'Percentage': <80.0>, 'State': <uint32 5>, 'ChargeEndThreshold': <uint32 80>},)\nlimit=60";
 
 test("a device's properties are read from gdbus", () => {
     const d = ctx.parseDevice(props);
-    assert.deepEqual([d.pct, d.state, d.energy, d.full, d.design, d.cycles, d.limit], [80, 5, 52.7, 66.29, 90, -1, 80]);
+    assert.deepEqual([d.pct, d.state, d.energy, d.full, d.design, d.cycles, d.limit], [80, 5, 52.7, 66.29, 90, -1, 60]);
+    assert.equal(ctx.parseDevice(props.replace("=60", "=")).limit, 0, "UPower's number is not the battery's");
     assert.equal(ctx.parseDevice(""), null);
     assert.equal(ctx.parseDevice("Error: no such device"), null);
 });

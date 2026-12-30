@@ -447,7 +447,8 @@ Item {
                                     divider: index > 0 && card.allGroupRows.slice(0, index).some(function (prev) { return sheet.passes(prev) })
 
                                     label: I18n.tr(r.label)
-                                    desc: I18n.tr(r.desc || "")
+                                    desc: r.error || I18n.tr(r.desc || "")
+                                    refused: !!r.error
                                     eg: I18n.tr(r.eg || "")
                                     // a number can be typed where one can be nudged
                                     editableValue: r.ctl === "step" || r.ctl === "slid"
@@ -498,11 +499,7 @@ Item {
                                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                                             text: I18n.tr(srow.r.actionLabel || "Generate")
                                             onAct: {
-                                                // hands the shell its placement mode: the look becomes draggable
-                                                // on the desktop, which no slider in here can be.
-                                                if (srow.r.key === "vizPlace")
-                                                    Spawn.run(["toren-shell", "visualizer-place"]);
-                                                else if (srow.r.run && srow.r.run.length)
+                                                if (srow.r.run && srow.r.run.length)
                                                     Spawn.run(srow.r.run); // a row naming its own command
                                             }
                                         }

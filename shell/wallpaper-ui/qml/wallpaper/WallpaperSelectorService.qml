@@ -13,6 +13,9 @@ QtObject {
   required property string homeDir
   required property string wallpaperDir
   required property string videoDir
+  // Where the listed pictures are: the daemon falls back to Toren's own when the
+  // user has none, so only it knows.
+  property string libraryDir: wallpaperDir
   required property string cacheBaseDir
   required property string weDir
   required property string weAssetsDir
@@ -45,6 +48,7 @@ QtObject {
         return
       }
       var walls = result.wallpapers || []
+      service.libraryDir = result.dir || service.wallpaperDir
       console.log("[WSS] listWallpapers returned " + walls.length + " items")
       var items = []
       var newFavs = {}
@@ -63,7 +67,7 @@ QtObject {
 
         items.push({
           name: name, type: type, thumb: thumb,
-          path: type === "static" ? service.wallpaperDir + "/" + name
+          path: type === "static" ? service.libraryDir + "/" + name
               : (type === "video" ? (videoFile || service.videoDir + "/" + name) : ""),
           weId: weId, videoFile: videoFile, videoPrev: videoPrev,
           mtime: mtime, hue: hue, saturation: sat, richness: richness, applyCount: applyCount,
@@ -175,7 +179,7 @@ QtObject {
       var lookupKey = weId || name
       if (_wallpaperDataKeys[lookupKey]) return
 
-      var path = type === "static" ? service.wallpaperDir + "/" + name
+      var path = type === "static" ? service.libraryDir + "/" + name
                : type === "video" ? (videoFile || (service.videoDir + "/" + name))
                : ""
 
@@ -232,7 +236,7 @@ QtObject {
       for (var i = 0; i < service.filteredModel.count; i++) {
         if (service.filteredModel.get(i).name === oldName) {
           service.filteredModel.setProperty(i, "name", newName)
-          service.filteredModel.setProperty(i, "path", service.wallpaperDir + "/" + newName)
+          service.filteredModel.setProperty(i, "path", service.libraryDir + "/" + newName)
           break
         }
       }
@@ -240,7 +244,7 @@ QtObject {
       for (var j = 0; j < _wallpaperData.length; j++) {
         if (_wallpaperData[j].name === oldName) {
           _wallpaperData[j].name = newName
-          _wallpaperData[j].path = service.wallpaperDir + "/" + newName
+          _wallpaperData[j].path = service.libraryDir + "/" + newName
           break
         }
       }

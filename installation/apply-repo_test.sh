@@ -70,6 +70,8 @@ for f in \
 	usr/share/toren/session/binds.json \
 	usr/share/toren/store/catalog/plugins/media-hud.json \
 	usr/share/toren/hardware/models/generic-laptop.yaml \
+	usr/share/toren/hardware/system/udev/80-nvidia-pm.rules \
+	usr/share/toren/hardware/system/modprobe.d/nvidia-optimus.conf \
 	usr/share/glib-2.0/schemas/org.toren.shell.gschema.xml \
 	usr/share/toren/backgrounds/forest.png \
 	usr/bin/toren-session \
@@ -107,6 +109,21 @@ gpu a 0x8086 1
 if second_gpu; then echo "apply-repo_test: nouveau was left out without an NVIDIA card" >&2; exit 1; fi
 gpu b 0x10de 0
 second_gpu || { echo "apply-repo_test: the second card's driver is still in the initramfs" >&2; exit 1; }
+# NVIDIA's own driver too, and only where nouveau was
+MIG2="$REPO_ROOT/migrations/system/1798537250.sh"
+ROOT="$T/mig" sh "$MIG2" >/dev/null
+grep -q ' nouveau nvidia nvidia_drm ' "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" || { echo "apply-repo_test: the official NVIDIA driver is still in the initramfs" >&2; exit 1; }
+MIG3="$REPO_ROOT/migrations/system/1798539371.sh"
+ROOT="$T/mig" sh "$MIG3" >/dev/null; ROOT="$T/mig" sh "$MIG3" >/dev/null
+[ "$(grep -cx 'blacklist nvidia' "$T/mig/etc/modprobe.d/toren-second-gpu.conf")" = 1 ] || { echo "apply-repo_test: the start still waits for the second card" >&2; exit 1; }
+MIG4="$REPO_ROOT/migrations/system/1798562796.sh"
+ROOT="$T/mig" sh "$MIG4" >/dev/null; ROOT="$T/mig" sh "$MIG4" >/dev/null
+[ "$(grep -cx 'blacklist nvidia_drm' "$T/mig/etc/modprobe.d/toren-second-gpu.conf")" = 1 ] || { echo "apply-repo_test: nvidia_drm still brings the second card's driver in early" >&2; exit 1; }
+mkdir -p "$T/mig-none"; ROOT="$T/mig-none" sh "$MIG4" >/dev/null
+[ ! -e "$T/mig-none/etc" ] || { echo "apply-repo_test: a driver was held back without a second card" >&2; exit 1; }
+rm "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf"
+ROOT="$T/mig" sh "$MIG2" >/dev/null
+[ ! -e "$T/mig/etc/dracut.conf.d/30-toren-second-gpu.conf" ] || { echo "apply-repo_test: a driver was left out without a second card" >&2; exit 1; }
 gpu a 0x8086 0; gpu b 0x10de 1
 if second_gpu; then echo "apply-repo_test: the driver of the card that drives the screen was left out" >&2; exit 1; fi
 
@@ -119,7 +136,7 @@ for p in cargo gcc pkg-config dbus-devel gdk-pixbuf-devel zlib-devel; do
 	grep -qx "    - $p" "$REPO_ROOT/system/packages-void.yaml" || { echo "apply-repo_test: $p is not in the package list; the tools do not build on a machine" >&2; exit 1; }
 done
 
-# The system's name follows toren's version: 0.3.0-beta.1 is "Toren Linux 0.3.0 Beta".
+# The system's name follows toren's version: 0.3.1-beta.1 is "Toren Linux 0.3.1 Beta".
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO_ROOT/desktop/cmd/toren/Cargo.toml" | head -1)
 grep -qF "VERSION: &str = \"$ver\"" "$REPO_ROOT/desktop/cmd/toren/src/helpers.rs" || { echo "apply-repo_test: helpers.rs is not version $ver" >&2; exit 1; }
 case $ver in *-beta*) name="Toren Linux ${ver%%-*} Beta" ;; *) name="Toren Linux ${ver%%-*}" ;; esac
@@ -130,16 +147,49 @@ for f in build-iso-void.sh toren-installer.sh; do
 	fi
 done
 
-# An installed system gets the new name; one with another name keeps it.
-MIG="$REPO_ROOT/migrations/system/1798361258.sh"
+# An installed system gets the new name; one with another name keeps it. The
+# first beta takes both steps.
+rename() {
+	for m in 1798361258 1798647355; do
+		ROOT="$T/name" sh "$REPO_ROOT/migrations/system/$m.sh" >/dev/null
+	done
+}
 mkdir -p "$T/name/usr/lib" "$T/name/etc"
 printf 'NAME="Toren Linux"\nPRETTY_NAME="Toren Linux Beta 001"\nID=toren\nVERSION_ID="0.1"\nVERSION_CODENAME=beta-001\n' >"$T/name/usr/lib/os-release"
 echo '  #   Toren Linux Beta 001 (\m)' >"$T/name/etc/issue"
-ROOT="$T/name" sh "$MIG" >/dev/null
-ROOT="$T/name" sh "$MIG" >/dev/null
-grep -qx 'PRETTY_NAME="Toren Linux 0.3.0 Beta"' "$T/name/usr/lib/os-release" && grep -qx 'VERSION_ID="0.3.0"' "$T/name/usr/lib/os-release" &&
-	grep -qxF '  #   Toren Linux 0.3.0 Beta (\m)' "$T/name/etc/issue" || { echo "apply-repo_test: the system kept its old name" >&2; exit 1; }
+rename
+rename
+grep -qx "PRETTY_NAME=\"$name\"" "$T/name/usr/lib/os-release" && grep -qx "VERSION_ID=\"${ver%%-*}\"" "$T/name/usr/lib/os-release" &&
+	grep -qxF "  #   $name (\\m)" "$T/name/etc/issue" || { echo "apply-repo_test: the system kept its old name" >&2; exit 1; }
 printf 'PRETTY_NAME="Void Linux"\nID=void\n' >"$T/name/usr/lib/os-release"
-ROOT="$T/name" sh "$MIG" >/dev/null
+rename
 grep -qx 'PRETTY_NAME="Void Linux"' "$T/name/usr/lib/os-release" || { echo "apply-repo_test: a Void system was renamed" >&2; exit 1; }
+
+# An installed system points at the website; an address the user changed stays.
+MIG="$REPO_ROOT/migrations/system/1798378000.sh"
+printf 'ID=toren\nHOME_URL="https://github.com/mohitjoer/Toren-Linux"\nSUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"\n' >"$T/name/usr/lib/os-release"
+echo '  ##%   https://torenos.dev' >"$T/name/etc/motd"
+ROOT="$T/name" sh "$MIG" >/dev/null
+ROOT="$T/name" sh "$MIG" >/dev/null
+grep -qx 'HOME_URL="https://torenlinux.dev"' "$T/name/usr/lib/os-release" && grep -qx 'SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"' "$T/name/usr/lib/os-release" &&
+	grep -qx '  ##%   https://torenlinux.dev' "$T/name/etc/motd" || { echo "apply-repo_test: the system keeps its old address" >&2; exit 1; }
+printf 'ID=void\nHOME_URL="https://github.com/mohitjoer/Toren-Linux"\n' >"$T/name/usr/lib/os-release"
+ROOT="$T/name" sh "$MIG" >/dev/null
+if grep -q torenlinux.dev "$T/name/usr/lib/os-release"; then echo "apply-repo_test: a Void system got Toren's address" >&2; exit 1; fi
+
+# hyprland-guiutils owns hyprland-dialog. Toren's script over it had no buttons; an
+# installed system gets the package's file back, and is asked again if that failed.
+[ ! -e "$T/root/usr/bin/hyprland-dialog" ] && ! find "$REPO_ROOT/system/helpers" -name hyprland-dialog | grep -q . ||
+	{ echo "apply-repo_test: Toren installs its own hyprland-dialog" >&2; exit 1; }
+MIG="$REPO_ROOT/migrations/system/1798373175.sh"
+mkdir -p "$T/dlg/usr/bin" "$T/dlgbin"
+printf '#!/bin/sh\necho "$*" >>"%s/dlg.log"\n[ ! -f "%s/dlg.ok" ] || echo real >"%s/dlg/usr/bin/hyprland-dialog"\n' "$T" "$T" "$T" >"$T/dlgbin/xbps-install"
+chmod +x "$T/dlgbin/xbps-install"
+printf '#!/bin/sh\n# hyprland-dialog fallback for Toren Linux\n' >"$T/dlg/usr/bin/hyprland-dialog"
+if PATH="$T/dlgbin:$PATH" ROOT="$T/dlg" sh "$MIG" >/dev/null 2>&1; then echo "apply-repo_test: the dialog was not restored, but the migration says it was" >&2; exit 1; fi
+: >"$T/dlg.ok"
+PATH="$T/dlgbin:$PATH" ROOT="$T/dlg" sh "$MIG" >/dev/null
+PATH="$T/dlgbin:$PATH" ROOT="$T/dlg" sh "$MIG" >/dev/null
+grep -qx real "$T/dlg/usr/bin/hyprland-dialog" && [ "$(grep -c hyprland-guiutils "$T/dlg.log")" = 2 ] ||
+	{ echo "apply-repo_test: Hyprland's dialog was not put back once" >&2; exit 1; }
 echo "apply-repo_test: ok"

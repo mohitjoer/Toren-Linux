@@ -115,7 +115,7 @@ QtObject {
             if (!repo.length) { loading = false; error = I18n.tr("no repo"); return }
             _repoRepo = repo; _repoSub = rsub; _repoType = rtype
             var fetch =
-                "ua=" + JSON.stringify(_ua) + "; repo=" + JSON.stringify(repo) + "; br=" + JSON.stringify(rbranch) + "; "
+                "ua=" + _sh(_ua) + "; repo=" + _sh(repo) + "; br=" + _sh(rbranch) + "; "
                 + "tok=\"${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}\"; "
                 + "auth=(); [ -n \"$tok\" ] && auth=(-H \"Authorization: Bearer $tok\"); "
                 + "[ -z \"$br\" ] && br=$(curl -fsSL -A \"$ua\" \"${auth[@]}\" \"https://api.github.com/repos/$repo\" 2>/dev/null | jq -r '.default_branch // \"main\"'); "
@@ -278,18 +278,29 @@ QtObject {
         }
     }
 
+    // One word for the shell. What comes from a website or a repository must never be
+    // read as a command; between double quotes it still would be.
+    function _sh(value) { return "'" + String(value).replace(/'/g, "'\\''") + "'" }
+    function _isWeb(url) { return /^https?:\/\/[^\s]+$/.test(url) }
+
     function download(item) {
         if (!downloadVerb || !item || downloadingId.length > 0) return
         _nativeDlBuf = ""
         downloadingId = "" + item.id
+        var fileId = downloadingId.replace(/[^A-Za-z0-9_-]/g, "_")
+        if (!_isWeb("" + (item.dl || item.video || item.large || ""))) {
+            downloadingId = ""
+            failed(I18n.tr("unknown source"))
+            return
+        }
         if (downloadVerb === "motionbgs-download") {
             var mUrl = "" + (item.dl || item.video || "")
             var mDir = Quickshell.env("HOME") + "/Pictures/livewalls"
-            var mOut = mDir + "/motionbgs-" + item.id + ".mp4"
+            var mOut = mDir + "/motionbgs-" + fileId + ".mp4"
             _nativeDlProc.command = ["bash", "-lc",
-                "mkdir -p " + JSON.stringify(mDir) + " && curl -fsSL -A " + JSON.stringify(_ua)
-                + " -e " + JSON.stringify(_mbBase + "/") + " " + JSON.stringify(mUrl)
-                + " -o " + JSON.stringify(mOut) + " && printf '%s' " + JSON.stringify(mOut)]
+                "mkdir -p " + _sh(mDir) + " && curl -fsSL -A " + _sh(_ua)
+                + " -e " + _sh(_mbBase + "/") + " " + _sh(mUrl)
+                + " -o " + _sh(mOut) + " && printf '%s' " + _sh(mOut)]
             _nativeDlProc.running = true
             return
         }
@@ -297,15 +308,15 @@ QtObject {
             var moeUrl = "" + (item.dl || item.video || "")
             var post = "" + (item.moewalls_url || "")
             var moeDir = Quickshell.env("HOME") + "/Pictures/livewalls"
-            var mp4 = moeDir + "/moewalls-" + item.id + ".mp4"
-            var wext = moeUrl.split(".").pop(); if (!wext || wext.length > 5) wext = "webm"
-            var wf = moeDir + "/moewalls-" + item.id + "." + wext
-            var sh = "mkdir -p " + JSON.stringify(moeDir) + "; "
-                + "ua=" + JSON.stringify(_ua) + "; post=" + JSON.stringify(post) + "; "
-                + "url=" + JSON.stringify(moeUrl) + "; mp4=" + JSON.stringify(mp4) + "; wf=" + JSON.stringify(wf) + "; "
+            var mp4 = moeDir + "/moewalls-" + fileId + ".mp4"
+            var wext = moeUrl.split(".").pop(); if (!/^[A-Za-z0-9]{1,5}$/.test(wext)) wext = "webm"
+            var wf = moeDir + "/moewalls-" + fileId + "." + wext
+            var sh = "mkdir -p " + _sh(moeDir) + "; "
+                + "ua=" + _sh(_ua) + "; post=" + _sh(post) + "; "
+                + "url=" + _sh(moeUrl) + "; mp4=" + _sh(mp4) + "; wf=" + _sh(wf) + "; "
                 + "tok=$(curl -fsSL -A \"$ua\" \"$post\" 2>/dev/null | grep -oE '<a[^>]*id=\"moe-download\"[^>]*>' | grep -oE 'data-url=\"[^\"]*\"' | sed -E 's/data-url=\"([^\"]*)\"/\\1/' | head -1); "
                 + "if [ -n \"$tok\" ] && curl -fsSL -A \"$ua\" -e \"$post\" \"https://go.moewalls.com/download.php?video=$tok\" -o \"$mp4\" 2>/dev/null; then printf '%s' \"$mp4\"; exit 0; fi; "
-                + "if curl -fsSL -A \"$ua\" " + JSON.stringify(moeUrl) + " -o \"$wf\" 2>/dev/null; then printf '%s' \"$wf\"; exit 0; fi; exit 1"
+                + "if curl -fsSL -A \"$ua\" " + _sh(moeUrl) + " -o \"$wf\" 2>/dev/null; then printf '%s' \"$wf\"; exit 0; fi; exit 1"
             _nativeDlProc.command = ["bash", "-lc", sh]
             _nativeDlProc.running = true
             return
@@ -313,7 +324,7 @@ QtObject {
         if (downloadVerb === "library-download") {
             var lUrl = "" + (item.dl || item.video || item.large || "")
             var lHome = Quickshell.env("HOME")
-            var lsh = "url=" + JSON.stringify(lUrl) + "; ua=" + JSON.stringify(_ua) + "; home=" + JSON.stringify(lHome) + "; "
+            var lsh = "url=" + _sh(lUrl) + "; ua=" + _sh(_ua) + "; home=" + _sh(lHome) + "; "
                 + "ext=\"${url##*.}\"; ext=\"${ext%%\\?*}\"; "
                 + "pics=\"${XDG_PICTURES_DIR:-$home/Pictures}\"; "
                 + "case \"$ext\" in mp4|webm|mkv|mov) dest=\"$pics/livewalls\";; jpg|jpeg|png|webp) dest=\"$pics/Wallpapers\";; *) ext=mp4; dest=\"$pics/livewalls\";; esac; "

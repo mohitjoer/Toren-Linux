@@ -2,6 +2,7 @@
 # LocalSend helper for the Toren shell file stash: LAN device discovery and send.
 # Usage: localsend.sh discover | send <file> <ip> | send-all <dir> <ip>
 set -u
+mkdir -p "$HOME/.cache"
 
 # Upload one file to a LocalSend peer; returns 0 on success, no notification of
 # its own so callers (single send vs send-all) can report once.
@@ -22,7 +23,7 @@ PYEOF
   SESSION=$(python3 -c "import sys,json; print(json.loads(sys.argv[1]).get('sessionId',''))" "$RESP" 2>/dev/null)
   TOKEN=$(python3 -c "import sys,json; d=json.loads(sys.argv[1]); print(d.get('files',{}).get('$FILE_ID',''))" "$RESP" 2>/dev/null)
   [ -n "$SESSION" ] && [ -n "$TOKEN" ] || return 1
-  curl -sk --max-time 120 -X POST "https://$TARGET:$PORT/api/localsend/v2/upload?sessionId=$SESSION&fileId=$FILE_ID&token=$TOKEN" -H "Content-Type: $FILETYPE" --data-binary @"$FILE" >/dev/null
+  curl -fsk --max-time 120 -X POST "https://$TARGET:$PORT/api/localsend/v2/upload?sessionId=$SESSION&fileId=$FILE_ID&token=$TOKEN" -H "Content-Type: $FILETYPE" --data-binary @"$FILE" >/dev/null
 }
 cmd="${1:-}"
 case "$cmd" in
@@ -99,6 +100,7 @@ send-all)
     do_send "$f" "$TARGET" && ok=$((ok+1))
   done
   [ "$count" -gt 0 ] || { notify-send "LocalSend" "Stash is empty" -i dialog-error; exit 1; }
+  [ "$ok" -eq "$count" ] || { notify-send "LocalSend" "Sent $ok of $count files" -i dialog-error; exit 1; }
   notify-send "LocalSend" "Sent $ok of $count files" -i emblem-ok-symbolic
   ;;
 receive)

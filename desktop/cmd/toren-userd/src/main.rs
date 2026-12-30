@@ -8,9 +8,10 @@ use std::env;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::ffi::OsString;
-use std::os::raw::c_int;
+use std::os::fd::AsRawFd;
+use std::os::raw::{c_int, c_short, c_ulong};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, ExitCode};
@@ -29,6 +30,15 @@ static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
 extern "C" {
     fn getuid() -> u32;
     fn signal(signum: c_int, handler: usize) -> usize;
+    fn poll(fds: *mut PollFd, count: c_ulong, timeout_ms: c_int) -> c_int;
+    fn flock(fd: c_int, operation: c_int) -> c_int;
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: c_short,
+    revents: c_short,
 }
 
 extern "C" fn record_signal(_: c_int) {
@@ -62,6 +72,21 @@ struct ShellConfig {
     gaps_out: i64,
     #[serde(rename = "power_mode")]
     power_mode: String,
+}
+
+impl ShellConfig {
+    /// The settings that apply_all_settings hands to other programs.
+    fn look(&self) -> (&str, &str, &str, i64, &str, i64, bool) {
+        (
+            &self.theme,
+            &self.icon_theme,
+            &self.font_family,
+            self.font_size,
+            &self.font_name,
+            self.font_size_legacy,
+            self.dark_mode,
+        )
+    }
 }
 
 impl Default for ShellConfig {
@@ -190,16 +215,22 @@ impl UserDaemon {
     fn load_config(&self) {
         let mut config = ShellConfig::default();
         match fs::read(&self.config_path) {
-            Ok(data) => {
-                if let Ok(value) = serde_json::from_slice::<Value>(&data) {
-                    config = config_from_value(value);
+            Ok(data) => match serde_json::from_slice::<Value>(&data) {
+                Ok(value) => config = config_from_value(value),
+                // Not readable as JSON: keep what is in use rather than apply defaults.
+                Err(_) => return,
+            },
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                let _lock = lock_config(&self.config_path);
+                // toren-shell may have written it by now; the watcher then reads it.
+                if self.config_path.exists() {
+                    return;
                 }
-            }
-            Err(_) => {
                 if let Ok(data) = serde_json::to_vec_pretty(&config) {
-                    let _ = fs::write(&self.config_path, data);
+                    let _ = write_atomic(&self.config_path, &data);
                 }
             }
+            Err(_) => return,
         }
         *self.config.write().unwrap() = config;
     }
@@ -213,8 +244,11 @@ impl UserDaemon {
             };
             if modified > last_modified {
                 last_modified = modified;
+                let before = self.config.read().unwrap().clone();
                 self.load_config();
-                self.apply_all_settings();
+                if self.config.read().unwrap().look() != before.look() {
+                    self.apply_all_settings();
+                }
                 let config = self.config.read().unwrap().clone();
                 self.broadcast_event("config_updated", &config);
             }
@@ -283,9 +317,12 @@ impl UserDaemon {
         // Gaps and corners are not sent to Hyprland from here: decoration.lua and
         // Settings own them, and this would undo the user's choice on every change.
 
-        // Forward power mode asynchronously, as the Go daemon does.
+        // Nor the power profile: toren-shell keeps the user's choice, and sending the
+        // one in shell.json here ended Power saver whenever any setting changed.
+    }
+
+    fn send_power_mode(&self, power_mode: String) {
         let socket_path = self.sys_socket_path.clone();
-        let power_mode = config.power_mode;
         thread::spawn(move || {
             let _ = forward_to_sysd(
                 &json!({ "action": "set_power_profile", "profile": power_mode }),
@@ -294,10 +331,27 @@ impl UserDaemon {
         });
     }
 
-    fn save_config_locked(&self, config: &ShellConfig) {
-        if let Ok(data) = serde_json::to_vec_pretty(config) {
-            let _ = fs::write(&self.config_path, data);
+    /// Writes the given settings and leaves the rest of shell.json as it is: most
+    /// of its keys belong to toren-shell and are unknown here.
+    fn save_settings(&self, changes: &[(&str, Value)]) -> io::Result<()> {
+        if changes.is_empty() {
+            return Ok(());
         }
+        let _lock = lock_config(&self.config_path)?;
+        let mut object = match fs::read(&self.config_path) {
+            Ok(data) => serde_json::from_slice::<serde_json::Map<String, Value>>(&data)?,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => serde_json::Map::new(),
+            Err(err) => return Err(err),
+        };
+        for (name, value) in changes {
+            let key = object
+                .keys()
+                .find(|key| key.eq_ignore_ascii_case(name))
+                .cloned()
+                .unwrap_or_else(|| name.to_string());
+            object.insert(key, value.clone());
+        }
+        write_atomic(&self.config_path, &serde_json::to_vec_pretty(&object)?)
     }
 
     fn process_request_line(&self, line: &[u8]) -> UserIPCResponse {
@@ -324,6 +378,19 @@ impl UserDaemon {
                 };
                 {
                     let mut config = self.config.write().unwrap();
+                    let mut changes = Vec::new();
+                    if !update.theme.is_empty() {
+                        changes.push(("theme", json!(update.theme)));
+                    }
+                    if let Some(dark_mode) = update.dark_mode {
+                        changes.push(("dark_mode", json!(dark_mode)));
+                    }
+                    if !update.power_mode.is_empty() {
+                        changes.push(("power_mode", json!(update.power_mode)));
+                    }
+                    if let Err(err) = self.save_settings(&changes) {
+                        return UserIPCResponse::error(format!("could not save the settings: {err}"));
+                    }
                     if !update.theme.is_empty() {
                         config.theme = update.theme;
                     }
@@ -331,9 +398,9 @@ impl UserDaemon {
                         config.dark_mode = dark_mode;
                     }
                     if !update.power_mode.is_empty() {
-                        config.power_mode = update.power_mode;
+                        config.power_mode = update.power_mode.clone();
+                        self.send_power_mode(update.power_mode);
                     }
-                    self.save_config_locked(&config);
                 }
                 self.apply_all_settings();
                 UserIPCResponse::ok_message("theme updated")
@@ -367,6 +434,9 @@ impl UserDaemon {
     fn telemetry_loop(self: Arc<Self>) {
         loop {
             thread::sleep(Duration::from_secs(3));
+            if self.clients.lock().unwrap().is_empty() {
+                continue;
+            }
             self.broadcast_event(
                 "telemetry",
                 &json!({ "time": local_time_hhmm(), "battery": read_battery() }),
@@ -439,7 +509,12 @@ impl UserDaemon {
                     thread::spawn(move || daemon.handle_client(id, connection));
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(100));
+                    // Until a client connects. A signal ends the wait early; the second
+                    // covers one that arrives just before the wait starts.
+                    let mut fd = PollFd { fd: listener.as_raw_fd(), events: 1, revents: 0 };
+                    unsafe {
+                        poll(&mut fd, 1, 1000);
+                    }
                 }
                 Err(_) => break,
             }
@@ -498,6 +573,51 @@ fn get_user_socket_path() -> PathBuf {
 
 fn env_value(name: &str) -> String {
     env::var(name).unwrap_or_default()
+}
+
+/// Replaces a file in one step, so a reader never sees half of it. A symlink
+/// keeps pointing at the same file.
+/// Takes the lock toren-shell takes around its changes to shell.json. It is held
+/// until the file is dropped.
+fn lock_config(path: &Path) -> io::Result<fs::File> {
+    const LOCK_EX: c_int = 2;
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(name)?;
+    while unsafe { flock(file.as_raw_fd(), LOCK_EX) } != 0 {
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
+        }
+    }
+    Ok(file)
+}
+
+fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let mode = fs::metadata(&path).map_or(0o644, |m| m.permissions().mode() & 0o777);
+    let tmp = path.with_file_name(format!(
+        ".shell.json.{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let result = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(data)?;
+        file.set_permissions(fs::Permissions::from_mode(mode))?;
+        file.sync_all()?;
+        fs::rename(&tmp, &path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
 }
 
 fn config_from_value(value: Value) -> ShellConfig {
@@ -605,7 +725,11 @@ fn main() -> ExitCode {
     let daemon = Arc::new(UserDaemon::from_environment(get_user_socket_path()));
     daemon.init_paths();
     daemon.load_config();
-    daemon.apply_all_settings();
+    // Only for an account that has no look yet. The Dark Mode button and other programs
+    // change it in gsettings, and applying shell.json at each login undid that.
+    if !PathBuf::from(env_value("HOME")).join(".config/gtk-3.0/settings.ini").exists() {
+        daemon.apply_all_settings();
+    }
 
     let watcher = Arc::clone(&daemon);
     thread::spawn(move || watcher.watch_config_file());
@@ -786,6 +910,71 @@ mod tests {
         assert_eq!(null_payload.status, "ok");
         let invalid_json = daemon.process_request_line(b"{oops}\n");
         assert_eq!(invalid_json.message, "invalid JSON");
+    }
+
+    #[test]
+    fn only_a_request_for_a_power_mode_changes_it() {
+        let directory = TestDirectory::new();
+        let socket_path = directory.0.join("mock-sysd.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let daemon = test_daemon(&directory.0, &socket_path);
+        daemon.init_paths();
+        daemon.load_config();
+        daemon.apply_all_settings();
+        daemon.process_request_line(br#"{"action":"set_theme","payload":{"theme":"Adwaita"}}"#);
+        thread::sleep(Duration::from_millis(150));
+        assert!(listener.accept().is_err(), "a theme change reached the power profile");
+
+        daemon.process_request_line(br#"{"action":"set_theme","payload":{"power_mode":"performance"}}"#);
+        listener.set_nonblocking(false).unwrap();
+        let (connection, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(connection).read_line(&mut line).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["profile"], "performance");
+    }
+
+    #[test]
+    fn saving_waits_for_the_lock_of_the_shell() {
+        let directory = TestDirectory::new();
+        let daemon = Arc::new(test_daemon(&directory.0, &directory.0.join("sysd.sock")));
+        daemon.init_paths();
+        fs::write(&daemon.config_path, b"{}").unwrap();
+        let lock = lock_config(&daemon.config_path).unwrap();
+        let saver = {
+            let daemon = daemon.clone();
+            thread::spawn(move || daemon.save_settings(&[("theme", json!("New"))]).unwrap())
+        };
+        thread::sleep(Duration::from_millis(150));
+        assert!(!saver.is_finished());
+        // What the shell writes while it holds the lock must survive.
+        fs::write(&daemon.config_path, br#"{"barStyle":"dock"}"#).unwrap();
+        drop(lock);
+        saver.join().unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(&daemon.config_path).unwrap()).unwrap();
+        assert_eq!(saved, json!({"barStyle":"dock","theme":"New"}));
+    }
+
+    #[test]
+    fn set_theme_keeps_the_settings_it_does_not_know() {
+        let directory = TestDirectory::new();
+        let daemon = test_daemon(&directory.0, &directory.0.join("sysd.sock"));
+        daemon.init_paths();
+        fs::write(&daemon.config_path, br#"{"THEME":"Old","qsbar":{"layout":[1,2]},"border_radius":3}"#).unwrap();
+        daemon.load_config();
+        let line = br#"{"action":"set_theme","payload":{"theme":"New"}}"#;
+        assert_eq!(daemon.process_request_line(line).status, "ok");
+        let saved: Value = serde_json::from_slice(&fs::read(&daemon.config_path).unwrap()).unwrap();
+        assert_eq!(saved, json!({"THEME":"New","qsbar":{"layout":[1,2]},"border_radius":3}));
+        // shell.json and its lock
+        assert_eq!(fs::read_dir(&daemon.config_dir).unwrap().count(), 2);
+
+        // A file that is not JSON is neither overwritten nor taken as defaults.
+        fs::write(&daemon.config_path, b"{\"theme\":").unwrap();
+        daemon.load_config();
+        assert_eq!(daemon.config.read().unwrap().theme, "New");
+        assert_eq!(daemon.process_request_line(line).status, "error");
+        assert_eq!(fs::read(&daemon.config_path).unwrap(), b"{\"theme\":");
     }
 
     #[test]

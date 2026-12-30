@@ -40,8 +40,8 @@ input="${1:-}"
 [[ -n $input ]] || input="$(cat "$state/last-recording" 2>/dev/null || true)"
 [[ -n $input ]] || { echo "discord-compress: no recording path" >&2; exit 0; }
 
-command -v ffmpeg >/dev/null 2>&1 || { notify -u critical "Discord compress failed" "ffmpeg is not installed"; exit 1; }
-command -v ffprobe >/dev/null 2>&1 || { notify -u critical "Discord compress failed" "ffprobe is not installed"; exit 1; }
+command -v ffmpeg >/dev/null 2>&1 || { notify -u critical "Discord compress failed" "ffmpeg is not installed (tpm install ffmpeg)"; exit 1; }
+command -v ffprobe >/dev/null 2>&1 || { notify -u critical "Discord compress failed" "ffprobe is not installed (tpm install ffmpeg)"; exit 1; }
 
 # wait for the recorder to finish writing: gpu-screen-recorder / wf-recorder both
 # finalise the mp4 on SIGINT, so hold until neither is running, then until the
@@ -126,10 +126,7 @@ for _ in 1 2 3; do
   budget="$(awk -v b="$budget" 'BEGIN{ printf "%d", b*0.85 }')"
 done
 
-if [[ $ok -eq 1 ]] && ffprobe -v error "$tmp" >/dev/null 2>&1; then
-  mv -f "$tmp" "$input"
-  trap - EXIT
-  rm -f "$passlog"* 2>/dev/null || true
+if [[ $ok -eq 1 ]] && ffprobe -v error "$tmp" >/dev/null 2>&1 && mv -f "$tmp" "$input"; then
   notify "Recording compressed for Discord" "$(basename "$input"): $(human "$in_size") -> $(human "$out_size"), under ${target_mb}MB"
 else
   notify -u normal "Discord compress" "Couldn't get $(basename "$input") under ${target_mb}MB; kept the original"

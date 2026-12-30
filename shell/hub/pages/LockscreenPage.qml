@@ -72,8 +72,18 @@ Item {
     // Saves the timeout, then has toren-idle restart hypridle with it. Nothing
     // ran `toren-idle apply` before, so a change waited for the next login.
     function setIdleKey(key, seconds) {
-        setProc.command = ["sh", "-c", "gsettings set org.toren.desktop " + key + " " + seconds + " 2>/dev/null || toren config set org.toren.desktop." + key + " " + seconds + " 2>/dev/null || true; "
-            + "[ -x /usr/share/toren/session/toren-idle ] && /usr/share/toren/session/toren-idle apply 2>/dev/null || true"];
+        pg.idleError = "";
+        pg.idleWaiting = pg.idleWaiting.concat([[key, String(seconds)]]);
+        pg.nextIdleKey();
+    }
+    property string idleError: ""
+    property var idleWaiting: []   // chosen while the one before was still being saved
+    function nextIdleKey() {
+        if (setProc.running || pg.idleWaiting.length === 0) return;
+        var next = pg.idleWaiting[0];
+        pg.idleWaiting = pg.idleWaiting.slice(1);
+        setProc.command = ["sh", "-c", "said=$(gsettings set org.toren.desktop \"$1\" \"$2\" 2>&1) || said=$(toren config set org.toren.desktop \"$1\" \"$2\" 2>&1) || { echo \"$said\" >&2; exit 1; }; "
+            + "idle=/usr/share/toren/session/toren-idle; [ ! -x $idle ] || $idle apply", "sh", next[0], next[1]];
         setProc.running = true;
     }
 
@@ -116,8 +126,16 @@ Item {
         }
     }
 
+    // Afterwards the row shows what is stored, which on a refusal is the old value.
     Process {
         id: setProc
+        stderr: StdioCollector { id: setErr }
+        onExited: code => {
+            if (code !== 0)
+                pg.idleError = setErr.text.trim().split("\n").pop() || I18n.tr("That did not work.");
+            if (pg.idleWaiting.length > 0) pg.nextIdleKey();
+            else readSettingsProc.running = true;
+        }
     }
 
     // The login screen runs before any account is authenticated, so its
@@ -234,24 +252,26 @@ Item {
     property string lockMode: "desktop"
     property string lockPath: ""
     function readLockWallpaper() {
-        try {
-            var d = JSON.parse(desktopCfg.text() || "{}") || {};
-            var w = (d.lock && d.lock.wallpaper) ? d.lock.wallpaper : {};
-            pg.lockMode = w.mode === "custom" ? "custom" : "desktop";
-            pg.lockPath = typeof w.path === "string" ? w.path : "";
-            pg.lockAtLogin = !!(d.lock && d.lock.launchOnStartup === true);
-        } catch (e) {}
+        pg.showLock(cfgCopy.read(desktopCfg.text()));
+    }
+    function showLock(d) {
+        var w = (d.lock && d.lock.wallpaper) ? d.lock.wallpaper : {};
+        pg.lockMode = w.mode === "custom" ? "custom" : "desktop";
+        pg.lockPath = typeof w.path === "string" ? w.path : "";
+        pg.lockAtLogin = !!(d.lock && d.lock.launchOnStartup === true);
     }
     property bool lockAtLogin: false
+    DamagedCopy { id: cfgCopy; of: pg.desktopCfgPath }
     // change the lock section of the file, and leave the rest as it is
     function editLock(change) {
-        var d = {};
-        try { d = JSON.parse(desktopCfg.text() || "{}") || {}; } catch (e) { d = {}; }
-        if (typeof d !== "object" || Array.isArray(d)) d = {};
+        if (!cfgCopy.safe) return;
+        var d = cfgCopy.read(desktopCfg.text());
+        if (!cfgCopy.safe) return;
         if (!d.lock || typeof d.lock !== "object") d.lock = {};
         change(d.lock);
         Quickshell.execDetached(["mkdir", "-p", pg.desktopCfgPath.replace(/\/[^/]*$/, "")]);
         desktopCfg.setText(JSON.stringify(d, null, 2) + "\n");
+        pg.showLock(d);
     }
     function setLockWallpaper(mode, path) {
         pg.editLock(function (lock) {
@@ -259,12 +279,9 @@ Item {
             lock.wallpaper.mode = mode;
             if (path !== undefined) lock.wallpaper.path = path;
         });
-        pg.lockMode = mode;
-        if (path !== undefined) pg.lockPath = path;
     }
     function setLockAtLogin(on) {
         pg.editLock(function (lock) { lock.launchOnStartup = on; });
-        pg.lockAtLogin = on;
     }
     FileView {
         id: desktopCfg
@@ -274,6 +291,7 @@ Item {
         printErrors: false
         onFileChanged: reload()
         onLoaded: pg.readLockWallpaper()
+        onLoadFailed: error => { if (error != FileViewError.FileNotFound) cfgCopy.unread(error); }
     }
 
     // One picture picker for both Choose buttons; `target` says which one asked.
@@ -649,6 +667,16 @@ Item {
                         }
                     }
                 }
+            }
+
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                visible: text !== ""
+                text: pg.idleError || cfgCopy.said
+                color: Tokens.err
+                font.family: Tokens.ui
+                font.pixelSize: Tokens.fSmall
             }
 
             Text {

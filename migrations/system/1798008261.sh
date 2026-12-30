@@ -49,8 +49,10 @@ for img in /boot/initramfs-*.img; do
 	kver=${kver%.img}
 	[ -d "/usr/lib/modules/$kver" ] || continue
 	echo "  rebuilding the initramfs for $kver"
-	if ! dracut --force --quiet "$img" "$kver"; then
-		rm -f "$DRM"
+	if dracut --force --quiet "$img.toren-new" "$kver" && [ -s "$img.toren-new" ]; then
+		mv -f "$img.toren-new" "$img"
+	else
+		rm -f "$img.toren-new" "$DRM"
 		echo "  dracut failed for $kver" >&2
 		exit 1
 	fi

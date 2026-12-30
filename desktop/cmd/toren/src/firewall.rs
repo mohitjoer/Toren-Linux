@@ -226,8 +226,23 @@ fn nft(args: &[&str]) -> Result<(), String> {
     }
 }
 
-/// Writes the choices and loads them. Anything that fails leaves the files, and
-/// so the next boot, as they were.
+/// Whether the firewall runs, and so starts at boot.
+fn is_on(root: &Path) -> bool {
+    fs::symlink_metadata(root.join("var/service/nftables")).is_ok() && root.join(RULESET).exists()
+}
+
+/// What nft does with the ruleset. Loading it would switch the firewall on, so
+/// while that is off the rules are only checked.
+fn nft_args(on: bool, conf: &str) -> Vec<&str> {
+    if on {
+        vec!["-f", conf]
+    } else {
+        vec!["-c", "-f", conf]
+    }
+}
+
+/// Writes the choices and loads them, if the firewall is on. Anything that fails
+/// leaves the files, and so the next boot, as they were.
 fn apply(root: &Path, choices: &Choices) -> Result<(), String> {
     let ruleset = root.join(RULESET);
     if !fs::read_to_string(&ruleset)
@@ -253,7 +268,7 @@ fn apply(root: &Path, choices: &Choices) -> Result<(), String> {
             }
             write_file(path, body.as_bytes(), 0o644).map_err(|e| format!("{}: {e}", path.display()))
         })
-        .and_then(|()| nft(&["-f", &conf]));
+        .and_then(|()| nft(&nft_args(is_on(root), &conf)));
     if result.is_err() {
         for ((path, _), old) in files.iter().zip(before) {
             let _ = match old {
@@ -281,9 +296,7 @@ fn describe(root: &Path) -> Result<serde_json::Value, String> {
             })
         })
         .collect();
-    let on = fs::symlink_metadata(root.join("var/service/nftables")).is_ok()
-        && root.join(RULESET).exists();
-    Ok(serde_json::json!({ "on": on, "services": services, "ports": choices.ports }))
+    Ok(serde_json::json!({ "on": is_on(root), "services": services, "ports": choices.ports }))
 }
 
 /// Opens or closes one known service; for the commands that need a port open
@@ -438,6 +451,9 @@ pub fn toren_firewall(args: &[String]) -> i32 {
             match apply(root, &choices) {
                 Ok(()) => {
                     println!("{said}");
+                    if !is_on(root) {
+                        println!("The firewall is off now; this counts once it is on.");
+                    }
                     EXIT_OK
                 }
                 Err(e) => fail(e),
@@ -479,6 +495,21 @@ mod tests {
         assert_eq!(parse_port("8000-8010/udp").unwrap().ports, "8000-8010");
         assert_eq!(parse_port("0080").unwrap().ports, "80");
         assert_eq!(parse_port("80").unwrap().proto, "both");
+    }
+
+    #[test]
+    fn rules_are_only_checked_while_the_firewall_is_off() {
+        let root = std::env::temp_dir().join(format!("toren-firewall-{}", std::process::id()));
+        fs::create_dir_all(root.join("var/service")).unwrap();
+        write_file(&root.join(RULESET), b"x", 0o644).unwrap();
+        let off = is_on(&root);
+        // as runit has it: a link, here to nowhere
+        std::os::unix::fs::symlink("/nowhere/nftables", root.join("var/service/nftables")).unwrap();
+        let on = is_on(&root);
+        let _ = fs::remove_dir_all(&root);
+        assert!(!off && on);
+        assert_eq!(nft_args(off, "conf"), ["-c", "-f", "conf"]);
+        assert_eq!(nft_args(on, "conf"), ["-f", "conf"]);
     }
 
     #[test]

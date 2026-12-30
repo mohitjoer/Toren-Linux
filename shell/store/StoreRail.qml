@@ -15,7 +15,7 @@ FocusScope {
     signal routeRequested(string view, string categoryID)
 
     readonly property var icons: ({
-        apps: "apps", barstyles: "toolbar", plugins: "extension", themes: "palette",
+        apps: "apps", plugins: "extension", barstyles: "palette",
         colorschemes: "palette", rices: "palette", bundles: "package_2", decors: "wallpaper"
     })
 

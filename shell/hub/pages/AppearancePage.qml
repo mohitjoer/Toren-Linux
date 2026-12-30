@@ -117,7 +117,7 @@ Item {
         advanced: pg.hub ? pg.hub.advanced : true
         title: pg.pTitle
         eyebrow: pg.pEyebrow
-        blurb: pg.pBlurb
+        blurb: pg.hub && pg.hub.desktop.failure !== "" ? pg.hub.desktop.failure : pg.pBlurb
         query: pg.hub ? pg.hub.query : ""
         onEdited: (k, v) => {
             if (!pg.hub) return;

@@ -37,6 +37,7 @@ pub const PAGE_BUILTIN_SECTIONS: &[&str] = &[
     "appoverrides",
     "keybinds",
     "performance",
+    "kernel",
     "session",
     "autostart",
     "default-apps",

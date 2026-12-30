@@ -42,7 +42,7 @@ grep -Fq 'toren-user-services' "$SCRIPT"
 grep -Fq 'toren-sysd' "$SCRIPT"
 grep -Fq 'toren-userd' "$SCRIPT"
 grep -Fq 'etc/sv/toren-sysd' "$SCRIPT"
-! grep -Fq 'NVreg_DynamicPowerManagement=0x02' "$SCRIPT"
+if grep -Fq 'NVreg_DynamicPowerManagement=0x02' "$SCRIPT"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 grep -Fq '99-toren-power.rules' "$SCRIPT"
 grep -Fq '99-toren-performance.conf' "$SCRIPT"
 grep -Fq '99-toren-coredump.conf' "$SCRIPT"
@@ -78,9 +78,9 @@ test -s "$REPO_ROOT/shell/agent/skills/toren-prowl/SKILL.md"
 test -s "$REPO_ROOT/packaging/xbps/toren-prowl/template"
 grep -Fq 'build_style=cargo' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
 grep -Fq 'make_install_args="--path .' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
-! grep -Fq 'cmd/toren-prowl' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
-! grep -Fq 'go_import_path' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
-! grep -Fq 'go_package' "$REPO_ROOT/packaging/xbps/toren-prowl/template"
+if grep -Fq 'cmd/toren-prowl' "$REPO_ROOT/packaging/xbps/toren-prowl/template"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
+if grep -Fq 'go_import_path' "$REPO_ROOT/packaging/xbps/toren-prowl/template"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
+if grep -Fq 'go_package' "$REPO_ROOT/packaging/xbps/toren-prowl/template"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 if ! sh -n "$REPO_ROOT/packaging/xbps/build-prowl.sh"; then
 	echo "build-iso-void_test: shell syntax check failed on packaging/xbps/build-prowl.sh" >&2
 	exit 1
@@ -89,11 +89,12 @@ grep -Fq 'packaging/xbps/build-app.sh" yazi' "$SCRIPT"
 grep -Fq 'packaging/xbps/build-app.sh" viewer' "$SCRIPT"
 grep -Fq 'packaging/xbps/build-app.sh" connect' "$SCRIPT"
 grep -Fq 'packaging/xbps/build-app.sh" assistant' "$SCRIPT"
+grep -Fq 'packaging/xbps/build-app.sh" tpm' "$SCRIPT"
 sh "$REPO_ROOT/packaging/xbps/build-app_test.sh"
 sh "$REPO_ROOT/packaging/xbps/update-apps_test.sh"
 grep -Fq 'packaging/xbps/build-brave.sh" "$BRAVE_REPO"' "$SCRIPT"
 grep -Eq '^[[:space:]]+- brave-browser( |$)' "$MANIFEST"
-! grep -Eq '^[[:space:]]+- chromium( |$)' "$MANIFEST"
+if grep -Eq '^[[:space:]]+- chromium( |$)' "$MANIFEST"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 grep -q '^x-scheme-handler/https=brave-browser.desktop' "$REPO_ROOT/apps/mimeapps/toren-mimeapps.list"
 sh "$REPO_ROOT/packaging/xbps/build-brave_test.sh"
 # The entry that folders open with must be one this repository installs.
@@ -151,10 +152,10 @@ for param in CPU_SCALING_GOVERNOR CPU_ENERGY_PERF_POLICY PLATFORM_PROFILE; do
 done
 grep -Fq 'btrfs-progs' "$MANIFEST"
 grep -Fq 'cryptsetup' "$MANIFEST"
-! grep -Fq 'gamemode' "$MANIFEST"
+if grep -Fq 'gamemode' "$MANIFEST"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 grep -Fq 'zramen' "$MANIFEST"
-! grep -Fq 'scx' "$MANIFEST"
-! grep -Fq 'scx-loader' "$MANIFEST"
+if grep -Fq 'scx' "$MANIFEST"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
+if grep -Fq 'scx-loader' "$MANIFEST"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 grep -Fq 'mimalloc' "$MANIFEST"
 grep -Fq 'podman' "$MANIFEST"
 grep -Fq 'docker' "$MANIFEST"
@@ -169,7 +170,7 @@ for f in "$SCRIPT" "$REPO_ROOT/installation/toren-installer.sh"; do
 done
 test -s "$REPO_ROOT/system/nftables/nftables.conf"
 grep -Fq 'policy drop' "$REPO_ROOT/system/nftables/nftables.conf"
-! grep -Fq 'flush ruleset' "$REPO_ROOT/system/nftables/nftables.conf"
+if grep -q '^[^#]*flush ruleset' "$REPO_ROOT/system/nftables/nftables.conf"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 grep -Fq 'system/nftables/nftables.conf' "$SCRIPT"
 test -x "$REPO_ROOT/system/helpers/systemctl"
 test -x "$REPO_ROOT/system/helpers/journalctl"
@@ -189,6 +190,8 @@ grep -Fq 'profile-use' "$REPO_ROOT/packaging/xbps/conf/xbps-v3.conf"
 test -s "$REPO_ROOT/system/udev/80-nvidia-pm.rules"
 grep -Fq 'NVreg_DynamicPowerManagement=0x02' "$REPO_ROOT/system/modprobe.d/nvidia-optimus.conf"
 grep -Fq 'charge_control_end_threshold' "$REPO_ROOT/system/udev/99-battery-threshold.rules"
+# written on every change, the limit reports a change itself: a loop that never ends
+grep -E 'ATTR\{charge_[a-z_]*threshold\}="' "$REPO_ROOT"/system/udev/*.rules "$REPO_ROOT"/system/hardware/*/*.yaml | grep -v 'ACTION=="add"' && { echo "build-iso-void_test: the charge limit is not written on add only" >&2; exit 1; }
 grep -Fq 'pwm' "$REPO_ROOT/system/udev/70-pwm-fan.rules"
 
 # LAYER 3: Verify Process, Memory & Storage Tuning
@@ -199,8 +202,8 @@ grep -Fq 'ananicy-cpp' "$SCRIPT"
 grep -Fq 'compiler' "$REPO_ROOT/system/ananicy/00-toren-rules.rules"
 grep -Fq 'scanner' "$REPO_ROOT/system/ananicy/00-toren-rules.rules"
 test -x "$REPO_ROOT/system/helpers/with-mimalloc"
-! grep -Fq 'echo "/usr/lib/libmimalloc.so.3" > "$INCLUDE_DIR/etc/ld.so.preload"' "$SCRIPT"
-! grep -Fq 'echo "/usr/lib/libmimalloc.so.3" > "$TARGET_DIR/etc/ld.so.preload"' "$REPO_ROOT/installation/toren-installer.sh"
+if grep -Fq 'echo "/usr/lib/libmimalloc.so.3" > "$INCLUDE_DIR/etc/ld.so.preload"' "$SCRIPT"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
+if grep -Fq 'echo "/usr/lib/libmimalloc.so.3" > "$TARGET_DIR/etc/ld.so.preload"' "$REPO_ROOT/installation/toren-installer.sh"; then echo "FAIL: line $LINENO found what must not be there" >&2; exit 1; fi
 grep -Fq 'ZRAM_COMP_ALGORITHM=zstd' "$SCRIPT"
 grep -Fq 'ZRAM_COMP_ALGORITHM=zstd' "$REPO_ROOT/installation/toren-installer.sh"
 grep -Fq 'compress=zstd:1' "$REPO_ROOT/installation/toren-installer.sh"

@@ -17,6 +17,7 @@ SHRINK_TO_MB=""
 ENCRYPT_ARG=""
 TARGET_DISK_ARG=""
 CONFIG_ARG=""
+FETCH_KERNEL=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -68,6 +69,10 @@ while [ $# -gt 0 ]; do
 			INSPECT_PART="$2"
 			shift 2
 			;;
+		--fetch-kernel)
+			FETCH_KERNEL=1
+			shift
+			;;
 		-h|--help|help)
 			echo "Usage: toren-installer [options] [TARGET_DISK]"
 			echo "Options:"
@@ -83,6 +88,13 @@ while [ $# -gt 0 ]; do
 			echo ""
 			echo "  --inspect-toren PART   describe the Toren on PART as JSON and change nothing"
 			echo "                         (the passphrase of an encrypted one is read from input)"
+			echo ""
+			echo "  --fetch-kernel         download the newest kernel into the live system's memory,"
+			echo "                         so that an install that wants it does not wait for it"
+			echo ""
+			echo "Answer-file key for the Linux kernel:"
+			echo "  kernel: standard | newest  newest is downloaded, and starts by default; without"
+			echo "                             internet the standard one is used (the default)"
 			echo ""
 			echo "Answer-file keys to replace the system and keep the files (mode: reinstall):"
 			echo "  toren_partition: /dev/X    the Toren partition; luks_password unlocks it"
@@ -127,6 +139,7 @@ CFG_LOCALE=""
 CFG_KEYMAP=""
 CFG_TIME_FORMAT=""
 CFG_DATE_FORMAT=""
+CFG_KERNEL=""
 
 get_answer_val() {
 	k="$1"
@@ -166,6 +179,7 @@ if [ -n "$CONFIG_ARG" ]; then
 	CFG_LOCALE=$(get_answer_val "locale" "$CONFIG_ARG")
 	CFG_TIME_FORMAT=$(get_answer_val "time_format" "$CONFIG_ARG")
 	CFG_DATE_FORMAT=$(get_answer_val "date_format" "$CONFIG_ARG")
+	CFG_KERNEL=$(get_answer_val "kernel" "$CONFIG_ARG")
 	SHRINK_PART=$(get_answer_val "shrink_partition" "$CONFIG_ARG")
 	SHRINK_TO_MB=$(get_answer_val "shrink_to_mb" "$CONFIG_ARG")
 	CFG_KEYMAP=$(get_answer_val "keyboard" "$CONFIG_ARG")
@@ -187,6 +201,26 @@ if [ -n "$CONFIG_ARG" ]; then
 		yes|true|1) ENCRYPT_ARG=1 ;;
 		no|false|0) ENCRYPT_ARG=0 ;;
 	esac
+fi
+
+# ── The newest kernel, downloaded while the questions are answered ────────────
+KERNEL_CACHE=${TOREN_KERNEL_CACHE:-/var/cache/toren-kernel}
+if [ "$FETCH_KERNEL" -eq 1 ]; then
+	mkdir -p "$KERNEL_CACHE"
+	exec 8>"$KERNEL_CACHE/lock"
+	flock 8
+	# Only what is missing here: xbps-install --download-only would also fetch
+	# every package the kernel depends on, installed or not, firmware included.
+	xbps-install -S >/dev/null 2>&1 || exit 1
+	xbps-install -n linux-mainline | while read -r pkg action arch repo _; do
+		[ "$action" = install ] || continue
+		for file in "$pkg.$arch.xbps.sig2" "$pkg.$arch.xbps"; do
+			[ ! -s "$KERNEL_CACHE/$file" ] || continue
+			curl -fsSL --retry 3 --max-time 1500 -o "$KERNEL_CACHE/$file.part" "$repo/$file" || exit 1
+			mv "$KERNEL_CACHE/$file.part" "$KERNEL_CACHE/$file"
+		done
+	done
+	exit $?
 fi
 
 # ── Probe: what is on a disk, for the graphical installer ─────────────────────
@@ -1087,6 +1121,26 @@ else
 	esac
 fi
 
+# Which Linux kernel. The standard one is on the install medium; the newest is
+# downloaded at the end, once a complete system is on the disk.
+KERNEL_CHOICE=standard
+if [ -n "$CONFIG_ARG" ]; then
+	case "$CFG_KERNEL" in
+		'' | standard | linux) ;;
+		newest | linux-mainline) KERNEL_CHOICE=newest ;;
+		*) echo "Error: unknown kernel in the answer file: $CFG_KERNEL" >&2; exit 1 ;;
+	esac
+else
+	printf "\nWhich Linux kernel do you want?\n"
+	printf "  1) Standard (recommended): long-term support, works without internet\n"
+	printf "  2) Newest: for very new hardware, downloads about 170 MB\n"
+	printf "Kernel [1]: "
+	read -r KERNEL_INPUT || KERNEL_INPUT=1
+	[ "$KERNEL_INPUT" != 2 ] || KERNEL_CHOICE=newest
+fi
+KERNEL_DISPLAY="Standard (long-term support)"
+[ "$KERNEL_CHOICE" = standard ] || KERNEL_DISPLAY="Newest (downloaded)"
+
 # Alongside mode safety pre-checks and EFI/free-space discovery
 check_alongside_safety() {
 	disk="$1"
@@ -1336,6 +1390,7 @@ printf "${WHITE}│${RESET} Install Mode:   ${BOLD}%-44s${RESET} ${WHITE}│${RE
 printf "${WHITE}│${RESET} Bootloader:     ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$BOOT_DISPLAY"
 printf "${WHITE}│${RESET} Encryption:     ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$ENCRYPT_DISPLAY"
 printf "${WHITE}│${RESET} Filesystem:     ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$FS_DISPLAY"
+printf "${WHITE}│${RESET} Linux kernel:   ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$KERNEL_DISPLAY"
 printf "${WHITE}│${RESET} Hostname:       ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$HOSTNAME_INPUT"
 printf "${WHITE}│${RESET} User Account:   ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$USERNAME_INPUT (wheel, toren-hw)"
 printf "${WHITE}│${RESET} Root Account:   ${BOLD}%-44s${RESET} ${WHITE}│${RESET}\n" "$ROOT_STATUS"
@@ -1862,12 +1917,12 @@ printf '%s\n' "$HOSTNAME_INPUT" > "$TARGET_DIR/etc/hostname"
 
 cat >"$TARGET_DIR/etc/os-release" <<'EOF'
 NAME="Toren Linux"
-PRETTY_NAME="Toren Linux 0.3.0 Beta"
+PRETTY_NAME="Toren Linux 0.3.1 Beta"
 ID=toren
 ID_LIKE="void linux"
-VERSION_ID="0.3.0"
+VERSION_ID="0.3.1"
 VERSION_CODENAME=beta
-HOME_URL="https://github.com/mohitjoer/Toren-Linux"
+HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 EOF
@@ -1931,6 +1986,11 @@ fi
 		find "$TARGET_DIR/home/$live_user/.local/state/toren" -mindepth 1 -maxdepth 1 ! -name migrations -exec rm -rf {} + 2>/dev/null || true
 	fi
 done
+
+# The OS age counts from the first install: a reinstall keeps @home and makes a
+# new /.
+[ "$FS_TYPE" != btrfs ] || sed -i '/"OS AGE"/,/}/ s|"folders": "/"|"folders": "/home"|' \
+	"$TARGET_DIR/etc/skel/.config/fastfetch/config.jsonc" 2>/dev/null || true
 
 # User account creation on target
 if ! chroot "$TARGET_DIR" id -u "$USERNAME_INPUT" >/dev/null 2>&1; then
@@ -2115,7 +2175,7 @@ if [ ! -f "$TARGET_DIR/etc/rc.shutdown" ] || ! grep -q 'plymouth' "$TARGET_DIR/e
 	[ -f "$TARGET_DIR/etc/rc.shutdown" ] || printf '#!/bin/sh\n' >"$TARGET_DIR/etc/rc.shutdown"
 	cat >>"$TARGET_DIR/etc/rc.shutdown" <<'RCSHUTDOWN'
 if command -v plymouthd >/dev/null 2>&1 && command -v plymouth >/dev/null 2>&1; then
-	chvt 1 2>/dev/null || true
+	timeout 2 chvt 1 2>/dev/null || true
 	if ! plymouth --ping 2>/dev/null; then
 		plymouthd --mode=shutdown 2>/dev/null || true
 	fi
@@ -2127,8 +2187,8 @@ fi
 
 # Replace live MOTD, issue, and issue.net with installed system banners
 cat >"$TARGET_DIR/etc/motd" <<'MOTD'
-       #                    #         Toren Linux 0.3.0 Beta
-     %##                    ##%       https://torenos.dev
+       #                    #         Toren Linux 0.3.1 Beta
+     %##                    ##%       https://torenlinux.dev
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
 %###########% %%%%%%%%  ###########%
@@ -2149,11 +2209,11 @@ cat >"$TARGET_DIR/etc/motd" <<'MOTD'
 MOTD
 
 cat >"$TARGET_DIR/etc/issue" <<'ISSUE'
-       #                    #         Toren Linux 0.3.0 Beta (\m)
+       #                    #         Toren Linux 0.3.1 Beta (\m)
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
-%###########% %%%%%%%%  ###########%  https://torenos.dev
+%###########% %%%%%%%%  ###########%  https://torenlinux.dev
  %###########          ###########%
      ########  @@@@@@  ########
    %% ########%      %######## %%%
@@ -2355,8 +2415,8 @@ hostonly="yes"
 hostonly_cmdline="no"
 add_drivers+=" $DISK_MODULES "
 HOSTONLY
-# A second, NVIDIA card is left out of the initramfs: nouveau's firmware makes the
-# image four times as large, and the boot waits for the card to start. toren-boot-guard
+# A second, NVIDIA card is left out of the initramfs: its firmware, nouveau's or the
+# official driver's, makes the image three to four times as large, and the boot waits for the card to start. toren-boot-guard
 # loads it beside the login screen. A card that drives the screen itself stays in.
 nvidia_is_second() {
 	screen=0
@@ -2372,9 +2432,9 @@ nvidia_is_second() {
 	[ "$screen" -eq 1 ] && [ "$second" -eq 1 ]
 }
 if nvidia_is_second; then
-	printf 'omit_drivers+=" nouveau "\n' >"$TARGET_DIR/etc/dracut.conf.d/30-toren-second-gpu.conf"
+	printf 'omit_drivers+=" nouveau nvidia nvidia_drm nvidia_modeset nvidia_uvm "\n' >"$TARGET_DIR/etc/dracut.conf.d/30-toren-second-gpu.conf"
 	mkdir -p "$TARGET_DIR/etc/modprobe.d"
-	printf '# toren-boot-guard loads it, so that the boot does not wait for the card\nblacklist nouveau\n' >"$TARGET_DIR/etc/modprobe.d/toren-second-gpu.conf"
+	printf '# toren-boot-guard loads it, so that the boot does not wait for the card\nblacklist nouveau\nblacklist nvidia\nblacklist nvidia_drm\n' >"$TARGET_DIR/etc/modprobe.d/toren-second-gpu.conf"
 fi
 # dracut reads udev's view of the devices from /run; give the chroot the live one.
 mount --bind /run "$TARGET_DIR/run" 2>/dev/null && RUN_BOUND=1 || RUN_BOUND=0
@@ -2443,7 +2503,14 @@ if [ "$IS_UEFI" -eq 1 ]; then
 		mkdir -p "$TARGET_DIR/sys/firmware/efi/efivars"
 		mount -t efivarfs efivarfs "$TARGET_DIR/sys/firmware/efi/efivars" 2>/dev/null || true
 	fi
-	chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck
+	if ! chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck; then
+		# Some firmware keeps no new boot entry (its memory is full or locked). Where
+		# this install also writes EFI/BOOT/BOOTX64.EFI, which firmware starts
+		# without an entry, that is no reason to fail at the last step.
+		[ "$DUAL_BOOT" -eq 0 ] && { [ "$REINSTALL" -eq 0 ] || [ "${RS_FALLBACK:-0}" -eq 1 ]; } || exit 1
+		printf "${YELLOW}  The firmware did not save a boot entry; Toren starts as the disk's default instead.${RESET}\n"
+		chroot "$TARGET_DIR" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Toren --recheck --no-nvram
+	fi
 	mkdir -p "$TARGET_DIR/boot/efi/EFI/BOOT"
 	if { [ "$REINSTALL" -eq 0 ] && [ "$DUAL_BOOT" -eq 0 ]; } || [ "${RS_FALLBACK:-0}" -eq 1 ]; then
 		if [ -f "$TARGET_DIR/boot/efi/EFI/Toren/grubx64.efi" ]; then
@@ -2497,6 +2564,48 @@ fi
 
 printf "${GREEN}✓ Bootloader successfully installed.${RESET}\n"
 step_done
+
+# The system on the disk is complete and starts at this point, so whatever goes
+# wrong here (no internet, a slow server) leaves it on the standard kernel.
+install_newest_kernel() {
+	printf "${WHITE}${BOLD}[Kernel] Installing the newest Linux kernel...${RESET}\n"
+	run_bound=0
+	mount --bind /run "$TARGET_DIR/run" 2>/dev/null && run_bound=1
+	resolv="$TARGET_DIR/etc/resolv.conf"
+	rm -f "$resolv.toren"
+	[ ! -e "$resolv" ] && [ ! -L "$resolv" ] || mv "$resolv" "$resolv.toren"
+	cat /etc/resolv.conf >"$resolv" 2>/dev/null || true
+	# What --fetch-kernel has, or is still downloading. xbps checks each file's
+	# signature again, and downloads what is missing.
+	if [ -e "$KERNEL_CACHE/lock" ]; then
+		flock -w 1500 "$KERNEL_CACHE/lock" true || true
+		mkdir -p "$TARGET_DIR/var/cache/xbps"
+		cp "$KERNEL_CACHE"/*.xbps "$KERNEL_CACHE"/*.sig2 "$TARGET_DIR/var/cache/xbps/" 2>/dev/null || true
+		cp -a /var/db/xbps/http* "$TARGET_DIR/var/db/xbps/" 2>/dev/null || true
+	fi
+	got=1
+	# xbps installs nothing while an update of itself is waiting.
+	if timeout 300 chroot "$TARGET_DIR" xbps-install -Syu xbps &&
+		timeout 1500 chroot "$TARGET_DIR" /usr/bin/toren kernel set linux-mainline; then
+		image=$(chroot "$TARGET_DIR" /usr/bin/toren kernel image linux-mainline || true)
+		kver=${image##*/vmlinuz-}
+		[ -n "$kver" ] && [ -s "$TARGET_DIR/boot/initramfs-$kver.img" ] && got=0
+	fi
+	if [ "$got" -eq 0 ]; then
+		printf "${GREEN}✓ Linux %s starts by default; the standard kernel stays in the boot menu.${RESET}\n" "$kver"
+	else
+		chroot "$TARGET_DIR" /usr/bin/toren kernel set linux >/dev/null 2>&1 || true
+		printf "${YELLOW}  The newest kernel could not be installed, so Toren uses the standard one.${RESET}\n"
+		printf "  Try again later in Settings > System > Linux kernel.\n"
+	fi
+	rm -f "$TARGET_DIR"/var/cache/xbps/linux* "$resolv"
+	[ ! -e "$resolv.toren" ] && [ ! -L "$resolv.toren" ] || mv "$resolv.toren" "$resolv"
+	[ "$run_bound" -eq 0 ] || umount "$TARGET_DIR/run" 2>/dev/null || umount -l "$TARGET_DIR/run" 2>/dev/null || true
+}
+if [ "$KERNEL_CHOICE" = newest ]; then
+	install_newest_kernel
+	step_done
+fi
 printf "  Whole install took %s s.\n" "$(($(date +%s) - INSTALL_T0))"
 
 # ── POST-INSTALLATION VERIFICATION ─────────────────────────────────────────

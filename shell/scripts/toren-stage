@@ -320,8 +320,7 @@ PY
 }
 
 pick_python() {
-    # rembg needs Python 3.11 or newer; Ubuntu's python3 is the only one the
-    # archive ships, so it is the usual answer.
+    # rembg needs Python 3.11 or newer; the plain python3 is the usual answer.
     local p ver
     for p in python3.14 python3.13 python3.12 python3.11 python3; do
         command -v "$p" >/dev/null 2>&1 || continue
@@ -342,15 +341,15 @@ ensure_venv() {
     local py
     if py="$(pick_python)"; then
         printf 'Creating engine environment (%s)...\n' "$py"
-        "$py" -m venv "$venv"
-        return 0
+        "$py" -m venv "$venv" && return 0
+        rm -rf "$venv"
     fi
     if command -v uv >/dev/null 2>&1; then
         printf 'Provisioning Python 3.13 via uv...\n'
         uv python install 3.13 && uv venv --python 3.13 "$venv"
         [[ -x "$venv/bin/python" ]] && return 0
     fi
-    printf 'toren-stage: needs Python 3.11 or newer with venv (install it: sudo apt install python3-venv)\n' >&2
+    printf 'toren-stage: needs Python 3.11 or newer with venv (install it: tpm install python3)\n' >&2
     return 1
 }
 

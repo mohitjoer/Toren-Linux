@@ -19,6 +19,7 @@ KEEP_SOURCE="${TOREN_STASH_KEEP:-0}"
 mkdir -p "$APPSTORE" "$APPDIR" "$ICONDIR"
 
 LAST_NAME=""
+LAST_ERROR=""   # why the last install failed, when that is known
 
 # --- helpers ---------------------------------------------------------------
 
@@ -214,7 +215,7 @@ install_tar_desktop() {
   if [ -n "$oexec" ]; then
     tok=${oexec%% *}                                   # program token
     case "$oexec" in *" "*) rest=${oexec#* } ;; esac   # preserve %U/%F and flags
-    # an absolute Exec (a .deb/.rpm ships /opt/... or /usr/bin/...) maps straight
+    # an absolute Exec (an .rpm ships /opt/... or /usr/bin/...) maps straight
     # onto the extracted FHS tree; prefer that exact file over a tree-wide
     # basename find, which can match an unrelated same-named payload file (a
     # cron job etc.) that happens to sort first.
@@ -291,14 +292,14 @@ install_tarball() {
 
 # install_rpm SRC: pull a foreign package's payload (its usr/ tree) and
 # synthesize an entry from it. bsdtar (libarchive) exposes the rpm's cpio tree
-# directly. best-effort, like the tarball path; a .deb or flatpak is the better
+# directly. best-effort, like the tarball path; a flatpak is the better
 # route for an app that hardcodes system paths.
 install_rpm() {
   local src rawname name dst
   src="$1"
   rawname=$(basename "$src" .rpm)
   name=$(slug "$rawname"); [ -n "$name" ] || name="app"
-  command -v bsdtar >/dev/null 2>&1 || { echo "bsdtar is not installed (run pkexec xbps-install -y libarchive)" >&2; return 1; }
+  command -v bsdtar >/dev/null 2>&1 || { LAST_ERROR="bsdtar is not installed (tpm install bsdtar)"; return 1; }
   dst=$(app_store_dir "$rawname")
   bsdtar -xf "$src" -C "$dst" >/dev/null 2>&1 || return 1
   dispatch_extracted "$dst" "$name" "$rawname"
@@ -310,7 +311,7 @@ install_rpm() {
 # ~/.local/share/flatpak/exports (on XDG_DATA_DIRS), which the launcher reads.
 install_flatpak() {
   local src="$1"
-  command -v flatpak >/dev/null 2>&1 || return 1
+  command -v flatpak >/dev/null 2>&1 || { LAST_ERROR="flatpak is not installed (tpm install flatpak)"; return 1; }
   flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
   flatpak install --user --noninteractive "$src" >/dev/null 2>&1 || return 1
   LAST_NAME=$(slug "$(basename "$src" .flatpak)")
@@ -320,24 +321,38 @@ install_flatpak() {
 # the stash runs with no tty, so escalate through pkexec (polkit agent raises the
 # GUI prompt). the package ships its own /usr/share/applications entry, which
 # the launcher reads, so nothing's synthesized here. sets LAST_NAME.
+# xbps-install takes package names, never a file, so the file is put in a
+# throwaway repository of its own; its dependencies come from the usual ones.
 install_xbps() {
-  local src="$1" name
-  command -v pkexec >/dev/null 2>&1 || return 1
-  command -v xbps-install >/dev/null 2>&1 || return 1
+  local src="$1" repo pkgver arch rc
+  command -v pkexec >/dev/null 2>&1 || { LAST_ERROR="pkexec is not installed (tpm install polkit)"; return 1; }
+  command -v xbps-rindex >/dev/null 2>&1 || return 1
+  repo=$(mktemp -d) || return 1
+  # the index says what the package is; a downloaded file's name may not.
+  if ! cp -f "$src" "$repo/package.xbps" || ! xbps-rindex -a "$repo/package.xbps" >/dev/null 2>&1; then
+    rm -rf "$repo"; LAST_ERROR="$(basename "$src") is not a usable package"; return 1
+  fi
+  pkgver=$(xbps-query -i --repository="$repo" -s '' 2>/dev/null | awk 'NR == 1 { print $2 }')
+  arch=$(xbps-query -i --repository="$repo" -p architecture "$pkgver" 2>/dev/null)
+  if [ -z "$pkgver" ] || [ -z "$arch" ]; then
+    rm -rf "$repo"; LAST_ERROR="$(basename "$src") is not a package for this machine"; return 1
+  fi
+  mv -f "$repo/package.xbps" "$repo/$pkgver.$arch.xbps"
   # tell the shell to step the control deck aside before the polkit prompt.
   # the deck is a top overlay layer with a keyboard grab, so the prompt would
   # land behind it and could not take the password. shell reads this off stdout.
   printf '@AUTH\n'
-  # pkexec runs from root's home, so a relative path would not resolve there.
-  pkexec xbps-install -y "$(readlink -f "$src")" </dev/null >/dev/null 2>&1 || return 1
-  name=$(xbps-query -p pkgver -R "$src" 2>/dev/null || basename "$src" .xbps)
-  LAST_NAME="${name:-$(slug "$(basename "$src" .xbps)")}"
+  pkexec xbps-install -y -R "$repo" "$pkgver" </dev/null >/dev/null 2>&1
+  rc=$?
+  rm -rf "$repo"
+  [ "$rc" -eq 0 ] || return 1
+  LAST_NAME="${pkgver%-*}"
 }
 
 # install_one FILE: 0 ok, 1 fail, 2 unsupported extension.
 install_one() {
   local f="$1" kind appname dest
-  LAST_NAME=""
+  LAST_NAME=""; LAST_ERROR=""
   [ -f "$f" ] || return 1
   kind=$(classify "$f")
   case "$kind" in
@@ -390,6 +405,7 @@ single=0; [ "${#targets[@]}" -eq 1 ] && single=1
 NAMES=()
 attempted=0
 cleaned=0
+reason=""
 if [ "${#targets[@]}" -gt 0 ]; then
   for t in "${targets[@]}"; do
     install_one "$t"; rc=$?
@@ -404,6 +420,7 @@ if [ "${#targets[@]}" -gt 0 ]; then
       [ "$single" -eq 1 ] && attempted=$((attempted + 1))
     else
       attempted=$((attempted + 1))
+      [ -n "$LAST_ERROR" ] && reason="$LAST_ERROR" && echo "$LAST_ERROR" >&2
     fi
   done
 fi
@@ -413,13 +430,15 @@ if [ "${#NAMES[@]}" -gt 0 ]; then
   names_str=$(printf '%s, ' "${NAMES[@]}"); names_str=${names_str%, }
   msg="Installed $names_str"
   [ "$cleaned" -gt 0 ] && msg="$msg, cleared from stash"
+  failed=$((attempted - ${#NAMES[@]}))
+  [ "$failed" -gt 0 ] && msg="$msg; $failed failed${reason:+: $reason}"
   notify-send "Stash" "$msg" -i emblem-ok-symbolic
   echo "$msg"
   exit 0
 fi
 
 if [ "$attempted" -gt 0 ]; then
-  notify-send "Stash" "Install failed" -i dialog-error
+  notify-send "Stash" "Install failed${reason:+: $reason}" -i dialog-error
   echo "Install failed" >&2
   exit 1
 fi

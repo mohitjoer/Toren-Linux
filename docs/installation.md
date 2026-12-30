@@ -200,6 +200,11 @@ sudo toren install --config /path/to/toren-answer.yaml
 - **Network**: The graphical installer's first page (`shell/installer/Installer.qml`) lists
   Wi-Fi networks and connects with NetworkManager (`nmcli`). The install proceeds with no
   connection.
+- **Linux kernel**: The installer asks for the standard kernel (on the medium, the default) or
+  the newest (`kernel: newest` in an answer file). The newest is installed after the bootloader
+  is in place, with `toren kernel set linux-mainline`, so a lost connection leaves a complete
+  system on the standard one. The graphical installer already downloads it while the other
+  questions are answered (`toren-installer --fetch-kernel`), which keeps the install short.
 - **Time zone**: With a connection, that page detects a zone from `ipwho.is` (the same lookup
   the desktop's weather uses for "auto"). The answer file's `timezone` is written to
   `/etc/localtime` and `TIMEZONE` in `/etc/rc.conf` when the zoneinfo file exists.

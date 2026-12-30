@@ -4,7 +4,8 @@ use std::env;
 use std::ffi::CString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::raw::{c_char, c_int};
+use std::os::fd::AsRawFd;
+use std::os::raw::{c_char, c_int, c_short, c_ulong};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -12,7 +13,6 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
 
 const SOCKET_PATH: &str = "/run/toren/sysd.sock";
 const VERSION: &str = "0.1-beta";
@@ -319,7 +319,7 @@ where
     }
 
     for path in cpu_frequency_files(&paths.cpu_sys_dir, "scaling_governor") {
-        let _ = fs::write(path, governor);
+        let _ = fs::write(&path, governor_for(&path, governor));
     }
     for path in cpu_frequency_files(&paths.cpu_sys_dir, "energy_performance_preference") {
         let _ = fs::write(path, epp);
@@ -332,36 +332,30 @@ where
     Ok(())
 }
 
-fn run_xbps_update() -> Result<(), String> {
-    let executable = find_executable("xbps-install")
-        .ok_or_else(|| "xbps-install not available on host".to_owned())?;
-    let status = Command::new(executable)
-        .args(["-Syu"])
-        .status()
-        .map_err(|err| err.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(status
-            .code()
-            .map(|code| format!("exit status {code}"))
-            .unwrap_or_else(|| format!("process terminated: {status}")))
-    }
-}
-
-fn find_executable(name: &str) -> Option<PathBuf> {
-    let path = env::var_os("PATH")?;
-    for directory in env::split_paths(&path) {
-        let candidate = directory.join(name);
-        if candidate.is_file()
-            && fs::metadata(&candidate)
-                .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
-                .unwrap_or(false)
-        {
-            return Some(candidate);
+/// "powersave" adapts to the load only with intel_pstate and amd_pstate. The other
+/// drivers hold the lowest speed with it, and have governors that do adapt.
+fn governor_for<'a>(path: &Path, wanted: &'a str) -> &'a str {
+    let offered = fs::read_to_string(path.with_file_name("scaling_available_governors")).unwrap_or_default();
+    if wanted == "powersave" {
+        for better in ["schedutil", "ondemand"] {
+            if offered.split_whitespace().any(|g| g == better) {
+                return better;
+            }
         }
     }
-    None
+    wanted
+}
+
+/// Tells the power menu whether hibernating works: this start knew where to resume
+/// from, and the swapfile it named is in use.
+fn mark_hibernation(cmdline: &str, swaps: &str, ready: &Path) {
+    let resumes = cmdline.split_whitespace().any(|w| w.starts_with("resume="));
+    let swapfile = swaps.lines().any(|l| l.split_whitespace().next().is_some_and(|f| f.ends_with("/swapfile")));
+    if resumes && swapfile {
+        let _ = fs::write(ready, "1\n");
+    } else {
+        let _ = fs::remove_file(ready);
+    }
 }
 
 fn dispatch(request: Request, paths: &SystemPaths) -> Response {
@@ -370,10 +364,6 @@ fn dispatch(request: Request, paths: &SystemPaths) -> Response {
         "hardware_scan" => Response::hardware(scan_hardware(paths)),
         "set_power_profile" => match apply_power_profile(&request.profile) {
             Ok(()) => Response::message("ok", format!("applied {}", request.profile)),
-            Err(err) => Response::message("error", err),
-        },
-        "pkg_update" => match run_xbps_update() {
-            Ok(()) => Response::message("ok", "system updated"),
             Err(err) => Response::message("error", err),
         },
         _ => Response::message("error", format!("unknown action: {}", request.action)),
@@ -446,6 +436,29 @@ extern "C" fn signal_handler(_: c_int) {
 unsafe extern "C" {
     fn signal(signal: c_int, handler: Option<extern "C" fn(c_int)>) -> Option<extern "C" fn(c_int)>;
     fn chown(path: *const c_char, owner: u32, group: u32) -> c_int;
+    fn poll(fds: *mut PollFd, count: c_ulong, timeout_ms: c_int) -> c_int;
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: c_short,
+    revents: c_short,
+}
+
+const POLLIN: c_short = 1;
+
+/// Sleep until a client connects. A signal ends the wait early; the one-second
+/// limit covers a shutdown request that arrives just before the wait starts.
+fn wait_for_client(listener: &UnixListener) {
+    let mut fd = PollFd {
+        fd: listener.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    unsafe {
+        let _ = poll(&mut fd, 1, 1000);
+    }
 }
 
 fn install_signal_handlers() {
@@ -483,6 +496,11 @@ fn run_daemon() -> Result<(), DaemonError> {
     let socket = Path::new(SOCKET_PATH);
     let parent = socket.parent().unwrap_or_else(|| Path::new("/run/toren"));
     fs::create_dir_all(parent).map_err(DaemonError::Create)?;
+    mark_hibernation(
+        &fs::read_to_string("/proc/cmdline").unwrap_or_default(),
+        &fs::read_to_string("/proc/swaps").unwrap_or_default(),
+        &parent.join("hibernate.ready"),
+    );
     SHUTDOWN_REQUESTED.store(false, Ordering::Relaxed);
     install_signal_handlers();
     run_server_at(
@@ -517,7 +535,7 @@ fn run_server_at(
                 thread::spawn(move || handle_connection(stream, connection_paths));
             }
             Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(25));
+                wait_for_client(&listener);
             }
             Err(_) => break,
         }
@@ -530,6 +548,7 @@ fn run_server_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use std::fs;
     use std::io::Write;
     use std::os::unix::net::UnixStream;
@@ -567,6 +586,8 @@ mod tests {
 
         // Package installation is deliberately not a supported daemon action.
         assert_eq!(dispatch(Request { action: "pkg_install".into(), profile: String::new() }, &paths).status, "error");
+        // Nor is an update: `toren update` does it, and two XBPS at once break the package lists.
+        assert_eq!(dispatch(Request { action: "pkg_update".into(), profile: String::new() }, &paths).status, "error");
         assert_eq!(dispatch(Request { action: "set_power_profile".into(), profile: "invalid-mode".into() }, &paths).status, "error");
         assert_eq!(dispatch(Request { action: "unknown_action".into(), profile: String::new() }, &paths).status, "error");
     }
@@ -677,6 +698,39 @@ mod tests {
         shutdown.store(true, Ordering::Relaxed);
         server.join().unwrap();
         assert!(!socket.exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn balanced_does_not_hold_the_lowest_speed() {
+        let root = temp_dir("governor");
+        let file = root.join("scaling_governor");
+        fs::create_dir_all(&root).unwrap();
+        assert_eq!(governor_for(&file, "powersave"), "powersave");
+        for (offered, want) in [
+            ("performance powersave\n", "powersave"),
+            ("conservative ondemand userspace powersave performance schedutil\n", "schedutil"),
+            ("ondemand powersave performance\n", "ondemand"),
+        ] {
+            fs::write(root.join("scaling_available_governors"), offered).unwrap();
+            assert_eq!(governor_for(&file, "powersave"), want);
+            assert_eq!(governor_for(&file, "performance"), "performance");
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hibernation_is_offered_only_when_it_can_resume() {
+        let root = temp_dir("hibernate");
+        fs::create_dir_all(&root).unwrap();
+        let ready = root.join("hibernate.ready");
+        let swaps = "Filename Type Size Used Priority\n/swap/swapfile file 8 0 -2\n";
+        mark_hibernation("quiet resume=UUID=1 resume_offset=5", swaps, &ready);
+        assert_eq!(fs::read_to_string(&ready).unwrap(), "1\n");
+        mark_hibernation("quiet", swaps, &ready);
+        assert!(!ready.exists());
+        mark_hibernation("resume=UUID=1", "Filename\n/dev/zram0 partition 8 0 100\n", &ready);
+        assert!(!ready.exists());
         let _ = fs::remove_dir_all(root);
     }
 

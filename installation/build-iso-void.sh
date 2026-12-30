@@ -156,12 +156,12 @@ EOF
 # Setup OS identity
 cat >"$INCLUDE_DIR/etc/os-release" <<'EOF'
 NAME="Toren Linux"
-PRETTY_NAME="Toren Linux 0.3.0 Beta"
+PRETTY_NAME="Toren Linux 0.3.1 Beta"
 ID=toren
 ID_LIKE="void linux"
-VERSION_ID="0.3.0"
+VERSION_ID="0.3.1"
 VERSION_CODENAME=beta
-HOME_URL="https://github.com/mohitjoer/Toren-Linux"
+HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 EOF
@@ -172,7 +172,7 @@ fi
 printf 'toren-linux\n' >"$INCLUDE_DIR/etc/hostname"
 
 cat >"$INCLUDE_DIR/etc/issue" <<'EOF'
-       #                    #         Toren Linux 0.3.0 Beta (\m)
+       #                    #         Toren Linux 0.3.1 Beta (\m)
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -195,7 +195,7 @@ cat >"$INCLUDE_DIR/etc/issue" <<'EOF'
 EOF
 
 cat >"$INCLUDE_DIR/etc/issue.net" <<'EOF'
-       #                    #         Toren Linux 0.3.0 Beta
+       #                    #         Toren Linux 0.3.1 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -218,7 +218,7 @@ cat >"$INCLUDE_DIR/etc/issue.net" <<'EOF'
 EOF
 
 cat >"$INCLUDE_DIR/etc/motd" <<'EOF'
-       #                    #         Toren Linux 0.3.0 Beta
+       #                    #         Toren Linux 0.3.1 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -326,6 +326,7 @@ for s in toren-hub toren-idle toren-installer-ui toren-pin toren-reload-cover to
 done
 if [ -d "$REPO_ROOT/session/scripts" ]; then
 	cp "$REPO_ROOT/session/scripts"/* "$INCLUDE_DIR/usr/bin/"
+	rm -f "$INCLUDE_DIR/usr/bin"/*_test.sh
 fi
 
 if [ -d "$REPO_ROOT/session/grub" ]; then
@@ -448,7 +449,7 @@ cat > "$INCLUDE_DIR/usr/share/applications/nvim.desktop" <<'EOF'
 Name=Neovim
 GenericName=Text Editor
 Comment=Edit text files in modern terminal
-Exec=ghostty --title="Neovim" -e nvim %F
+Exec=toren-app terminal -- nvim %F
 Icon=nvim
 Terminal=false
 Type=Application
@@ -526,7 +527,9 @@ for skel_skills in "$INCLUDE_DIR/etc/skel/.agents/skills" "$INCLUDE_DIR/etc/skel
 	done
 done
 
-# Hardware models and components for quirks engine
+# Hardware models and components for quirks engine, and the files they lay down
+mkdir -p "$INCLUDE_DIR/usr/share/toren/hardware/system"
+cp -r "$REPO_ROOT/system/udev" "$REPO_ROOT/system/modprobe.d" "$INCLUDE_DIR/usr/share/toren/hardware/system/"
 mkdir -p "$INCLUDE_DIR/usr/share/toren/hardware/models" "$INCLUDE_DIR/usr/share/toren/hardware/components"
 if [ -d "$REPO_ROOT/system/hardware/models" ]; then
 	cp -r "$REPO_ROOT/system/hardware/models"/* "$INCLUDE_DIR/usr/share/toren/hardware/models/" 2>/dev/null || true
@@ -630,6 +633,12 @@ done
 # native quickshell package is installed via packages-void.yaml
 rm -f "$INCLUDE_DIR/usr/bin/quickshell"
 
+# The lid, the sleep keys and the power button
+install -Dm644 "$REPO_ROOT/system/elogind/90-toren-powerkey.conf" "$INCLUDE_DIR/etc/elogind/logind.conf.d/90-toren-powerkey.conf"
+install -Dm755 "$REPO_ROOT/system/acpi/handler.sh" "$INCLUDE_DIR/usr/share/toren/acpi/handler.sh"
+install -Dm644 "$REPO_ROOT/system/acpi/events/power" "$INCLUDE_DIR/usr/share/toren/acpi/events/power"
+install -Dm644 "$REPO_ROOT/system/runit/sv-conf/acpid/conf" "$INCLUDE_DIR/etc/sv/acpid/conf"
+
 # Copy udev power rules (99-toren-power.rules, 80-nvidia-pm.rules, 99-battery-threshold.rules)
 cp "$REPO_ROOT/system/udev"/*.rules "$INCLUDE_DIR/etc/udev/rules.d/"
 if [ -d "$REPO_ROOT/system/modprobe.d" ]; then
@@ -691,9 +700,9 @@ echo "build-iso-void: building Toren control binaries..."
 	cargo build --release --locked \
 		--manifest-path "$REPO_ROOT/Cargo.toml" \
 		--target-dir "$RUST_TARGET" \
-		-p toren -p toren-sysd -p toren-userd -p tpm \
+		-p toren -p toren-sysd -p toren-userd \
 		-p toren-agent -p toren-hubd -p toren-shell -p toren-wallpaper
-	for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper tpm toren-agent; do
+	for b in toren toren-sysd toren-userd toren-hubd toren-shell toren-wallpaper toren-agent; do
 		cp "$RUST_TARGET/release/$b" "$INCLUDE_DIR/usr/bin/$b"
 	done
 
@@ -740,6 +749,8 @@ echo "build-iso-void: building Toren control binaries..."
 	# Toren Assistant (https://github.com/Toren-Linux/Toren-assistant): the chat
 	# panel on Super+Z, which uses the AI tools of this computer.
 	sh "$REPO_ROOT/packaging/xbps/build-app.sh" assistant "$INCLUDE_DIR/usr/bin"
+	# tpm (https://github.com/Toren-Linux/tpm), the package manager.
+	sh "$REPO_ROOT/packaging/xbps/build-app.sh" tpm "$INCLUDE_DIR/usr/bin"
 )
 find "$INCLUDE_DIR/usr/bin" -type f -exec chmod 0755 {} +
 # Symlinks
@@ -1275,9 +1286,10 @@ if [ -f "$ROOTFS/etc/pam.d/system-login" ] && ! grep -q 'pam_elogind.so' "$ROOTF
 	echo "session optional pam_elogind.so" >> "$ROOTFS/etc/pam.d/system-login"
 fi
 
-# The power key stays with acpid: elogind must not also handle it (one writer)
-mkdir -p "$ROOTFS/etc/elogind/logind.conf.d"
-printf '[Login]\nHandlePowerKey=ignore\nHandleSuspendKey=ignore\nHandleHibernateKey=ignore\nHandleLidSwitch=ignore\n' > "$ROOTFS/etc/elogind/logind.conf.d/90-toren-powerkey.conf"
+# The lid and the sleep keys are elogind's, the power button is acpid's (one writer)
+mkdir -p "$ROOTFS/etc/elogind/logind.conf.d" "$ROOTFS/etc/sv/acpid"
+cp "$INCLUDE_DIR/etc/elogind/logind.conf.d/90-toren-powerkey.conf" "$ROOTFS/etc/elogind/logind.conf.d/"
+cp "$INCLUDE_DIR/etc/sv/acpid/conf" "$ROOTFS/etc/sv/acpid/conf"
 
 # Configure seat permissions and groups for default user
 chroot "$ROOTFS" getent group toren-hw >/dev/null 2>&1 || chroot "$ROOTFS" groupadd -r toren-hw || true
@@ -1487,12 +1499,12 @@ fi
 # Overwrite OS identity inside ROOTFS
 cat >"$ROOTFS/etc/os-release" <<'OSREL'
 NAME="Toren Linux"
-PRETTY_NAME="Toren Linux 0.3.0 Beta"
+PRETTY_NAME="Toren Linux 0.3.1 Beta"
 ID=toren
 ID_LIKE="void linux"
-VERSION_ID="0.3.0"
+VERSION_ID="0.3.1"
 VERSION_CODENAME=beta
-HOME_URL="https://github.com/mohitjoer/Toren-Linux"
+HOME_URL="https://torenlinux.dev"
 SUPPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 BUG_REPORT_URL="https://github.com/mohitjoer/Toren-Linux/issues"
 OSREL
@@ -1509,7 +1521,7 @@ for runit_file in "$ROOTFS/etc/runit/1" "$ROOTFS/etc/runit/2" "$ROOTFS/etc/runit
 	fi
 done
 
-# Configure fontconfig cache permissions and hardware battery threshold in /etc/rc.local
+# Configure fontconfig cache permissions
 mkdir -p "$ROOTFS/var/cache/fontconfig" "$INCLUDE_DIR/var/cache/fontconfig"
 chmod 1777 "$ROOTFS/var/cache/fontconfig" "$INCLUDE_DIR/var/cache/fontconfig" 2>/dev/null || true
 mkdir -p "$ROOTFS/usr/share/fonts/TTF"
@@ -1518,16 +1530,11 @@ if [ -d "$REPO_ROOT/public/fonts" ]; then
 fi
 chroot "$ROOTFS" fc-cache -f 2>/dev/null || true
 chroot "$ROOTFS" gtk-update-icon-cache -qtf /usr/share/icons/hicolor 2>/dev/null || true
-if [ -f "$ROOTFS/etc/rc.local" ]; then
-	if ! grep -q 'charge_control_end_threshold' "$ROOTFS/etc/rc.local"; then
-		echo 'for b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do [ -f "$b" ] && echo 80 > "$b" 2>/dev/null || true; done' >> "$ROOTFS/etc/rc.local"
-	fi
-fi
 if [ ! -f "$ROOTFS/etc/rc.shutdown" ] || ! grep -q 'plymouth' "$ROOTFS/etc/rc.shutdown"; then
 	[ -f "$ROOTFS/etc/rc.shutdown" ] || printf '#!/bin/sh\n' >"$ROOTFS/etc/rc.shutdown"
 	cat >>"$ROOTFS/etc/rc.shutdown" <<'RCSHUTDOWN'
 if command -v plymouthd >/dev/null 2>&1 && command -v plymouth >/dev/null 2>&1; then
-	chvt 1 2>/dev/null || true
+	timeout 2 chvt 1 2>/dev/null || true
 	if ! plymouth --ping 2>/dev/null; then
 		plymouthd --mode=shutdown 2>/dev/null || true
 	fi
@@ -1551,7 +1558,7 @@ fi
 
 # Update all TTY greeting messages (/etc/issue, /etc/issue.net, /etc/motd) to show Toren Linux wordmark and logo
 cat >"$ROOTFS/etc/issue" <<'ISSUE'
-       #                    #         Toren Linux 0.3.0 Beta (\m)
+       #                    #         Toren Linux 0.3.1 Beta (\m)
      %##                    ##%       Kernel \r on an \m (\l)
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -1574,7 +1581,7 @@ cat >"$ROOTFS/etc/issue" <<'ISSUE'
 ISSUE
 
 cat >"$ROOTFS/etc/issue.net" <<'ISSUENET'
-       #                    #         Toren Linux 0.3.0 Beta
+       #                    #         Toren Linux 0.3.1 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.
@@ -1597,7 +1604,7 @@ cat >"$ROOTFS/etc/issue.net" <<'ISSUENET'
 ISSUENET
 
 cat >"$ROOTFS/etc/motd" <<'MOTD'
-       #                    #         Toren Linux 0.3.0 Beta
+       #                    #         Toren Linux 0.3.1 Beta
      %##                    ##%       https://github.com/mohitjoer/Toren-Linux
     ####   %%%%%%%%%%%%%%   ####
   ######% %%%%%%%%%%%%%%%% %######    Robust. Minimal. Kinetic.

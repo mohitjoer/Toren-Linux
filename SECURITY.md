@@ -11,7 +11,7 @@ anyone gets to log in. Report accordingly.
 **Do not open a public issue, and do not open a pull request.** A public report gives an
 attacker a development timeline.
 
-Send it to **security@torenos.dev** — `conduct@torenos.dev` if the issue is about a person rather
+Send it to **security@torenlinux.dev** — `conduct@torenlinux.dev` if the issue is about a person rather
 than a machine.
 
 Include:
@@ -130,10 +130,10 @@ File these as normal issues, using the hardware support form where it applies:
 
 | Toren release                                                     | Status            | Security fixes |
 | ----------------------------------------------------------------- | ----------------- | -------------- |
-| `0.3.0-beta.1` (tag `v0.3.0-beta.1`)                              | Current           | Yes            |
-| Earlier beta tags (`0.2.x-beta.1`, `0.1.0-beta.x`)                | Superseded        | No             |
+| `0.3.1-beta.1` (tag `v0.3.1-beta.1`)                              | Current           | Yes            |
+| Earlier betas (`0.3.0-beta.1`, `0.2.x-beta.1`, `0.1.0-beta.x`)    | Superseded        | No             |
 
-`v0.3.0-beta.1` is the latest tagged release. Installed machines do not all follow the same
+`0.3.1-beta.1` is the latest release. Installed machines do not all follow the same
 branch: `toren update` follows `main` by default, and follows `dev-unstable` only when the
 machine selects it (`toren update --unstable`, `--channel unstable`, or
 `toren channel set unstable` — see `desktop/cmd/toren/src/lib.rs` and

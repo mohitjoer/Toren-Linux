@@ -5,6 +5,8 @@ export __NV_PRIME_RENDER_OFFLOAD_PROVIDER=NVIDIA-G0
 export __GLX_VENDOR_LIBRARY_NAME=nvidia
 export __VK_LAYER_NV_optimus=NVIDIA_only
 export DRI_PRIME=1
+# toren-graphics-env keeps programs off the NVIDIA card; this one is meant to use it
+unset __EGL_VENDOR_LIBRARY_FILENAMES
 
 if [ $# -eq 0 ]; then
 	echo "Usage: prime-run <command> [args...]" >&2

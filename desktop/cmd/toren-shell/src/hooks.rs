@@ -1,12 +1,10 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
-pub type ShellIpcFn = Arc<dyn Fn(&str, &[String]) -> String + Send + Sync>;
 pub type LockShellFn = Arc<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
 pub type BoolFn = Arc<dyn Fn() -> bool + Send + Sync>;
 pub type StartFn = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
 struct Hooks {
-    shell_ipc: ShellIpcFn,
     lock_shell_call: LockShellFn,
     lock_process_running: BoolFn,
     lock_starter: StartFn,
@@ -19,7 +17,6 @@ fn default_hooks() -> Hooks {
     #[cfg(test)]
     {
         Hooks {
-            shell_ipc: Arc::new(|_, _| "err quickshell ipc: not available in tests".into()),
             lock_shell_call: Arc::new(|_| Err("no shell in tests".into())),
             lock_process_running: Arc::new(|| false),
             lock_starter: Arc::new(|| Err("hyprlock is not available in tests".into())),
@@ -31,7 +28,6 @@ fn default_hooks() -> Hooks {
     #[cfg(not(test))]
     {
         Hooks {
-            shell_ipc: Arc::new(crate::actions::shell_ipc_default),
             lock_shell_call: Arc::new(crate::actions::lock_shell_call_default),
             lock_process_running: Arc::new(crate::actions::hyprlock_running),
             lock_starter: Arc::new(crate::actions::spawn_locker),
@@ -45,16 +41,6 @@ fn default_hooks() -> Hooks {
 fn hooks() -> &'static Mutex<Hooks> {
     static HOOKS: OnceLock<Mutex<Hooks>> = OnceLock::new();
     HOOKS.get_or_init(|| Mutex::new(default_hooks()))
-}
-
-pub fn shell_ipc(fn_name: &str, args: &[String]) -> String {
-    let f = hooks().lock().unwrap().shell_ipc.clone();
-    f(fn_name, args)
-}
-
-pub fn set_shell_ipc(f: ShellIpcFn) -> ShellIpcFn {
-    let mut h = hooks().lock().unwrap();
-    std::mem::replace(&mut h.shell_ipc, f)
 }
 
 pub fn lock_shell_call(verb: &str) -> Result<String, String> {

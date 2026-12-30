@@ -287,6 +287,7 @@ pub fn apply_toren_theme() -> Result<()> {
 }
 
 fn merge_shell_json(keys: &[(&str, Value)]) {
+    let _lock = crate::util::file_lock(&crate::util::shell_store_path());
     merge_store("shell.json", keys);
 }
 fn merge_brand_json(keys: &[(&str, Value)]) {

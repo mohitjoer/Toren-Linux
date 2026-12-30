@@ -1295,6 +1295,385 @@ fn plugin_update_pulls_and_rolls_back() {
     assert!(body.contains("Up v1"));
 }
 
+fn git_head(dir: &Path) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn plugin_manifest_json(id: &str, name: &str, extra: &str) -> String {
+    format!(
+        "{{\n  \"id\": \"{id}\",\n  \"name\": \"{name}\",\n  \"version\": \"1.0.0\",\n  \"hosts\": [\"desktopWidget\"],\n  \"entryPoints\": {{\"main\": \"main/Main.qml\", \"content\": \"content/Widget.qml\"}}{extra}\n}}\n"
+    )
+}
+
+#[test]
+fn plugin_git_install_update_up_to_date_and_remove() {
+    if toren::helpers::look_path("git").is_none() {
+        return;
+    }
+    let _g = lock();
+    let root = sandbox();
+    std::env::set_var("TOREN_PLUGINS_DIR", "");
+    std::env::set_var("TOREN_PLUGINS_PLACE", "/bin/true");
+    let origin = root.join("origin-src");
+    plugin_repo(&origin, "src-up", "Src v1");
+    let v1 = git_head(&origin);
+    let url = format!("file://{}", origin.display());
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["install".into(), "--yes".into(), url.clone()], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    let plugin_dir = PathBuf::from(plugin_data_root()).join("src-up");
+    assert!(!plugin_dir.join(".git").exists());
+    let src_file = toren::plugin_env::plugin_source_file("src-up");
+    assert!(src_file.exists());
+    let saved = toren::plugin_env::plugin_read_source("src-up").unwrap().unwrap();
+    assert_eq!(saved.url, url);
+    assert!(saved.r#ref.is_empty());
+    assert_eq!(saved.commit, v1);
+
+    let cfg = PathBuf::from(plugin_config_file());
+    let cfg_body = r#"{"src-up":{"enabled":true,"host":"desktopWidget","settings":{"city":"Oslo"}}}"#;
+    write_file(&cfg, cfg_body);
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["update".into(), "src-up".into()], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    assert!(out_of(&out).contains("up to date src-up"), "{}", out_of(&out));
+
+    write_file(
+        &origin.join("manifest.json"),
+        &plugin_manifest_json("src-up", "Src v2", ""),
+    );
+    git_run(&origin, &["add", "."]);
+    git_run(&origin, &["commit", "-q", "-m", "v2"]);
+    let v2 = git_head(&origin);
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["update".into(), "src-up".into()], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    assert!(out_of(&out).contains("updated src-up"), "{}", out_of(&out));
+    assert!(!plugin_dir.join(".git").exists());
+    let man: serde_json::Value =
+        serde_json::from_slice(&fs::read(plugin_dir.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(man["name"], "Src v2");
+    assert_eq!(
+        toren::plugin_env::plugin_read_source("src-up").unwrap().unwrap().commit,
+        v2
+    );
+    assert_eq!(fs::read_to_string(&cfg).unwrap(), cfg_body);
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["update".into(), "src-up".into()], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    assert!(out_of(&out).contains("up to date src-up"), "{}", out_of(&out));
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["remove".into(), "src-up".into()], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    assert!(!plugin_dir.exists());
+    assert!(!src_file.exists());
+}
+
+#[test]
+fn plugin_git_update_refuses_bad_changes() {
+    if toren::helpers::look_path("git").is_none() {
+        return;
+    }
+    let _g = lock();
+    let root = sandbox();
+    std::env::set_var("TOREN_PLUGINS_DIR", "");
+    let origin = root.join("origin-guard");
+    plugin_repo(&origin, "guard-up", "Guard v1");
+    let v1 = git_head(&origin);
+    let url = format!("file://{}", origin.display());
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["install".into(), "--yes".into(), url], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    let plugin_dir = PathBuf::from(plugin_data_root()).join("guard-up");
+    let assert_untouched = || {
+        let body = fs::read_to_string(plugin_dir.join("manifest.json")).unwrap();
+        assert!(body.contains("Guard v1"), "{body}");
+        assert_eq!(
+            toren::plugin_env::plugin_read_source("guard-up").unwrap().unwrap().commit,
+            v1
+        );
+        for entry in fs::read_dir(plugin_data_root()).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            assert!(!name.starts_with(".update-"), "leftover staging dir {name}");
+        }
+    };
+
+    // Changed id.
+    write_file(
+        &origin.join("manifest.json"),
+        &plugin_manifest_json("other-id", "Guard v2", ""),
+    );
+    git_run(&origin, &["add", "."]);
+    git_run(&origin, &["commit", "-q", "-m", "changed-id"]);
+    let (mut io, _, err) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "guard-up".into()], &mut io), 1);
+    assert!(out_of(&err).contains("does not match"), "{}", out_of(&err));
+    assert_untouched();
+
+    // Bad manifest.
+    write_file(&origin.join("manifest.json"), r#"{"id":"guard-up","version":"1.0.0"}"#);
+    git_run(&origin, &["add", "."]);
+    git_run(&origin, &["commit", "-q", "-m", "bad-manifest"]);
+    let (mut io, _, _) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "guard-up".into()], &mut io), 1);
+    assert_untouched();
+
+    // New capability/permission.
+    write_file(
+        &origin.join("manifest.json"),
+        &plugin_manifest_json(
+            "guard-up",
+            "Guard v2",
+            ",\n  \"capabilities\": {\"network\": [\"api.example.com\"]}",
+        ),
+    );
+    git_run(&origin, &["add", "."]);
+    git_run(&origin, &["commit", "-q", "-m", "new-cap"]);
+    let (mut io, _, err) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "guard-up".into()], &mut io), 1);
+    assert!(out_of(&err).contains("capabilities.network"), "{}", out_of(&err));
+    assert_untouched();
+
+    // Blocking audit finding.
+    write_file(
+        &origin.join("manifest.json"),
+        &plugin_manifest_json("guard-up", "Guard v2", ""),
+    );
+    write_file(&origin.join("bin/bad.sh"), "#!/bin/sh\nsudo reboot\n");
+    git_run(&origin, &["add", "."]);
+    git_run(&origin, &["commit", "-q", "-m", "blocking-finding"]);
+    let (mut io, _, err) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "guard-up".into()], &mut io), 1);
+    assert!(
+        out_of(&err).contains("blocking audit finding(s)"),
+        "{}",
+        out_of(&err)
+    );
+    assert!(!plugin_dir.join("bin/bad.sh").exists());
+    assert_untouched();
+
+    // Symlink in clone must never be followed or installed.
+    git_run(&origin, &["rm", "-q", "bin/bad.sh"]);
+    std::os::unix::fs::symlink("/etc/passwd", origin.join("leak.txt")).unwrap();
+    git_run(&origin, &["add", "."]);
+    git_run(&origin, &["commit", "-q", "-m", "symlink"]);
+    let (mut io, _, err) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "guard-up".into()], &mut io), 1);
+    assert!(out_of(&err).contains("symlink"), "{}", out_of(&err));
+    assert!(!plugin_dir.join("leak.txt").exists());
+    assert_untouched();
+}
+
+#[test]
+fn plugin_update_all_continues_skips_and_nothing_to_update() {
+    if toren::helpers::look_path("git").is_none() {
+        return;
+    }
+    let _g = lock();
+    let root = sandbox();
+    std::env::set_var("TOREN_PLUGINS_DIR", "");
+
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["update".into(), "--all".into()], &mut io),
+        0,
+        "{}",
+        out_of(&err)
+    );
+    let text = out_of(&out);
+    assert!(text.contains("nothing to update"), "{text}");
+    assert!(!text.contains("toren-bar-ii"), "{text}");
+
+    let folder = root.join("folder-src");
+    write_file(&folder.join("manifest.json"), &plugin_manifest_json("folder-only", "Folder v1", ""));
+    write_file(&folder.join("main/Main.qml"), "import QtQuick\nItem { }\n");
+    write_file(&folder.join("content/Widget.qml"), "import QtQuick\nItem { }\n");
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["install".into(), "--yes".into(), folder.to_string_lossy().into()], &mut io),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    let (mut io, _, err) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "folder-only".into()], &mut io), 1);
+    let msg = out_of(&err);
+    assert!(
+        msg.contains("does not know where it came from") && msg.contains("install it again"),
+        "{msg}"
+    );
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(&["update".into(), "--all".into()], &mut io),
+        0,
+        "{}",
+        out_of(&err)
+    );
+    let text = out_of(&out);
+    assert!(text.contains("skipped folder-only"), "{text}");
+    assert!(text.contains("nothing to update"), "{text}");
+    assert!(!text.contains("toren-bar-ii"), "{text}");
+
+    let bad_origin = root.join("origin-aaa-bad");
+    let good_origin = root.join("origin-zzz-good");
+    plugin_repo(&bad_origin, "aaa-bad", "Bad v1");
+    plugin_repo(&good_origin, "zzz-good", "Good v1");
+    for origin in [&bad_origin, &good_origin] {
+        let url = format!("file://{}", origin.display());
+        let (mut io, out, err) = pio();
+        assert_eq!(
+            plugin_dispatch(&["install".into(), "--yes".into(), url], &mut io),
+            0,
+            "{} {}",
+            out_of(&out),
+            out_of(&err)
+        );
+    }
+    write_file(&bad_origin.join("manifest.json"), r#"{"id":"aaa-bad","version":"1.0.0"}"#);
+    git_run(&bad_origin, &["add", "."]);
+    git_run(&bad_origin, &["commit", "-q", "-m", "bad"]);
+    write_file(&good_origin.join("manifest.json"), &plugin_manifest_json("zzz-good", "Good v2", ""));
+    git_run(&good_origin, &["add", "."]);
+    git_run(&good_origin, &["commit", "-q", "-m", "v2"]);
+
+    let (mut io, out, err) = pio();
+    assert_eq!(plugin_dispatch(&["update".into(), "--all".into()], &mut io), 1);
+    let stdout = out_of(&out);
+    let stderr = out_of(&err);
+    assert!(stdout.contains("skipped folder-only"), "{stdout}");
+    assert!(stdout.contains("updated zzz-good"), "{stdout}");
+    assert!(!stdout.contains("toren-bar-ii"), "{stdout}");
+    assert!(stderr.contains("aaa-bad"), "{stderr}");
+    let data = PathBuf::from(plugin_data_root());
+    assert!(fs::read_to_string(data.join("aaa-bad/manifest.json")).unwrap().contains("Bad v1"));
+    assert!(fs::read_to_string(data.join("zzz-good/manifest.json")).unwrap().contains("Good v2"));
+}
+
+#[test]
+fn plugin_source_never_stores_credentials() {
+    for (raw, want, want_stripped) in [
+        ("https://alice:secret@example.com/org/repo.git", "https://example.com/org/repo.git", true),
+        ("https://tok123@example.com/org/repo.git", "https://example.com/org/repo.git", true),
+        (
+            "https://user:p@ss@example.com:8443/org/repo.git?x=1",
+            "https://example.com:8443/org/repo.git?x=1",
+            true,
+        ),
+        ("ssh://git:pw@example.com/org/repo.git", "ssh://git@example.com/org/repo.git", true),
+        ("ssh://git@example.com/org/repo.git", "ssh://git@example.com/org/repo.git", false),
+        ("https://example.com/@org/repo.git", "https://example.com/@org/repo.git", false),
+        ("file:///tmp/u:p@dir/repo", "file:///tmp/u:p@dir/repo", false),
+        ("/tmp/u:p@dir/repo", "/tmp/u:p@dir/repo", false),
+    ] {
+        let (got, stripped) = toren::plugin_env::plugin_strip_credentials(raw);
+        assert_eq!(got, want, "{raw}");
+        assert_eq!(stripped, want_stripped, "{raw}");
+    }
+    assert!(toren::plugin_env::plugin_needs_credentials(
+        "fatal: could not read Username for 'https://example.com': terminal prompts disabled"
+    ));
+    assert!(toren::plugin_env::plugin_needs_credentials(
+        "fatal: Authentication failed for 'https://example.com/'"
+    ));
+    assert!(!toren::plugin_env::plugin_needs_credentials(
+        "fatal: repository 'https://example.com/' not found"
+    ));
+
+    if toren::helpers::look_path("git").is_none() {
+        return;
+    }
+    let _g = lock();
+    let root = sandbox();
+    std::env::set_var("TOREN_PLUGINS_DIR", "");
+    let origin = root.join("origin-cred");
+    plugin_repo(&origin, "cred-up", "Cred v1");
+    write_file(
+        &root.join("home/.gitconfig"),
+        &format!(
+            "[url \"file://{}\"]\n\tinsteadOf = https://alice:secret@example.invalid/plugin\n",
+            origin.display()
+        ),
+    );
+    let (mut io, out, err) = pio();
+    assert_eq!(
+        plugin_dispatch(
+            &[
+                "install".into(),
+                "--yes".into(),
+                "https://alice:secret@example.invalid/plugin".into(),
+            ],
+            &mut io,
+        ),
+        0,
+        "{} {}",
+        out_of(&out),
+        out_of(&err)
+    );
+    let path = toren::plugin_env::plugin_source_file("cred-up");
+    let body = fs::read_to_string(&path).unwrap();
+    assert!(body.contains("https://example.invalid/plugin"), "{body}");
+    assert!(!body.contains("alice") && !body.contains("secret"), "{body}");
+
+    toren::plugin_env::plugin_write_source(
+        "cred-up",
+        &toren::plugin_env::PluginSource {
+            url: "https://bob:hunter2@example.invalid/plugin".into(),
+            r#ref: "main".into(),
+            commit: "deadbeef".into(),
+        },
+    )
+    .unwrap();
+    let body = fs::read_to_string(&path).unwrap();
+    assert!(body.contains("https://example.invalid/plugin"), "{body}");
+    assert!(body.contains("\"ref\": \"main\""), "{body}");
+    assert!(body.contains("deadbeef"), "{body}");
+    assert!(!body.contains("bob") && !body.contains("hunter2"), "{body}");
+}
+
 #[test]
 fn plugin_runtime_round_trip() {
     for tool in ["bash", "jq", "flock"] {
@@ -1352,6 +1731,10 @@ fn plugin_runtime_round_trip() {
     assert_eq!(discovered(Some("--all")).len(), 1);
     run(&["enable", "demo", "--bar"]);
     assert_eq!(discovered(None).len(), 1);
+    // without a host it goes where it was
+    run(&["disable", "demo"]);
+    run(&["enable", "demo"]);
+    assert_eq!(discovered(None)[0]["placement"]["host"], "topbarGlyph");
     let (mut io, _, _) = pio();
     assert_ne!(
         plugin_dispatch(

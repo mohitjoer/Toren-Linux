@@ -7,11 +7,41 @@ import sys
 import os
 import glob
 import json
-import subprocess
 
 def get_slot_token(slot):
     # e.g. 0000:01:00.0 -> 0000-01-00-0
     return slot.replace(":", "-").replace(".", "-")
+
+def pci_model(dev_path):
+    """The card's name as lspci prints it, or "" when it is not known.
+
+    The ids come from sysfs and the names from pci.ids. lspci itself reads PCI
+    config space, which wakes a sleeping discrete GPU.
+    """
+    def attr(name):
+        with open(os.path.join(dev_path, name), encoding="utf-8") as f:
+            return f.read().strip().removeprefix("0x")
+
+    try:
+        vendor_id, device_id, revision = attr("vendor"), attr("device"), attr("revision")
+        vendor_name = ""
+        device_name = f"Device {device_id}"
+        with open("/usr/share/hwdata/pci.ids", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if not vendor_name:
+                    if line.startswith(vendor_id + " "):
+                        vendor_name = line[4:].strip()
+                elif line.startswith("\t" + device_id + " "):
+                    device_name = line[5:].strip()
+                    break
+                elif not line.startswith(("\t", "#")):
+                    break
+    except OSError:
+        return ""
+    if not vendor_name:
+        return ""
+    rev = f" (rev {revision})" if revision != "00" else ""
+    return f"{vendor_name} {device_name}{rev}"
 
 def detect_gpus():
     cards = []
@@ -49,15 +79,7 @@ def detect_gpus():
             except Exception:
                 pass
 
-        model = "Graphics Controller"
-        try:
-            lspci = subprocess.run(["lspci", "-s", slot], capture_output=True, text=True, timeout=2)
-            if lspci.returncode == 0 and lspci.stdout:
-                parts = lspci.stdout.strip().split(": ", 1)
-                if len(parts) > 1:
-                    model = parts[1]
-        except Exception:
-            pass
+        model = pci_model(dev_path) or "Graphics Controller"
 
         vram = 0  # bytes, as toren-hubd reads it
         vram_file = os.path.join(dev_path, "mem_info_vram_total")
@@ -167,6 +189,8 @@ def get_mux_node():
     candidates = [
         sysfs + "/sys/devices/platform/asus-nb-wmi/gpu_mux_mode",
         sysfs + "/sys/bus/platform/devices/asus-nb-wmi/gpu_mux_mode",
+        # Newer kernels (7.3) moved it here; the values are the same
+        sysfs + "/sys/class/firmware-attributes/asus-armoury/attributes/gpu_mux_mode/current_value",
         sysfs + "/sys/devices/platform/ideapad_acpi/gpu_mux_mode",
     ]
     for c in candidates:

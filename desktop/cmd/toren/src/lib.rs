@@ -226,7 +226,7 @@ fn help_text(name: &str) -> Option<&'static str> {
         "status" => usage::STATUS_USAGE,
         "state" => "Usage: toren state\n\nPrints the live desktop state as JSON, for the sidebar.\n",
         "windows" => "Usage: toren windows\n\nPrints the switchable windows as JSON, most recently focused first.\n",
-        "version" => "Usage: toren version [--commit | -v]\n\n  (none)    the edition, e.g. 0.3.0-beta.1\n  --commit  the commit applied to this system\n  -v        both\n",
+        "version" => "Usage: toren version [--commit | -v]\n\n  (none)    the edition, e.g. 0.3.1-beta.1\n  --commit  the commit applied to this system\n  -v        both\n",
         "brightness" => usage::BRIGHTNESS_USAGE,
         "icons" => usage::ICONS_USAGE,
         "plugin" => usage::PLUGIN_USAGE,

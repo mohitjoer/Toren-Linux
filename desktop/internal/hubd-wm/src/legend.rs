@@ -1,5 +1,5 @@
 use crate::binds::{
-    chord_key, display_keys, expand_chord, family_rebind, numpad_aliases, numpad_off_names,
+    chord_key, display_keys, display_keys_with, expand_chord, family_rebind, numpad_aliases, numpad_off_names,
     CatalogBind, BIND_CUSTOM, BIND_WM,
 };
 use crate::live::{ctl, live};
@@ -182,7 +182,7 @@ fn catalog_row(
         category: c.category.clone(),
         label: c.label.clone(),
         hint: c.hint.clone(),
-        keys: display_keys(&chord),
+        keys: if chord == c.chord { display_keys_with(&chord, &c.also) } else { display_keys(&chord) },
         default: c.chord.clone(),
         chord: chord.clone(),
         kind: c.kind.clone(),

@@ -145,9 +145,11 @@ jobs:
           # would end the quoting and run the rest on the runner instead.
           docker run --rm --privileged -v "$PWD":/workspace -w /workspace -e XBPS_SIGNING_KEY="$key" -e GITHUB_ACTIONS \
             ghcr.io/void-linux/void-glibc-full:latest sh -euc '
-              xbps-install -Syu xbps >/dev/null && xbps-install -yu >/dev/null && xbps-install -y bash sudo curl git >/dev/null
+              xbps-install -Syu xbps >/dev/null && xbps-install -yu >/dev/null && xbps-install -y bash sudo curl git zstd openssl >/dev/null
               git config --global --add safe.directory /workspace
-              sh packaging/xbps/build-repo.sh build/repo/current build/stage' 2>&1 | tee build/container.log
+              sh packaging/xbps/build-repo.sh build/repo/current build/stage
+              # The programs alone, which toren update downloads instead of compiling
+              sh packaging/xbps/tools.sh pack build/stage build/repo/tools' 2>&1 | tee build/container.log
           rm -f build/signing-key.pem
           sudo chown -R "$(id -u):$(id -g)" build
 

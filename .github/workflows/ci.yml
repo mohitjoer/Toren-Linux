@@ -129,6 +129,8 @@ jobs:
         run: sh session/session_test.sh
       - name: session/greeter_test.sh
         run: sh session/greeter_test.sh
+      - name: session/graphics_env_test.sh
+        run: sh session/graphics_env_test.sh
       - name: session/scripts/crash_capture_test.sh
         run: sh session/scripts/crash_capture_test.sh
       - name: session/live_preload_test.sh
@@ -137,6 +139,18 @@ jobs:
         run: sh session/live_restart_test.sh
       - name: system/helpers/start_elogind_test.sh
         run: sh system/helpers/start_elogind_test.sh
+      - name: system/helpers/charge_limit_test.sh
+        run: sh system/helpers/charge_limit_test.sh
+      - name: system/helpers/tools/tests/app-and-info.sh
+        run: bash system/helpers/tools/tests/app-and-info.sh
+      - name: session/scripts/monitor_test.sh
+        run: bash session/scripts/monitor_test.sh
+      - name: session/scripts/workspace_test.sh
+        run: bash session/scripts/workspace_test.sh
+      - name: system/acpi/handler_test.sh
+        run: sh system/acpi/handler_test.sh
+      - name: system/helpers/gpu_mux_test.sh
+        run: sh system/helpers/gpu_mux_test.sh
       - name: session/welcome_test.sh
         run: sh session/welcome_test.sh
       - name: session/toren-lock_test.sh
@@ -239,11 +253,17 @@ jobs:
           xbps-install -Syu
           xbps-install -y bash git quickshell qt6-base qt6-declarative qt6-svg qt6-multimedia \
             qt6-wayland qt6-imageformats qt6-qt5compat qt6-position qt6-shadertools \
-            kf6-kirigami kf6-syntax-highlighting
+            kf6-kirigami kf6-syntax-highlighting weston dbus
       - uses: actions/checkout@v7
       - name: shell-desktop loads
         shell: sh
         run: sh tests/contract/load.sh shell-desktop
+      - name: the login cover loads
+        run: sh tests/contract/load.sh shell-desktop/cover
+      - name: panels that load late or when chosen
+        run: sh tests/contract/load-panels.sh
+      - name: panels that are not in use are not read at every start
+        run: sh shell-desktop/scripts/waffle-qmldir.sh --check
       # The settings window (Super+,) is its own Quickshell config, started by
       # torend as `quickshell -p shell/hub.qml`; nothing else loads it in CI.
       - name: Settings window loads (shell/hub.qml)
@@ -254,6 +274,15 @@ jobs:
         shell: sh
         run: sh tests/contract/load.sh shell/tweaks.qml
 
+      - name: A damaged settings file is kept before it is written over
+        shell: sh
+        run: sh tests/contract/damaged.sh
+
+      # Plugins import qs.PluginKit; the desktop itself does not.
+      - name: The plugin kit loads
+        shell: sh
+        run: sh tests/contract/kit.sh
+
   # ==========================================================================
   # PART 6: Release scripts syntax check
   # ==========================================================================
@@ -263,13 +292,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Shell syntax check — release scripts
+      - name: Every shell script parses
         run: |
-          for f in session/*.sh session/**/*.sh installation/*.sh system/helpers/**/*.sh tests/**/*.sh; do
-            [ -f "$f" ] || continue
-            sh -n "$f" 2>/dev/null || echo "::warning::syntax issue in $f"
-          done
-          echo "shell syntax check done"
+          sh installation/ci/check-scripts.sh
+      - name: Ready-made programs are signed and checked
+        run: |
+          sh packaging/xbps/tools_test.sh
+      - name: Company Wi-Fi sign-in
+        run: |
+          sh session/scripts/wifi_login_test.sh
       - name: ISO builder test
         run: |
           sh installation/build-iso-void_test.sh
@@ -280,6 +311,7 @@ jobs:
         run: |
           sh installation/apply-repo_test.sh
           sh installation/snapshot-menu_test.sh
+          sh installation/boot-guard_test.sh
       - name: Migrations pass shellcheck
         run: |
           shellcheck -S warning migrations/*/*.sh
@@ -368,20 +400,21 @@ jobs:
   # encrypted disk with its passphrase and checks crypttab, fstab and GRUB.
   # `copy` is plain without the ready-made image, which is the fallback.
   # `reinstall` and `reinstall-luks` install, then reinstall and keep the files.
+  # `uefi` is plain on UEFI firmware, as on a modern laptop.
   #
-  # Non-blocking while it proves itself: it was written without a machine that
-  # could build the ISO, so its first runs are its first test. Drop
-  # continue-on-error once it has passed on dev-unstable.
+  # `uefi` only warns while it proves itself: it was written without a machine
+  # that could run it. Drop it from the continue-on-error below once it has passed
+  # on dev-unstable. (On the step, not the job: toren update holds machines back
+  # for a failed job, whether or not the workflow minds.)
   installer-e2e:
     name: Installer — end to end (${{ matrix.mode }})
     needs: iso
-    continue-on-error: true
-    timeout-minutes: 30
+    timeout-minutes: 40
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        mode: [plain, luks, copy, reinstall, reinstall-luks]
+        mode: [plain, uefi, luks, copy, reinstall, reinstall-luks]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM for the boot test
@@ -392,7 +425,7 @@ jobs:
       - name: Install the test's tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 cryptsetup parted
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf cryptsetup parted
       - uses: actions/download-artifact@v8
         with:
           name: toren-linux-iso
@@ -402,6 +435,8 @@ jobs:
         if: startsWith(matrix.mode, 'reinstall')
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
       - name: Install from the ISO, then check the result
+        id: e2e
+        continue-on-error: ${{ matrix.mode == 'uefi' }}
         run: |
           set -o pipefail   # the test's exit status, not tee's
           iso="$(find iso -name '*.iso' -print -quit)"
@@ -410,7 +445,7 @@ jobs:
             tee "$RUNNER_TEMP/installer-e2e/test.log"
       # The logs need a sign-in to read; annotations and the summary do not.
       - name: Show why the installer test failed
-        if: failure()
+        if: always() && steps.e2e.outcome == 'failure'
         run: |
           dir="$RUNNER_TEMP/installer-e2e"
           for f in test.log install.log reinstall.log serial.log; do
@@ -432,8 +467,7 @@ jobs:
   # LAST: publish Toren's package repository (dev-unstable pushes only)
   # ==========================================================================
   # Runs only when every required job above passed, so a commit is published
-  # exactly when toren update would take it. The installer end-to-end test is
-  # still allowed to fail, so it does not hold this back.
+  # exactly when toren update would take it.
   packages:
     name: Packages — build, sign and publish
     needs:
@@ -448,6 +482,7 @@ jobs:
         release-scripts,
         contract-tests,
         iso,
+        installer-e2e,
       ]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev-unstable' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     permissions:

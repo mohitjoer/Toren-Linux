@@ -253,7 +253,8 @@ Singleton {
         id: installProc
         stdout: SplitParser { onRead: line => root._progress(line) }
         stderr: StdioCollector { onStreamFinished: root._installError = text }
-        onRunningChanged: if (running) root.installStage = root._op === "remove" ? "REMOVING" : "INSTALLING"
+        onRunningChanged: if (running) root.installStage = root._op === "remove" ? "REMOVING"
+                : /^(themes|barstyles|dockstyles):/.test(root.busyKey) ? "APPLYING" : "INSTALLING"
         onExited: code => {
             const cancelled = root._cancelled;
             root._cancelled = false;

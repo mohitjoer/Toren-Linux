@@ -17,11 +17,6 @@ files:
         # Lenovo battery conservation mode (caps charge at 60-80% for battery longevity)
         SUBSYSTEM=="platform", DRIVERS=="ideapad_acpi", ATTR{conservation_mode}="1"
       reason: "Enable Lenovo battery conservation mode"
-    - target: "/etc/udev/rules.d/90-lenovo-backlight.rules"
-      content: |
-        # Permissions for Lenovo keyboard backlight
-        SUBSYSTEM=="leds", KERNEL=="*::kbd_backlight", ACTION=="add", RUN+="/bin/chmod a+w /sys/class/leds/%k/brightness"
-      reason: "Grant write permissions to Lenovo keyboard backlight"
 
 services: []
 
