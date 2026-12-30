@@ -262,6 +262,8 @@ fn e2e_wallpaper_next_advances() {
         let reply = d.send(&json!({"method": "wall.list", "id": 2}).to_string());
         let resp: Value = serde_json::from_str(&reply).unwrap();
         if resp["result"]["count"].as_i64().unwrap_or(0) >= 2 {
+            // the picker makes each path from this
+            assert_eq!(resp["result"]["dir"].as_str(), a.parent().unwrap().to_str());
             break;
         }
         if Instant::now() >= deadline {
