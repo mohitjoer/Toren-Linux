@@ -2,8 +2,9 @@
 # Invoked by kernel.core_pattern: %P %u %g %s %t %e
 # Captures crash metadata, and notifies the desktop user when it is news to them.
 # Every crash is written down; most need nobody's attention: what falls over
-# because the session ends, what an agent tries in a sandbox, or the same
-# program for the second time today. Those reports say why they were quiet.
+# because the session ends, what an agent tries in a sandbox, or a program that
+# crashed once. Shown are the desktop itself, and a program that crashed three
+# times in a day. The other reports say why they were quiet.
 set -u
 
 # Set only by the test; the kernel passes no environment of a user.
@@ -181,6 +182,19 @@ older_desktop() {
 		why="the desktop it was on had closed"
 	elif has_env "$pid" 'WAYLAND_DISPLAY='; then
 		why="it was on a test desktop inside this one"
+	fi
+	# A program that crashed once is not worth a message; the third time today is.
+	SAVED="saved only: it is shown when it crashes three times in a day"
+	if [ -z "$why" ] && [ "$EXE" != Hyprland ]; then
+		# shellcheck disable=SC2016
+		times=$(as_user '
+			n=0
+			for f in $(find "${1%/*}" -maxdepth 1 -name "$2-[0-9]*.txt" -newermt "$(date +%Y-%m-%d)"); do
+				q=$(sed -n "s/^Quiet: //p" "$f")
+				case "$q" in ""|"$3"|"it was shown today already") n=$((n + 1)) ;; esac
+			done
+			echo "$n"' _ "$REPORT" "$SAFE_EXE" "$SAVED" 2>/dev/null)
+		[ "${times:-0}" -ge 3 ] || why=$SAVED
 	fi
 	# Once a day for each program: making the file succeeds only the first time.
 	# shellcheck disable=SC2016 # expanded by the shell of the user

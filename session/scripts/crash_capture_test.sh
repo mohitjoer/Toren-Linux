@@ -57,6 +57,14 @@ crash() {
 	done
 	got="$(cut -d' ' -f7- "$t/shown")$(sed -n 's/^Quiet: /quiet: /p' "$f")"
 }
+# An app is shown the third time in a day: crash it twice before.
+third() {
+	crash "$@"
+	expect 'quiet: saved only' "$3, the first time"
+	crash "$@"
+	expect 'quiet: saved only' "$3, the second time"
+	crash "$@"
+}
 expect() {
 	case "$got" in "$1"*) echo "ok    $2" ;; *)
 		echo "FAIL  $2: expected \"$1\", got \"$got\""
@@ -68,8 +76,8 @@ expect() {
 
 # shellcheck disable=SC2086
 proc 20 editor 1 20 '/usr/bin/editor file' $mine
-crash 20 11 worker
-expect 'editor crashed (signal 11)' 'a real crash is shown, by the name of the program'
+third 20 11 worker
+expect 'editor crashed (signal 11)' 'the third crash in a day is shown, by the name of the program'
 grep -q '^Cmdline: /usr/bin/editor file' "$f"
 crash 20 11 worker
 expect 'quiet: it was shown today already' 'once a day'
@@ -81,7 +89,7 @@ proc 21 player 1 '21 2' 'player' $mine
 crash 21 11 player
 expect 'quiet: it ran in a sandbox' 'a sandbox is quiet'
 : >"$t/proc/21/root/.flatpak-info"
-crash 21 11 player
+third 21 11 player
 expect 'player crashed' 'a Flatpak app is an app of the person'
 
 proc 22 runit 0 22 'runit'
@@ -100,7 +108,7 @@ crash 31 5 chromium
 expect 'quiet: its program starts this part again' 'the graphics part of a browser'
 # shellcheck disable=SC2086
 proc 32 chromium 1 32 'chromium --x' $mine
-crash 32 5 chromium
+third 32 5 chromium
 expect 'chromium crashed' 'a whole browser'
 
 # shellcheck disable=SC2086
@@ -113,7 +121,7 @@ proc 25 ghostty 1 25 'ghostty -e btop' $mine
 crash 25 11 ghostty
 expect 'quiet: its window was closing' 'a terminal that closes'
 echo '99 ' >"$t/proc/25/task/25/children"
-crash 25 11 renderer
+third 25 11 renderer
 expect 'ghostty crashed' 'a terminal in use'
 
 proc 26 quickshell 1 26 'quickshell' WAYLAND_DISPLAY=wayland-2 HYPRLAND_INSTANCE_SIGNATURE=test
