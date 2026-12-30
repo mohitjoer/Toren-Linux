@@ -1,4 +1,5 @@
 use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
@@ -7,6 +8,9 @@ use std::thread;
 use std::time::Duration;
 
 pub const QS_LOG_CAP: u64 = 32 << 20;
+/// The logs in ~/.local/state/toren: how big one may get, and what is kept then.
+pub const LOG_CAP: u64 = 2 << 20;
+const LOG_KEEP: u64 = 512 << 10;
 pub const QS_PRUNE_EVERY: Duration = Duration::from_secs(5 * 60);
 const QUIT_LOOK: Duration = Duration::from_secs(5);
 pub const QS_INSTANCE_LOCK: &str = "instance.lock";
@@ -126,8 +130,46 @@ pub fn cap_file(path: &Path) {
     let _ = File::create(path);
 }
 
+/// Keeps the logs of the desktop and its services small: one over the cap is cut
+/// to its newest part. It is cut in place, as the programs keep it open; they all
+/// append, so what they write next lands after what was kept.
+pub fn cap_logs(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let path = e.path();
+        // file_type does not follow links
+        let plain = e.file_type().is_ok_and(|t| t.is_file());
+        if plain && path.extension().is_some_and(|x| x == "log") {
+            if let Err(err) = keep_log_end(&path) {
+                eprintln!("toren-shell: {}: {err}", path.display());
+            }
+        }
+    }
+}
+
+fn keep_log_end(path: &Path) -> std::io::Result<()> {
+    let size = fs::metadata(path)?.len();
+    if size <= LOG_CAP {
+        return Ok(());
+    }
+    let mut end = Vec::new();
+    let mut f = File::open(path)?;
+    f.seek(SeekFrom::Start(size - LOG_KEEP))?;
+    f.read_to_end(&mut end)?;
+    // from the first whole line
+    let from = end.iter().position(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let mut out = OpenOptions::new().append(true).open(path)?;
+    out.set_len(0)?;
+    out.write_all(b"(older lines were removed to keep this log small)\n")?;
+    out.write_all(&end[from..])
+}
+
 pub fn runtime_janitor(quit: Arc<std::sync::atomic::AtomicBool>) {
+    let logs = crate::paths::state_dir().join("toren");
     prune_quickshell_runtime();
+    cap_logs(&logs);
     loop {
         for _ in 0..QS_PRUNE_EVERY.as_secs() / QUIT_LOOK.as_secs() {
             if quit.load(std::sync::atomic::Ordering::SeqCst) {
@@ -136,6 +178,7 @@ pub fn runtime_janitor(quit: Arc<std::sync::atomic::AtomicBool>) {
             thread::sleep(QUIT_LOOK);
         }
         prune_quickshell_runtime();
+        cap_logs(&logs);
     }
 }
 
@@ -143,7 +186,6 @@ pub fn runtime_janitor(quit: Arc<std::sync::atomic::AtomicBool>) {
 mod tests {
     use super::*;
     use crate::testutil::{temp_dir, test_lock};
-    use std::io::Read;
     use std::process::{Command, Stdio};
 
     fn start_lock_holder(path: &Path) -> std::process::Child {
@@ -170,6 +212,27 @@ time.sleep(60)
             .read_exact(&mut buf)
             .expect("lock holder never took the lock");
         child
+    }
+
+    #[test]
+    fn a_big_log_keeps_its_newest_lines_and_its_writer() {
+        let dir = temp_dir();
+        let big = dir.join("torend.log");
+        let mut writer = OpenOptions::new().create(true).append(true).open(&big).unwrap();
+        for i in 0..300_000 {
+            writeln!(writer, "line {i}").unwrap();
+        }
+        fs::write(dir.join("small.log"), "one\n").unwrap();
+        fs::write(dir.join("state.json"), vec![b'x'; LOG_CAP as usize + 1]).unwrap();
+        cap_logs(&dir);
+        writeln!(writer, "after").unwrap();
+        let text = fs::read_to_string(&big).unwrap();
+        assert!(text.len() as u64 <= LOG_KEEP + 100, "{}", text.len());
+        assert!(text.starts_with("(older lines"));
+        assert!(text.lines().nth(1).unwrap().starts_with("line "), "a whole line");
+        assert!(text.ends_with("line 299999\nafter\n"));
+        assert_eq!(fs::read_to_string(dir.join("small.log")).unwrap(), "one\n");
+        assert_eq!(fs::metadata(dir.join("state.json")).unwrap().len(), LOG_CAP + 1);
     }
 
     #[test]
