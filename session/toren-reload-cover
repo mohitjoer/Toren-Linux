@@ -1,9 +1,7 @@
 #!/bin/sh
 # The reload cover, by the name PATH knows it.
 #
-# The shell runs under `systemd --user`, whose PATH does not contain
-# ~/.local/bin, and shell.qml asks for `toren-reload-cover` by bare name when
-# it is not running from a checkout. This is that name. The launcher itself is
+# `toren-shell reload` runs it by this name. The launcher itself is
 # `scripts/toren-reload-cover` in the shell's tree, because it starts the
 # cover on `reload-cover.qml` at that tree's root and finds the entry from its
 # own location; copying it into /usr/bin would leave it with no tree beside it.

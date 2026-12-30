@@ -461,7 +461,16 @@ impl Daemon {
     }
 
     pub fn reload(&self) -> String {
-        let _ = hooks::reload_cover_begin();
+        let cover = hooks::reload_cover_begin();
+        let reply = self.restart_shell();
+        if !cover.is_empty() {
+            let verb = if reply == "ok" { "finish" } else { "fail" };
+            let _ = Command::new(reload_cover_path()).args([verb, &cover]).output();
+        }
+        reply
+    }
+
+    fn restart_shell(&self) -> String {
         let old = shell_main_pid();
         match Command::new("systemctl")
             .args(["--user", "reload", SHELL_UNIT])

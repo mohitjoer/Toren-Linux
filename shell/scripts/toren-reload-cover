@@ -11,9 +11,8 @@
 #   1. Whoever is about to restart the shell (`toren-shell reload`) runs
 #      `begin` first. It starts the cover, waits until every output is covered,
 #      and only then returns, so the restart never runs in front of the user.
-#   2. The shell restarts. The new shell reads the token from the state file
-#      below and, once every output has drawn, runs `finish TOKEN` itself
-#      (shell.qml, `reloadHold`). The caller never holds the token.
+#   2. The shell restarts. When the new one answers, the caller runs
+#      `finish TOKEN`, or `fail TOKEN` when it did not come back.
 #   3. If nothing calls `finish` the cover gives up on its own after sixteen
 #      and a half seconds and shows that the reload failed.
 #
@@ -249,7 +248,7 @@ begin() {
 finish() {
     local token="${1:-}"
     # Not this script's cover (or none at all): nothing to open, and not an
-    # error, since the shell calls this on every start that finds a state file.
+    # error.
     [[ -n $token && $(state_token) == "$token" ]] || return 0
     # A state file whose cover is gone (it was killed, or the machine crashed
     # and the file outlived it) names a curtain nobody is holding. Removing it
