@@ -36,6 +36,40 @@ usage() {
 	echo "roles: terminal files browser editor notes (or any role the Hub stores)" >&2
 }
 
+# Ghostty (1.1) glues the words after -e together with spaces and gives the line
+# to a shell: `ghostty -e sh -c 'sudo a b'` runs a bare `sudo`, and a file name
+# with a space becomes two. So words that would not survive travel encoded, and
+# `toren-app --words` inside the new terminal puts them back.
+packed=()
+pack() {
+	local w plain=1
+	packed=()
+	for w; do
+		case "$w" in '' | b64:* | *[!A-Za-z0-9_./:=@%+,-]*) plain=0 ;; esac
+	done
+	if [ $plain = 1 ]; then
+		packed=("$@")
+		return
+	fi
+	packed=("$(readlink -f "$0")" --words) # the terminal starts in another folder
+	for w; do
+		packed+=("b64:$(printf '%s' "$w" | base64 -w0)")
+	done
+}
+if [ "${1:-}" = --words ]; then
+	shift
+	for w; do
+		case "$w" in b64:*)
+			# the dot keeps line ends that $( ) would drop
+			w=$(printf '%s' "${w#b64:}" | base64 -d; printf .)
+			w=${w%.}
+			;;
+		esac
+		packed+=("$w")
+	done
+	exec "${packed[@]}"
+fi
+
 which_only=0
 case "${1:-}" in
 -h | --help) usage; exit 0 ;;
@@ -177,6 +211,13 @@ fi
 # itself (a file for the editor). The stored command may already carry its own
 # terminal wrapper (`ghostty -e nvim`), so adding another -e here would be wrong.
 if [ "$role" != terminal ]; then
+	case "$cmd" in
+	ghostty\ *-e\ * | */ghostty\ *-e\ *)
+		read -r -a prog <<<"${cmd#* -e }"
+		pack "${prog[@]}" "${inner[@]}"
+		exec sh -c "${cmd%% -e *} -e \"\$@\"" toren-app "${packed[@]}"
+		;;
+	esac
 	exec sh -c "$cmd \"\$@\"" toren-app "${inner[@]}"
 fi
 
@@ -185,6 +226,11 @@ fi
 read -r -a argv <<<"$cmd"
 case "${argv[0]##*/}" in
 kitty | foot) ;;
+ghostty)
+	pack "${inner[@]}"
+	inner=("${packed[@]}")
+	argv+=(-e)
+	;;
 wezterm) argv+=(start --) ;;
 gnome-terminal | ptyxis) argv+=(--) ;;
 *) argv+=(-e) ;;

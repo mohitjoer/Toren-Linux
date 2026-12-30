@@ -12,12 +12,25 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 bin="$tmp/bin"; mkdir -p "$bin"
-for t in ghostty nvim notify-send; do
+for t in nvim notify-send; do
 	cat >"$bin/$t" <<EOF
 #!/bin/sh
 echo "$t \$*" >>"$tmp/argv.log"
 EOF
 done
+# Like the real one (1.1): the words after -e become one line for a shell.
+cat >"$bin/ghostty" <<EOF
+#!/bin/sh
+echo "ghostty \$*" >>"$tmp/argv.log"
+while [ \$# -gt 0 ] && [ "\$1" != -e ]; do shift; done
+[ \$# -eq 0 ] && exit
+shift
+exec sh -c "\$*"
+EOF
+cat >"$bin/words" <<EOF
+#!/bin/sh
+printf '[%s]' "\$@" >"$tmp/words"
+EOF
 cat >"$bin/wf-recorder" <<EOF
 #!/bin/sh
 exit 0
@@ -27,7 +40,7 @@ chmod +x "$bin"/*
 # A PATH of the stubs plus the coreutils the scripts need, with no real ghostty,
 # nvim, wf-recorder or gpu-screen-recorder anywhere on it.
 safe="$tmp/safe"; mkdir -p "$safe"
-for t in sh bash env jq cat sed awk grep tr cut head tail date mkdir dirname readlink basename md5sum pgrep wc sort stat rm mktemp printf seq sleep; do
+for t in sh bash env jq cat sed awk grep tr cut head tail date mkdir dirname readlink basename md5sum pgrep wc sort stat rm mktemp printf seq sleep base64; do
 	p="$(command -v "$t" 2>/dev/null || true)"; [ -n "$p" ] && ln -s "$p" "$safe/$t"
 done
 export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/cfg" TOREN_STATE_PATH="$tmp/state"
@@ -39,11 +52,17 @@ last() { tail -n1 "$tmp/argv.log"; }
 
 : >"$tmp/argv.log"
 "$scripts/toren-app" terminal -- sh -c 'echo hi'
-[ "$(last)" = "ghostty -e sh -c echo hi" ] || fail "terminal -- CMD: got '$(last)'"
+case "$(last)" in "ghostty -e "*) ;; *) fail "terminal -- CMD: got '$(last)'" ;; esac
+
+# what the terminal runs has the words it was given
+"$scripts/toren-app" terminal -- sh -c "words a 'b  c' \"\$0\"; words2=1; printf %s \"\$words2\" >>$tmp/words" "it's; \$HOME"
+[ "$(cat "$tmp/words")" = "[a][b  c][it's; \$HOME]1" ] || fail "terminal -- sh -c: got '$(cat "$tmp/words")'"
+"$scripts/toren-app" terminal -- words '' b64:x $'line\n' '*'
+[ "$(cat "$tmp/words"; printf .)" = $'[][b64:x][line\n][*].' ] || fail "odd words: got '$(cat "$tmp/words")'"
 
 : >"$tmp/argv.log"
 "$scripts/toren-app" editor -- /tmp/some/file.txt
-[ "$(last)" = "ghostty -e nvim /tmp/some/file.txt" ] || fail "editor -- FILE: got '$(last)'"
+[ "$(head -n1 "$tmp/argv.log")" = "ghostty -e nvim /tmp/some/file.txt" ] || fail "editor -- FILE: got '$(last)'"
 
 : >"$tmp/argv.log"
 "$scripts/toren-app" terminal
@@ -54,7 +73,8 @@ mkdir -p "$XDG_CONFIG_HOME/toren"
 echo '{"desktop":{"apps":{"editor":"ghostty --class=notes -e nvim"}}}' >"$XDG_CONFIG_HOME/toren/desktop.json"
 : >"$tmp/argv.log"
 "$scripts/toren-app" editor -- "a file.txt"
-[ "$(last)" = "ghostty --class=notes -e nvim a file.txt" ] || fail "stored editor -- FILE: got '$(last)'"
+case "$(head -n1 "$tmp/argv.log")" in "ghostty --class=notes -e "*) ;; *) fail "stored editor: got '$(last)'" ;; esac
+[ "$(last)" = "nvim a file.txt" ] || fail "stored editor -- FILE: got '$(last)'"
 
 # --info: wf-recorder present
 export TOREN_SCREENRECORD_RECORDER="$tmp/no-gsr" TOREN_SCREENRECORD_WF="$bin/wf-recorder"

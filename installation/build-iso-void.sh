@@ -449,7 +449,7 @@ cat > "$INCLUDE_DIR/usr/share/applications/nvim.desktop" <<'EOF'
 Name=Neovim
 GenericName=Text Editor
 Comment=Edit text files in modern terminal
-Exec=ghostty --title="Neovim" -e nvim %F
+Exec=toren-app terminal -- nvim %F
 Icon=nvim
 Terminal=false
 Type=Application
