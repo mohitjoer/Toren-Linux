@@ -499,11 +499,7 @@ Item {
                                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                                             text: I18n.tr(srow.r.actionLabel || "Generate")
                                             onAct: {
-                                                // hands the shell its placement mode: the look becomes draggable
-                                                // on the desktop, which no slider in here can be.
-                                                if (srow.r.key === "vizPlace")
-                                                    Spawn.run(["toren-shell", "visualizer-place"]);
-                                                else if (srow.r.run && srow.r.run.length)
+                                                if (srow.r.run && srow.r.run.length)
                                                     Spawn.run(srow.r.run); // a row naming its own command
                                             }
                                         }

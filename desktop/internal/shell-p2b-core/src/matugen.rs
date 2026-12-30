@@ -1463,26 +1463,6 @@ pub fn matugen_render_templates(shell: &HashMap<String, String>, k: &MatugenKnob
     }
 }
 
-fn ipc_call_n(path: &str, target: &str, func: &str) -> String {
-    let argv = ["ipc", "-p", path, "call", target, func];
-    let mut last = String::new();
-    for _ in 0..10 {
-        match run_cmd("quickshell", &argv) {
-            Ok(()) => return "ok".into(),
-            Err(e) => last = e,
-        }
-        thread::sleep(Duration::from_millis(150));
-    }
-    if last.is_empty() {
-        last = "quickshell ipc failed".into();
-    }
-    format!("err quickshell ipc {target}.{func}: {last}")
-}
-
-fn nudge_palette() {
-    let _ = ipc_call_n(&util::shell_root(), "theme", "reload");
-}
-
 fn matugen_nudge_gtk(want: &str) {
     let placeholder = if want == "Adwaita" {
         "Adwaita-dark"
@@ -1702,7 +1682,6 @@ pub fn matugen_reload(mode: &str) {
         matugen_nudge_gtk(&name);
     }
     let _ = run_cmd("pkill", &["-USR1", "-x", "kitty"]);
-    nudge_palette();
 }
 
 pub fn matugen_theme_sig(frame: &[u8]) -> String {

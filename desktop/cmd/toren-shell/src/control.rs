@@ -1,6 +1,5 @@
 use crate::actions;
 use crate::daemon::Daemon;
-use crate::hooks;
 use crate::paths::shell_root;
 use crate::sounds::{play_sound, SOUND_VOLUME_CHANGE};
 use std::path::PathBuf;
@@ -8,19 +7,6 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 use toren_wm::ACTION_WINDOW_SUMMON;
-
-pub fn parse_bar_edge(args: &[String]) -> Option<(String, String)> {
-    if args.len() != 2 {
-        return None;
-    }
-    let edges = ["top", "bottom", "left", "right", "all"];
-    let actions = ["toggle", "reveal", "hide"];
-    if edges.contains(&args[0].as_str()) && actions.contains(&args[1].as_str()) {
-        Some((args[0].clone(), args[1].clone()))
-    } else {
-        None
-    }
-}
 
 pub fn audio_argv(sub: &str) -> Option<Vec<&'static str>> {
     match sub {
@@ -67,17 +53,6 @@ impl Daemon {
             Ok(s) => format!("err brightness: {s}"),
             Err(e) => format!("err brightness: {e}"),
         }
-    }
-
-    pub fn menu_close(&self) -> String {
-        hooks::shell_ipc("closeAllMenus", &[self.active_monitor()])
-    }
-
-    pub fn bar_toggle(&self, edge: &str, action: &str) -> String {
-        hooks::shell_ipc(
-            "setBar",
-            &[self.active_monitor(), edge.to_string(), action.to_string()],
-        )
     }
 
     pub fn hub_raise(&self) {
@@ -202,7 +177,6 @@ fn hub_alive(app: &HubApp) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::actions::menu_id;
     use crate::daemon::Daemon;
     use crate::hooks::{self, LockTiming};
     use crate::testutil::test_lock;
@@ -215,26 +189,6 @@ mod tests {
         }
         for section in ["", "global", "lockscreen", "keybinds"] {
             assert_eq!(hub_app(section).title, "Toren Settings", "{section}");
-        }
-    }
-
-    #[test]
-    fn parse_bar_edge_grammar() {
-        for edge in ["top", "bottom", "left", "right", "all"] {
-            for action in ["toggle", "reveal", "hide"] {
-                let got = parse_bar_edge(&[edge.into(), action.into()]).unwrap();
-                assert_eq!(got, (edge.to_string(), action.to_string()));
-            }
-        }
-        for args in [
-            vec![],
-            vec!["left".into()],
-            vec!["left".into(), "toggle".into(), "extra".into()],
-            vec!["sideways".into(), "toggle".into()],
-            vec!["left".into(), "sideways".into()],
-            vec!["toggle".into(), "left".into()],
-        ] {
-            assert!(parse_bar_edge(&args).is_none(), "{args:?}");
         }
     }
 
@@ -263,38 +217,16 @@ mod tests {
     }
 
     #[test]
-    fn menu_id_catalog() {
-        assert_eq!(menu_id("menu quick-settings").as_deref(), Some("quick-settings"));
-        assert_eq!(
-            menu_id("menu quick-settings#clipboard").as_deref(),
-            Some("quick-settings#clipboard")
-        );
-        for cmd in [
-            "menu",
-            "menu bogus",
-            "menu clock",
-            "menu clipboard",
-            "menu recording",
-            "menu system",
-            "menu clock extra",
-            "bar clock",
-            "clipboard",
-            "menu bogus#page",
-        ] {
-            assert!(menu_id(cmd).is_none(), "{cmd}");
-        }
-    }
-
-    #[test]
     fn dispatch_control_errors() {
         let d = Daemon::new_for_test();
         let cases = [
-            ("menu", "err menu"),
-            ("menu bogus", "err menu"),
+            ("menu", "err unknown command"),
+            ("voice", "err unknown command"),
+            ("launcher", "err unknown command"),
             ("bar", "err bar"),
             ("bar left", "err bar"),
             ("bar sideways toggle", "err bar"),
-            ("bar left sideways", "err bar"),
+            ("bar left toggle", "err bar"),
             ("audio", "err audio"),
             ("audio sideways", "err audio"),
             ("brightness", "err brightness"),

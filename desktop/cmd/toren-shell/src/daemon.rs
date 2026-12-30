@@ -1,5 +1,4 @@
-use crate::actions::{self, menu_id};
-use crate::control::parse_bar_edge;
+use crate::actions;
 use crate::crashenv::scrub_quickshell_crash_env;
 use crate::clipboard::ClipState;
 use crate::wiring::{self, Kick, PowerProfilesHook};
@@ -8,7 +7,7 @@ use toren_shell_p2b_dbus::sleepwake::{SleepCycle, SuspendRegistry};
 use crate::keypress::KeypressManager;
 use crate::hooks;
 use crate::icons::run_icons;
-use crate::paths::{shell_root, sock_path};
+use crate::paths::{desktop_shell_root, sock_path};
 use crate::qsruntime::runtime_janitor;
 use crate::settings_store::SettingsStore;
 use crate::sounds::known_sound;
@@ -31,10 +30,6 @@ use toren_wm::Client;
 
 pub const SHELL_UNIT: &str = "toren-shell.service";
 
-pub struct VoiceState {
-    pub on: bool,
-    pub stop: Option<Arc<AtomicBool>>,
-}
 
 pub struct WmCache {
     pub active_mon: String,
@@ -71,7 +66,6 @@ pub struct Daemon {
     pub wm_topic: Mutex<Option<Arc<StateTopic>>>,
     topics: Mutex<HashMap<String, Arc<StateTopic>>>,
     calls: CallTable,
-    pub voice: Mutex<VoiceState>,
     pub keypress: Mutex<Option<Arc<KeypressManager>>>,
     pub clip: Mutex<Option<Arc<ClipState>>>,
     pub pp: Mutex<Option<Arc<PowerProfilesHook>>>,
@@ -100,10 +94,6 @@ impl Daemon {
             wm_topic: Mutex::new(None),
             topics: Mutex::new(HashMap::new()),
             calls: CallTable::new(),
-            voice: Mutex::new(VoiceState {
-                on: false,
-                stop: None,
-            }),
             keypress: Mutex::new(None),
             clip: Mutex::new(None),
             pp: Mutex::new(None),
@@ -391,45 +381,17 @@ impl Daemon {
             }
             _ => {}
         }
-        let mut route_cmd = cmd.to_string();
         match cmd {
-            "menu" => match args.as_slice() {
-                [a] if a == "close" => return self.menu_close(),
-                [a] if a == "app-launcher" || a == "screenshot" || a == "stash" => {
-                    route_cmd = line.to_string();
-                }
-                _ => {
-                    if menu_id(line).is_none() {
-                        return "err menu: unknown or malformed id".into();
-                    }
-                    route_cmd = line.to_string();
-                }
-            },
             "bar" => {
                 if args.first().map(|a| crate::bar::is_bar_cli_verb(a)).unwrap_or(false) {
                     return crate::bar::bar_cli(self, &args);
                 }
-                let Some((edge, action)) = parse_bar_edge(&args) else {
-                    return "err bar: expected <top|bottom|left|right|all> <toggle|reveal|hide>, or a widget verb (list|catalog|move|show|hide|set|position|form|defaults|settings)".into();
-                };
-                return self.bar_toggle(&edge, &action);
+                return "err bar: expected list|catalog|move|show|hide|set|position|form|defaults|settings".into();
             }
             "dock" => return crate::bar::dock_cli(self, &args),
             _ => {}
         }
-        if route(&route_cmd).is_some() {
-            let id = if let Some(id) = menu_id(&route_cmd) {
-                id
-            } else {
-                surface_id(&route_cmd).unwrap_or_default()
-            };
-            return hooks::shell_ipc(
-                "openSurface",
-                &[self.active_monitor(), id],
-            );
-        }
         match cmd {
-            "voice" => self.voice(),
             "barstyle" => wiring::barstyle_cli(self, &args),
             "lock" => {
                 if args.len() == 1 && args[0] == "status" {
@@ -480,15 +442,6 @@ impl Daemon {
                 self.signal_quit();
                 "ok".into()
             }
-            "plugin" => {
-                if args.is_empty() {
-                    return "err plugin: missing id".into();
-                }
-                hooks::shell_ipc(
-                    "openSurface",
-                    &[self.active_monitor(), format!("plugin:{}", args[0])],
-                )
-            }
             "plugins" => {
                 if args.first().map(|s| s.as_str()) == Some("reload") {
                     "ok".into()
@@ -504,31 +457,6 @@ impl Daemon {
                 "ok".into()
             }
             _ => format!("err unknown command: {cmd}"),
-        }
-    }
-
-    fn voice(self: &Daemon) -> String {
-        let mut g = self.voice.lock().unwrap();
-        if !actions::dictation_ready() {
-            g.on = false;
-            drop(g);
-            return hooks::shell_ipc("openSurface", &[self.active_monitor(), "voice-off".into()]);
-        }
-        g.on = !g.on;
-        if g.on {
-            let stop = Arc::new(AtomicBool::new(false));
-            g.stop = Some(stop.clone());
-            drop(g);
-            // watcher needs Arc<Daemon>; tests never reach here without voxtype.
-            actions::voxtype_record("start");
-            hooks::shell_ipc("openSurface", &[self.active_monitor(), "voice".into()])
-        } else {
-            if let Some(stop) = g.stop.take() {
-                stop.store(true, Ordering::SeqCst);
-            }
-            drop(g);
-            actions::voxtype_record("stop");
-            hooks::shell_ipc("closeSurface", &[self.active_monitor(), "voice".into()])
         }
     }
 
@@ -577,42 +505,6 @@ impl Daemon {
         }
         format!("shell: {state}")
     }
-}
-
-fn surface_commands() -> HashMap<&'static str, &'static str> {
-    HashMap::from([
-        ("bar-toggle", "barToggle"),
-        ("launcher", "launcher"),
-        ("overview", "overview"),
-        ("visualizer", "visualizer"),
-        ("visualizer-overlay", "visualizer-overlay"),
-        ("visualizer-place", "visualizer-place"),
-        ("quicksettings", "quick-settings"),
-        ("notifications", "notifications"),
-        ("wallpaper-menu", "wallpaper"),
-        ("clipboard", "clipboard"),
-        ("stash", "stash"),
-        ("screenshot", "quick-settings#capture"),
-        ("compress", "stash#compress"),
-        ("install", "stash#install"),
-        ("menu screenshot", "screenshot"),
-        ("menu stash", "stash"),
-        ("menu app-launcher", "launcher"),
-    ])
-}
-
-pub fn surface_id(cmd: &str) -> Option<String> {
-    surface_commands().get(cmd).map(|s| s.to_string())
-}
-
-pub fn route(cmd: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    if surface_commands().contains_key(cmd) {
-        return Some(("shell", "shell", "openSurface"));
-    }
-    if menu_id(cmd).is_some() {
-        return Some(("shell", "shell", "openSurface"));
-    }
-    None
 }
 
 pub fn should_take_over(my_sig: &str, inc_sig: &str, ok: bool) -> bool {
@@ -706,7 +598,7 @@ fn shell_main_pid() -> String {
 
 fn shell_ready() -> bool {
     Command::new("quickshell")
-        .args(["ipc", "-p", &shell_root(), "call", "lifecycle", "ready"])
+        .args(["ipc", "-p", &desktop_shell_root(), "call", "lifecycle", "ready"])
         .output()
         .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "true")
         .unwrap_or(false)
@@ -833,7 +725,7 @@ pub fn send_command(line: &str) -> Result<(), String> {
 }
 
 fn usage(to_stderr: bool) {
-    let text = "usage: toren-shell <verb> [args]\n\n  daemon                                   run the state daemon (systemd runs this)\n  launcher | overview | clipboard | stash | quicksettings | wallpaper-menu\n  screenshot | compress | install | bar-toggle | visualizer | visualizer-overlay\n  visualizer-place                         open that shell surface\n  menu <id>|close                          open a bar menu, or close them all\n  plugin <id> | plugins reload             toggle a plugin's popout\n  lock [status]                            lock the session with hyprlock\n  suspend [transaction <token>]            lock, then suspend\n  suspend-cancel transaction <token>       cancel a pending suspend transaction\n  sleep-ready                              is the sleep guard armed\n  theme [<scheme>|catalog|remove <id>]     apply a colour scheme, or list them\n  gtk apply <light|dark>                   land the GTK settings for a mode\n  matugen-preview <image>                  the palette an image would produce\n  icons [<name>...]                        the icon index, or resolve names\n  bar <list|catalog|move|show|hide|set|position|form|defaults|settings>\n  bar <top|bottom|left|right|all> <toggle|reveal|hide>\n  barstyle <id>                            pick a bar style\n  dock <show|hide|edge|autohide|pin|unpin|list>\n  hub open [page] | hub close              Toren Settings\n  stage <set-effect|set-layer|add-layer|cut-layer|remove-layer|refresh|cancel|clear|status|models>\n  audio <up|down|mute> | brightness <up|down>\n  sound <event>                            play a cue (shutter, volume-change, ...)\n  clip-copy <mime> <file>                  put a file on the clipboard\n  voice                                    dictation toggle (needs voxtype)\n  reload | status | ping | quit | signature\n\nnot available on Toren: browser-host, unlock-prepare, lock-quiesce, state\n";
+    let text = "usage: toren-shell <verb> [args]\n\n  daemon                                   run the state daemon (systemd runs this)\n  plugins reload                           accepted, plugins reload by themselves\n  lock [status]                            lock the session with hyprlock\n  suspend [transaction <token>]            lock, then suspend\n  suspend-cancel transaction <token>       cancel a pending suspend transaction\n  sleep-ready                              is the sleep guard armed\n  theme [<scheme>|catalog|remove <id>]     apply a colour scheme, or list them\n  gtk apply <light|dark>                   land the GTK settings for a mode\n  matugen-preview <image>                  the palette an image would produce\n  icons [<name>...]                        the icon index, or resolve names\n  bar <list|catalog|move|show|hide|set|position|form|defaults|settings>\n  barstyle <id>                            pick a bar style\n  dock <show|hide|edge|autohide|pin|unpin|list>\n  hub open [page] | hub close              Toren Settings\n  stage <set-effect|set-layer|add-layer|cut-layer|remove-layer|refresh|cancel|clear|status|models>\n  audio <up|down|mute> | brightness <up|down>\n  sound <event>                            play a cue (shutter, volume-change, ...)\n  clip-copy <mime> <file>                  put a file on the clipboard\n  reload | status | ping | quit | signature\n\nnot available on Toren: browser-host, unlock-prepare, lock-quiesce, state\n";
     if to_stderr {
         eprint!("{text}");
     } else {
@@ -891,8 +783,7 @@ pub fn run_cli(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hooks;
-    use crate::testutil::{temp_dir, test_lock};
+    use crate::testutil::temp_dir;
     use std::sync::Arc;
     use toren_wm::Client;
 
@@ -943,167 +834,6 @@ mod tests {
         drop(first);
         let second = hold_daemon_lock(&path).expect("lock released");
         drop(second);
-    }
-
-    #[test]
-    fn route_table() {
-        let cases = [
-            "launcher",
-            "overview",
-            "visualizer",
-            "visualizer-overlay",
-            "menu app-launcher",
-            "menu quick-settings",
-            "menu theme",
-            "menu wallpaper",
-            "menu screenshot",
-            "menu stash",
-            "install",
-            "compress",
-            "bar-toggle",
-            "visualizer-place",
-            "quicksettings",
-            "notifications",
-            "wallpaper-menu",
-            "clipboard",
-            "stash",
-            "screenshot",
-        ];
-        for cmd in cases {
-            let got = route(cmd).expect(cmd);
-            assert_eq!(got, ("shell", "shell", "openSurface"), "{cmd}");
-        }
-        for cmd in [
-            "link", "inbox", "mixer", "calendar", "battery", "toolkit", "utilities", "system",
-            "workspaces", "sysinfo", "peek", "hide", "voice", "lock", "wallpaper",
-            "wallpaper-switcher", "reload", "status", "ping", "quit", "bogus", "", "power",
-            "menu system", "menu recording", "menu clipboard", "menu", "menu bogus",
-            "menu clock extra", "bar", "bar left", "bar left toggle",
-        ] {
-            assert!(route(cmd).is_none(), "{cmd}");
-        }
-    }
-
-    fn stub_shell_ipc(calls: Arc<Mutex<Vec<String>>>) -> hooks::ShellIpcFn {
-        hooks::set_shell_ipc(Arc::new(move |fn_name, args| {
-            let mut line = fn_name.to_string();
-            for a in args {
-                if !a.is_empty() {
-                    line.push(' ');
-                    line.push_str(a);
-                }
-            }
-            calls.lock().unwrap().push(line);
-            "ok".into()
-        }))
-    }
-
-    #[test]
-    fn dispatch_frame_surface() {
-        let _g = test_lock();
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let prev = stub_shell_ipc(calls.clone());
-        let d = Daemon::new_for_test();
-        d.wm.lock().unwrap().active_mon = "DP-1".into();
-        for id in crate::actions::FRAME_BAR_MENU_IDS {
-            assert_eq!(d.dispatch(&format!("menu {id}")), "ok");
-            assert_eq!(
-                calls.lock().unwrap().pop().unwrap(),
-                format!("openSurface DP-1 {id}")
-            );
-        }
-        assert_eq!(d.dispatch("menu close"), "ok");
-        assert_eq!(calls.lock().unwrap().pop().unwrap(), "closeAllMenus DP-1");
-        assert_eq!(d.dispatch("bar left toggle"), "ok");
-        assert_eq!(
-            calls.lock().unwrap().pop().unwrap(),
-            "setBar DP-1 left toggle"
-        );
-        for command in [
-            "bar",
-            "bar left",
-            "bar sideways toggle",
-            "bar left sideways",
-            "menu",
-            "menu bogus",
-            "menu clock extra",
-        ] {
-            assert_ne!(d.dispatch(command), "ok", "{command}");
-        }
-        hooks::set_shell_ipc(prev);
-    }
-
-    #[test]
-    fn dispatch_surface_routing() {
-        let _g = test_lock();
-        let old_path = std::env::var("PATH").unwrap_or_default();
-        std::env::set_var("PATH", temp_dir());
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let prev = stub_shell_ipc(calls.clone());
-        let d = Daemon::new_for_test();
-        d.wm.lock().unwrap().active_mon = "DP-1".into();
-        for command in ["bar", "bar left", "bar sideways toggle", "menu", "menu bogus"] {
-            assert_ne!(d.dispatch(command), "ok");
-        }
-        assert!(calls.lock().unwrap().is_empty());
-        assert_eq!(d.dispatch("menu screenshot"), "ok");
-        assert_eq!(calls.lock().unwrap().pop().unwrap(), "openSurface DP-1 screenshot");
-        assert_eq!(d.dispatch("menu stash"), "ok");
-        assert_eq!(calls.lock().unwrap().pop().unwrap(), "openSurface DP-1 stash");
-        assert_eq!(d.dispatch("voice"), "ok");
-        assert_eq!(calls.lock().unwrap().pop().unwrap(), "openSurface DP-1 voice-off");
-        hooks::set_shell_ipc(prev);
-        std::env::set_var("PATH", old_path);
-    }
-
-    #[test]
-    fn dispatch_file_picker_tools() {
-        let _g = test_lock();
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let prev = stub_shell_ipc(calls.clone());
-        let d = Daemon::new_for_test();
-        d.wm.lock().unwrap().active_mon = "DP-1".into();
-        assert_eq!(d.dispatch("install"), "ok");
-        assert_eq!(
-            calls.lock().unwrap().pop().unwrap(),
-            "openSurface DP-1 stash#install"
-        );
-        assert_eq!(d.dispatch("compress"), "ok");
-        assert_eq!(
-            calls.lock().unwrap().pop().unwrap(),
-            "openSurface DP-1 stash#compress"
-        );
-        hooks::set_shell_ipc(prev);
-    }
-
-    #[test]
-    fn dispatch_surface_verbs() {
-        let _g = test_lock();
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let prev = stub_shell_ipc(calls.clone());
-        let d = Daemon::new_for_test();
-        d.wm.lock().unwrap().active_mon = "DP-1".into();
-        let want = [
-            ("bar-toggle", "openSurface DP-1 barToggle"),
-            ("launcher", "openSurface DP-1 launcher"),
-            ("overview", "openSurface DP-1 overview"),
-            ("visualizer", "openSurface DP-1 visualizer"),
-            ("visualizer-overlay", "openSurface DP-1 visualizer-overlay"),
-            ("visualizer-place", "openSurface DP-1 visualizer-place"),
-            ("quicksettings", "openSurface DP-1 quick-settings"),
-            ("notifications", "openSurface DP-1 notifications"),
-            ("wallpaper-menu", "openSurface DP-1 wallpaper"),
-            ("clipboard", "openSurface DP-1 clipboard"),
-            ("stash", "openSurface DP-1 stash"),
-            ("screenshot", "openSurface DP-1 quick-settings#capture"),
-            ("compress", "openSurface DP-1 stash#compress"),
-            ("install", "openSurface DP-1 stash#install"),
-        ];
-        for (verb, expect) in want {
-            assert_eq!(d.dispatch(verb), "ok", "{verb}");
-            assert_eq!(calls.lock().unwrap().pop().unwrap(), expect, "{verb}");
-        }
-        hooks::set_shell_ipc(prev);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use crate::hooks;
-use crate::paths::{desktop_shell_root, shell_root};
+use crate::paths::desktop_shell_root;
 use crate::sounds::look_path;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -10,56 +10,12 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub const FRAME_BAR_MENU_IDS: &[&str] = &[
-    "quick-settings",
-    "theme",
-    "wallpaper",
-    "weather",
-    "notifications",
-];
-
-pub fn menu_id(cmd: &str) -> Option<String> {
-    let fields: Vec<&str> = cmd.split_whitespace().collect();
-    if fields.len() != 2 || fields[0] != "menu" {
-        return None;
-    }
-    let id = fields[1];
-    let base = id.split('#').next().unwrap_or(id);
-    if FRAME_BAR_MENU_IDS.contains(&base) {
-        Some(id.to_string())
-    } else {
-        None
-    }
-}
-
 pub fn valid_session_id(id: &str) -> bool {
     if id.is_empty() {
         return false;
     }
     id.chars()
         .all(|r| r.is_ascii_alphanumeric() || r == '_' || r == '.' || r == '-')
-}
-
-pub fn voxtype_record(verb: &str) {
-    if look_path("voxtype").is_none() {
-        return;
-    }
-    if let Ok(mut child) = Command::new("voxtype").args(["record", verb]).spawn() {
-        thread::spawn(move || {
-            let _ = child.wait();
-        });
-    }
-}
-
-pub fn dictation_ready() -> bool {
-    if look_path("voxtype").is_none() {
-        return false;
-    }
-    Command::new("systemctl")
-        .args(["--user", "is-active", "--quiet", "voxtype.service"])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
 }
 
 pub fn with_wayland_display(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -81,46 +37,6 @@ pub fn with_wayland_display(mut env: Vec<(String, String)>) -> Vec<(String, Stri
 
 fn current_env() -> Vec<(String, String)> {
     std::env::vars().collect()
-}
-
-pub fn ipc_call_n(path: &str, target: &str, fn_name: &str, args: &[String]) -> String {
-    let mut argv = vec![
-        "ipc".into(),
-        "-p".into(),
-        path.into(),
-        "call".into(),
-        target.into(),
-        fn_name.into(),
-    ];
-    argv.extend(args.iter().cloned());
-    let mut last_out = String::new();
-    let mut last_err = String::new();
-    for _ in 0..10 {
-        let mut cmd = Command::new("quickshell");
-        cmd.args(&argv);
-        cmd.env_clear();
-        for (k, v) in with_wayland_display(current_env()) {
-            cmd.env(k, v);
-        }
-        match cmd.output() {
-            Ok(out) if out.status.success() => return "ok".into(),
-            Ok(out) => {
-                last_out = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if last_out.is_empty() {
-                    last_out = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                }
-                last_err = format!("{}", out.status);
-            }
-            Err(e) => last_err = e.to_string(),
-        }
-        thread::sleep(Duration::from_millis(150));
-    }
-    let msg = if last_out.is_empty() { last_err } else { last_out };
-    format!("err quickshell ipc {target}.{fn_name}: {msg}")
-}
-
-pub fn shell_ipc_default(fn_name: &str, args: &[String]) -> String {
-    ipc_call_n(&shell_root(), "shell", fn_name, args)
 }
 
 pub fn lock_shell_call_default(verb: &str) -> Result<String, String> {

@@ -277,8 +277,7 @@ dragging the popout chip around a mock of their screen in Toren Settings.
 Dropped in the **middle** of that screen instead, the popout becomes a centred
 surface: it floats in the middle of the display, all four corners rounded, with
 no hover edge. A centred popout opens only when it is asked for, by
-`toren-shell plugin <id>` or a click, which makes it the placement
-for a modal view. It shares the middle of the screen with quick settings
+a click, which makes it the placement for a modal view. It shares the middle of the screen with quick settings
 (`Super+Escape`), but the shell only ever shows one
 surface at a time, so they take turns rather than overlap.
 
@@ -300,8 +299,6 @@ surface at a time, so they take turns rather than overlap.
     outside, or toggling the shortcut (`autoDismiss: false`).
   - To override this behavior on any popout, set `"autoDismiss": true` or `false`
     in `defaults.framePopout`.
-
-`toren-shell plugin <id>` toggles your frame popout open (bind it to a key).
 
 ### 3. Bar glyph - rides the bar
 
@@ -595,9 +592,7 @@ value for it, and `undefined` must not become your poll interval.
   other plugin lists on the bar's Community page under the community warning.
 - **A plugin never gets a keybind of its own.** Toren has no plugins-menu leader
   and reads no `key` field from your manifest; do not ship one, and do not tell
-  users a chord opens your plugin. A frame popout opens on hover at its edge, or
-  through `toren-shell plugin <id>`, which the user can bind to whatever chord
-  they like in Settings → Keybinds. The shipped bind table stays Toren's.
+  users a chord opens your plugin. A frame popout opens on hover at its edge. The shipped bind table stays Toren's.
 - `files` - any extra files the plugin ships beyond its entry points and
   `commands` (helper QML a view imports, images, data). Install fetches the entry
   points, `commands`, `README.md`, and everything listed here; a file you forget
