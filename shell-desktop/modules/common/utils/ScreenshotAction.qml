@@ -23,7 +23,6 @@ Singleton {
     }
 
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-    property string fileUploadApiEndpoint: "https://uguu.se/upload"
 
     function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", recordRegion = null) {
         // Set command for action
@@ -41,9 +40,6 @@ Singleton {
         const slurpRegion = recordRegion
             ? `${Math.round(recordRegion.x)},${Math.round(recordRegion.y)} ${Math.round(recordRegion.width)}x${Math.round(recordRegion.height)}`
             : `${rx},${ry} ${rw}x${rh}`
-        const uploadAndGetUrl = (filePath) => {
-            return `curl -sF files[]=@'${StringUtils.shellSingleQuoteEscape(filePath)}' ${root.fileUploadApiEndpoint} | jq -r '.files[0].url'`
-        }
         const annotationCommand = `${Config.options.regionSelector.annotation.useSatty ? "satty" : "swappy"} -f -`;
         switch (action) {
             case ScreenshotAction.Action.Copy:
@@ -66,7 +62,7 @@ Singleton {
                 return ["bash", "-c", `${cropToStdout} | ${annotationCommand} && ${cleanup}`]
                 break;
             case ScreenshotAction.Action.Search:
-                return ["bash", "-c", `${cropInPlace} && xdg-open "${root.imageSearchEngineBaseUrl}$(${uploadAndGetUrl(screenshotPath)})" && ${cleanup}`]
+                return ["bash", "-c", `${cropInPlace} && toren-cmd-google-lens --engine '${StringUtils.shellSingleQuoteEscape(root.imageSearchEngineBaseUrl)}' --file '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'; ${cleanup}`]
                 break;
             case ScreenshotAction.Action.CharRecognition:
                 return ["bash", "-c", `${cropInPlace} && toren-cmd-read-image '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'; ${cleanup}`]

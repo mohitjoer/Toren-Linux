@@ -3,7 +3,8 @@
 # pick, curl+jq do the upload + read back the URL, xdg-open opens the search.
 # --file IMAGE skips the grab. The image leaves the machine for a third-party
 # host (uguu.se keeps it for a few hours), so this only ever runs when the user
-# asks for it.
+# asks for it, and it says so and waits for a yes until they choose "Always".
+# --engine URL is the search page; the picture's address is put behind it.
 set -euo pipefail
 
 app="Google Lens"
@@ -22,12 +23,17 @@ need() { # command [package]
 
 need notify-send libnotify
 
+engine="https://www.google.com/searchbyimage?image_url="
+if [[ ${1:-} == "--engine" ]]; then
+  [[ ${2:-} == https://* ]] || { notify-send -u critical "$app" "The search page must start with https://"; exit 2; }
+  engine="$2"; shift 2
+fi
 input_file=""
 if [[ ${1:-} == "--file" ]]; then
   [[ -n ${2:-} ]] || { notify-send -u critical "$app" "Missing image path"; exit 2; }
   input_file="$2"; shift 2
 fi
-(( $# == 0 )) || { notify-send -u critical "$app" "Usage: $prog [--file IMAGE]"; exit 2; }
+(( $# == 0 )) || { notify-send -u critical "$app" "Usage: $prog [--engine URL] [--file IMAGE]"; exit 2; }
 
 need curl
 need jq
@@ -55,6 +61,18 @@ else
   grim -g "$geometry" "$tmp"
 fi
 
+allowed="${XDG_STATE_HOME:-$HOME/.local/state}/toren/lens-upload-allowed"
+if [[ ! -e $allowed ]]; then
+  # From "Toren": those open with their buttons showing. Closing it, or a desktop that cannot show buttons, is a no
+  answer="$(notify-send -a Toren -u critical -A upload="Upload" -A always="Always upload" "Upload this picture?" \
+    "Google Lens can only see it on a public website, uguu.se, where it stays for a few hours. Do not use this for private things.")" || answer=""
+  case "$answer" in
+    always) mkdir -p "${allowed%/*}"; : >"$allowed" ;;
+    upload) ;;
+    *) exit 0 ;;
+  esac
+fi
+
 notify-send -u low "$app" "Uploading region and opening Google Lens"
 
 if ! response="$(curl -fsS --connect-timeout 10 --max-time 45 -F "files[]=@$tmp" https://uguu.se/upload)"; then
@@ -66,4 +84,4 @@ remote_url="$(printf '%s' "$response" | jq -r '.files[0].url // .files[0].src //
 [[ -n $remote_url ]] || { notify-send -u critical "$app" "Upload response had no image URL"; exit 1; }
 
 encoded_url="$(jq -nr --arg url "$remote_url" '$url|@uri')"
-xdg-open "https://www.google.com/searchbyimage?image_url=$encoded_url" >/dev/null 2>&1
+xdg-open "$engine$encoded_url" >/dev/null 2>&1
