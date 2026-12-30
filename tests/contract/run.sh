@@ -14,6 +14,7 @@
 #   daemon.py    toren / toren-shell / toren-hubd / toren-wallpaper verbs, and
 #                `ipc call TARGET FN`, exist in the Rust source / the shell's IpcHandlers.
 #   skills.py    the shortcuts, settings pages and links the agent skills name exist.
+#   unused.py    every singleton of shell/Services and program of shell/scripts is used.
 #   qml.sh       qmllint syntax-class errors against qml.baseline (its header says why only
 #                those; `qml.sh --update` re-baselines).
 #   load.sh      loads the shell tree in a sandbox; fails on module-resolution errors.
@@ -47,6 +48,7 @@ rusttest() { (cd "$root" && cargo test --workspace --locked); }
 step commands commands
 step daemon python3 "$here/daemon.py"
 step skills python3 "$here/skills.py"
+step unused python3 "$here/unused.py"
 step qml sh "$here/qml.sh"
 step load sh "$here/load.sh"
 step damaged sh "$here/damaged.sh"

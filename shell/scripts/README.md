@@ -45,7 +45,4 @@ toren-hubd, toren-shell and Hyprland sides are reached directly (`hyprctl`,
 | `localsend.sh`                                       | `python3`, `curl`, `openssl`, `ip`, `file`, `md5sum`                                                    | not named                                                                                                         |
 | `cliphist-thumbs.sh`                                 | `cliphist`, `magick`                                                                                    | `cliphist`, `ImageMagick`                                                                                         |
 
-`../bin/{claude,codex,opencode}-usage` write `~/.cache/claude-usage.json`,
-`~/.cache/codex-usage.json` and `~/.cache/opencode-usage.json`. Nothing in this
-tree reads those paths or starts the collectors, and nothing in `shell/scripts/`
-runs them by name. Checks live in `system/helpers/tools/tests/`.
+Checks live in `system/helpers/tools/tests/`.
