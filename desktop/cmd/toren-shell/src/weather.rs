@@ -1153,11 +1153,12 @@ impl WxState {
         if !g.configured || !same_cfg(&g.cfg, cfg) {
             return false;
         }
-        if let Some(b) = bytes {
-            self.topic.publish(b);
-        }
+        // The sun first: whoever gets the frame may ask for it at once.
         if let Some((data, utc_now)) = sun_data {
             observe_forecast_sun(self.sun, data, utc_now);
+        }
+        if let Some(b) = bytes {
+            self.topic.publish(b);
         }
         true
     }
