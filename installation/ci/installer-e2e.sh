@@ -515,7 +515,7 @@ if [ "$MODE" = plain ]; then
 fi
 
 if [ "$MODE" = luks ]; then
-	sleep 15
+	sleep 40 # the login starts the desktop; a busy runner needs more than half a minute
 	sudo python3 - "$WORK/qmp.sock" <<'PY' || true
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
