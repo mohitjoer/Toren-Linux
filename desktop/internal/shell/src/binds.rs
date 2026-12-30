@@ -348,7 +348,9 @@ pub(crate) fn parse_lua_dispatcher(expr: &str) -> (String, String) {
             .strip_prefix("hl.dsp.window.fullscreen(")
             .unwrap_or(expr);
         let inner = inner.strip_suffix(')').unwrap_or(inner);
-        return ("fullscreen".to_string(), inner.trim().to_string());
+        // fullscreen({ mode = "1" }) is hyprlang's `fullscreen, 1`
+        let mode: String = inner.chars().filter(char::is_ascii_digit).collect();
+        return ("fullscreen".to_string(), if mode.is_empty() { "0".into() } else { mode });
     }
     if expr.starts_with("hl.dsp.window.center(") {
         return ("centerwindow".to_string(), String::new());

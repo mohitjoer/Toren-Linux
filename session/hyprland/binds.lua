@@ -74,8 +74,9 @@ hl.bind("SUPER + SHIFT + Escape", hl.dsp.exec_cmd("toren-app terminal -- btop"))
 
 -- --- Windows ---------------------------------------------------------------
 hl.bind("SUPER + Q", hl.dsp.window.close())
-hl.bind("SUPER + F", hl.dsp.window.fullscreen(0))
-hl.bind("SUPER + D", hl.dsp.window.fullscreen(1))
+hl.bind("SUPER + F", hl.dsp.window.fullscreen())
+-- mode 1 keeps the bar; a plain number here is ignored and covers the screen
+hl.bind("SUPER + D", hl.dsp.window.fullscreen({ mode = "1" }))
 hl.bind("SUPER + ALT + C", hl.dsp.window.center())
 hl.bind("SUPER + SHIFT + P", hl.dsp.window.pin())
 hl.bind("SUPER + G", hl.dsp.group.toggle())
