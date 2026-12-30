@@ -143,6 +143,8 @@ jobs:
         run: sh system/helpers/charge_limit_test.sh
       - name: system/helpers/tools/tests/app-and-info.sh
         run: bash system/helpers/tools/tests/app-and-info.sh
+      - name: session/scripts/monitor_test.sh
+        run: bash session/scripts/monitor_test.sh
       - name: session/scripts/workspace_test.sh
         run: bash session/scripts/workspace_test.sh
       - name: system/acpi/handler_test.sh

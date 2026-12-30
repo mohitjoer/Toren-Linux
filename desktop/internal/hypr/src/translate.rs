@@ -155,6 +155,11 @@ pub fn monitor_options(rest: &[&str]) -> Vec<(String, String)> {
         };
         if let Some(lua) = lua { out.push((key.to_owned(), lua)); }
     }
+    // Hyprland keeps what a new rule for the same screen leaves out, so a screen
+    // stays mirrored, turned or off unless the rule says otherwise.
+    for (key, off) in [("transform", "0"), ("mirror", "\"\""), ("disabled", "false")] {
+        if !out.iter().any(|(k, _)| k == key) { out.push((key.to_owned(), off.to_owned())); }
+    }
     out
 }
 
@@ -250,8 +255,8 @@ mod tests {
             ("general:col.active_border","rgb(f3701e)",r#"hl.config({ general = { ["col.active_border"] = "rgb(f3701e)" } })"#),
             ("workspace","9,layout:master",r#"hl.workspace_rule({ workspace = "9", layout = "master" })"#),
             ("monitor","DP-1,disable",r#"hl.monitor({ output = "DP-1", disabled = true })"#),
-            ("monitor","DP-1, 3840x2160@60, 0x0, 1, transform, 1, vrr, 1, bitdepth, 10, mirror, DP-2, cm, hdr, sdrbrightness, 1.3, unknown, 2",r#"hl.monitor({ output = "DP-1", mode = "3840x2160@60", position = "0x0", scale = "1", transform = 1, vrr = 1, bitdepth = 10, mirror = "DP-2", cm = "hdr", sdrbrightness = 1.3 })"#),
-            ("monitor","DP-1,2560x1440@143.91,1920x0,1.25",r#"hl.monitor({ output = "DP-1", mode = "2560x1440@143.91", position = "1920x0", scale = "1.25" })"#),
+            ("monitor","DP-1, 3840x2160@60, 0x0, 1, transform, 1, vrr, 1, bitdepth, 10, mirror, DP-2, cm, hdr, sdrbrightness, 1.3, unknown, 2",r#"hl.monitor({ output = "DP-1", mode = "3840x2160@60", position = "0x0", scale = "1", transform = 1, vrr = 1, bitdepth = 10, mirror = "DP-2", cm = "hdr", sdrbrightness = 1.3, disabled = false })"#),
+            ("monitor","DP-1,2560x1440@143.91,1920x0,1.25",r#"hl.monitor({ output = "DP-1", mode = "2560x1440@143.91", position = "1920x0", scale = "1.25", transform = 0, mirror = "", disabled = false })"#),
         ] { assert_eq!(keyword_to_lua(key,val), want); }
     }
     #[test]
@@ -264,7 +269,7 @@ mod tests {
         assert_eq!(format_lua_key("col.active"), r#"["col.active"]"#);
         assert_eq!(format_lua_key("éclair"), "éclair");
         assert_eq!(keyword_to_lua("monitor", "DP-1,disable,extra"), r#"hl.monitor({ output = "DP-1", disabled = true })"#);
-        assert_eq!(keyword_to_lua("monitor", "DP-1,mode,pos,scale,extra"), r#"hl.monitor({ output = "DP-1", mode = "mode", position = "pos", scale = "scale" })"#);
+        assert_eq!(keyword_to_lua("monitor", "DP-1,mode,pos,scale,extra"), r#"hl.monitor({ output = "DP-1", mode = "mode", position = "pos", scale = "scale", transform = 0, mirror = "", disabled = false })"#);
         assert_eq!(keyword_to_lua("x:y:z", "value"), r#"hl.config({ x = { y = { z = "value" } } })"#);
     }
 

@@ -287,6 +287,11 @@ monitor_rule_lua() {
         ;;
     esac
   done
+  # Hyprland keeps what a new rule for the same screen leaves out, so a screen
+  # stays mirrored, turned or off unless the rule says otherwise.
+  [[ $extra == *", transform = "* ]] || extra+=", transform = 0"
+  [[ $extra == *", mirror = "* ]] || extra+=', mirror = ""'
+  extra+=", disabled = false"
   if [[ -n $o_name && $o_mode == "disable" ]]; then
     printf 'hl.monitor({ output = "%s", disabled = true })\n' "$o_name"
   elif [[ -n $o_name && -n $o_mode && -n $o_pos && -n $o_scale ]]; then

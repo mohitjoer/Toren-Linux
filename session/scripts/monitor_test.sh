@@ -75,11 +75,11 @@ case "\$1" in monitors) cat "$tmp/both.json" ;; eval) printf '%s\\n' "\$2" >>"$t
 STUB
 chmod +x "$tmp/bin/hyprctl"
 PATH="$tmp/bin:$PATH" TOREN_MONITORS_CONF="$tmp/live.conf" "$mon" mirror eDP-1 >/dev/null
-has "$tmp/eval.log" 'output = "HDMI-A-1", mode = "preferred", position = "auto", scale = "1", mirror = "eDP-1" })' \
+has "$tmp/eval.log" 'output = "HDMI-A-1", mode = "preferred", position = "auto", scale = "1", mirror = "eDP-1", transform = 0, disabled = false })' \
   "mirroring did not ask Hyprland for a mirror"
 PATH="$tmp/bin:$PATH" TOREN_MONITORS_CONF="$tmp/live.conf" TOREN_MONITORS_APPLIED="$tmp/live-applied.json" "$mon" apply \
   '[{"output":"HDMI-A-1","mode":"1920x1080@60","position":"0x0","scale":1,"transform":1,"vrr":1,"cm":"hdr","sdrbrightness":1.3}]' >/dev/null
-has "$tmp/eval.log" 'transform = 1, vrr = 1, bitdepth = 10, cm = "hdr", sdrbrightness = 1.3 })' \
+has "$tmp/eval.log" 'transform = 1, vrr = 1, bitdepth = 10, cm = "hdr", sdrbrightness = 1.3, mirror = "", disabled = false })' \
   "rotation, VRR or HDR was not applied live"
 
 # Hyprland can check the generated file only while it still reads hyprlang
@@ -231,7 +231,7 @@ lua_conf="$tmp/monitors-auto.lua"
   # shellcheck source=toren-monitor
   source "$mon"
   [[ "$(monitor_rule_lua ' DP-1 , 1920x1080@60 , 0x0 , 1 , transform , 2 , mirror , eDP-1 ')" \
-     == 'hl.monitor({ output = "DP-1", mode = "1920x1080@60", position = "0x0", scale = "1", transform = 2, mirror = "eDP-1" })' ]] \
+     == 'hl.monitor({ output = "DP-1", mode = "1920x1080@60", position = "0x0", scale = "1", transform = 2, mirror = "eDP-1", disabled = false })' ]] \
     || fail "monitor_rule_lua did not trim spaces around fields"
   [[ "$(monitor_rule_lua ' DP-3 , disable ')" == 'hl.monitor({ output = "DP-3", disabled = true })' ]] \
     || fail "monitor_rule_lua did not handle a spaced disable rule"
@@ -263,9 +263,9 @@ TOREN_MONITOR_CVT=/nonexistent TOREN_MONITOR_JSON="$tmp/both.json" \
   TOREN_MONITOR_DRM_DIR="$drm" "$mon" apply "$lua_hub" >/dev/null
 [[ -f $lua_conf ]] || fail "apply did not write monitors-auto.lua"
 has "$lua_conf" 'Managed by toren-monitor' "monitors-auto.lua lacks header comment"
-has "$lua_conf" 'hl.monitor({ output = "DP-1", mode = "3840x2160@60", position = "0x0", scale = "1", transform = 1, vrr = 1, bitdepth = 10, cm = "hdr", sdrbrightness = 1.3 })' \
+has "$lua_conf" 'hl.monitor({ output = "DP-1", mode = "3840x2160@60", position = "0x0", scale = "1", transform = 1, vrr = 1, bitdepth = 10, cm = "hdr", sdrbrightness = 1.3, mirror = "", disabled = false })' \
   "monitors-auto.lua lost mode, position, scale, transform or HDR fields"
-has "$lua_conf" 'hl.monitor({ output = "DP-2", mode = "1920x1080@60", position = "2160x0", scale = "1.5", mirror = "DP-1", bitdepth = 8, cm = "srgb", sdrbrightness = 1 })' \
+has "$lua_conf" 'hl.monitor({ output = "DP-2", mode = "1920x1080@60", position = "2160x0", scale = "1.5", mirror = "DP-1", bitdepth = 8, cm = "srgb", sdrbrightness = 1, transform = 0, disabled = false })' \
   "monitors-auto.lua lost mirror or scale"
 has "$lua_conf" 'hl.env("GDK_SCALE", "1")' "monitors-auto.lua is missing GDK_SCALE"
 hasnt "$lua_conf" 'output = ""' "monitors-auto.lua must not include the empty-name catch-all"
