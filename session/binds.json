@@ -97,6 +97,14 @@
       "action": "session"
     },
     {
+      "id": "session-power-button",
+      "category": "desktop",
+      "label": "Open the session screen (power button)",
+      "chord": "XF86PowerOff",
+      "kind": "shell",
+      "action": "session"
+    },
+    {
       "id": "settings",
       "category": "desktop",
       "label": "Open Toren Settings",
