@@ -115,6 +115,11 @@ while true; do
 
 	now=$(date +%s 2>/dev/null || echo 0)
 
+	# Not while the computer starts: a scrub reads the whole disk, and slowed the
+	# login of the first start most of all.
+	up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 600)
+	[ "$up" -ge 600 ] || sleep $((600 - up))
+
 	# Weekly fstrim on SSDs (skips filesystems that do not support it).
 	last=$(cat "$STATE_DIR/fstrim" 2>/dev/null || echo 0)
 	if [ "$((now - last))" -ge "$WEEK" ]; then
