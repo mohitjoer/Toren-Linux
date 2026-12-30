@@ -11,7 +11,6 @@ toren-cursor-track    # gated by command -v in toren-cmd-studiorecord
 steamcmd               # Steam workshop downloads in wallpaper-ui
 checkupdates           # Arch checkupdates fallback in Updates.qml
 kitty                  # terminal emulator fallback in qsbar
-kdialog                # fallback file dialog in shot/vm/wallpaper-ui
 deactivate             # Python venv deactivate in token-from-key-venv.sh
 ydotool                # virtual keyboard daemon in Ydotool.qml
 easyeffects            # audio effects quick toggle in EasyEffectsToggle.qml
@@ -37,7 +36,6 @@ xbps-install           # Void Linux package installer, gated by LookPath in tore
 xbps-query             # Void Linux package query tool, gated in pkg.rs
 zed                    # code editor, gated in toren-app
 bsdtar                 # archive extraction fallback, gated in stash-install.sh
-cava                   # audio visualizer, gated by command -v in QML
 hypridle               # idle management daemon, optional on Void
 hyprpicker             # color picker tool, gated by have/command -v
 ddcutil                # external monitor DDC/CI control, gated in Devices.qml
@@ -55,6 +53,5 @@ voxtype                # speech recognition engine, gated by voiceEngine
 xdg-terminal-exec      # desktop terminal execution fallback in Dock/Launcher
 yt-dlp                 # media downloader in stash
 zbarimg                # QR barcode reader in toren-cmd-qr-scan
-zenity                 # graphical dialog fallback in chat/shot
 prepare_grub_to_access_device  # session/grub/40_toren_snapshots: a grub-mkconfig_lib function, sourced and checked with command -v
 make_system_path_relative_to_its_root  # session/grub/40_toren_snapshots: a grub-mkconfig_lib function, sourced and checked with command -v

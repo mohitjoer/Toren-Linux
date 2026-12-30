@@ -376,10 +376,10 @@ main() {
         type_flag="auto"
     fi
 
-    # Only prompt for wallpaper if not using --color and not using --noswitch and no imgpath set
+    # A wallpaper has to be named, unless only the colours are asked for
     if [[ -z "$imgpath" && -z "$color_flag" && -z "$noswitch_flag" ]]; then
-        cd "$(xdg-user-dir PICTURES)/Wallpapers/showcase" 2>/dev/null || cd "$(xdg-user-dir PICTURES)/Wallpapers" 2>/dev/null || cd "$(xdg-user-dir PICTURES)" || return 1
-        imgpath="$(kdialog --getopenfilename . --title 'Choose wallpaper')"
+        echo "[switchwall.sh] name a picture: --image FILE" >&2
+        return 1
     fi
 
     if [[ -n "$imgpath" && -z "$noswitch_flag" ]]; then
