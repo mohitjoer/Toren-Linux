@@ -487,6 +487,8 @@ Item {
         "XF86AudioRaiseVolume": "Vol +", "XF86AudioLowerVolume": "Vol -",
         "XF86AudioMute": "Mute", "XF86AudioPlay": "Play",
         "XF86AudioNext": "Next", "XF86AudioPrev": "Prev",
+        "XF86PowerOff": "Power button", "XF86Launch4": "Fan key",
+        "XF86KbdBrightnessUp": "Keyboard light +", "XF86KbdBrightnessDown": "Keyboard light -",
         "XF86MonBrightnessUp": "Brightness +", "XF86MonBrightnessDown": "Brightness -",
         "XF86TouchpadToggle": "Touchpad", "XF86TouchpadOn": "Touchpad On", "XF86TouchpadOff": "Touchpad Off"
     })

@@ -14,16 +14,13 @@ import Quickshell.Hyprland
  * settings window's Keybinds page shows: every shortcut with its name and group,
  * the user's rebinds and own shortcuts included. Toren's binds.lua gives
  * Hyprland's binds no descriptions, so `hyprctl binds` alone left the sheet empty.
- * Each row is shaped like a `hyprctl binds -j` entry (modmask, key,
- * "Group: what it does") so the cheatsheet draws it unchanged; a digit family
- * ("Super + 1..0") is one row the sheet shows as <Number>.
+ * The names of the keys ("Page Up", "1 … 0", "Vol +") come with it, so this
+ * sheet and the settings page always read the same.
  */
 Singleton {
     id: root
     property var keybinds: []
     property var keybindCategories: []
-
-    readonly property var modBits: ({ "SUPER": 64, "CTRL": 4, "ALT": 8, "SHIFT": 1 })
 
     function groupName(id) {
         const s = String(id || "");
@@ -32,20 +29,10 @@ Singleton {
     }
 
     function rowFor(bind, group) {
-        const chord = String(bind.chord || bind.combo || "");
-        if (!chord) return null;
-        let modmask = 0, key = "";
-        for (const raw of chord.split("+")) {
-            const tok = raw.trim();
-            if (root.modBits[tok.toUpperCase()] !== undefined) modmask |= root.modBits[tok.toUpperCase()];
-            else key = tok;
-        }
-        if (!key) return null;
-        if (key === "{n}") key = "1";            // a digit family: the sheet shows <Number>
-        key = key.replace(/^KP_/, "Num ");
-        const label = String(bind.label || bind.desc || "").replace(/:/g, " -");
-        if (!label) return null;
-        return { modmask: modmask, key: key, description: group + ": " + label };
+        const keys = Array.from(bind.keys || []);
+        const label = String(bind.label || bind.desc || "");
+        if (!keys.length || !label) return null;
+        return { mods: keys.slice(0, -1), key: keys[keys.length - 1], group: group, label: label };
     }
 
     Connections {
@@ -77,7 +64,7 @@ Singleton {
                         for (const b of (cat.binds || [])) {
                             const row = root.rowFor(b, group)
                             if (!row) continue
-                            const id = row.modmask + "+" + row.key
+                            const id = String(b.chord || b.combo || row.mods.concat(row.key).join("+"))
                             if (seen[id]) continue
                             seen[id] = true
                             rows.push(row)

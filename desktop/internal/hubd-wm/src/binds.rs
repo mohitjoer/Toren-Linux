@@ -266,6 +266,10 @@ fn display_name(tok: &str) -> Option<&'static str> {
         "XF86AudioPlay" => Some("Play"),
         "XF86AudioNext" => Some("Next"),
         "XF86AudioPrev" => Some("Prev"),
+        "XF86PowerOff" => Some("Power button"),
+        "XF86KbdBrightnessUp" => Some("Keyboard light +"),
+        "XF86KbdBrightnessDown" => Some("Keyboard light -"),
+        "XF86Launch4" => Some("Fan key"),
         "XF86MonBrightnessUp" => Some("Brightness +"),
         "XF86MonBrightnessDown" => Some("Brightness -"),
         "XF86TouchpadToggle" => Some("Touchpad"),
@@ -278,6 +282,24 @@ fn display_name(tok: &str) -> Option<&'static str> {
 /// Splits a chord into the tokens the sheet renders.
 pub fn display_keys(chord: &str) -> Vec<String> {
     chord.split(" + ").map(display_token).collect()
+}
+
+/// The same for an entry that stands for several chords: the four arrows, or a
+/// pair of brackets, read as one key.
+pub fn display_keys_with(chord: &str, also: &[String]) -> Vec<String> {
+    let mut keys = display_keys(chord);
+    let split = |c: &str| c.rsplit_once(" + ").map(|(m, k)| (m.to_string(), k.to_string()));
+    let Some((mods, key)) = split(chord) else { return keys };
+    let others: Vec<String> =
+        also.iter().filter_map(|c| split(c)).filter(|(m, _)| *m == mods).map(|(_, k)| k).collect();
+    let has = |k: &str| others.iter().any(|o| o == k);
+    let name = match key.as_str() {
+        "Left" if has("Right") && has("Up") && has("Down") => "Arrows",
+        "bracketleft" if has("bracketright") => "[ or ]",
+        _ => return keys,
+    };
+    *keys.last_mut().expect("a chord has a key") = name.into();
+    keys
 }
 
 fn display_token(tok: &str) -> String {
