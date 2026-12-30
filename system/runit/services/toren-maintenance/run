@@ -9,6 +9,15 @@ exec 2>&1
 STATE_DIR="/var/lib/toren/maintenance"
 mkdir -p "$STATE_DIR"
 
+# The battery's charge limit: some drivers put it back to 100 after the battery's
+# udev event, so look again once they are all loaded.
+(
+	for wait in 5 25 90; do
+		sleep "$wait"
+		/usr/bin/toren-charge-limit-apply
+	done
+) &
+
 WEEK=604800
 MONTH=2592000
 

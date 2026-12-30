@@ -105,5 +105,6 @@ in `/etc/toren/charge-limit`:
 `system/udev/99-battery-threshold.rules` writes `80` to `charge_control_end_threshold`
 on `BAT0` and `BAT1`. `system/udev/99-toren-charge-limit.rules` then runs
 `/usr/bin/toren-charge-limit-apply`, which reapplies `/etc/toren/charge-limit` to the
-end and stop threshold files when that file exists. There is no
-`battery-charge-limit` runit service; persistence is the udev rule plus that file.
+end and stop threshold files when that file exists. Some
+drivers, the ASUS one among them, add the threshold after that udev event and set it to 100,
+so `toren-maintenance` runs the helper once more for every battery after the start.
