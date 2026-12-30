@@ -16,8 +16,10 @@ const hub = fs.readFileSync(new URL("Hub.qml", hubDir), "utf8");
 
 // the rail catalogue: keys and names, in order
 const groupsBlock = hub.match(/readonly property var settingsGroups: \[([\s\S]*?)\n    \]\n/)[1];
-const items = [...groupsBlock.matchAll(/\{\s*key:\s*"([^"]+)",\s*name:\s*"([^"]+)"/g)]
+const read = block => [...block.matchAll(/\{\s*key:\s*"([^"]+)",\s*name:\s*"([^"]+)"/g)]
     .map(m => ({ key: m[1], name: m[2] }));
+const items = read(groupsBlock);
+const tweaks = read(hub.match(/readonly property var tweaksGroups: \[([\s\S]*?)\n    \]\n/)[1]);
 
 test("rail names are unique and keys are unique", () => {
     assert.ok(items.length >= 15, `expected the full catalogue, parsed ${items.length}`);
@@ -28,7 +30,7 @@ test("rail names are unique and keys are unique", () => {
 
 test("every rail section has a page file that exists", () => {
     const pageFileBody = hub.match(/function pageFile\(s\) \{([\s\S]*?)\n    \}/)[1];
-    for (const { key } of items) {
+    for (const { key } of [...items, ...tweaks]) {
         const m = pageFileBody.match(new RegExp(`"${key}":\\s*"([A-Za-z]+)"`))
             || pageFileBody.match(new RegExp(`map\\.${key}\\s*=\\s*"([A-Za-z]+)"`));
         assert.ok(m, `${key} has no pageFile entry`);
@@ -38,12 +40,12 @@ test("every rail section has a page file that exists", () => {
 });
 
 test("the search index covers the schema-backed pages, Global included", () => {
-    const sectionRows = hub.match(/readonly property var sectionRows: hub\.tweaks \? [^\n]* : \(\{([\s\S]*?)\n    \}\)/)[1];
+    const sectionRows = hub.match(/readonly property var sectionRows: hub\.tweaks \? [\s\S]*?\}\) : \(\{([\s\S]*?)\n    \}\)/)[1];
     for (const key of ["global", "desktop-shell", "windowmanager", "input", "gpu", "displays"]) {
         assert.ok(sectionRows.includes(`"${key}":`), `sectionRows has no ${key} rows for search`);
     }
     assert.ok(hub.includes('"global": PageRows.general, "desktop-shell": PageRows.appearance')
-        && hub.includes('({ "desktop-shell": PageRows.appearance })'),
+        && hub.includes('"desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows, "keybinds"'),
         "search does not read the rows General and Appearance show");
 });
 
@@ -117,9 +119,15 @@ test("every desktop setting is on exactly one of General and Appearance", () => 
     assert.equal(general[0].key, "toren.wallpaperPicker", "the wallpaper is not first on General");
 });
 
-test("Appearance is Toren Tweaks' page and not one of Settings'", () => {
-    assert.ok(!items.some(i => i.key === "desktop-shell"), "Settings still lists Appearance");
-    assert.match(hub, /tweaksGroups: \[ \{ name: "", items: \[ \{ key: "desktop-shell", name: "Appearance" \} \] \} \]/);
+test("the look, the windows and the shortcuts are Toren Tweaks' pages, not Settings'", () => {
+    assert.deepEqual(tweaks.map(i => i.key), ["desktop-shell", "windowmanager", "windowrules", "appoverrides", "keybinds"]);
+    const daemon = fs.readFileSync(new URL("../../desktop/cmd/toren-shell/src/control.rs", hubDir), "utf8");
+    const opens = daemon.match(/fn hub_app\([\s\S]*?\n\}/)[0];
+    for (const { key } of tweaks) {
+        assert.ok(!items.some(i => i.key === key), `Settings still lists ${key}`);
+        assert.ok(opens.includes(`"${key}"`), `hub open ${key} does not open Tweaks`);
+    }
+    assert.ok(items.some(i => i.key === "kernel"), "Settings does not list the kernel");
     const entry = fs.readFileSync(new URL("../tweaks.qml", hubDir), "utf8");
     assert.match(entry, /app: "tweaks"\s+name: "Toren Tweaks"/, "the daemon raises the window by this title");
     const launcher = fs.readFileSync(new URL("../../session/applications/toren-tweaks.desktop", hubDir), "utf8");

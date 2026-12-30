@@ -1,7 +1,7 @@
 # Keyboard shortcuts
 
 Super is the Windows key. Super + K shows the live list, with any the user
-changed; Settings, Keybinds changes them. This is Toren's default set.
+changed; Toren Tweaks, Keybinds changes them. This is Toren's default set.
 
 ## Desktop and apps
 
@@ -77,7 +77,7 @@ Super with the left mouse button drags a window, with the right one resizes it.
 
 ## Adding a shortcut
 
-Settings, Keybinds is the easy way. By hand, add a line to
+Toren Tweaks, Keybinds is the easy way. By hand, add a line to
 `~/.config/toren/hyprland/user.lua`, then run `hyprctl reload`:
 
 ```lua

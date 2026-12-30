@@ -144,12 +144,14 @@ static TWEAKS: HubApp = HubApp {
     lock: "toren-tweaks.lock",
 };
 
-/// The app a section is in. Appearance is Toren Tweaks; "desktop-shell" and the
-/// others are its older names, which links and scripts still use. A section may
-/// carry the setting to land on, as "appearance:KEY".
+/// The app a section is in. Appearance and the pages of the compositor are in
+/// Toren Tweaks; "desktop-shell", "windows" and the others are older names, which
+/// links and scripts still use. A section may carry the setting to land on, as
+/// "appearance:KEY". Settings sends its own links to them as "tweaks:SECTION".
 fn hub_app(section: &str) -> &'static HubApp {
     match section.split(':').next().unwrap_or("") {
         "appearance" | "tweaks" | "desktop-shell" | "desktop" | "bar" => &TWEAKS,
+        "windowmanager" | "windows" | "windowrules" | "appoverrides" | "keybinds" => &TWEAKS,
         _ => &SETTINGS,
     }
 }
@@ -183,11 +185,21 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
-    fn appearance_opens_in_tweaks() {
-        for section in ["appearance", "appearance:fontSize", "desktop-shell", "tweaks"] {
+    fn sections_open_in_their_app() {
+        for section in [
+            "appearance",
+            "appearance:fontSize",
+            "desktop-shell",
+            "tweaks",
+            "tweaks:keybinds",
+            "windowmanager:desktop.appearance.gapsIn",
+            "windowrules",
+            "appoverrides",
+            "keybinds",
+        ] {
             assert_eq!(hub_app(section).title, "Toren Tweaks", "{section}");
         }
-        for section in ["", "global", "lockscreen", "keybinds"] {
+        for section in ["", "global", "lockscreen", "kernel"] {
             assert_eq!(hub_app(section).title, "Toren Settings", "{section}");
         }
     }

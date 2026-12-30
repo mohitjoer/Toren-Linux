@@ -252,28 +252,6 @@ Item {
         pg.inTerminal("tpm update");
     }
 
-    // The standard and the newest Linux kernel, and which one starts.
-    property var kernels: ({})
-    property bool kernelAsked: false
-    Process {
-        id: loadKernels
-        command: ["toren", "kernel", "list", "--json"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: { try { pg.kernels = JSON.parse(this.text); } catch (e) { pg.kernels = ({}); } }
-        }
-    }
-    // The switch runs in a terminal, so the page looks again while one may run.
-    Timer {
-        interval: 5000; repeat: true
-        running: pg.kernelAsked && pg.visible
-        onTriggered: loadKernels.running = true
-    }
-    function useKernel(name) {
-        pg.kernelAsked = true;
-        pg.inTerminal("sudo toren kernel set " + (name === "linux-mainline" ? "linux-mainline" : "linux"));
-    }
-
     // dismiss a finished/failed run: clear the run-state file so the page and
     // island return to idle.
     function dismiss() {
@@ -477,85 +455,6 @@ Item {
                         text: pg.intervalError !== "" ? pg.intervalError : pg.intervalBlurb(pg.interval)
                         color: pg.intervalError !== "" ? Tokens.err : Tokens.inkMuted; font.family: Tokens.ui
                         font.pixelSize: Tokens.fSmall
-                    }
-                }
-            }
-
-            // ── LINUX KERNEL ──
-            Column {
-                width: idleCol.width
-                spacing: Tokens.s2
-                visible: !!pg.kernels.choices
-
-                Item {
-                    width: parent.width
-                    height: 30
-                    Row {
-                        id: kernelLabel
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Tokens.s2
-                        Rectangle {
-                            width: 4; height: 4; color: Tokens.ink
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: I18n.tr("LINUX KERNEL")
-                            color: Tokens.ink; font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
-                            font.weight: Font.Medium; font.letterSpacing: Tokens.trackMark
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                    Rectangle {
-                        anchors.left: kernelLabel.right; anchors.leftMargin: Tokens.s3
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        height: 1; color: Tokens.lineSoft
-                    }
-                }
-
-                Repeater {
-                    model: pg.kernels.choices || []
-                    delegate: Item {
-                        id: kernelRow
-                        required property var modelData
-                        readonly property bool newest: kernelRow.modelData.name === "linux-mainline"
-                        readonly property bool runs: !!kernelRow.modelData.series
-                            && String(pg.kernels.running).indexOf(kernelRow.modelData.series + ".") === 0
-                        width: idleCol.width
-                        height: Math.max(kernelText.implicitHeight, kernelBtn.height) + Tokens.s3
-
-                        Column {
-                            id: kernelText
-                            anchors.left: parent.left; anchors.leftMargin: Tokens.s4
-                            anchors.right: kernelBtn.left; anchors.rightMargin: Tokens.s4
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 2
-                            Text {
-                                width: parent.width
-                                wrapMode: Text.WordWrap
-                                text: (kernelRow.newest ? I18n.tr("Newest") : I18n.tr("Standard"))
-                                    + (kernelRow.modelData.series ? "  \u00b7  Linux " + kernelRow.modelData.series : "")
-                                    + (kernelRow.runs ? "  \u00b7  " + I18n.tr("running now") : "")
-                                color: Tokens.ink; font.family: Tokens.ui
-                                font.pixelSize: Tokens.fBody; font.weight: Font.Medium
-                            }
-                            Text {
-                                width: parent.width
-                                wrapMode: Text.WordWrap
-                                text: kernelRow.modelData.default && !kernelRow.runs ? I18n.tr("Restart the computer to use it.")
-                                    : kernelRow.newest ? I18n.tr("For very new hardware. Downloads about 170 MB the first time.")
-                                    : I18n.tr("Gets fixes for years and changes little. Recommended.")
-                                color: Tokens.inkMuted; font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
-                            }
-                        }
-                        Btn {
-                            id: kernelBtn
-                            anchors.right: parent.right; anchors.rightMargin: Tokens.s4
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: kernelRow.modelData.default ? I18n.tr("In use") : I18n.tr("Use this one")
-                            armed: !kernelRow.modelData.default
-                            onAct: pg.useKernel(kernelRow.modelData.name)
-                        }
                     }
                 }
             }

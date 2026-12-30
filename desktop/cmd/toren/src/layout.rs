@@ -17,7 +17,7 @@ pub const LAYOUT_USAGE: &str = r#"Usage: toren layout [status]
        toren layout next|prev|toggle-float [--workspace ID]
 
 Each workspace has its own layout. A workspace without one follows the default
-tiling layout (Settings -> Window Manager -> Layout). Pass --workspace all to
+tiling layout (Toren Tweaks -> Window Manager -> Layout). Pass --workspace all to
 apply the command to every workspace instead of the current one.
 
   tile     windows split the screen (dwindle)

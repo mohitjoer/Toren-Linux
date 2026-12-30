@@ -2596,7 +2596,7 @@ install_newest_kernel() {
 	else
 		chroot "$TARGET_DIR" /usr/bin/toren kernel set linux >/dev/null 2>&1 || true
 		printf "${YELLOW}  The newest kernel could not be installed, so Toren uses the standard one.${RESET}\n"
-		printf "  Try again later in Settings > Updates.\n"
+		printf "  Try again later in Settings > System > Linux kernel.\n"
 	fi
 	rm -f "$TARGET_DIR"/var/cache/xbps/linux* "$resolv"
 	[ ! -e "$resolv.toren" ] && [ ! -L "$resolv.toren" ] || mv "$resolv.toren" "$resolv"

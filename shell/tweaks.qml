@@ -4,8 +4,9 @@ import Quickshell
 import Quickshell.Io
 import "hub"
 
-// Toren Tweaks entry point: how the desktop looks, in an app of its own. It is
-// Toren Settings' window with only the Appearance page (hub/Hub.qml, `app`).
+// Toren Tweaks entry point: how the desktop looks, its windows and its shortcuts,
+// in an app of its own. It is Toren Settings' window with other pages
+// (hub/Hub.qml, `app`).
 // `toren-shell hub open appearance` starts it; `TOREN_HUB_PAGE` may name a
 // setting to open on, as "appearance:KEY".
 ShellRoot {

@@ -39,7 +39,7 @@ changing anything about the bar, dock or panels.
    - Toren's settings: `toren config get|set SCHEMA KEY [VALUE]`.
 2. **Keybindings are Toren's** (`/usr/share/toren/hyprland/binds.lua`) and
    reach the desktop through `toren ipc call toren <function>`. Do not change
-   the user's shortcuts unless they ask; a rebind made in Settings → Keybinds
+   the user's shortcuts unless they ask; a rebind made in Toren Tweaks → Keybinds
    is written to `~/.config/toren/hyprland/rebinds.lua`.
 3. **One writer per setting.** A setting has one owning tool; do not hand-edit
    the stores the daemons write (`shell.json`, `plugins.json`).

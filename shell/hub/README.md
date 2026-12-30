@@ -4,14 +4,16 @@ Toren Settings: the Hub (a navigation rail in groups, a global search, one page 
 area of the desktop) for the settings the GSettings schemas declare. `session/toren-hub [PAGE]`
 runs `quickshell -p /usr/share/toren/shell/hub.qml`; the
 window is titled exactly `Toren Settings` (its Wayland class is `org.quickshell`), which is what
-the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `keybinds`, `global`)
+the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `kernel`, `global`)
 and reaches the window as `TOREN_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
 
 How the desktop looks is a separate app, **Toren Tweaks** (`../tweaks.qml`): the same window
-(`HubWindow.qml`) with only the Appearance page (`desktop-shell`), whose tabs are its menu.
-`toren-shell hub open appearance[:KEY]` opens it, and so do the older names of that page.
-Settings' search lists its rows too and opens Tweaks on the one chosen.
+(`HubWindow.qml`) with the Appearance page (`desktop-shell`) and those of the compositor
+(`windowmanager`, `windowrules`, `appoverrides`, `keybinds`).
+`toren-shell hub open appearance[:KEY]` opens it, and so do the other names of its pages.
+Settings' search lists its rows too and opens Tweaks on the one chosen. Both apps edit
+`desktop.json`: each follows the file and merges (`Merge.js`), so neither undoes the other.
 
 The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lock screen page; the old
 `toren` section, which showed only those, now opens it. The settings window is sharp-edged

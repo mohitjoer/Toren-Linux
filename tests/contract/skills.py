@@ -29,7 +29,8 @@ pages = set(re.findall(r'\{ key: "([\w-]+)", name: "([^"]+)"', hub[hub.index("va
 told = {(key, name) for name, key in re.findall(r"^\| \*\*(.+?)\*\* \|.*\| `([\w-]+)` \|$", settings, re.M)}
 bad += [f"settings.md: Settings has no page {n} ({k})" for k, n in told - pages]
 bad += [f"settings.md: the page {n} ({k}) is missing" for k, n in pages - told]
-rows = "".join(read(p) for p in glob.glob(os.path.join(ROOT, "shell/hub/schema/*.js")))
+# a page of Tweaks, or a tab of its Appearance page
+rows = "".join(read(p) for p in glob.glob(os.path.join(ROOT, "shell/hub/schema/*.js"))) + hub[hub.index("var tweaksGroups"):hub.index("var settingsGroups")]
 bad += [f"settings.md: Toren Tweaks has no page {n}" for n in re.findall(r"^\| \*\*(.+?)\*\* \|", tweaks, re.M) if f'"{n}"' not in rows]
 
 for page in glob.glob(f"{SKILLS}/toren*/*.md"):

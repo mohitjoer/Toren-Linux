@@ -9,7 +9,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | Command | What it does |
 | --- | --- |
 | `toren layout [status]` | The current workspace's layout. |
-| `toren layout set tile\|scroll\|master\|monocle\|float\|default [--workspace ID]` | Set one workspace's layout (`default` follows Settings → Window Manager → Layout). With `--workspace all` it sets every workspace. Also in the power menu and on the bar's layout mark. |
+| `toren layout set tile\|scroll\|master\|monocle\|float\|default [--workspace ID]` | Set one workspace's layout (`default` follows Toren Tweaks → Window Manager → Layout). With `--workspace all` it sets every workspace. Also in the power menu and on the bar's layout mark. |
 | `toren layout next\|prev` | Cycle the current workspace's layout. |
 | `toren app new <id> [flags]` / `toren app remove <id>` | Scaffold `~/.local/bin/<id>` (sh, python, qml with Settings `Tokens`, or `--exec`) + `~/.local/share/applications/<id>.desktop`, or remove only what `app new` wrote. |
 | `toren page new\|list\|remove\|audit` | Scaffold and manage user Settings pages under `~/.local/share/toren/hub/pages/<id>/` (shown in **Yours**; `--for-plugin` binds to `pluginApi.saveSetting`). |
@@ -33,7 +33,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren-prowl search\|read\|files\|wire\|status` | Masked project search for coding agents, over the CLI and MCP: [`prowl.md`](prowl.md). The session wires it at login. |
 | `toren-agent diagnose` | First-boot / crash triage: doctor report plus recent logs, to the default agent. Opens a terminal window at once, also with `--help`. |
 | `toren-agent vault` | Write the missing documents of the resident agent knowledge vault and its engine config; existing ones are kept. |
-| `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open keybinds`; `appearance` opens Toren Tweaks. Sections: [`settings.md`](settings.md). |
+| `toren-shell hub open [SECTION]` | Open the settings window (what Super+, does), e.g. `toren-shell hub open displays`; `appearance`, `windowmanager`, `windowrules`, `appoverrides` and `keybinds` open Toren Tweaks. Sections: [`settings.md`](settings.md). |
 
 ## Power and hardware
 
