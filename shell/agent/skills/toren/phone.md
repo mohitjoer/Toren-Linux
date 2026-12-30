@@ -18,6 +18,7 @@ new code makes a new app.
 - Phone battery, notifications (with replies) and calls on the computer.
 - Files, links and text in both directions; the clipboard if the user allows it.
 - Music and volume of the computer from the phone; slideshow next and previous.
+- The device as a second screen, over Wi-Fi or a USB cable with tethering: "Use as second screen" in the app. Touching it needs its own permission. Needs `wf-recorder`.
 - Find my phone, and find my laptop: each makes the other ring.
 
 It does not browse the phone's files, use the phone as a mouse or keyboard, or let
@@ -44,7 +45,7 @@ toren-connect send FILE           # or a link
 toren-connect text "TEXT"         # onto the phone's clipboard
 toren-connect ring                # find the phone
 toren-connect unpair              # forget it
-toren-connect allow notifications|clipboard|media|calls|slides on|off
+toren-connect allow notifications|clipboard|media|calls|slides|screen|touch on|off
 ```
 
 Accepting a phone (`toren-connect pair`), ringing it and sharing the clipboard are

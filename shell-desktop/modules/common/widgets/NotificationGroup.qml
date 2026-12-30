@@ -23,7 +23,8 @@ MouseArea { // Notification group area
     })
     // A question from Toren itself shows its buttons at once; otherwise only a
     // right-click would bring them out.
-    property bool expanded: popup && notifications.some(n => n?.appName === "Toren" && (n?.actions?.length ?? 0) > 0)
+    readonly property bool asks: notifications.some(n => ["Toren", "Toren Connect"].includes(n?.appName) && (n?.actions?.length ?? 0) > 0)
+    property bool expanded: asks
     property bool popup: false
     property real padding: 12
     readonly property bool critical: notifications.some(n => n.urgency === NotificationUrgency.Critical.toString())
@@ -54,7 +55,9 @@ MouseArea { // Notification group area
             Notifications.cancelTimeout(notif.notificationId);
         });
         else root.notifications.forEach(notif => {
-            Notifications.timeoutNotification(notif.notificationId);
+            // a question waits for its answer; its time only starts again
+            if (root.asks) Notifications.restartTimeout(notif.notificationId);
+            else Notifications.timeoutNotification(notif.notificationId);
         });
     }
 
@@ -205,6 +208,9 @@ MouseArea { // Notification group area
                         StyledText {
                             id: appName
                             elide: Text.ElideRight
+                            // a question is shown whole
+                            wrapMode: root.asks ? Text.Wrap : Text.NoWrap
+                            maximumLineCount: root.asks ? 3 : 1
                             Layout.fillWidth: true
                             text: (topRow.showAppName ?
                                 `${notificationGroup?.appName ?? ""} · ${root.notificationCount}` :

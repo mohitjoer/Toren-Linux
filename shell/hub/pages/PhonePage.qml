@@ -544,6 +544,35 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
+                        // an older service does not know it
+                        visible: phone.full && phone.modelData.screen !== undefined
+                        height: visible ? implicitHeight : 0
+                        label: I18n.tr("Second screen")
+                        desc: I18n.tr("The device can be one more screen, from its Toren Connect app.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.screen === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "screen", "on": v })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
+                        visible: phone.full && phone.modelData.touch !== undefined && phone.modelData.screen === true
+                        height: visible ? implicitHeight : 0
+                        label: I18n.tr("Touch the second screen")
+                        desc: I18n.tr("Whoever holds the device can click, scroll and drag on that screen, and so start programs. It cannot type.")
+                        controlWidth: Tokens.px(60)
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: phone.modelData.touch === true
+                            onToggled: v => pg.ask({ "do": "allow", "id": phone.modelData.id, "what": "touch", "on": v })
+                        }
+                    }
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        divider: true
                         visible: phone.full
                         height: visible ? implicitHeight : 0
                         label: I18n.tr("Share the clipboard")
