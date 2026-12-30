@@ -29,8 +29,9 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("toren-shell lock"))
 -- chord is upstream's own for this surface, and it is also the one chord
 -- every desktop shares for ending the session.
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("toren ipc call toren session"))
--- The power button opens it too (system/acpi/handler.sh leaves it to the desktop)
-hl.bind("XF86PowerOff", hl.dsp.exec_cmd("toren ipc call toren session"))
+-- The power button opens it too (system/acpi/handler.sh leaves it to the desktop);
+-- on the lock screen, where no menu can show, it puts the computer to sleep.
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("toren ipc call toren session"), { locked = true })
 hl.bind("SUPER + comma", hl.dsp.exec_cmd("toren-shell hub open"))
 hl.bind("SUPER + F1", hl.dsp.exec_cmd("toren-welcome"))
 hl.bind("SUPER + Z", hl.dsp.exec_cmd("toren-assistant"))

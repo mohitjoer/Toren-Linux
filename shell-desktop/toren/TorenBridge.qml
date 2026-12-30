@@ -140,7 +140,7 @@ Item {
         }
 
         function session(): void {
-            GlobalStates.sessionOpen = !GlobalStates.sessionOpen;
+            sessionProc.running = true;
         }
 
         function ocr(): void {
@@ -173,6 +173,20 @@ Item {
         // Toren's settings live in GSettings; the desktop reads its own config
         // file and watches it, so there is nothing to reload here.
         function reloadSettings(): void {
+        }
+    }
+
+    // The power button works over the lock screen too. That one is a program of its
+    // own and no menu can show on it, so there the computer goes to sleep.
+    Process {
+        id: sessionProc
+        command: ["toren-shell", "lock", "status"]
+        stdout: StdioCollector { id: lockStatus }
+        onExited: {
+            if (lockStatus.text.trim() === "locked")
+                Session.suspend();
+            else
+                GlobalStates.sessionOpen = !GlobalStates.sessionOpen;
         }
     }
 
