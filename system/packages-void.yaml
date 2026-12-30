@@ -97,6 +97,7 @@ desktop:
     - gammastep
     - grim
     - slurp
+    - cava # the moving bars behind the player in the media controls
     - swappy # Edit in the region selector: draw on a screenshot
     - wf-recorder # the record button (shell-desktop/scripts/videos/record.sh)
     # The region selector's text recognition: the engine and its English
