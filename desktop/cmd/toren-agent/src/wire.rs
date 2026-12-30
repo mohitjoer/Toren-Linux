@@ -4,6 +4,10 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+/// Every file a Toren skill has ever shipped. Add new ones; never take one out,
+/// or copies made by older installs count as the user's and are never updated.
+pub const SHIPPED_FILES: &str = include_str!("shipped-skill-files.txt");
+
 pub const SKILL_NAMES: [&str; 5] = ["toren", "toren-create", "toren-prowl", "systemd-bridge", "skill-creator"];
 
 #[derive(Clone, Debug, Serialize)]
@@ -44,7 +48,8 @@ pub fn supported_agents() -> Vec<AgentDef> {
         AgentDef { id: "opencode", name: "OpenCode CLI", binaries: &["opencode"], skills_root: config.join("opencode/skills") },
         AgentDef { id: "pi", name: "Pi coding agent", binaries: &["pi"], skills_root: home.join(".pi/agent/skills") },
         AgentDef { id: "claude", name: "Claude Code", binaries: &["claude"], skills_root: home.join(".claude/skills") },
-        AgentDef { id: "gemini", name: "Gemini CLI / Antigravity", binaries: &["gemini", "antigravity", "agy"], skills_root: home.join(".gemini/skills") },
+        AgentDef { id: "gemini", name: "Gemini CLI", binaries: &["gemini"], skills_root: home.join(".gemini/skills") },
+        AgentDef { id: "antigravity", name: "Antigravity", binaries: &["antigravity", "agy"], skills_root: home.join(".gemini/config/skills") },
     ]
 }
 
@@ -141,31 +146,40 @@ fn is_stale_skill_link(link: &Path, name: &str) -> bool {
     if !matches!(fs::metadata(&dest), Err(ref err) if err.kind() == io::ErrorKind::NotFound)
         || dest.file_name().and_then(|name| name.to_str()) != Some(name)
     { return false; }
-    dest.parent().is_some_and(|parent| parent.ends_with(Path::new("agent/skills")))
+    // Both places Toren installs its skills to.
+    dest.parent().is_some_and(|parent| parent.ends_with("agent/skills") || parent.ends_with("share/toren/skills"))
 }
 
+/// Whether `dir` is a copy of the skill `src` holding only files Toren ships or
+/// once shipped, so none of the user's own.
 fn is_old_copy_of(dir: &Path, src: &Path) -> bool {
     if !dir.is_dir() { return false; }
-    let Some((name, _)) = crate::handoff::skill_header(&dir.join("SKILL.md")) else { return false };
+    let Some(name) = skill_name(&dir.join("SKILL.md")) else { return false };
     if name.is_empty() || Some(name.as_str()) != src.file_name().and_then(|name| name.to_str()) { return false; }
-    fn visit(root: &Path, dir: &Path, src: &Path, ours: &mut bool) {
+    fn visit(root: &Path, dir: &Path, name: &str, ours: &mut bool) {
         if !*ours { return; }
         let Ok(entries) = fs::read_dir(dir) else { *ours = false; return };
         for entry in entries {
             let Ok(entry) = entry else { *ours = false; return };
             let path = entry.path();
             if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-                visit(root, &path, src, ours);
+                visit(root, &path, name, ours);
             } else {
                 let Ok(rel) = path.strip_prefix(root) else { *ours = false; return };
-                if fs::metadata(src.join(rel)).is_err() { *ours = false; return; }
+                let shipped = Path::new(name).join(rel);
+                if !SHIPPED_FILES.lines().any(|file| Path::new(file) == shipped) { *ours = false; return; }
             }
             if !*ours { return; }
         }
     }
     let mut ours = true;
-    visit(dir, dir, src, &mut ours);
+    visit(dir, dir, &name, &mut ours);
     ours
+}
+
+fn skill_name(path: &Path) -> Option<String> {
+    let contents = fs::read_to_string(path).ok()?;
+    contents.lines().find_map(|line| line.strip_prefix("name:")).map(|name| name.trim().to_string())
 }
 
 fn set_aside(dir: &Path) -> io::Result<()> {
@@ -282,7 +296,7 @@ pub fn wire(agent_id: &str) -> Result<usize, String> {
         count += 1;
     }
     if !agent_id.is_empty() && count == 0 {
-        return Err(format!("unknown agent \"{agent_id}\" (supported: opencode, pi, claude, gemini)"));
+        return Err(unknown_agent(agent_id));
     }
     if errors.is_empty() { Ok(count) } else { Err(errors.join("\n")) }
 }
@@ -297,7 +311,31 @@ pub fn wire_installed() -> Result<usize, String> {
             Err(err) => errors.push(err),
         }
     }
+    if let Err(err) = refresh_shared() { errors.push(err); }
     if errors.is_empty() { Ok(count) } else { Err(errors.join("\n")) }
+}
+
+/// Refresh the Toren skills in `~/.agents/skills`, which several tools read: old
+/// copies and broken links become links. It adds none, and leaves working links.
+fn refresh_shared() -> Result<(), String> {
+    let shared = PathBuf::from(get_home()).join(".agents/skills");
+    if !shared.is_dir() { return Ok(()); }
+    let root = resolve_skills_root()?;
+    let mut errors = Vec::new();
+    for name in SKILL_NAMES {
+        let link = shared.join(name);
+        let Ok(meta) = fs::symlink_metadata(&link) else { continue };
+        if meta.file_type().is_symlink() && !is_stale_skill_link(&link, name) { continue; }
+        let shown = tilde_abbrev(&link.to_string_lossy());
+        match symlink_force(&link, &root.join(name)) {
+            Ok(_) => println!("  wired   shared/{name:<18} -> {shown}"),
+            Err(err) => {
+                println!("  skipped shared/{name:<18} -> {shown} ({})", path_error(&err));
+                errors.push(format!("wiring shared/{name} ({}): {}", link.display(), path_error(&err)));
+            }
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
 }
 
 pub fn unwire(agent_id: &str) -> Result<usize, String> {
@@ -318,9 +356,14 @@ pub fn unwire(agent_id: &str) -> Result<usize, String> {
         else { println!("not wired {}", agent.id); }
     }
     if !agent_id.is_empty() && count == 0 && !is_valid_agent_id(agent_id) {
-        return Err(format!("unknown agent \"{agent_id}\" (supported: opencode, pi, claude, gemini)"));
+        return Err(unknown_agent(agent_id));
     }
     Ok(count)
+}
+
+fn unknown_agent(id: &str) -> String {
+    let ids: Vec<&str> = supported_agents().iter().map(|agent| agent.id).collect();
+    format!("unknown agent \"{id}\" (supported: {})", ids.join(", "))
 }
 
 fn is_valid_agent_id(id: &str) -> bool {
@@ -338,7 +381,7 @@ pub fn status(as_json: bool) -> Result<(), String> {
         println!("{}", serde_json::to_string_pretty(&agents).map_err(|err| err.to_string())?);
         return Ok(());
     }
-    println!("{:10} {:25} {:9} {:7} {}", "AGENT", "NAME", "IN PATH", "WIRED", "SKILLS ROOT");
+    println!("{:12} {:25} {:9} {:16} {}", "AGENT", "NAME", "IN PATH", "WIRED", "SKILLS ROOT");
     for agent in &agents {
         let in_path = if agent.in_path { "yes" } else { "no" };
         let mut wired = if agent.wired { "yes (all)".to_string() } else { "no".to_string() };
@@ -347,7 +390,7 @@ pub fn status(as_json: bool) -> Result<(), String> {
             if n > 0 { wired = format!("partial ({n}/{})", SKILL_NAMES.len()); }
         }
         let root = Path::new(&agent.skill_path).parent().unwrap_or(Path::new(""));
-        println!("{:10} {:25} {:9} {:16} {}", agent.id, agent.name, in_path, wired, tilde_abbrev(&root.to_string_lossy()));
+        println!("{:12} {:25} {:9} {:16} {}", agent.id, agent.name, in_path, wired, tilde_abbrev(&root.to_string_lossy()));
     }
     Ok(())
 }

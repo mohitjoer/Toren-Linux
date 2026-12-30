@@ -21,7 +21,6 @@ Usage:
   toren-agent desktop          Open apps, manage windows, volume, brightness, look and layout for an
                                AI tool, while the user has it on in Settings (see desktop --help)
   toren-agent ask QUESTION     Ask Toren's assistant (opens it in a terminal)
-  toren-agent chat MESSAGE     The same, for the shell's chat panel (JSON lines)
   toren-agent diagnose         First-boot / crash triage: doctor report + recent logs, to the agent
   toren-agent diagnose-crash  Hand an app crash dump to the default agent for diagnosis
   toren-agent vault            Write the missing knowledge vault documents and engine config
@@ -30,7 +29,8 @@ Supported agents:
   opencode    OpenCode CLI (~/.config/opencode/skills/toren)
   pi          Pi coding agent (~/.pi/agent/skills/toren)
   claude      Claude Code (~/.claude/skills/toren)
-  gemini      Gemini CLI / Antigravity (~/.gemini/skills/toren)
+  gemini      Gemini CLI (~/.gemini/skills/toren)
+  antigravity Antigravity (~/.gemini/config/skills/toren)
 "#;
 
 fn arg_string(arg: Option<&String>) -> &str {
@@ -77,7 +77,6 @@ fn run(args: &[String]) -> i32 {
         }
         "keys" => keys::keys_main(&args[1..], &mut std::io::stdout()),
         "ask" => handoff::ask(&args[1..], &mut std::io::stdout()),
-        "chat" => handoff::chat(&args[1..], &mut std::io::stdout()),
         "diagnose" => diagnose::diagnose(&args[1..], &mut std::io::stdout()),
         "diagnose-crash" => handoff::diagnose_crash(&args[1..], &mut std::io::stdout()),
         "vault" => {

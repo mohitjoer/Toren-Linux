@@ -393,11 +393,18 @@ if [ ! -e "$USER_WALLPAPER_LINK" ]; then
         skip_note "$USER_WALLPAPER_LINK"
 fi
 
+# What the two commands below say, from this login only, so a failure can be read
+# later in ai-tools.log beside the session's log.
+AI_LOG=/dev/null
+if [ -n "$LOG" ] && (umask 077; rm -f "${LOG%/*}/ai-tools.log"; : >"${LOG%/*}/ai-tools.log") 2>/dev/null; then
+    AI_LOG="${LOG%/*}/ai-tools.log"
+fi
+
 # Give every installed coding assistant (OpenCode ships with Toren) the Toren
 # skills, so it knows this desktop from the first question. Idempotent, and
 # assistants that are not installed get nothing.
 if command -v toren-agent >/dev/null 2>&1; then
-    toren-agent wire --installed >/dev/null 2>&1 &
+    toren-agent wire --installed >>"$AI_LOG" 2>&1 &
 fi
 
 # Register prowl's MCP search in the same assistants, so they read a project
@@ -405,7 +412,7 @@ fi
 # changes tools that are installed, and a failure here must not keep the
 # desktop from starting.
 if command -v toren-prowl >/dev/null 2>&1; then
-    toren-prowl wire --installed >/dev/null 2>&1 &
+    toren-prowl wire --installed >>"$AI_LOG" 2>&1 &
 fi
 
 # Fire user post-login extension hooks in background

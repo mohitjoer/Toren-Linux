@@ -53,10 +53,11 @@ const KEY_FILES: [&str; 9] = [
     ".config/fish/config.fish", ".config/environment.d/*.conf",
 ];
 
-const TOOL_LOGINS: [(&str, &str); 5] = [
+const TOOL_LOGINS: [(&str, &str); 6] = [
     ("Claude Code", ".claude/.credentials.json"),
     ("Codex", ".codex/auth.json"),
     ("Gemini CLI", ".gemini/oauth_creds.json"),
+    ("Grok", ".grok/auth.json"),
     ("OpenCode", ".local/share/opencode/auth.json"),
     ("GitHub CLI", ".config/gh/hosts.yml"),
 ];

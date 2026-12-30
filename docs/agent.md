@@ -52,27 +52,29 @@ the box. Assistants that are not installed get no folders.
 leaves tools that are not installed alone, and never starts a server: a tool starts
 `toren-prowl mcp` when it needs it and stops it with itself.
 
+What both said at the last login is in `~/.local/state/toren/ai-tools.log`, which
+`toren-agent diagnose` includes.
+
 `toren-agent vault` writes the resident agent knowledge vault under `~/.local/share/toren/agent/`
 and the engine config at `~/.config/toren/agent/config.json`.
 `toren-agent diagnose` collects the machine evidence a first boot or a crash leaves behind (the
 `toren doctor` report and the recent logs) and hands the triage brief to the default agent.
 
-### The shell panels (`ask`, `chat`)
+### Asking a question (`ask`)
 
-`toren-agent ask` and `toren-agent chat` were written for the quick-ask and chat panels
-of Toren's older shell, which has been removed. Toren does not ship a resident assistant, so they hand the question to
-the default assistant in a terminal (`toren-app terminal -- opencode`, unless another is chosen) and answer in the panels' line
-protocols (`@answer {json}` for ask; JSON lines ending in `{"type":"done"}` for chat), instead of
-failing. `toren-agent chat --skills` lists the wired skills.
+`toren-agent ask QUESTION` opens the default assistant in a terminal with the question
+(`toren-app terminal -- opencode`, unless another is chosen) and prints `@answer {json}`, or
+`@error` and the reason.
 
 ### The default assistant
 
-`ask`, `chat`, `diagnose` and `diagnose-crash` open one tool: `engine.command` in
+`ask`, `diagnose` and `diagnose-crash` open one tool: `engine.command` in
 `~/.config/toren/agent/config.json`, `opencode` unless changed in Settings (Agents, AI tools) or
 with `toren-agent agent use NAME`. `src/assistant.rs` holds how each known tool takes its
 opening prompt; any other installed command can be chosen by name and gets it as an argument.
 A chosen tool that is no longer installed falls back to OpenCode. Tools are looked up on PATH
-and then in the folders their own installers use, such as `~/.local/bin`.
+and then in the folders their own installers use, such as `~/.local/bin`. A `cursor-agent` that
+links into `~/.grok` is Grok's, and is not counted as Cursor CLI.
 
 ### AI control
 
@@ -91,12 +93,13 @@ or edit the setting, itself. The limit on that is the tool's own permission prom
 
 ### Supported Agents
 
-| Agent                        | Configured Skill Target Path      |
-| ---------------------------- | --------------------------------- |
-| **OpenCode**                 | `~/.config/opencode/skills/toren` |
-| **Pi**                       | `~/.pi/agent/skills/toren`        |
-| **Claude Code**              | `~/.claude/skills/toren`          |
-| **Gemini CLI / Antigravity** | `~/.gemini/skills/toren`          |
+| Agent           | Configured Skill Target Path      |
+| --------------- | --------------------------------- |
+| **OpenCode**    | `~/.config/opencode/skills/toren` |
+| **Pi**          | `~/.pi/agent/skills/toren`        |
+| **Claude Code** | `~/.claude/skills/toren`          |
+| **Gemini CLI**  | `~/.gemini/skills/toren`          |
+| **Antigravity** | `~/.gemini/config/skills/toren`   |
 
 When wired, the agent gains direct access to the Toren skill suite (`shell/agent/skills/toren`),
 the creation guide (`shell/agent/skills/toren-create`), prowl's code-intelligence skill
@@ -107,6 +110,13 @@ unchanged; see `NOTICE.md`) for writing and improving skills.
 A folder that an earlier install copied in place of a link is moved to
 `~/.local/state/toren/skill-backups/` and replaced by the link; a folder holding any file of
 the user's own is left alone and reported. New homes get links, not copies.
+`src/shipped-skill-files.txt` lists every file a skill has ever shipped, which is how an old copy
+is told from the user's folder. Add a new skill file to it (a test asks for it) and never take
+one out.
+
+`wire --installed` also refreshes the Toren skills already in `~/.agents/skills`, a folder several
+tools share: old copies and broken links become links. It does not create the folder or add
+skills to it, `unwire` leaves it alone, and it is not listed as a tool.
 
 ---
 
@@ -134,8 +144,8 @@ installed systems) expose deep OS integration to coding agents:
 - **`systemd-bridge`**: Bridges traditional `systemctl` and `journalctl` invocations to native
   Void Linux `runit` (`sv`) and `svlogd` logging structures.
 
-A Go test (`desktop/cmd/toren/skills_commands_test.go`) fails when a skill names an `toren`
-subcommand or `toren-*` tool that does not exist, so the skills cannot drift from the commands.
+`tests/contract/skills.py` fails when a skill names a shortcut, settings page or linked file that
+does not exist, or leaves out a settings page.
 
 ---
 
@@ -160,5 +170,4 @@ The resident agent is planned; what ships today is the groundwork and the triage
 - **Key locations**: `toren-agent keys [--json]` reports which AI API key variables are set, and
   the file and line, and never the value.
 
-The shell's quick-ask and chat panels call `toren-agent ask` and `toren-agent chat`; both open
-the default assistant in a terminal (through `toren-app`). Terminal command safety tiers remain planned.
+Terminal command safety tiers remain planned.

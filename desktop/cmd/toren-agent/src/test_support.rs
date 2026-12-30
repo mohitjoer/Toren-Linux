@@ -80,8 +80,6 @@ pub fn set_assistant_fixed(reply: impl Into<String>) {
 
 pub fn last_prompt() -> String { LAST_PROMPT.lock().unwrap_or_else(|err| err.into_inner()).clone() }
 
-pub fn clear_last_prompt() { LAST_PROMPT.lock().unwrap_or_else(|err| err.into_inner()).clear(); }
-
 pub fn reset_assistant() {
     crate::handoff::set_assistant_override(None);
     *ASSISTANT_REPLY.lock().unwrap_or_else(|err| err.into_inner()) = None;

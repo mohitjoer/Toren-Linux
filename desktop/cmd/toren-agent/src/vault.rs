@@ -51,7 +51,6 @@ non-zero when a check fails. A desktop that will not load is triaged from
 - settings: ~/.config/toren/desktop/config.json
 - compositor: session/hyprland (Hyprland)
 - shell: /usr/share/toren/shell-desktop (the one desktop shell)
-- overlay: /usr/share/toren/shell-desktop/
 
 ## When the desktop will not load
 - "tail -n 60 ~/.local/state/toren/quickshell.log" and "sv status ~/.config/service/quickshell"

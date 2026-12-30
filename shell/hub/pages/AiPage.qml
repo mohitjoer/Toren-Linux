@@ -38,7 +38,7 @@ Item {
     property string busy: ""    // the tool id being changed, so its switches wait
     readonly property string mapDir: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/toren/machine"
 
-    // one row per coding tool, from both lists: Toren's skills reach four tools,
+    // one row per coding tool, from both lists: Toren's skills reach five tools,
     // prowl eight, and most overlap. Installed tools first.
     readonly property var tools: {
         var by = {}, order = [];

@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::json;
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -179,78 +179,10 @@ pub fn ask(args: &[String], out: &mut dyn Write) -> i32 {
         Err(err) => { let _ = writeln!(out, "@error {err}"); 1 }
         Ok(text) => {
             let payload = json!({ "text": text, "images": [], "actions": [] });
-            let _ = writeln!(out, "@answer {}", compact_json(&payload));
+            let _ = writeln!(out, "@answer {payload}");
             0
         }
     }
-}
-
-pub fn chat(args: &[String], out: &mut dyn Write) -> i32 {
-    if let Some(first) = args.first() {
-        match first.as_str() {
-            "--commands" => { emit(out, json!({"type":"commands", "commands":[]})); return 0; }
-            "--skills" => { emit(out, json!({"type":"skills", "skills":skill_list()})); return 0; }
-            "--models" => { emit(out, json!({"type":"models", "models":[], "current":"", "agent":crate::assistant::chosen(&crate::wire::get_home())})); return 0; }
-            "--history" => { emit(out, json!({"type":"history", "messages":[]})); return 0; }
-            "--sessions" => { emit(out, json!({"type":"sessions", "sessions":[]})); return 0; }
-            "--new" | "--cancel" | "--set-model" | "--perm" | "--load" => return 0,
-            _ => {}
-        }
-    }
-    let mut words = Vec::new();
-    let mut flags = false;
-    for arg in args {
-        if arg.starts_with("--") { flags = true; }
-        else { words.push(arg.as_str()); }
-    }
-    if words.is_empty() && flags {
-        emit(out, json!({"type":"error", "message":format!("unknown option: {}", args.join(" "))}));
-        return 2;
-    }
-    let message = words.join(" ").trim().to_string();
-    match open_in_assistant(&message) {
-        Err(err) => { emit(out, json!({"type":"error", "message":err})); 1 }
-        Ok(text) => {
-            emit(out, json!({"type":"delta", "text":text}));
-            emit(out, json!({"type":"done"}));
-            0
-        }
-    }
-}
-
-fn emit(out: &mut dyn Write, value: Value) {
-    let _ = writeln!(out, "{}", compact_json(&value));
-}
-
-fn compact_json(value: &Value) -> String {
-    serde_json::to_string(value).unwrap_or_else(|_| "null".to_string())
-}
-
-pub fn skill_list() -> Vec<std::collections::BTreeMap<String, String>> {
-    let Ok(root) = crate::wire::resolve_skills_root() else { return Vec::new() };
-    crate::wire::SKILL_NAMES.iter().filter_map(|skill| {
-        let (name, description) = skill_header(&root.join(skill).join("SKILL.md"))?;
-        if name.is_empty() { return None; }
-        let mut item = std::collections::BTreeMap::new();
-        item.insert("name".to_string(), name);
-        item.insert("description".to_string(), description);
-        Some(item)
-    }).collect()
-}
-
-pub fn skill_header(path: &Path) -> Option<(String, String)> {
-    let contents = fs::read_to_string(path).ok()?;
-    let lines: Vec<&str> = contents.split('\n').collect();
-    let mut name = String::new();
-    let mut description = String::new();
-    for (index, line) in lines.iter().enumerate() {
-        if let Some(value) = line.strip_prefix("name:") { name = value.trim().to_string(); }
-        if let Some(value) = line.strip_prefix("description:") {
-            description = value.trim().trim_start_matches('>').trim().to_string();
-            if description.is_empty() && index + 1 < lines.len() { description = lines[index + 1].trim().to_string(); }
-        }
-    }
-    Some((name, description))
 }
 
 pub fn untrusted(label: &str, text: &str) -> String {

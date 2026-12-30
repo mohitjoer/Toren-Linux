@@ -23,7 +23,7 @@ struct Known {
     prompt: Prompt,
 }
 
-const KNOWN: [Known; 9] = [
+const KNOWN: [Known; 10] = [
     Known { command: "opencode", name: "OpenCode", prompt: Prompt::Flag("--prompt") },
     Known { command: "claude", name: "Claude Code", prompt: Prompt::Argument },
     Known { command: "codex", name: "Codex", prompt: Prompt::Argument },
@@ -31,6 +31,7 @@ const KNOWN: [Known; 9] = [
     Known { command: "gemini", name: "Gemini CLI", prompt: Prompt::Flag("-i") },
     Known { command: "copilot", name: "GitHub Copilot CLI", prompt: Prompt::Flag("-i") },
     Known { command: "cursor-agent", name: "Cursor CLI", prompt: Prompt::Argument },
+    Known { command: "grok", name: "Grok", prompt: Prompt::Argument },
     Known { command: "qwen", name: "Qwen Code", prompt: Prompt::Flag("-i") },
     Known { command: "pi", name: "Pi", prompt: Prompt::Argument },
 ];
@@ -59,7 +60,7 @@ impl Assistant {
 /// The installed tool `command` names. One Toren does not know is taken to
 /// accept its first question as an argument, as most do.
 pub fn installed(command: &str) -> Option<Assistant> {
-    let path = look_path(command)?;
+    let path = tool_path(command)?;
     let known = KNOWN.iter().find(|known| known.command == command);
     Some(Assistant {
         command: command.to_string(),
@@ -67,6 +68,16 @@ pub fn installed(command: &str) -> Option<Assistant> {
         path,
         prompt: known.map_or(Prompt::Argument, |known| known.prompt),
     })
+}
+
+fn tool_path(command: &str) -> Option<PathBuf> {
+    // Grok installs itself under Cursor CLI's name too.
+    look_path(command).filter(|path| command != "cursor-agent" || !fs::canonicalize(path).is_ok_and(|real| is_groks(&real)))
+}
+
+/// Whether a program is Grok's, which runs under several names, such as `agent`.
+fn is_groks(program: &Path) -> bool {
+    program.components().any(|part| part.as_os_str() == ".grok")
 }
 
 fn display_name(command: &str) -> &str {
@@ -128,15 +139,19 @@ pub fn is_running_us() -> bool {
         if parent <= 1 { return false; }
         pid = parent;
         let line = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        // The program, or the script an interpreter such as node runs.
-        let started = line.split(|b| *b == 0).take(2).any(|word| {
-            let word = String::from_utf8_lossy(word);
-            let name = word.rsplit('/').next().unwrap_or("");
-            KNOWN.iter().any(|known| known.command == name)
-        });
-        if started { return true; }
+        let program = fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
+        if is_coding_tool(&program, &line) { return true; }
     }
     false
+}
+
+pub fn is_coding_tool(program: &Path, cmdline: &[u8]) -> bool {
+    // The program, or the script an interpreter such as node runs.
+    is_groks(program) || cmdline.split(|b| *b == 0).take(2).any(|word| {
+        let word = String::from_utf8_lossy(word);
+        let name = word.rsplit('/').next().unwrap_or("");
+        KNOWN.iter().any(|known| known.command == name)
+    })
 }
 
 fn save(path: &Path, config: &Value) -> std::io::Result<()> {
@@ -154,7 +169,7 @@ fn list(home: &str) -> Vec<Value> {
     commands.into_iter().map(|command| json!({
         "id": command,
         "name": display_name(command),
-        "installed": look_path(command).is_some(),
+        "installed": tool_path(command).is_some(),
         "current": command == chosen,
     })).collect()
 }

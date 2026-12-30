@@ -25,7 +25,7 @@ will run, and why, before running one (rule 5 in [`SKILL.md`](SKILL.md)).
 | `toren refresh` | Apply installed changes to the running session (services, Hyprland, the shell, the daemons). |
 | `toren reload` | Restart the running shell and daemon. |
 | `toren map [--out DIR]` | Write the machine map: hardware, software, services and changed Toren files as Markdown in `~/.local/share/toren/machine/`. |
-| `toren-agent status\|wire\|unwire [agent]` | Toren's skills in coding tools (OpenCode, Pi, Claude Code, Gemini). |
+| `toren-agent status\|wire\|unwire [agent]` | Toren's skills in coding tools (OpenCode, Pi, Claude Code, Gemini CLI, Antigravity). The last login's result: `~/.local/state/toren/ai-tools.log`. |
 | `toren-agent agent [use NAME]` | List or choose the default assistant that explains crashes (OpenCode unless changed; also in Settings, Agents). |
 | `toren-agent desktop` | Open apps, manage windows, set volume, brightness, theme and layout for the user, when they have allowed it: [`control.md`](control.md). |
 | `toren-agent keys [--json]` | Which AI API key variables are set, and the file and line that set them (never the value). |
