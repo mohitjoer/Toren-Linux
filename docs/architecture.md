@@ -865,9 +865,8 @@ a `toren-greeter` wrapper and a Toren-drawn login surface, under
   <img src="../public/toren-logo.svg" alt="Toren Linux" width="150">
 </p>
 
-_Ten_ is heaven, the highest point of the sky. An toren is that same point. The
-mark and the name say one thing, and they say it about the architecture as much as about the
-project: this is the top of the stack, and it sits above everything it is built on.
+_Toren_ is Dutch for tower. The name fits the project: a solid base below, and everything
+Toren draws standing on top of it.
 
 | File                            | Use                          |
 | ------------------------------- | ---------------------------- |
