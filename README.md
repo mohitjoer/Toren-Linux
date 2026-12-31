@@ -1,42 +1,31 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/toren-logo-on-dark.svg">
-    <img src="public/toren-logo.svg" alt="Toren Linux logo" width="120">
-  </picture>
+  <img src="public/toren-logo.svg" alt="Toren Linux" width="180">
 </p>
 
-<h1 align="center">Toren Linux</h1>
-
-<p align="center"><b>Prendre de la hauteur</b> &middot; <i>Rise above it all.</i></p>
-
-<p align="center">A complete Linux OS with its own desktop, ready from the first boot.</p>
+# Toren Linux
 
 <p align="center">
-  <a href="https://github.com/mohitjoer/Toren-Linux/releases">Download</a> &middot;
-  <a href="https://torenlinux.dev">Website</a> &middot;
-  <a href="https://torenlinux.dev/docs">Manual</a> &middot;
-  <a href="https://discord.gg/bBnHGy7SHK">Discord</a>
+  <img src="public/toren-logo-on-dark.svg" alt="" width="96">
 </p>
 
-![The Toren desktop with the app launcher open over a night lake](https://raw.githubusercontent.com/Toren-Linux/.github/main/profile/launcher.webp)
+**untouchable · dominating** · [torenlinux.dev](https://torenlinux.dev)
 
-| Windows arrange themselves | Apps from one store |
-| --- | --- |
-| ![An editor, the file manager and a terminal side by side](https://raw.githubusercontent.com/Toren-Linux/.github/main/profile/tiled.webp) | ![The Toren Store's home page](https://raw.githubusercontent.com/Toren-Linux/.github/main/profile/store.webp) |
+_Ten_ is heaven, the highest point of the sky. An toren is that same point. The
+mark and the name say one thing, and they say it about the architecture as much as the
+project: this is the top of the stack, and it sits above everything it is built on.
 
-*Toren* is Dutch for tower. The bar, dock, launcher, settings, lock screen and store are made
-as one desktop, and you change it by clicking, not by editing files.
-
-- **Set up from the start.** Files, viewer, store, settings and shortcuts work together from the first boot. `Super + K` shows every shortcut.
-- **Undo an update.** On a Btrfs install, Toren takes a snapshot before every update, and you can go back to it.
-- **AI on your terms.** Use the AI tool you like. It can't control the desktop until you turn that on.
-- **Your tablet as a second screen.** [Toren Connect](https://github.com/Toren-Linux/Toren-connect) links an Android phone or tablet to the desktop.
-
-Toren is built on [Void Linux](https://voidlinux.org), which supplies the base system. The desktop,
-settings, installer and updates on top are Toren's own: see
+Nothing reaches up to touch it. That is the standard the project holds itself to, and it is
+why the base layer is treated as substrate and never as identity — see
 [the base-layer boundary](docs/architecture.md#the-base-layer-boundary).
 
-> **Status: beta.** You can try Toren from the USB stick without installing it. Back up your files before you install.
+Toren is a Linux distribution. Its **primary base layer** is Void Linux x86_64 (glibc). Everything above
+that line is Toren's own — its compositor configuration, its shell drawn in Quickshell, its
+control tools, its hardware matrix, its updater, and its supervised session daemons.
+
+Toren is not a Void spin. Void supplies the minimalist, lightning-fast substrate and nothing else. Toren is the
+distribution; Void Linux is what Toren is built on top of.
+
+> **Status: Beta.** Live bootable ISO images (`toren-linux-<version>-x86_64.iso`, published on the [Releases](https://github.com/mohitjoer/Toren-Linux/releases) page) build cleanly in CI and run a fully functional live environment with automated Wayland desktop login. The guided desktop installer (`toren install` / `toren-installer.desktop`) partitions disks, installs rootfs, and configures GRUB.
 
 ---
 
