@@ -33,7 +33,7 @@ not depend on greetd.
 
 ### Checking a service with runit
 
-Toren is Void Linux with runit: system services live in `/etc/sv/` and are
+Toren uses runit: system services live in `/etc/sv/` and are
 enabled by a symlink in `/etc/runit/runsvdir/default/`, while desktop services
 run as user services under `~/.config/service/`. From a TTY:
 
@@ -160,7 +160,7 @@ toren reset --desktop
   - `~/.config/toren/desktop/` (desktop shell settings, including `config.json`)
   - `~/.config/toren/hyprland/` (user Hyprland overrides and custom binds)
   - `~/.config/toren/user_edits/` (materialized overlay overrides)
-  - `~/.local/state/toren/` (shell state and dynamic caches)
+  - `~/.local/state/toren/` (shell state and dynamic caches; `backups/` and `migrations/` are kept)
   - `~/.local/state/quickshell/` (quickshell runtime cache)
 - Re-materializes pristine base defaults.
 - **Never touches user personal documents or files in `~`.**
@@ -203,8 +203,10 @@ session from a TTY with `toren recovery` option 5, which runs
 
 ### What Safe Mode provides:
 
-- A rock-solid, minimal Hyprland compositor session.
-- **Terminal hotkey**: Press **`Super + Return`** to launch a terminal.
+- A minimal Hyprland compositor session.
+- **Terminal hotkey**: Press **`Super + Return`** to launch a terminal (`ghostty`).
+- **Lock hotkey**: Press **`Super + L`** to run `toren-lock`.
+- **Close window hotkey**: Press **`Super + Q`** or **`Super + C`**.
 - **Quit hotkey**: Press **`Super + M`** to exit the session.
 - No desktop shell (no Quickshell or heavy daemons).
 - No user plugins or custom configs sourced.

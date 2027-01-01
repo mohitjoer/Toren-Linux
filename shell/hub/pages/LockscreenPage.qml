@@ -323,20 +323,20 @@ Item {
             id: contentCol
             x: Tokens.s6
             y: Tokens.cards ? 0 : Tokens.s6
-            width: Math.min(pg.width - Tokens.s6 * 2, 720)
+            width: Math.min(pg.width - Tokens.s6 * 2 - Tokens.s3, Tokens.cards ? Tokens.px(860) : 720)
             spacing: Tokens.s4
 
             Text {
                 text: I18n.tr("Lock screen")
                 color: Tokens.ink
                 font.family: Tokens.display
-                font.pixelSize: Tokens.fTitle
+                font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
             }
 
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: I18n.tr("Toren Lock draws the lock screen and checks your password, or your security key, with PAM. hypridle watches for inactivity and runs the steps below, and a change applies at once. The lock picture follows the desktop wallpaper unless you pin one.")
+                text: I18n.tr("The lock screen, the login screen, and what happens when you step away. Changes apply at once.")
                 color: Tokens.inkMuted
                 font.family: Tokens.ui
                 font.pixelSize: Tokens.fBody
@@ -683,7 +683,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 visible: !pg.idleRunning
-                text: I18n.tr("Note: hypridle is not currently running in the background; inactivity timeouts will not trigger until hypridle is running.")
+                text: I18n.tr("These times do not work right now: the program that watches for inactivity (hypridle) is not running. Logging out and in starts it.")
                 color: Tokens.inkMuted
                 font.family: Tokens.ui
                 font.pixelSize: Tokens.fMicro

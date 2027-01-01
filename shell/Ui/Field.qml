@@ -12,6 +12,7 @@ Rectangle {
     property bool tabular: false      // mono for what a config file would hold
     property bool toolbar: false      // 36 in a toolbar, 30 in a sheet
     property bool secret: false       // masked, for a password
+    property string symbol: ""         // an icon before the text
     readonly property bool focused: input.activeFocus
     signal committed(string value)
     signal edited(string value)
@@ -30,10 +31,17 @@ Rectangle {
 
     HoverHandler { id: hh; cursorShape: Qt.IBeamCursor }
 
+    Text {
+        visible: field.symbol !== ""
+        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+        text: field.symbol
+        color: Tokens.inkMuted
+        font.family: "Material Symbols Rounded"; font.pixelSize: 16
+    }
     TextInput {
         id: input
         anchors.fill: parent
-        anchors.leftMargin: 9
+        anchors.leftMargin: field.symbol !== "" ? 32 : 9
         anchors.rightMargin: 9
         verticalAlignment: Text.AlignVCenter
         color: Tokens.ink

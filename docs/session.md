@@ -462,7 +462,7 @@ org.freedesktop.impl.portal.Screenshot=hyprland;
 org.freedesktop.impl.portal.FileChooser=gtk;
 org.freedesktop.impl.portal.OpenURI=gtk;
 org.freedesktop.impl.portal.Print=gtk;
-org.freedesktop.impl.portal.Secret=lxqt;
+org.freedesktop.impl.portal.Secret=gnome-keyring;
 org.freedesktop.impl.portal.Access=gtk;
 ```
 
@@ -488,9 +488,9 @@ Reading it:
   Settings. FileChooser, Print and OpenURI are named `gtk` explicitly. `OpenURI` is not
   implemented by the GTK backend directly, but the dispatcher's OpenURI only needs an
   AppChooser backend, which the GTK backend is, so it resolves in practice.
-- **`Secret` names `lxqt`**, which is not in the default list: no other backend in the stack
-  implements the interface, and `gnome-keyring` does not substitute, because the dispatcher
-  never asks the session bus's Secret service. See
+- **`Secret` names `gnome-keyring`**, which implements
+  `org.freedesktop.impl.portal.Secret` via
+  `/usr/share/xdg-desktop-portal/portals/gnome-keyring.portal`. See
   [the portal seam](architecture.md#the-portal-seam) and [the Secret gap](#the-secret-gap).
 
 `toren doctor` must assert that this file is the one being read. A session that does not
@@ -652,11 +652,15 @@ unlocked.
 - **Detection is the compositor's, and hypridle is the one idle clock.** The compositor knows
   when the user last did something; no Wayland client can find that out for itself, so
   hypridle asks it through the compositor's idle-notify protocol. The `toren-idle` runit
-  service runs hypridle with the three timeouts of `org.toren.desktop` (`idle-dim-seconds`,
-  `idle-blank-seconds`, `idle-lock-seconds`; 0 means never). hypridle also honours D-Bus and
+  service runs hypridle with the five timeouts of `org.toren.desktop` (`idle-dim-seconds`,
+  `idle-blank-seconds`, `idle-lock-seconds`, `idle-screensaver-seconds`,
+  `idle-suspend-seconds`; 0 means never). hypridle also honours D-Bus and
   elogind inhibitors, so a video or Keep Awake holds every stage.
-- **The shell draws the dim scrim** (`Idle.qml`) when hypridle says so. Screen-off is
-  `hyprctl dispatch dpms off`, and there is no suspend stage.
+- **Dimming uses `brightnessctl`** (`brightnessctl -s set 30%`, restored with
+  `brightnessctl -r` on resume). Screen-off is
+  `hyprctl dispatch 'hl.dsp.dpms({ action = "off" })'` (restored with `"on"`).
+  Suspend is off by default (`idle-suspend-seconds` = 0); when set, it runs
+  `toren-shell suspend`.
 - **The actions go through logind**, so the standard inhibitors apply. Locking is
   `toren-shell lock`, which `loginctl lock-session` reaches too.
 
@@ -675,8 +679,8 @@ machine that was asked to suspend with the screen already locked, not one that r
 
 ### Suspend and resume
 
-1. Something asks for the suspend: the user closes the lid or presses the power key. There
-   is no idle suspend stage: `org.toren.desktop` has no key for one.
+1. Something asks for the suspend: the user closes the lid or presses the power key, or
+   `idle-suspend-seconds` in `org.toren.desktop` is set above 0 (the default is 0, never).
 2. The request goes to logind, which takes a delay inhibitor and emits
    `PrepareForSleep(true)`.
 3. `toren-shell` answers the `true` half of the signal by running the lock while it holds
@@ -806,8 +810,9 @@ ScreenCast and Screenshot.
 
 ### The secret gap
 
-The gap is closed: `xdg-desktop-portal-lxqt` implements `org.freedesktop.portal.Secret` and
-`toren-portals.conf` names it. This section is the failure mode for when it reopens.
+The gap is closed: `session/toren-portals.conf` names `gnome-keyring` for
+`org.freedesktop.impl.portal.Secret` (via `gnome-keyring.portal`). This section is the
+failure mode for when it reopens.
 
 **What the user sees.** An application that asks for a password to store gets no error and
 no store. A Flatpak that uses the Secret interface — Firefox, Thunderbird, Evolution, VS
@@ -815,10 +820,8 @@ Code — has nowhere to keep a password. The request appears to succeed and the 
 gone.
 
 **Why.** The dispatcher looks for a portal backend that declares the interface. With
-`xdg-desktop-portal-lxqt` not installed, or `toren-portals.conf` not the file being read, it
-finds none and returns success without exporting the portal at all. `gnome-keyring` does not
-substitute: it exposes `org.freedesktop.Secret.Service` on the session bus, and the
-dispatcher never asks it.
+`gnome-keyring` missing, or `toren-portals.conf` not the file being read, it
+finds none and returns success without exporting the portal at all.
 
 **What to run.**
 
@@ -833,7 +836,7 @@ gdbus call --session --dest org.freedesktop.portal.Desktop \
 The absence of `org.freedesktop.portal.Secret` in the dispatcher's object tree is the
 finding.
 
-**Recovery.** Install `xdg-desktop-portal-lxqt` (`sudo xbps-install -S xdg-desktop-portal-lxqt`)
+**Recovery.** Install `gnome-keyring` (`sudo tpm install gnome-keyring`)
 and make sure `toren-portals.conf` is the file in use (`toren doctor` reads each named
 backend's `.portal` file and reports an interface pointed at a backend that cannot serve
 it), then `sv restart ~/.config/service/portal`. The image's own `gnome-keyring` PAM
@@ -902,7 +905,7 @@ command.
 | Question                              | Why it matters                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ~~The login screen's display server~~ | **Settled** — greetd owns the VT, and a kiosk Weston hosts Toren's Quickshell surface. The package manifest ships `xorg-server-xwayland` and does not install an Xorg server. See [architecture.md](architecture.md#what-draws-the-login-screen).                                                                                            |
-| ~~The Secret portal~~                 | **Settled** — `xdg-desktop-portal-lxqt`, named for Secret in `toren-portals.conf`; see [the portal seam](architecture.md#the-portal-seam). [The secret gap](#the-secret-gap) is the failure mode if it reopens.                                                                                                            |
+| ~~The Secret portal~~                 | **Settled** — `gnome-keyring`, named for Secret in `toren-portals.conf`; see [the portal seam](architecture.md#the-portal-seam). [The secret gap](#the-secret-gap) is the failure mode if it reopens.                                                                                                            |
 | The shell as a portal backend         | The shell owns `org.freedesktop.Notifications`, so every ordinary application is served. The portal's own Notification interface still resolves to the GTK backend, because the shell is not a registered portal backend. Whether it becomes one decides whether a portal client sees the shell's surface or a GTK window. |
 | The `toren-session` script's scope    | It is the session entry point today. Whether it also owns the pre-flight checks — the portal preference file, the PAM stack, the keyring — is not decided. The failure modes above are all "something was wrong and nobody was told", and that is the argument for it.                                                     |
 | ~~Idle reporting to logind~~          | **Settled** — hypridle drives the timers from the `org.toren.desktop` idle keys (see [lock.md](lock.md)), so nothing relies on logind's own `IdleAction`.                                                                                                                                                                  |

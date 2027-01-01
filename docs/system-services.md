@@ -27,10 +27,10 @@ if `chronyd`, `nftables`, `cupsd` or `tlp` drops out of either `for svc in` list
 | Device power saving      | `tlp`                  | `tlp`                       | USB autosuspend, Wi-Fi power save, SATA and PCIe runtime PM. CPU governor, EPP and platform profile stay with `toren-sysd`; [`system/tlp.d/01-toren-cpu.conf`](../system/tlp.d/01-toren-cpu.conf) disables them in tlp |
 | Privileged control       | (none)                 | `toren-sysd`                | `/usr/bin/toren-sysd`, socket `/run/toren/sysd.sock`. Owns the CPU governor, EPP and platform profile                                                                                                                   |
 | System log               | `socklog-void`         | `socklog-unix`, `nanoklogd` | Kernel and daemon messages under `/var/log/socklog`                                                                                                                                                                    |
-| Scheduled maintenance    | (none)                 | `toren-maintenance`         | Weekly fstrim, monthly btrfs scrub, daily disk health (SMART), the snapshot list in the boot menu, one-shot mirror pick and host-only initramfs, no cron daemon                                                                                                                       |
+| Scheduled maintenance    | (none)                 | `toren-maintenance`         | Weekly fstrim, monthly btrfs scrub, daily disk health (SMART), the snapshot list in the boot menu, one-shot mirror pick and host-only initramfs, charge-limit re-apply, and post-reinstall cleanup, no cron daemon |
 | Out-of-memory protection | `earlyoom`             | `earlyoom`                  | Avoids Hyprland, quickshell and `toren`; prefers chrome, firefox, electron and java                                                                                                                                   |
-| Boot health              | (none)                 | `toren-boot-guard`          | After three boots where seatd or toren-sysd stay down, starts the newest snapshot of the boot menu once, then older ones if it fails too; its notes are in `/var/lib/toren/boot-rescue`                                                                                                              |
-| Scheduler                | (not in the package list) | `scx-lavd`               | Linked only when `/usr/bin/scx_lavd` and `/etc/sv/scx-lavd` exist. Runs `scx_lavd`                                                                                                                                     |
+| Boot health              | (none)                 | `toren-boot-guard`          | After three boots where seatd or toren-sysd stay down, starts the newest snapshot of the boot menu once, then older ones if it fails too; its notes are in `/var/lib/toren/boot-rescue`. Also loads a second NVIDIA card when `/etc/modprobe.d/toren-second-gpu.conf` exists |
+| Scheduler                | (not in the package list) | `scx-lavd`               | Linked only when `/usr/bin/scx_lavd` and `/etc/sv/scx-lavd` exist. Runs `scx_lavd --autopower`                                                                                                                                     |
 | Process priority         | (not in the package list) | `ananicy-cpp`            | Auto-nice from [`system/ananicy/`](../system/ananicy/). The ISO links it when the binary exists; the installer names it in the enable loop                                                                            |
 | Thermal management       | `thermald`             | `thermald`                  | Stays up only with Intel coretemp sensors, and stays down in a virtual machine. See below                                                                                                                             |
 
@@ -40,7 +40,8 @@ The ruleset lives in [`system/nftables/nftables.conf`](../system/nftables/nftabl
 installed as `/etc/nftables.conf`.
 
 - **Inbound:** dropped unless it belongs to a connection the machine started. Loopback,
-  ICMP/ICMPv6 (needed for IPv6 and path MTU discovery) and DHCPv6 replies are accepted.
+  ICMP/ICMPv6 (needed for IPv6 and path MTU discovery), DHCPv6 replies, and DHCP/DNS requests
+  for NetworkManager's hotspot (`10.42.0.0/16`) are accepted.
 - **Outbound:** everything is allowed.
 - **Forwarding:** not touched. Docker and Podman manage their own NAT and forwarding rules.
 
@@ -89,17 +90,20 @@ messages), logging to `/var/log/socklog/`. With no `-u`, Toren's `journalctl` he
 ## Scheduled maintenance
 
 `toren-maintenance` is a runit service with a sleep loop (no cron daemon): it runs
-`fstrim -av /` weekly and `btrfs scrub start -B /` monthly on a btrfs root, skipping
-hardware or filesystems that do not support it. The loop sleeps a day between checks.
-On first boot it also runs `toren mirror fastest` once, unless
-`/etc/xbps.d/00-toren-mirror.conf` already exists, and rebuilds a host-only initramfs
-when `/var/lib/toren/maintenance/hostonly-initramfs-pending` is set
+`fstrim -av` weekly and `btrfs scrub start -B /` monthly on a btrfs root, skipping
+hardware or filesystems that do not support it, and waits until uptime reaches 600 seconds
+before those checks. The loop sleeps a day between checks and runs `toren disk-health`
+daily. On boot it also re-applies the battery charge limit (`toren-charge-limit-apply`),
+runs `toren mirror fastest` once (unless `/etc/xbps.d/00-toren-mirror.conf` already exists),
+rebuilds a host-only initramfs when `/var/lib/toren/maintenance/hostonly-initramfs-pending`
+is set, updates `/boot/grub/grub.cfg` when `/.snapshots` changes, and handles post-reinstall
+app restoration (`toren-restore-apps`) and 30-day `@before-reinstall-*` removal
 ([`system/runit/services/toren-maintenance/run`](../system/runit/services/toren-maintenance/run)).
 
 ## Out-of-memory protection
 
 `earlyoom` runs as
-`earlyoom -m 10 -s 10 --avoid 'Hyprland|quickshell|toren' --prefer 'chrome|firefox|electron|java'`
+`earlyoom -r 3600 -m 10 -s 10 --avoid 'Hyprland|quickshell|toren' --prefer 'chrome|firefox|electron|java'`
 ([`system/runit/services/earlyoom/run`](../system/runit/services/earlyoom/run)).
 
 ## Thermal management

@@ -41,7 +41,7 @@ hl.layer_rule({ match = { namespace = "quickshell:overlay" }, no_anim = true, ig
 hl.layer_rule({ match = { namespace = "quickshell:overview" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "quickshell:osk" }, animation = "slide bottom" })
 hl.layer_rule({ match = { namespace = "quickshell:polkit" }, no_anim = true })
-hl.layer_rule({ match = { namespace = "quickshell:popup" }, xray = 0, ignore_alpha = 1 })
+hl.layer_rule({ match = { namespace = "quickshell:popup" }, xray = 0, ignore_alpha = 1, no_anim = true })
 hl.layer_rule({ match = { namespace = "quickshell:mediaControls" }, ignore_alpha = 1 })
 hl.layer_rule({ match = { namespace = "quickshell:reloadPopup" }, animation = "slide" })
 hl.layer_rule({ match = { namespace = "quickshell:regionSelector" }, no_anim = true })

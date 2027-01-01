@@ -5,7 +5,7 @@ import qs.Ui
 import qs.Ui.Singletons
 import qs.Services as Svc
 
-// The microphone, on General's Alerts & sound tab: how loud others hear you,
+// The microphone, on Sound & notifications: how loud others hear you,
 // on or off, and which one when there is more than one. It is live system
 // state that PipeWire keeps, so there is nothing here to save. Reading the
 // volume does not open the microphone.

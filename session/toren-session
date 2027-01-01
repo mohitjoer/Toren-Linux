@@ -209,16 +209,16 @@ else
 fi
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 
-# GTK app corners: square unless the user turned rounded corners on (Toren
-# Tweaks -> Style). ~/.config/gtk-N.0/toren-corners.css holds the choice and the
-# GTK stylesheets import it; a missing choice file means the default, square.
+# GTK app corners: rounded unless the user turned rounded corners off (Settings
+# -> Appearance -> Style). ~/.config/gtk-N.0/toren-corners.css holds the choice and the
+# GTK stylesheets import it; a missing choice file means the default, rounded.
 # A stylesheet written before the import existed gets it added in front (in
 # place, so a symlinked gtk.css stays a symlink).
 for _v in 3 4; do
     _gtk="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-$_v.0"
     mkdir -p "$_gtk" 2>/dev/null || continue
     [ -e "$_gtk/toren-corners.css" ] ||
-        printf '@import url("file:///usr/share/toren/apps/gtk/sharp-gtk%s.css");\n' "$_v" >"$_gtk/toren-corners.css" 2>/dev/null ||
+        printf '/* Toren: rounded corners are on (Settings -> Appearance -> Style). */\n' >"$_gtk/toren-corners.css" 2>/dev/null ||
         skip_note "$_gtk/toren-corners.css"
     if [ ! -e "$_gtk/gtk.css" ]; then
         printf '@import url("toren-corners.css");\n' >"$_gtk/gtk.css" 2>/dev/null ||

@@ -1,7 +1,8 @@
 # The lock screen
 
 **Toren Lock is the default lock screen.** `toren-shell lock` starts it first: one
-still wallpaper, a clock and a password field, authenticating through PAM. When it
+still wallpaper, a clock in the desktop's format and colour, the person's picture and
+a password field, authenticating through PAM. When it
 is not installed or does not take the lock, the desktop shell's own `WlSessionLock`
 surface (which shares Toren Lock's `Wallpaper.qml`) is asked next, and `hyprlock`
 is the last resort. `hypridle` only decides when a lock is asked for.
@@ -35,9 +36,9 @@ in order, each with its own 3-second budget, and a failed attempt falls through:
    `/usr/share/toren/hyprland/hyprlock.conf` — only on a machine with neither
    Toren Lock nor a running shell.
 
-`toren-shell lock status` prints `locked` when either the shell or hyprlock holds
-the session lock. Two requests are serialized in the daemon, so a keybind and a
-logind lock signal cannot start two lockers.
+`toren-shell lock status` prints `locked` when Toren Lock, hyprlock, or the shell
+holds the session lock. Two requests are serialized in the daemon, so a keybind
+and a logind lock signal cannot start two lockers.
 
 `Config.options.lock.useHyprlock` (default `false`) still sends the *shell's*
 fallback surface to hyprlock instead of drawing its own; the setting remains for
@@ -78,12 +79,14 @@ shipped still.
 
 ## Timeouts
 
-`org.toren.desktop` holds `idle-dim-seconds`, `idle-blank-seconds` and
-`idle-lock-seconds`; 0 means never. hypridle cannot read GSettings, so `toren-idle`
-reads them and exports `TOREN_IDLE_DIM`, `TOREN_IDLE_BLANK` and `TOREN_IDLE_LOCK`,
-leaving a variable unset for a 0. `hypridle.conf` wraps the dim, lock and
-screen-off listeners in `# hyprlang if VAR`, so an unset variable drops that stage.
-`idle-screensaver-seconds` gates a fourth listener, which runs `toren-cmd-screensaver`.
+`org.toren.desktop` holds `idle-dim-seconds` (0), `idle-blank-seconds` (0),
+`idle-lock-seconds` (300), `idle-screensaver-seconds` (300), and
+`idle-suspend-seconds` (0); 0 means never. hypridle cannot read GSettings, so
+`toren-idle` reads them and exports `TOREN_IDLE_DIM`, `TOREN_IDLE_BLANK`,
+`TOREN_IDLE_LOCK`, `TOREN_IDLE_SAVER`, and `TOREN_IDLE_SUSPEND`, leaving a
+variable unset for a 0. `hypridle.conf` wraps each listener in
+`# hyprlang if VAR`, so an unset variable drops that stage.
+The screensaver listener runs `toren-cmd-screensaver`.
 The desktop draws the screensaver: on the lock surface when the screen is locked,
 because no other window can be above it, and in its own window otherwise.
 `toren-lock` is a separate program, so it draws the screensaver over itself
@@ -91,8 +94,11 @@ because no other window can be above it, and in its own window otherwise.
 the desktop whether it is already on. While it is
 up, `scripts/screensaver/lights.sh` holds the backlight at 5% and the keyboard light
 off, and puts both back when it ends.
-The dim stage writes `dim` to `$XDG_RUNTIME_DIR/toren-idle`, which the shell's
-idle scrim reads.
+The dim stage lowers the backlight to 30% with `brightnessctl -s set 30%` and
+restores it on activity with `brightnessctl -r`. Screen-off runs
+`hyprctl dispatch 'hl.dsp.dpms({ action = "off" })'` and restores with `"on"`.
+When `idle-suspend-seconds` is non-zero, the suspend stage runs
+`toren-shell suspend`.
 
 hypridle is the only idle clock. It respects D-Bus and elogind inhibitors (a
 browser playing a video, Keep Awake) as well as Wayland ones. Before sleep it runs

@@ -31,15 +31,15 @@ Flow {
             width: cl.width + 18
             height: 24
             radius: Tokens.radius
-            color: on ? Tokens.bone : (tap.pressed ? Tokens.tint16 : (ch.hovered ? Tokens.tint10 : "transparent"))
-            border.width: Tokens.border
+            color: on ? (Tokens.cards ? Tokens.sun : Tokens.bone) : (tap.pressed ? Tokens.tint16 : (ch.hovered ? Tokens.tint10 : (Tokens.cards ? Tokens.tint5 : "transparent")))
+            border.width: Tokens.cards ? 0 : Tokens.border
             border.color: ch.hovered && !on ? Tokens.lineStrong : Tokens.line
             Behavior on color { ColorAnimation { duration: Tokens.snap } }
             Text {
                 id: cl
                 anchors.centerIn: parent
                 text: chips.labels[parent.modelData] !== undefined ? chips.labels[parent.modelData] : I18n.tr(parent.modelData)
-                color: parent.on ? Tokens.inkOnBone : Tokens.inkDim
+                color: parent.on ? (Tokens.cards ? Tokens.inkOnSun : Tokens.inkOnBone) : Tokens.inkDim
                 font.family: Tokens.ui
                 font.pixelSize: 10
                 font.weight: Font.Medium

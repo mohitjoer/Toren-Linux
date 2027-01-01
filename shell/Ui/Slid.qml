@@ -8,6 +8,7 @@ Item {
     property real value: 0
     property real from: 0
     property real to: 100
+    property real step: 0.01
     signal modified(real v)
 
     readonly property real frac: to > from ? (value - from) / (to - from) : 0
@@ -17,8 +18,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: 4
-        color: "transparent"
-        border.width: Tokens.border
+        color: Tokens.cards ? Tokens.tint16 : "transparent"
+        border.width: Tokens.cards ? 0 : Tokens.border
         border.color: hh.hovered ? Tokens.lineStrong : Tokens.line
         antialiasing: false
     }
@@ -26,16 +27,17 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width * slid.frac
         height: 4
-        color: Tokens.ink
+        color: Tokens.cards ? Tokens.sun : Tokens.ink
         antialiasing: false
     }
     Rectangle {
-        x: Math.min(parent.width - 6, Math.max(0, parent.width * slid.frac - 3))
+        x: Math.min(parent.width - width, Math.max(0, parent.width * slid.frac - width / 2))
         anchors.verticalCenter: parent.verticalCenter
-        width: 6
-        height: 17
-        color: Tokens.ink
-        antialiasing: false
+        width: Tokens.cards ? 12 : 6
+        height: Tokens.cards ? 12 : 17
+        radius: Tokens.cards ? 6 : 0
+        color: Tokens.cards ? Tokens.sun : Tokens.ink
+        antialiasing: Tokens.cards
     }
     HoverHandler { id: hh; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: (p) => slid.seat(p.position.x) }
@@ -45,6 +47,6 @@ Item {
     }
     function seat(x) {
         var f = Math.max(0, Math.min(1, x / width));
-        modified(Math.round((from + f * (to - from)) * 100) / 100);
+        modified(Math.round(Math.round((from + f * (to - from)) / step) * step * 100) / 100);
     }
 }

@@ -102,12 +102,6 @@ Singleton {
             }
         },
         {
-            action: "todo",
-            execute: args => {
-                Todo.addTask(args);
-            }
-        },
-        {
             action: "wallpaper",
             execute: () => {
                 HyprDispatch.run(`global quickshell:wallpaperSelectorToggle`)

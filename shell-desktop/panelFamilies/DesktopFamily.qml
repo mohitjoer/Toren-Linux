@@ -21,6 +21,7 @@ Scope {
     PanelLoader { component: NotificationPopup {} }
     PanelLoader { extraCondition: Config.options.appearance.fakeScreenRounding !== 0; component: ScreenCorners {} }
     PanelLoader { extraCondition: Config.options.bar.vertical; component: VerticalBar {} }
+    PanelLoader { extraCondition: Config.options.bar.frame && Config.options.bar.cornerStyle !== 1; component: ScreenFrame {} }
 
     // Opened before it is there, a panel shows as soon as it is: what is open is
     // kept in GlobalStates.

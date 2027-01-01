@@ -8,8 +8,9 @@ Item {
     id: root
     property bool vertical: false
     property real padding: 5
+    readonly property bool boxed: Appearance.barDesign === "pills"
     // Without a bar behind them the groups are the bar: islands on the wallpaper.
-    readonly property bool island: !Config.options.bar.borderless && !Config.options.bar.showBackground
+    readonly property bool island: root.boxed && !Config.options.bar.showBackground
     implicitWidth: vertical ? Appearance.sizes.baseVerticalBarWidth : (gridLayout.implicitWidth + padding * 2)
     implicitHeight: vertical ? (gridLayout.implicitHeight + padding * 2) : Appearance.sizes.baseBarHeight
     default property alias items: gridLayout.children
@@ -23,7 +24,7 @@ Item {
             leftMargin: root.vertical ? 4 : 0
             rightMargin: root.vertical ? 4 : 0
         }
-        color: root.island ? Appearance.colors.colLayer0 : Config.options?.bar.borderless ? "transparent" : Appearance.colors.colLayer1
+        color: root.island ? Appearance.colors.colLayer0 : root.boxed ? Appearance.colors.colLayer1 : "transparent"
         radius: root.island ? Math.min(width, height) / 2 : Appearance.corner(4) // Toren: crisp, near-square groups on the plain bar
     }
 

@@ -22,6 +22,7 @@ import "ReloadCoverModel.js" as ReloadCoverModel
 import "UserPages.js" as UserPages
 import "Merge.js" as Merge
 import qs.FrameBars
+import Quickshell.Widgets
 
 // Toren Settings, assembled. The rail owns navigation and global search; the
 // head, cells and tabs are drawn once by SchemaPage from a page's schema; the
@@ -42,28 +43,16 @@ Rectangle {
     focus: true
 
     // ── which page ───────────────────────────────────────────────────────
-    // Which app this is: "settings", or "tweaks" (tweaks.qml), which has the
-    // Appearance page and those of the compositor.
-    property string app: "settings"
-    readonly property bool tweaks: hub.app === "tweaks"
-    // The pages of Tweaks are not in Settings: a link or a search result for one
-    // opens Tweaks. The name goes behind "tweaks:", which every toren-shell takes
-    // to Tweaks: one from before an update would send a bare name back here.
-    function inTweaks(s) {
-        return hub.tweaksGroups.some(function (g) { return g.items.some(function (i) { return i.key === s; }); });
-    }
-    function openTweaks(section, key) {
-        Quickshell.execDetached(["toren-shell", "hub", "open", "tweaks:" + section + (key ? ":" + key : "")]);
-    }
-
+    // The pages of the look, the windows and the shortcuts: "Reset" on one of
+    // these resets that page alone, and elsewhere leaves them as they are.
+    readonly property var ownReset: ["desktop-shell", "panels", "windowmanager", "windowrules", "appoverrides", "keybinds"]
     // Opens on General (homeSection below): naming another page here would flash
     // it for a frame on every cold start.
     property string section: hub.homeSection()
     // remember the last section so a reopen lands where you left, not the default.
     // Read once at startup by `sectionGet` below; written here on every change.
     onSectionChanged: {
-        if (!hub.tweaks)
-            Quickshell.execDetached(["toren-hubd", "config", "set", "section", hub.section]);
+        Quickshell.execDetached(["toren-hubd", "config", "set", "section", hub.section]);
     }
     // A Hub that remembered the retired `windows` section, or a deep link that
     // still names it, lands on the compositor page that now holds those rows
@@ -78,9 +67,12 @@ Rectangle {
         if (s === "toren") return "lockscreen";
         if (s === "autostart") return "startup";
         if (s === "general") return "global";
+        if (["audio", "notifications", "microphone"].indexOf(s) >= 0) return "sound";
         // Appearance keeps the key of the Desktop page it grew out of, and the
         // older shell's pages, long gone, open it too.
-        if (["appearance", "tweaks", "bar", "frame", "bar-studio", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
+        if (["bar", "dock", "frame", "bar-studio"].indexOf(s) >= 0)
+            return "panels";
+        if (["appearance", "tweaks", "desktop", "widgets", "launcher", "profile", "recording", "session", "environment"].indexOf(s) >= 0)
             return "desktop-shell";
         return s;
     }
@@ -156,16 +148,12 @@ Rectangle {
 
     // `target` is a section, or "section:key" to land on one setting.
     function navigate(target) {
-        target = target.replace(/^tweaks:/, "");
+        target = target.replace(/^tweaks:/, ""); // links from when these pages were an app of their own
         var at = target.indexOf(":");
         var key = at < 0 ? "" : target.substring(at + 1);
         target = hub.canonicalSection(at < 0 ? target : target.substring(0, at));
         if (!target)
             return;
-        if (hub.inTweaks(target) !== hub.tweaks) {
-            if (!hub.tweaks) hub.openTweaks(target, key);
-            return;
-        }
         if (hub.pageFile(target) === "" || !hub.sectionAvailable(target)) {
             hub.pendingRestoredSection = target;
             return;
@@ -179,7 +167,7 @@ Rectangle {
     property bool restored: false
     // The page the Hub opens on when none was asked for.
     function homeSection() {
-        return hub.tweaks ? "desktop-shell" : "global";
+        return "global";
     }
     property string query: ""
 
@@ -196,54 +184,56 @@ Rectangle {
     // `needs` is always available. The rail lists every section it can back,
     // grouped by task, so a control is never shown that nothing would write.
     // Compositor-owned pages (window manager, its rules, overrides and binds)
-    // sit together under COMPOSITOR in Tweaks, so a compositor's settings live in
+    // sit together under Windows, so a compositor's settings live in
     // one place, not sprinkled through the list. Search results, deep links and
     // saved sections all name pages by these labels.
-    readonly property var groups: hub.tweaks ? hub.tweaksGroups : hub.settingsGroups
-    readonly property var tweaksGroups: [
-        { name: "", items: [ { key: "desktop-shell", name: "Appearance" } ] },
-        { name: "COMPOSITOR", items: [
-            { key: "windowmanager", name: "Window Manager", needs: { provider: true } },
-            { key: "windowrules", name: "Window Rules" }, { key: "appoverrides", name: "App Overrides" },
-            { key: "keybinds", name: "Keybinds" } ] }
+    readonly property var groups: [
+        { name: "General", items: [ { key: "global", name: "General" } ] },
+        { name: "Appearance", items: [ { key: "desktop-shell", name: "Appearance" } ] },
+        { name: "Bar & panels", items: [ { key: "panels", name: "Bar & panels" } ] },
+        { name: "Windows", items: [
+            { key: "windowmanager", name: "Look & layout", needs: { provider: true } },
+            { key: "windowrules", name: "Window rules" }, { key: "appoverrides", name: "App overrides" } ] },
+        { name: "Shortcuts", items: [ { key: "keybinds", name: "Shortcuts" } ] },
+        { name: "Keyboard & mouse", items: [ { key: "input", name: "Keyboard & mouse" } ] },
+        { name: "Sound & notifications", items: [ { key: "sound", name: "Sound & notifications" } ] },
+        { name: "Displays & graphics", items: [
+            { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "gpu", name: "Graphics" } ] },
+        { name: "Battery & power", items: [
+            { key: "battery", name: "Battery" }, { key: "power", name: "Power mode" }, { key: "performance", name: "Performance" } ] },
+        { name: "Network & devices", items: [
+            { key: "connections", name: "Connections" }, { key: "phone", name: "Phone" },
+            { key: "printers", name: "Printers" }, { key: "firewall", name: "Firewall" } ] },
+        { name: "Lock & login", items: [ { key: "lockscreen", name: "Lock screen" }, { key: "users", name: "Users" } ] },
+        { name: "Apps", items: [ { key: "default-apps", name: "Default apps" }, { key: "startup", name: "Startup apps" } ] },
+        { name: "AI", items: [ { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
+        { name: "System", items: [
+            { key: "about", name: "About" }, { key: "updates", name: "Updates" }, { key: "storage", name: "Storage" },
+            { key: "kernel", name: "Linux kernel" }, { key: "fastfetch", name: "Fastfetch" } ] }
     ]
-    readonly property var settingsGroups: [
-        { name: "DESKTOP", items: [
-            { key: "global", name: "General" }, { key: "updates", name: "Updates", rail: false } ] },
-        { name: "DEVICES", items: [
-            { key: "displays", name: "Displays", needs: { cap: "monitorConfig" } }, { key: "connections", name: "Connections" }, { key: "phone", name: "Phone" },
-            { key: "input", name: "Input" }, { key: "printers", name: "Printers" }, { key: "gpu", name: "Graphics & Power" } ] },
-        { name: "LOOK", items: [
-            { key: "lockscreen", name: "Lock screen" } ] },
-        { name: "SYSTEM", items: [
-            { key: "users", name: "Users" }, { key: "firewall", name: "Firewall" },
-            { key: "default-apps", name: "Default apps" }, { key: "startup", name: "Startup apps" },
-            { key: "storage", name: "Storage" }, { key: "performance", name: "Performance" },
-            { key: "kernel", name: "Linux kernel" },
-            { key: "fastfetch", name: "Fastfetch" } ] },
-        { name: "AGENTS", items: [
-            { key: "ai", name: "AI tools" }, { key: "agent-desktop", name: "AI control" } ] },
-        { name: "", items: [ { key: "about", name: "About" } ] }
-    ]
-    readonly property var navGroups: hub.tweaks ? hub.groups : UserPages.mergeGroups(hub.groups, hub.userPages)
+    readonly property var navGroups: UserPages.mergeGroups(hub.groups, hub.userPages)
 
     // Extra search vocabulary per section: the words a user actually types that
     // the labels never use. This is what lets the search reach a page with no
     // schema rows (Connections, Agent) and cover synonyms the copy avoids
     // (transparency->opacity, startup->autostart, screensaver->lockscreen).
     readonly property var sectionKeywords: ({
-        "global": "general wallpaper background picture timezone location city notifications volume sound audio microphone mic battery warning suspend charge screenshot folder search launcher scroll osk keyboard terminal everyday basics",
-        "displays": "monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
+        "global": "general time date timezone clock 12-hour 24-hour format seconds search launcher web prefix typo screenshot folder selection area",
+        "sound": "sound audio volume microphone mic mute loud notification notifications popup osd do not disturb theme",
+        "battery": "battery charge limit warning suspend empty health life saving",
+        "power": "power mode performance balanced eco saver cpu processor governor epp frequency thermal aspm profile battery",
+        "displays": "night light blue warm sunset bright dim monitor screen resolution refresh scale rotation arrange mirror hidpi dual second external multiple",
         "phone": "phone mobile android iphone kde connect kdeconnect pair battery send files share bluetooth",
         "connections": "wifi wi-fi wireless bluetooth network hotspot tether internet ethernet pair pairing device",
-        "input": "keyboard mouse touchpad pointer trackpad sensitivity scroll layout dvorak remap capslock repeat gesture",
+        "input": "keyboard mouse touchpad pointer trackpad input sensitivity scroll speed layout dvorak remap capslock repeat gesture swipe cursor size osk on-screen",
         "printers": "printer print printing cups scanner paper test page driver queue job document usb network",
         "users": "user account person people password passwd picture avatar photo admin administrator family guest login sign in name",
         "firewall": "firewall security port ports open allow block incoming network file sharing samba localsend ssh game server minecraft steam",
         "keybinds": "shortcuts hotkeys binds keys browser terminal editor files launch super",
-        "gpu": "graphics nvidia amd vram passthrough vfio rendering hybrid performance cpu governor epp frequency thermal battery charge ceiling aspm profile",
+        "gpu": "graphics nvidia amd vram passthrough vfio rendering hybrid driver gpu card overclock fan",
         "windowmanager": "compositor window manager wm wayland switch change swap session provider window windows rounding corners softness gaps border borders thickness colour tiling layout opacity transparency transparent dim blur shadow float snap resize animation spread offset",
-        "desktop-shell": "appearance look theme tweaks desktop bar dock panel taskbar tray colours colors scheme palette transparency transparent rounded corners parallax overview workspaces font fonts text size typeface scale clock time format 12-hour 24-hour seconds date night light warmth blue sidebar quick settings sliders popup osd sound theme screenshot selection cpu memory usage",
+        "desktop-shell": "appearance look theme tweaks desktop wallpaper background picture colours colors scheme palette dark light transparency transparent rounded corners parallax overview font fonts text size typeface scale clock on desktop",
+        "panels": "bar dock panel taskbar tray position left right top bottom vertical frame border design pills thickness sections workspaces launcher battery power button music cpu memory usage sidebar quick settings sliders hide",
         "fastfetch": "fetch neofetch terminal system info logo ascii emblem readout",
         "lockscreen": "lock wallpaper picture background screensaver signin greeter skin theme login idle dim blank timeout suspend locking passkey security key fido fido2 yubikey u2f",
         "windowrules": "window rule float pin size place opacity class title override",
@@ -265,14 +255,12 @@ Rectangle {
     // anywhere. Ranking is fuzzy: exact word > substring > subsequence.
     // section -> its schema rows, the one source for both global search and the
     // compositor-driving classification, so the two cannot drift apart.
-    // Settings lists the rows of Tweaks too, so its search can lead there.
-    readonly property var sectionRows: hub.tweaks ? ({
-        "desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows, "keybinds": KeybindsSchema.rows,
-        "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows
-    }) : ({
-        "global": PageRows.general, "desktop-shell": PageRows.appearance, "windowmanager": WindowSettingsSchema.rows,
-        "input": InputSchema.rows, "keybinds": KeybindsSchema.rows,
-        "displays": DisplaysSchema.rows, "gpu": GpuSchema.rows,
+    readonly property var sectionRows: ({
+        "global": PageRows.general, "desktop-shell": PageRows.appearance, "panels": PageRows.panels,
+        "sound": PageRows.sound, "battery": PageRows.battery, "default-apps": PageRows.defaultApps,
+        "windowmanager": WindowSettingsSchema.rows,
+        "input": InputSchema.rows.concat(PageRows.input), "keybinds": KeybindsSchema.rows,
+        "displays": DisplaysSchema.rows.concat(PageRows.displays), "gpu": GpuSchema.rows,
         "fastfetch": FastfetchSchema.rows,
         "lockscreen": LockscreenSchema.rows,
         "windowrules": WindowRulesSchema.rows, "appoverrides": AppOverridesSchema.rows,
@@ -312,24 +300,10 @@ Rectangle {
                     pkw += " " + Settings.provider;
                 out.push({ section: it.key, sectionName: it.name, group: "", tab: "", label: it.name, desc: "", kw: pkw, key: "", isPage: true });
             }
-        // Updates left the rail for the top-right corner button, so it has no
-        // page row here; its one setting still surfaces in search, named right.
-        nameOf["updates"] = "Updates";
-        if (!hub.tweaks) {
-            out.push({ section: "global", sectionName: "General", group: "Microphone", tab: "Alerts & sound", label: "Microphone volume",
-                desc: "How loud others hear you, on or off, and which one", kw: "mic input record recording voice mute call gain sound audio", key: "micCard", isPage: false });
-            out.push({ section: "global", sectionName: "General", group: "Battery", tab: "Battery", label: "Battery health and use",
-                desc: "How long the battery lasts, its health and where the charge went", kw: "battery life history graph usage consumption capacity wear remaining", key: "batteryCard", isPage: false });
-        }
-        if (!hub.tweaks) {
-            tweaksGroups.forEach(function (g) {
-                g.items.forEach(function (it) {
-                    nameOf[it.key] = "Toren Tweaks";
-                    if (hub.needsMet(it))
-                        out.push({ section: it.key, sectionName: "Toren Tweaks", group: "", tab: "", label: it.name, desc: "", kw: sectionKeywords[it.key], key: "", isPage: true });
-                });
-            });
-        }
+        out.push({ section: "sound", sectionName: "Sound & notifications", group: "Microphone", tab: "Sound", label: "Microphone volume",
+            desc: "How loud others hear you, on or off, and which one", kw: "mic input record recording voice mute call gain sound audio", key: "micCard", isPage: false });
+        out.push({ section: "battery", sectionName: "Battery", group: "Battery", tab: "", label: "Battery health and use",
+            desc: "How long the battery lasts, its health and where the charge went", kw: "battery life history graph usage consumption capacity wear remaining", key: "batteryCard", isPage: false });
         for (var k in srcs) {
             // rows on a filtered page never surface either, or the gate is cosmetic.
             if (!hub.sectionAvailable(k)) continue;
@@ -355,7 +329,7 @@ Rectangle {
             var pr = prows[pi];
             if (!isSetting(pr)) continue;
             var psec = pr.page || "windowmanager";
-            if (!hub.sectionAvailable(psec) || (hub.tweaks && !hub.inTweaks(psec))) continue;
+            if (!hub.sectionAvailable(psec)) continue;
             if (pr.caps && !Settings.supports(pr.caps)) continue;
             if (!Settings.modelsKey(pr.key)) continue;
             var poptkw = pr.opts ? pr.opts.filter(function (o) { return typeof o === "string" && /^[a-z0-9][a-z0-9 ._/-]*$/.test(o); }).join(" ") : "";
@@ -502,7 +476,7 @@ Rectangle {
     // `framed` pages keep the rail + bottom action bar; `ledger` pages also get
     // the right write-ledger column. Everything else is full-bleed.
     readonly property var framedSet: ({
-        "input": true, "desktop-shell": true, "windowmanager": true,
+        "input": true, "desktop-shell": true, "panels": true, "windowmanager": true,
         "windowrules": true, "appoverrides": true,
         "ai": true, "agent-desktop": true
     })
@@ -582,8 +556,11 @@ Rectangle {
         return (prov && prov.length) ? base.concat(prov) : base;
     }
     function pageFile(s) {
-        var map = { "desktop-shell": "AppearancePage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "kernel": "KernelPage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
+        var map = { "desktop-shell": "AppearancePage", "panels": "PanelsPage", "windowrules": "WindowRulesPage", "appoverrides": "AppOverridesPage", "input": "InputPage", "printers": "PrintersPage", "users": "UsersPage", "firewall": "FirewallPage", "keybinds": "KeybindsPage", "displays": "DisplaysPage", "connections": "ConnectionsPage", "phone": "PhonePage", "gpu": "GpuPage", "updates": "UpdatesPage", "default-apps": "DefaultAppsPage", "startup": "StartupPage", "storage": "StoragePage", "performance": "PerformancePage", "kernel": "KernelPage", "lockscreen": "LockscreenPage", "fastfetch": "FastfetchPage", "about": "AboutPage", "ai": "AiPage", "agent-desktop": "AgentDesktopPage" };
         map.global = "GlobalPage";
+        map.sound = "SoundPage";
+        map.battery = "BatteryPage";
+        map.power = "PowerPage";
         map.windowmanager = "WindowManagerPage";
         if (map[s]) return Qt.resolvedUrl("pages/" + map[s] + ".qml");
         var up = hub.userPageFor(s);
@@ -862,14 +839,13 @@ Rectangle {
         hub.requestReloadCoverPrune(hub.committed.reloadCover);
     }
     function resetDefaults() {
-        // Tweaks resets only the page it shows
         if (hub.section === "desktop-shell") {
             hub.edit("fontFamily", hub.defs.fontFamily);
             hub.edit("fontSize", hub.defs.fontSize);
             return;
         }
         var known = Object.keys(hub.hyprDefaults).length > 0;
-        if (hub.tweaks) {
+        if (hub.ownReset.indexOf(hub.section) >= 0) {
             if (!known) return;
             hub.pristine = false;
             hub.hyprDraft = hub.hyprWith(hub.hyprDraft, hub.hyprDefaults, [hub.section]);
@@ -878,7 +854,7 @@ Rectangle {
         hub.invalidatePageWork();
         hub.pristine = false;
         hub.draft = JSON.parse(JSON.stringify(hub.defs));
-        // the window settings and shortcuts belong to Tweaks, and stay
+        // the window settings and shortcuts have their own reset, and stay
         if (known) hub.hyprDraft = hub.hyprWith(hub.hyprDefaults, hub.hyprDraft, ["windowmanager", "windowrules", "appoverrides", "keybinds"]);
     }
     // `store` with the settings of these pages as `from` has them.
@@ -961,10 +937,9 @@ Rectangle {
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
-                if (hub.navigated || hub.tweaks)
+                if (hub.navigated)
                     return;
                 var s = hub.canonicalSection(this.text.trim());
-                if (hub.inTweaks(s)) return; // not here any more
                 if (s && hub.pageFile(s) !== "" && hub.sectionAvailable(s)) { hub.section = s; hub.restored = true; }
                 else if (s) { hub.pendingRestoredSection = s; }
             }
@@ -1124,8 +1099,8 @@ Rectangle {
             }
         }
     }
-    // Settings and Tweaks edit the same file, and Save writes all of it: a window
-    // that did not follow it would put back what the other one had changed.
+    // Other programs edit this file too, and Save writes all of it: a window
+    // that did not follow it would put back what they had changed.
     FileView {
         path: hub.cfgDir + "/desktop.json"
         watchChanges: true
@@ -1269,28 +1244,22 @@ Rectangle {
 
     Keys.onEscapePressed: {
         if (diffPop.open) diffPop.open = false;
-        else if (hub.query !== "" || hub.searchOpen) { hub.query = ""; searchField.clear(); hub.searchOpen = false; }
+        else if (hub.query !== "") { hub.query = ""; searchField.clear(); }
         else hub.requestQuit();
     }
     Keys.onPressed: (e) => {
         if (e.key === Qt.Key_K && (e.modifiers & Qt.ControlModifier)) {
-            hub.searchOpen = true;
-            Qt.callLater(searchField.grabFocus);
+            searchField.grabFocus();
             e.accepted = true;
         }
     }
 
     // ── rail ────────────────────────────────────────────────────────────
-    // A plain sidebar: "Settings" and a search button on top, then the
-    // sections, each with its icon. A group of several sections folds open
-    // and shut under its own icon and name; a group with one section shows just
-    // that section. The open section's tabs sit indented under it, so a page
-    // with tabs is browsed from the sidebar. The selected row is a soft pill in
-    // the accent colour (the wallpaper's primary).
-    property bool searchOpen: false
+    // Who is signed in, the search, then the sections: one short list. A
+    // section of several pages shows them under its name while it is open. A
+    // page's own tabs are across its top (SchemaPage).
     // the open page's SchemaPage (its tabs and current tab), found on each swap
     property var pageSchema: null
-    readonly property var pageTabs: (hub.pageSchema && hub.pageSchema.tabs) ? hub.pageSchema.tabs : []
     function schemaOf(it, depth) {
         if (!it || depth > 3) return null;
         if (it.tabs !== undefined && it.tab !== undefined && typeof it.focusKey === "function" && it.capsSchema !== undefined)
@@ -1302,151 +1271,160 @@ Rectangle {
         }
         return null;
     }
-    readonly property var sectionIcon: ({
-        "desktop-shell": "palette", "global": "tune",
-        "updates": "system_update", "displays": "monitor", "connections": "wifi", "phone": "smartphone",
-        "input": "mouse", "printers": "print", "users": "group", "firewall": "shield", "gpu": "memory", "lockscreen": "lock",
-        "windowmanager": "select_window", "keybinds": "keyboard",
-        "appoverrides": "app_registration", "windowrules": "rule",
-        "performance": "speed", "kernel": "developer_board",
-        "fastfetch": "terminal", "default-apps": "apps", "startup": "rocket_launch", "storage": "hard_drive", "about": "info", "ai": "smart_toy", "agent-desktop": "cast_connected"
-    })
     readonly property var groupIcon: ({
-        "DESKTOP": "desktop_windows", "DEVICES": "devices",
-        "LOOK": "palette", "COMPOSITOR": "select_window",
-        "SYSTEM": "settings", "EXTEND": "extension", "AGENTS": "smart_toy", "YOURS": "person"
+        "General": "tune", "Appearance": "palette", "Bar & panels": "dock_to_left", "Windows": "select_window",
+        "Shortcuts": "keyboard_command_key", "Displays & graphics": "monitor", "Sound & notifications": "volume_up", "Battery & power": "battery_full", "Network & devices": "wifi",
+        "Keyboard & mouse": "keyboard", "Lock & login": "lock", "Apps": "apps", "AI": "smart_toy",
+        "System": "info", "YOURS": "person"
     })
-    readonly property var tabIcon: ({
-        "Basics": "home", "Alerts & sound": "notifications", "Battery": "battery_full",
-        "Input & apps": "touch_app", "Tools": "construction", "Side panels": "right_panel_open",
-        "Popups & sound": "notifications_active", "Screenshots": "screenshot_region",
-        "Theme": "palette", "Style": "auto_awesome", "Bar & dock": "dock_to_bottom",
-        "Fonts": "text_fields", "Clock & light": "schedule"
-    })
-    function titleCase(s) {
-        s = String(s || "");
-        return s.length ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
-    }
     function railShown(i) {
         return hub.needsMet(i) && i.rail !== false && (!i.adv || hub.advanced || hub.section === i.key);
     }
     function pickSection(key) {
         hub.query = "";
         searchField.clear();
-        hub.searchOpen = false;
         hub.section = key;
     }
 
-    // one sidebar row: icon, label, an optional chevron; `level` 1 is indented
+    // one sidebar row: icon and label; `sub` is a page inside a section
     component RailRow: Item {
         id: rr
         property string icon: ""
         property string label: ""
         property bool selected: false
-        property bool chevron: false
-        property bool open: false
-        property int level: 0
+        property bool sub: false
         signal clicked()
         width: parent ? parent.width : 0
-        height: Tokens.px(38)
+        height: rr.sub ? Tokens.px(28) : Tokens.px(34)
 
         Rectangle {
             anchors.fill: parent
-            anchors.leftMargin: rr.level * Tokens.px(20)
-            anchors.topMargin: 1; anchors.bottomMargin: 1
+            anchors.leftMargin: rr.sub ? Tokens.px(30) : 0
             radius: Tokens.radiusCard
             color: rr.selected ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2)
-                : (rrh.hovered ? Tokens.tint10 : "transparent")
+                : (rrh.hovered ? Tokens.tint5 : "transparent")
             Behavior on color { ColorAnimation { duration: Tokens.snap } }
         }
-        Row {
-            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            anchors.leftMargin: rr.level * Tokens.px(20) + Tokens.px(12)
-            spacing: Tokens.px(12)
-            Text {
-                text: rr.icon
-                visible: rr.icon !== ""
-                font.family: "Material Symbols Rounded"
-                font.pixelSize: rr.level > 0 ? Tokens.px(17) : Tokens.px(19)
-                color: rr.selected ? Tokens.sun : Tokens.inkDim
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Text {
-                text: rr.label
-                width: Math.min(implicitWidth, rr.width - parent.x - x - (rr.chevron ? Tokens.px(30) : Tokens.px(6)))
-                elide: Text.ElideRight
-                font.family: Tokens.ui
-                font.pixelSize: Tokens.px(13)
-                font.weight: rr.selected ? Font.DemiBold : Font.Normal
-                color: rr.selected ? Tokens.ink : Tokens.inkDim
-                anchors.verticalCenter: parent.verticalCenter
-            }
+        Text {
+            id: glyph
+            visible: !rr.sub
+            anchors { left: parent.left; leftMargin: Tokens.px(10); verticalCenter: parent.verticalCenter }
+            text: rr.icon
+            font.family: "Material Symbols Rounded"
+            font.pixelSize: Tokens.px(17)
+            font.variableAxes: ({ "FILL": 1 })
+            color: rr.selected ? Tokens.ink : Tokens.inkDim
         }
         Text {
-            visible: rr.chevron
-            anchors { right: parent.right; rightMargin: Tokens.px(10); verticalCenter: parent.verticalCenter }
-            text: rr.open ? "expand_less" : "expand_more"
-            font.family: "Material Symbols Rounded"
-            font.pixelSize: Tokens.px(18)
-            color: Tokens.inkFaint
+            anchors {
+                left: parent.left; leftMargin: Tokens.px(40)
+                right: parent.right; rightMargin: Tokens.px(6)
+                verticalCenter: parent.verticalCenter
+            }
+            text: rr.label
+            elide: Text.ElideRight
+            font.family: Tokens.ui
+            font.pixelSize: rr.sub ? Tokens.px(12) : Tokens.px(13)
+            font.weight: rr.selected ? Font.DemiBold : Font.Medium
+            color: rr.selected ? Tokens.ink : Tokens.inkDim
         }
         HoverHandler { id: rrh; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: rr.clicked() }
+        Accessible.role: Accessible.Button
+        Accessible.name: rr.label
+    }
+
+    // The signed-in person, as the Users page shows them.
+    property string personName: Quickshell.env("USER") || ""
+    property string personPicture: ""
+    // The file keeps its name when the picture changes, so each read has its own address.
+    property int personShot: 0
+    function refreshPerson() { personProc.running = true; }
+    Process {
+        id: personProc
+        running: true
+        command: ["toren", "user", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var me = JSON.parse(this.text).find(function (u) { return u.current; });
+                    if (me) { hub.personName = me.full_name || me.name; hub.personPicture = me.picture || ""; hub.personShot++; }
+                } catch (e) { }
+            }
+        }
     }
 
     Rectangle {
         id: rail
-        anchors { left: parent.left; top: parent.top; bottom: Tokens.cards ? parent.bottom : bar.top }
-        width: hub.width < Tokens.px(860) ? Tokens.px(204) : Tokens.railW
-        color: Tokens.tint5
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: hub.width < Tokens.px(760) ? Tokens.px(190) : Tokens.px(226)
+        color: "transparent" // one surface with the page, parted by a hairline
+        Rectangle {
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            width: 1
+            color: Tokens.tint10
+        }
 
         Column {
             id: railHead
             anchors { left: parent.left; right: parent.right; top: parent.top }
             anchors.margins: Tokens.s4
-            spacing: Tokens.s3
+            spacing: Tokens.s4
 
-            Item {
+            Row {
                 width: parent.width
-                height: Tokens.px(36)
-                Text {
-                    anchors { left: parent.left; leftMargin: Tokens.px(10); verticalCenter: parent.verticalCenter }
-                    text: hub.tweaks ? I18n.tr("Tweaks") : I18n.tr("Settings")
-                    color: Tokens.ink
-                    font.family: Tokens.ui; font.pixelSize: Tokens.px(16); font.weight: Font.Bold
-                }
+                spacing: Tokens.px(10)
                 Rectangle {
-                    id: searchBtn
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    id: avatar
                     width: Tokens.px(34); height: width
                     radius: width / 2
-                    color: (hub.searchOpen || sbh.hovered) ? Tokens.tint10 : "transparent"
+                    color: Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.25)
                     Text {
                         anchors.centerIn: parent
-                        text: hub.searchOpen ? "close" : "search"
-                        font.family: "Material Symbols Rounded"
-                        font.pixelSize: Tokens.px(20)
-                        color: Tokens.inkDim
+                        visible: face.status !== Image.Ready
+                        text: hub.personName.charAt(0).toUpperCase()
+                        color: Tokens.ink
+                        font.family: Tokens.ui; font.pixelSize: Tokens.px(15); font.weight: Font.DemiBold
                     }
-                    HoverHandler { id: sbh; cursorShape: Qt.PointingHandCursor }
-                    TapHandler {
-                        onTapped: {
-                            if (hub.searchOpen) {
-                                hub.query = ""; searchField.clear(); hub.searchOpen = false;
-                            } else {
-                                hub.searchOpen = true;
-                                Qt.callLater(searchField.grabFocus);
-                            }
+                    ClippingRectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        color: "transparent"
+                        Image {
+                            id: face
+                            anchors.fill: parent
+                            source: hub.personPicture === "" ? "" : "file://" + hub.personPicture.replace("file://", "") + "?" + hub.personShot
+                            cache: false; asynchronous: true
+                            sourceSize: Qt.size(128, 128)
+                            fillMode: Image.PreserveAspectCrop
                         }
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: hub.pickSection("users") }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - avatar.width - parent.spacing
+                    Text {
+                        width: parent.width
+                        text: hub.personName
+                        elide: Text.ElideRight
+                        color: Tokens.ink
+                        font.family: Tokens.ui; font.pixelSize: Tokens.px(14); font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: I18n.tr("Settings")
+                        color: Tokens.inkMuted
+                        font.family: Tokens.ui; font.pixelSize: Tokens.px(11)
                     }
                 }
             }
             Field {
                 id: searchField
                 width: parent.width
-                visible: hub.searchOpen || hub.query !== ""
                 toolbar: true
-                placeholder: hub.tweaks ? I18n.tr("Search tweaks…") : I18n.tr("Search settings…")
+                symbol: "search"
+                placeholder: I18n.tr("Search settings")
                 onEdited: (t) => hub.query = t
                 onAccepted: hub.activateSearch(0)
             }
@@ -1454,7 +1432,7 @@ Rectangle {
 
         Flickable {
             id: navFlick
-            anchors { left: parent.left; right: parent.right; top: railHead.bottom; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; top: railHead.bottom; bottom: railFoot.top }
             anchors.margins: Tokens.s4
             anchors.topMargin: Tokens.s3
             contentHeight: nav.height
@@ -1479,7 +1457,7 @@ Rectangle {
 
             Column {
                 id: nav
-                width: navFlick.width - 10
+                width: navFlick.width
                 spacing: Tokens.px(2)
 
                 Repeater {
@@ -1487,79 +1465,48 @@ Rectangle {
                     Column {
                         id: grp
                         required property var modelData
-                        required property int index
                         width: nav.width
-                        spacing: Tokens.px(2)
-
+                        spacing: Tokens.px(1)
                         readonly property var shownItems: grp.modelData.items.filter(function (i) { return hub.railShown(i); })
-                        readonly property bool activeGroup: grp.modelData.items.some(function (i) { return i.key === hub.section; })
-                        // several sections fold under the group's name; one stands alone ("Yours" always shows its group header)
-                        readonly property bool folds: grp.modelData.name !== "" && (grp.shownItems.length > 1 || grp.modelData.alwaysFold === true)
-                        property bool open: grp.activeGroup
-                        onActiveGroupChanged: if (grp.activeGroup) grp.open = true
-
-                        // a thin rule before the last, unnamed group (About)
-                        Rectangle {
-                            visible: !hub.tweaks && grp.modelData.name === "" && grp.shownItems.length > 0
-                            width: parent.width; height: visible ? 1 : 0
-                            color: Tokens.lineSoft
-                        }
+                        readonly property bool here: grp.modelData.items.some(function (i) { return i.key === hub.section; })
+                        visible: grp.shownItems.length > 0
 
                         RailRow {
-                            visible: grp.folds
-                            height: visible ? Tokens.px(38) : 0
-                            icon: hub.groupIcon[grp.modelData.name] || ""
-                            label: I18n.tr(hub.titleCase(grp.modelData.name))
-                            chevron: true
-                            open: grp.open
-                            onClicked: grp.open = !grp.open
+                            id: head
+                            icon: hub.groupIcon[grp.modelData.name] || "tune"
+                            label: grp.modelData.name === "YOURS" ? I18n.tr("Yours") : I18n.tr(grp.modelData.name)
+                            selected: grp.here && grp.shownItems.length < 2
+                            onClicked: if (!grp.here) hub.pickSection(grp.shownItems[0].key)
+                            onSelectedChanged: if (selected) navFlick.reveal(head)
                         }
-
                         Repeater {
-                            model: grp.shownItems
-                            Column {
-                                id: sec
+                            model: grp.here && grp.shownItems.length > 1 ? grp.shownItems : []
+                            RailRow {
+                                id: page
                                 required property var modelData
-                                width: grp.width
-                                spacing: Tokens.px(2)
-                                readonly property bool sel: hub.section === sec.modelData.key
-                                // the open page's tabs, under its row
-                                readonly property var tabs: (sec.sel && hub.pageTabs.length > 1) ? hub.pageTabs : []
-                                visible: !grp.folds || grp.open
-                                height: visible ? implicitHeight : 0
-
-                                RailRow {
-                                    id: secRow
-                                    height: Tokens.px(38)
-                                    level: grp.folds ? 1 : 0
-                                    icon: sec.modelData.icon || hub.sectionIcon[sec.modelData.key] || "settings"
-                                    label: I18n.tr(sec.modelData.name)
-                                    selected: sec.sel && sec.tabs.length === 0
-                                    chevron: sec.sel && sec.tabs.length > 0
-                                    open: true
-                                    onClicked: hub.pickSection(sec.modelData.key)
-                                    Component.onCompleted: if (sec.sel) navFlick.reveal(secRow)
-                                }
-                                Connections {
-                                    target: sec
-                                    function onSelChanged() { if (sec.sel) navFlick.reveal(secRow); }
-                                }
-                                Repeater {
-                                    model: sec.tabs
-                                    RailRow {
-                                        required property string modelData
-                                        level: grp.folds ? 2 : 1
-                                        icon: hub.tabIcon[modelData] || ""
-                                        label: I18n.tr(modelData)
-                                        selected: hub.pageSchema !== null && hub.pageSchema.tab === modelData
-                                        onClicked: if (hub.pageSchema) hub.pageSchema.tab = modelData
-                                    }
-                                }
+                                sub: true
+                                label: I18n.tr(page.modelData.name)
+                                selected: hub.section === page.modelData.key
+                                onClicked: hub.pickSection(page.modelData.key)
+                                onSelectedChanged: if (selected) navFlick.reveal(page)
                             }
                         }
                     }
                 }
             }
+        }
+
+        // Only where it is so: the other pages have a Save bar.
+        Text {
+            id: railFoot
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            anchors.leftMargin: Tokens.s5; anchors.rightMargin: Tokens.s4; anchors.bottomMargin: Tokens.s4
+            height: implicitHeight
+            opacity: pageArea.live ? 1 : 0
+            text: I18n.tr("Changes are saved automatically")
+            wrapMode: Text.WordWrap
+            color: Tokens.inkFaint
+            font.family: Tokens.ui; font.pixelSize: Tokens.px(11)
         }
     }
 
@@ -1571,17 +1518,22 @@ Rectangle {
         // async page swap (only the page content fades). A porting page (no
         // file) stays framed too.
         readonly property bool full: hub.pageFile(hub.section) !== "" && !hub.framedSet[hub.section]
+        // Pages that are one list of cards sit centred on the measure Appearance
+        // has; the others (shortcuts, displays, two-column pages) use the width.
+        readonly property bool narrow: Tokens.cards && ["phone", "printers", "firewall", "lockscreen", "users", "connections", "default-apps",
+            "startup", "ai", "agent-desktop", "storage", "performance", "kernel", "updates", "power", "gpu", "input"].indexOf(hub.section) >= 0
+        readonly property real room: parent.width - rail.width - (full ? 0 : 2 * Tokens.s6)
         // these act the moment a switch is flipped: nothing to save or revert,
         // and the bar's Reset would only touch settings from other pages
         // (on Appearance only the fonts wait for Save)
-        readonly property bool live: hub.section === "ai" || hub.section === "agent-desktop"
+        readonly property bool live: hub.section === "ai" || hub.section === "agent-desktop" || hub.section === "panels" || hub.section === "sound" || hub.section === "battery" || hub.section === "global"
             || (hub.section === "desktop-shell" && hub.dirty === 0)
         anchors.top: parent.top
         anchors.bottom: pageArea.full || pageArea.live ? parent.bottom : bar.top
         // The card look gives every page the same breathing room: the title
         // sits level with the sidebar's "Settings", and the last card stops
         // short of the window's bottom edge.
-        anchors.topMargin: Tokens.cards ? Tokens.px(20) : (pageArea.full ? 0 : Tokens.s5)
+        anchors.topMargin: Tokens.cards ? Tokens.px(18) : (pageArea.full ? 0 : Tokens.s5)
         anchors.bottomMargin: Tokens.cards ? Tokens.s5 : (pageArea.full ? 0 : Tokens.s3)
         // Framed pages fill the window beside the rail: the Hub opens
         // page-wide, and a page that refuses the width it was given wastes it.
@@ -1589,10 +1541,10 @@ Rectangle {
         // measure (a paragraph, a list, a release note) caps its own blocks, and
         // a grid page caps itself through its cards. Placed by `x` alone (an
         // anchor here would silently win and pin the page to the rail).
-        width: Math.max(280, parent.width - rail.width - (pageArea.full ? 0 : 2 * Tokens.s6))
-        x: rail.width + (pageArea.full
+        width: Math.max(280, pageArea.narrow ? Math.min(pageArea.room, Tokens.px(860) + Tokens.s3 + (pageArea.full ? 2 * Tokens.s6 : 0)) : pageArea.room)
+        x: rail.width + (pageArea.full && !pageArea.narrow
             ? 0
-            : Math.max(Tokens.s6, Math.round((parent.width - rail.width - width) / 2)))
+            : Math.max(pageArea.full ? 0 : Tokens.s6, Math.round((parent.width - rail.width - width) / 2)))
 
         // Two loaders crossfade the page: the incoming page loads async into the
         // hidden loader, then fades in as the visible one fades out, so the
@@ -1774,12 +1726,12 @@ Rectangle {
     Item {
         id: updatesBtn
         anchors { top: parent.top; right: parent.right }
-        anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: Tokens.s6
+        anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: Tokens.px(52) // beside the close button
         z: 60
         width: ubLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
         // In a narrow tile the page's title needs the room; search finds both
-        visible: !hub.tweaks && hub.width >= rail.width + Tokens.px(330)
+        visible: Updates.available && !updatesBtn.here && hub.width >= rail.width + Tokens.px(330)
         readonly property bool here: hub.section === "updates"
         Rectangle {
             anchors.fill: parent
@@ -1819,10 +1771,10 @@ Rectangle {
     // layer (kept on update, edits win) and the shipped base it overrides.
     Item {
         id: filesBtn
-        anchors { top: parent.top; right: hub.tweaks ? parent.right : updatesBtn.left }
-        anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: hub.tweaks ? Tokens.s6 : Tokens.s3
+        anchors { top: parent.top; right: updatesBtn.visible ? updatesBtn.left : parent.right }
+        anchors.topMargin: Tokens.s5 - Math.round((height - 18) / 2); anchors.rightMargin: updatesBtn.visible ? Tokens.s3 : Tokens.px(52)
         z: 60
-        visible: hub.section !== "desktop-shell" && hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
+        visible: ["desktop-shell", "panels", "sound", "battery"].indexOf(hub.section) < 0 && hub.width >= rail.width + Tokens.px(460) && hub.settingsFiles().length > 0
         width: fbLabel.implicitWidth + Tokens.s4 * 2
         height: Tokens.cards ? 30 : 26
         Rectangle {
@@ -1913,11 +1865,6 @@ Rectangle {
         var key = (r.isPage || !r.key) ? "" : r.key;
         hub.query = "";
         searchField.clear();
-        hub.searchOpen = false;
-        if (!hub.tweaks && hub.inTweaks(r.section)) {
-            hub.openTweaks(r.section, key);
-            return;
-        }
         hub.section = r.section;
         hub.focusSetting(key);
     }
@@ -1969,13 +1916,13 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: Tokens.s3 }
             height: 14
             Text {
-                text: "// RESULTS_"; color: Tokens.inkMuted
+                text: I18n.tr("Results"); color: Tokens.inkMuted
                 font.family: Tokens.mono; font.pixelSize: 9; font.letterSpacing: 1.2
                 anchors.verticalCenter: parent.verticalCenter
             }
             Item { width: Math.max(0, parent.width - 170); height: 1 }
             Text {
-                text: hub.searchResults.length + (hub.searchResults.length === 1 ? I18n.tr(" HIT") : I18n.tr(" HITS"))
+                text: hub.searchResults.length + (hub.searchResults.length === 1 ? ""  : "")
                 color: Tokens.inkFaint; font.family: Tokens.mono; font.pixelSize: 9
                 anchors.verticalCenter: parent.verticalCenter
             }

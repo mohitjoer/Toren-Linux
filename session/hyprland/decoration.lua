@@ -14,12 +14,12 @@ local function palette()
 end
 local color = palette()
 
--- Square unless Toren Tweaks -> Style -> Rounded corners is on. The choice is
--- the file the GTK stylesheets import; no file means the default, square.
+-- Rounded unless Settings -> Appearance -> Style -> Rounded corners is off. The choice
+-- is the file the GTK stylesheets import; no file means the default, rounded.
 function TOREN_ROUNDED()
     local config = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
     local f = io.open(config .. "/gtk-4.0/toren-corners.css", "r")
-    local text = f and f:read("*a") or "sharp-gtk"
+    local text = f and f:read("*a") or ""
     if f then
         f:close()
     end

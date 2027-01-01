@@ -148,7 +148,7 @@ Singleton {
                     property string expressive: "Space Grotesk"
                 }
                 property JsonObject transparency: JsonObject {
-                    property bool enable: false
+                    property bool enable: true
                     property bool automatic: true
                     property real backgroundTransparency: 0.11
                     property real contentTransparency: 0.57
@@ -265,6 +265,22 @@ Singleton {
                 property bool showBackground: true
                 property bool verbose: true
                 property bool vertical: false
+                property string design: "" // "pills" | "dock" | "line" | "blocks"; empty: pills or dock, as borderless says
+                property int thickness: 31 // Height of the bar, or its width when it stands on a side
+                property bool frame: false // Carries the bar's colour around the whole screen as a thin frame
+                property int frameWidth: 7
+                property JsonObject sections: JsonObject {
+                    property bool launcher: true
+                    property bool workspaces: true
+                    property bool apps: false
+                    property bool media: true
+                    property bool usage: true // CPU and memory
+                    property bool tray: true
+                    property bool clock: true
+                    property bool status: true
+                    property bool battery: true
+                    property bool power: true
+                }
                 property JsonObject resources: JsonObject {
                     property int memoryWarningThreshold: 95
                     property int swapWarningThreshold: 85
@@ -574,7 +590,6 @@ Singleton {
 
             property JsonObject sounds: JsonObject {
                 property bool battery: false
-                property bool pomodoro: false
                 property string theme: "freedesktop"
             }
 
@@ -584,9 +599,6 @@ Singleton {
                 property string shortDateFormat: "dd/MM"
                 property string dateWithYearFormat: "dd/MM/yyyy"
                 property string dateFormat: "ddd, dd/MM"
-                property JsonObject pomodoro: JsonObject {
-                    property int focus: 1500
-                }
                 property bool secondPrecision: false
             }
 

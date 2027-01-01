@@ -117,5 +117,4 @@ check_load() {
 rc=0
 check_load "the shell" "$REPO_ROOT/shell-desktop/shell.qml" || rc=$?
 check_load "the Hub" "$REPO_ROOT/shell/hub.qml" || rc=$?
-check_load "Toren Tweaks" "$REPO_ROOT/shell/tweaks.qml" || rc=$?
 exit $rc

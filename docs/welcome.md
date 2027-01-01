@@ -15,8 +15,11 @@ imports resolve only from that root, so the entry files sit at the root of their
 at login. On a live system (`/etc/toren-live`, or `boot=live` / `live` on the kernel
 command line) that autostart starts `toren-installer-ui` and does not run the wrapper.
 The wrapper's `--if-first-run` also exits before drawing on those same conditions.
-Otherwise `--if-first-run` exits at once when `~/.local/state/toren/welcome-done`
-exists, and the wrapper writes that file when the tour closes cleanly. Delete the file to see the
+Otherwise `--if-first-run` exits at once when
+`${XDG_STATE_HOME:-$HOME/.local/state}/toren/welcome-done` (default
+`~/.local/state/toren/welcome-done`) exists, removes any leftover
+`toren-installer.desktop` from `~/Desktop` and `~/.local/share/applications`, and
+the wrapper writes that marker file when the tour closes cleanly. Delete the file to see the
 tour again, or run `toren-welcome`. `session/hyprland/hyprland.lua` loads
 `window-rules.lua`, which floats and centres the literal title `Welcome to Toren`.
 The same title rule is copied in `window-rules.conf`; the Lua config does not load that
@@ -35,9 +38,10 @@ scroll to resize, middle-click or Esc to close; the host exits with the last pin
 
 **Reload cover.** `toren-reload-cover begin` raises the curtain and returns once every
 output is covered, writing the token to `$XDG_RUNTIME_DIR/toren-reload-cover.json`.
-The script's contract (`shell/scripts/toren-reload-cover`) is that the new shell then
-runs `finish TOKEN` after it has drawn. Nothing in the current trees does that:
-`shell/shell.qml` (`reloadHold`) was removed, and `shell-desktop/shell.qml` never
-calls `finish`. With no `finish` the cover shows `RELOAD FAILED` after 16.5 s and
-opens. `shell/reload-cover/reload_cover_test.sh` runs the handshake against a
+The script's contract (`shell/scripts/toren-reload-cover`) expects `finish TOKEN`
+or `fail TOKEN` once the reload completes. `desktop/cmd/toren-shell/src/daemon.rs`
+(`Daemon::reload`) calls `reload_cover_begin()`, runs `restart_shell()`, and then
+runs `toren-reload-cover finish TOKEN` or `fail TOKEN` itself. `shell-desktop/shell.qml`
+does not call `finish`, and the old `shell/shell.qml` (`reloadHold`) was removed.
+With no `finish` the cover shows failure after 16.5 s and opens (`shell/reload-cover.qml`). `shell/reload-cover/reload_cover_test.sh` runs the handshake against a
 stand-in for Quickshell.

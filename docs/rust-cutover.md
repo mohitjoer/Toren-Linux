@@ -4,38 +4,37 @@ This plan lists every current build or reference of the Go control binaries in
 `installation/`, `packaging/xbps/`, `tests/contract/`, `session/`, and
 `.github/workflows/`. Line numbers are from the tree as of this writing.
 
-The eight binaries that the Rust workspace already builds, and that packaging
-currently compiles from `desktop/cmd/`, are:
+The control binaries are now Rust. The root Cargo workspace (`Cargo.toml`)
+builds seven of them from `desktop/cmd/`:
 
-| Installed name     | Go source                 | Rust crate                      |
-| ------------------ | ------------------------- | ------------------------------- |
-| `toren`            | `desktop/cmd/toren`       | `rust/crates/toren`             |
-| `toren-sysd`       | `desktop/cmd/toren-sysd`  | `rust/crates/toren-sysd`        |
-| `toren-userd`      | `desktop/cmd/toren-userd` | `rust/crates/toren-userd`       |
-| `tpm`              | `desktop/cmd/tpm`         | `rust/crates/tpm`               |
-| `toren-agent`      | `desktop/cmd/toren-agent` | `rust/crates/toren-agent`       |
-| `toren-hubd`       | `desktop/cmd/toren-hubd`  | `rust/crates/toren-hubd`        |
-| `toren-shell`      | `desktop/cmd/toren-shell` | `rust/crates/toren-shell`       |
-| `toren-wallpaper`  | `desktop/cmd/toren-wallpaper` | `rust/crates/toren-wallpaper` |
+| Installed name     | Crate path                     | Notes                                           |
+| ------------------ | ------------------------------ | ----------------------------------------------- |
+| `toren`            | `desktop/cmd/toren`            | Workspace member                                |
+| `toren-sysd`       | `desktop/cmd/toren-sysd`       | Workspace member                                |
+| `toren-userd`      | `desktop/cmd/toren-userd`      | Workspace member                                |
+| `toren-agent`      | `desktop/cmd/toren-agent`      | Workspace member                                |
+| `toren-hubd`       | `desktop/cmd/toren-hubd`       | Workspace member                                |
+| `toren-shell`      | `desktop/cmd/toren-shell`      | Workspace member                                |
+| `toren-wallpaper`  | `desktop/cmd/toren-wallpaper`  | Workspace member                                |
+
+`tpm` is not a member of the root workspace. It lives in its own Rust
+repository (`Toren-Linux/tpm`) and is fetched or built by
+`packaging/xbps/build-app.sh tpm`.
 
 Keep the installed names. Session scripts, runit services, Hyprland binds, and
-the greeter already call those names; they do not need a rename if the Rust
-binaries land at the same `/usr/bin` paths.
+the greeter already call those names.
 
 `toren-store` and `toren-prowl` are **not** in that table. Both have since
-been ported to Rust outside this eight-binary cutover; see
+been ported to Rust outside this cutover; see
 [toren-store](#toren-store) and [Out of this cutover](#out-of-this-cutover).
 
-`system/hardware/` is a Go library module (`toren/hardware`), not a shipped
-CLI. ISO and `apply-repo.sh` copy its `models/` and `components/` data. The
-desktop module replaces that library in-tree. After the eight CLIs move to
-Rust, CI can keep testing `system/hardware/` until the hardware library itself
-is retired; the data copies stay.
+`system/hardware/` is now a Rust library crate (`toren-hardware` in
+`system/hardware/Cargo.toml`), not a shipped CLI and no longer a Go module. ISO
+and `apply-repo.sh` copy its `models/` and `components/` data.
 
-Offline CLI comparison before any packaging change:
-`sh tests/rust-parity.sh` (Rust smoke) and `sh tests/rust-parity.sh --go`
-(Go vs Rust). Defaults: `TOREN_RUST_TARGET=/tmp/toren-parity-rust`,
-`TOREN_GO_BIN=/tmp/toren-parity-go`.
+Offline CLI smoke harness: `sh tests/rust-parity.sh` (Rust smoke check for the
+seven workspace binaries). Legacy `--go` is accepted and skipped now that the
+Go sources have been removed. Default: `TOREN_RUST_TARGET=/tmp/toren-parity-rust`.
 
 ---
 
@@ -149,7 +148,7 @@ They do not compile Go. After cutover they should still pass if names stay.
 | ---- | ------- | ------- |
 | 1523 | Comment: `toren-hubd` renders `desktop.json`. | Keep. Name stays. |
 | 1731 | Enables installed-system `toren-sysd`. | Keep. |
-| 1857–1858 | `chroot ... /usr/bin/toren hardware quirks apply` | Keep the path. Confirm the Rust `toren` implements this verb before cutover (`rust/crates/toren/src/hardware.rs` currently reports quirks as deferred). |
+| 1857–1858 | `chroot ... /usr/bin/toren hardware quirks apply` | Keep the path. Implemented in `desktop/cmd/toren/src/quirks.rs`. |
 
 ### `installation/` files with no Go-binary build
 
@@ -288,9 +287,9 @@ Those paths stay valid if the Rust binaries keep the same names.
 
 | File | Line | Current | Cutover |
 | ---- | ---- | ------- | ------- |
-| `session/toren-hub` | 48 | Comment: keep equal to `settingsDir` in `desktop/cmd/toren/config.go`. | Point at `SETTINGS_DIR` in `rust/crates/toren/src/config.rs` (same path `/usr/share/glib-2.0/schemas`). |
-| `session/session_test.sh` | 437 | Greps `const settingsDir` from `desktop/cmd/toren/config.go`. | Grep `const SETTINGS_DIR` from `rust/crates/toren/src/config.rs` (or a shared generated file). |
-| `session/hyprland/animations.conf` | 11 | Comment: `toren-hubd settings.go`. | Point at the Rust hubd settings module. |
+| `session/toren-hub` | 48 | Comment: keep equal to `settingsDir` in `desktop/cmd/toren/config.go`. | Points at `SETTINGS_DIR` in `desktop/cmd/toren/src/config.rs` (same path `/usr/share/glib-2.0/schemas`). |
+| `session/session_test.sh` | 437 | Greps `const settingsDir` from `desktop/cmd/toren/config.go`. | Greps `const SETTINGS_DIR` from `desktop/cmd/toren/src/config.rs`. |
+| `session/hyprland/animations.conf` | 11 | Comment: `toren-hubd settings.go`. | Point at the Rust `toren-hubd` settings module. |
 
 ---
 
@@ -373,7 +372,7 @@ mirror. `store-sync.yml` enforces parity and runs `cargo fmt --check` and
 | same | 72–79 | `cargo fmt --check` and `cargo test --locked` on `desktop/cmd/toren-store/Cargo.toml`. |
 | same | 86–89 | `diff -r desktop/cmd/toren-store store-upstream/cmd/toren-store`. **This is the byte-identical gate.** |
 | `installation/build-iso-void.sh` | 668–706 | Builds store with cargo from `$STORE_SRC/cmd/toren-store/Cargo.toml` or the in-tree `desktop/cmd/toren-store/Cargo.toml`. |
-| `installation/build-iso.sh` | 668–691 | Legacy copy, still Go; not wired to CI. |
+| `installation/build-iso.sh` | 686–730 | Duplicate copy; now builds Rust control binaries and `toren-store` with cargo. |
 | `installation/apply-repo.sh` | 257–279 | Builds `toren-store` with cargo from `desktop/cmd/toren-store/Cargo.toml`, separate from the Go tools list. |
 | `installation/apply-repo_test.sh` | 19–21, 25 | Documents the in-tree copy and marks `../toren-store` live-only. |
 | `session/toren-store` | 7 | Wrapper; `/usr/bin/toren-store` remains the CLI. |
@@ -402,30 +401,34 @@ fails.
 Replace each eight-binary `go build` with something equivalent to:
 
 ```sh
-cargo build --offline --locked --manifest-path "$REPO/rust/Cargo.toml" \
+cargo build --locked --manifest-path "$REPO/Cargo.toml" \
   --target-dir "$BUILD_DIR" --release \
-  -p toren -p toren-sysd -p toren-userd -p tpm \
+  -p toren -p toren-sysd -p toren-userd \
   -p toren-agent -p toren-hubd -p toren-shell -p toren-wallpaper
 install -m 0755 "$BUILD_DIR/release/toren" "$DEST/usr/bin/toren"
-# ... same for the other seven names ...
+# ... same for the other six names ...
 ```
 
-`toren-store` and `toren-prowl` already build with cargo from their own
-crates. Run `sh tests/rust-parity.sh --go` before switching the remaining
-ISO and package jobs.
+`toren-store` builds from `$STORE_SRC/cmd/toren-store/Cargo.toml` or
+`desktop/cmd/toren-store/Cargo.toml`. `toren-prowl` builds via
+`packaging/xbps/build-prowl.sh`. `tpm`, `toren-yazi`, `toren-viewer`,
+`toren-connect`, and `toren-assistant` are fetched or built via
+`packaging/xbps/build-app.sh`.
 
 ## Cutover status (done)
 
 - ISO (`installation/build-iso-void.sh`) and `installation/apply-repo.sh` now
-  build the eight control binaries from `rust/` with `cargo --locked --release`,
-  and still build `toren-store` (mirrored/standalone Rust crate) and
-  `toren-prowl` (Rust crate) with cargo.
+  build the seven workspace control binaries from the root `Cargo.toml` with
+  `cargo build --release --locked`, build `toren-store` (standalone or
+  mirrored `desktop/cmd/toren-store/Cargo.toml`) and `toren-prowl` (Rust crate)
+  with cargo, and install `tpm`, `toren-yazi`, `toren-viewer`, `toren-connect`,
+  and `toren-assistant` via `packaging/xbps/build-app.sh`.
 - `desktop/` Go module sources and `system/hardware/` Go sources were removed;
-  `system/hardware/` keeps data (`models/`, `components/`, `profiles/`,
-  `testdata/`, `tiers.yaml`, README) used by `toren-hardware` tests.
-- GitHub workflows/actions were updated to Rust-only (`cargo` workspace tests,
-  store mirror fmt/test/build, contract scanners with `--no-cargo` where the
-  workspace is already gated). No `setup-go` / `go build` / `go vet` / `gofmt`
-  steps remain.
-- Contract scanners and session path checks point at `rust/crates/*` sources.
+  `system/hardware/` is now the `toren-hardware` Rust crate and keeps its data
+  (`models/`, `components/`, `profiles/`, `testdata/`, `tiers.yaml`, README).
+- GitHub workflows/actions use Rust (`cargo` workspace tests, store mirror
+  fmt/test/build, contract scanners with `--no-cargo` where the workspace is
+  already gated). No `setup-go` / `go build` / `go vet` / `gofmt` steps remain.
+- Contract scanners and session path checks point at `desktop/cmd/*/src`
+  sources (not `rust/crates/*`).
 - Standalone `Toren-store` and `Toren-prowl` repos contain no Go files.

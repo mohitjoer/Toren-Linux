@@ -48,6 +48,10 @@ Singleton {
 	property list<MprisPlayer> players: Mpris.players.values.filter(player => isRealPlayer(player))
 	property MprisPlayer trackedPlayer: null
 	property MprisPlayer activePlayer: trackedPlayer ?? pickActive(Mpris.players ? Mpris.players.values : [], null)
+	// A browser keeps a player with no track open after the music; the bars
+	// show their music only while there is a track, playing or paused.
+	readonly property bool hasMedia: !!root.activePlayer && (root.activePlayer.isPlaying
+		|| (root.activePlayer.playbackState === MprisPlaybackState.Paused && (root.activePlayer.trackTitle ?? "").trim() !== ""))
 	signal trackChanged(reverse: bool)
 
 	property bool __reverse: false

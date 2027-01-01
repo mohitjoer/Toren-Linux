@@ -317,7 +317,11 @@ sudo mkdir -p "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root"
 sudo tee "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root/run" >/dev/null <<'RUN'
 #!/bin/sh
 if touch /usr/toren-ci-write 2>/dev/null; then can=writable; else can=read-only; fi
-echo "TOREN-CI snapshot root: $(findmnt -no FSTYPE /) $can" >/dev/ttyS0
+# More than once: a kernel message can land in the middle of a line.
+for _ in 1 2 3 4 5; do
+	echo "TOREN-CI snapshot root: $(findmnt -no FSTYPE /) $can" >/dev/ttyS0
+	sleep 3
+done
 exec sleep infinity
 RUN
 sudo chmod 0755 "$TARGET_MNT/.snapshots/$SNAP/etc/sv/toren-ci-root/run"
@@ -452,7 +456,7 @@ if [ "$MODE" = plain ]; then
 		-daemonize -pidfile "$WORK/qemu.pid"
 	for _ in $(seq 1 120); do
 		sleep 2
-		! sudo grep -qa "TOREN-CI snapshot root:" "$OUT/serial-snapshot.log" 2>/dev/null || break
+		! sudo grep -qaE "TOREN-CI snapshot root: [a-z0-9]+ (writable|read-only)" "$OUT/serial-snapshot.log" 2>/dev/null || break
 		! sudo grep -qaE "Kernel panic|emergency shell" "$OUT/serial-snapshot.log" 2>/dev/null || break
 	done
 	sudo chmod a+r "$OUT/serial-snapshot.log" 2>/dev/null || true
@@ -494,7 +498,7 @@ if [ "$MODE" = plain ]; then
 		-daemonize -pidfile "$WORK/qemu.pid"
 	for _ in $(seq 1 180); do
 		sleep 2
-		! sudo grep -qa "TOREN-CI snapshot root:" "$OUT/serial-rescue.log" 2>/dev/null || break
+		! sudo grep -qaE "TOREN-CI snapshot root: [a-z0-9]+ (writable|read-only)" "$OUT/serial-rescue.log" 2>/dev/null || break
 	done
 	sleep 45 # the guard gives the services 30 seconds
 	stop_vm

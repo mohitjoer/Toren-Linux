@@ -13,21 +13,31 @@ Row {
     property string current: ""
     signal chose(string label)
 
-    spacing: Tokens.s2
+    spacing: Tokens.cards ? 0 : Tokens.s2
+    // The band shares out a width, so it needs one: across its parent, with the
+    // same margin at both ends, unless the page says otherwise.
+    width: Tokens.cards && parent ? parent.width - 2 * x : implicitWidth
 
+    // the card look: one band across the page, shared out evenly; the chosen
+    // part is filled with the accent
     Repeater {
         model: tabs.options
         Rectangle {
             id: plate
             required property string modelData
+            required property int index
             readonly property bool on: tabs.current === modelData
 
             // the lead slot is in the row on every plate, so the width is the
             // same whether the plate is inked or not
-            width: lab.implicitWidth + (Tokens.cards ? Tokens.s4 : Tokens.s3) * 2
+            width: Tokens.cards ? tabs.width / tabs.options.length : lab.implicitWidth + Tokens.s3 * 2
             height: 34
-            // the card look: rounded pills, the chosen one tinted with the accent
-            radius: Tokens.cards ? height / 2 : Tokens.radius
+            radius: Tokens.radius
+            // the card look: one band, curved only at its ends
+            readonly property int startR: Tokens.cards && index > 0 ? 0 : Tokens.radius
+            readonly property int endR: Tokens.cards && index < tabs.options.length - 1 ? 0 : Tokens.radius
+            topLeftRadius: startR; bottomLeftRadius: startR
+            topRightRadius: endR; bottomRightRadius: endR
             color: Tokens.cards
                 ? (on ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2) : (tap.pressed ? Tokens.tint16 : (th.hovered ? Tokens.tint10 : Tokens.tint5)))
                 : (on ? Tokens.bone : (tap.pressed ? Tokens.tint16 : (th.hovered ? Tokens.tint5 : "transparent")))
@@ -51,13 +61,15 @@ Row {
                     Behavior on opacity { NumberAnimation { duration: Tokens.snap } }
                 }
                 Text {
+                    width: Tokens.cards ? Math.min(implicitWidth, plate.width - 8) : implicitWidth
+                    elide: Text.ElideRight
                     // translate the display, emit the original value on tap so the
                     // tab key still matches for filtering/selection.
                     text: Tokens.cards ? I18n.tr(plate.modelData) : I18n.tr(plate.modelData).toUpperCase()
                     color: Tokens.cards ? (plate.on ? Tokens.ink : Tokens.inkDim) : (plate.on ? Tokens.inkOnBone : Tokens.inkDim)
                     font.family: Tokens.ui
                     font.pixelSize: Tokens.cards ? 12 : 11
-                    font.weight: Tokens.cards && plate.on ? Font.DemiBold : Font.Medium
+                    font.weight: Font.Medium
                     font.letterSpacing: Tokens.cards ? 0 : Tokens.trackLabel
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on color { ColorAnimation { duration: Tokens.snap } }

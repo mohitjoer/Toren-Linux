@@ -168,10 +168,22 @@ Item {
     // (nightlight.set with on:false just turns off), so the row is inert when off.
     function setNight(on) {
         pg.nightOn = on === true;
-        pg.sendNight({ on: pg.nightOn, temperature: pg.nightTemp });
+        pg.sendNight({ on: pg.nightOn, temperature: pg.nightWarmth });
+    }
+    // The desktop's own settings hold the warmth and the set times (its
+    // schedule is services/Hyprsunset.qml), the daemon the sunset one. The page
+    // keeps the two from running together.
+    readonly property var desk: pg.hub ? pg.hub.desktop.draft : ({})
+    readonly property int nightWarmth: pg.desk["light.night.colorTemperature"] || pg.nightTemp
+    readonly property string nightWhen: pg.nightSchedule === "sun" ? "At sunset"
+        : pg.desk["light.night.automatic"] === true ? "At set times" : "Never"
+    function setNightWhen(k) {
+        if (pg.hub) pg.hub.desktop.edit("light.night.automatic", k === "At set times");
+        if ((pg.nightSchedule === "sun") !== (k === "At sunset")) pg.setNightSchedule(k === "At sunset");
     }
     function setNightTemp(temp) {
         pg.nightTemp = temp;
+        if (pg.hub) pg.hub.desktop.edit("light.night.colorTemperature", temp);
         if (pg.nightOn)
             pg.sendNight({ on: true, temperature: temp });
     }
@@ -816,7 +828,7 @@ Item {
                 id: title
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 text: I18n.tr("Displays"); color: Tokens.ink
-                font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+                font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
             }
         }
 
@@ -1442,10 +1454,9 @@ Item {
                     Item { width: parent.width; height: Tokens.s3 }
                 }
 
-                // Night light: a display-wide comfort setting, not per-monitor,
-                // so it sits in its own card. On/off and temperature ride the
-                // daemon `nightlight` topic; gated on the capability so a
-                // compositor with no backend shows nothing here.
+                // Night light: for every screen, and at once, so it is a card of
+                // its own. Gated on the capability, so a compositor with no
+                // backend shows nothing here.
                 SettingCard {
                     width: ctlCol.width
                     visible: Settings.supports("nightLight")
@@ -1453,8 +1464,8 @@ Item {
 
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
-                        label: I18n.tr("WARM SCREEN")
-                        desc: I18n.tr("Cut blue light with a warmer screen tint.")
+                        label: I18n.tr("Night light")
+                        desc: I18n.tr("Warmer colours, easier on the eyes at night. On or off right now")
                         controlWidth: 54
                         Sw {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -1465,41 +1476,99 @@ Item {
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
-                        enabled: pg.nightOn
-                        label: I18n.tr("TEMPERATURE")
-                        value: pg.nightTemp + " K"
+                        label: I18n.tr("Warmth")
+                        desc: I18n.tr("Lower is warmer")
+                        value: String(pg.nightWarmth)
+                        unit: "K"
                         controlWidth: 58
                         Step {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            from: 1000; to: 6500; stepBy: 100
-                            value: pg.nightTemp
+                            from: 2500; to: 6500; stepBy: 100
+                            value: pg.nightWarmth
                             onModified: (v) => pg.setNightTemp(v)
                         }
                     }
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
-                        label: I18n.tr("FOLLOW THE SUN")
-                        desc: I18n.tr("Warm the screen from sunset to sunrise, using your real sun times.")
-                        controlWidth: 54
-                        Sw {
-                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            on: pg.nightSchedule === "sun"
-                            onToggled: (v) => pg.setNightSchedule(v)
+                        block: true
+                        label: I18n.tr("Turn on by itself")
+                        Seg {
+                            anchors.left: parent.left; anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            options: ["Never", "At set times", "At sunset"]
+                            current: pg.nightWhen
+                            onChose: (k) => pg.setNightWhen(k)
+                        }
+                    }
+                    Repeater {
+                        model: [{ k: "light.night.from", l: I18n.tr("From") }, { k: "light.night.to", l: I18n.tr("To") }]
+                        SettingRow {
+                            id: timeRow
+                            required property var modelData
+                            visible: pg.nightWhen === "At set times"
+                            anchors.left: parent.left; anchors.right: parent.right
+                            divider: true
+                            label: modelData.l
+                            desc: I18n.tr("24-hour time")
+                            controlWidth: 72
+                            Rectangle {
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                width: 72; height: 30
+                                color: "transparent"
+                                radius: Tokens.radius
+                                border.width: timeField.activeFocus ? 2 : Tokens.border
+                                border.color: timeField.activeFocus ? Tokens.ink : Tokens.line
+                                TextInput {
+                                    id: timeField
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    color: Tokens.ink
+                                    font.family: Tokens.ui; font.pixelSize: 12
+                                    selectByMouse: true
+                                    inputMask: "99:99"
+                                    validator: RegularExpressionValidator { regularExpression: /([01][0-9]|2[0-3]):[0-5][0-9]/ }
+                                    onTextEdited: if (acceptableInput && pg.hub) pg.hub.desktop.edit(timeRow.modelData.k, text)
+                                    Binding {
+                                        target: timeField; property: "text"
+                                        value: String(pg.desk[timeRow.modelData.k] || "")
+                                        when: !timeField.activeFocus
+                                        restoreMode: Binding.RestoreNone
+                                    }
+                                }
+                            }
                         }
                     }
                     SettingRow {
+                        visible: pg.nightWhen === "At sunset"
                         anchors.left: parent.left; anchors.right: parent.right
                         divider: true
-                        enabled: pg.nightSchedule === "sun"
-                        label: I18n.tr("EDGE MARGIN")
-                        value: pg.nightMargin + " min"
+                        label: I18n.tr("Start before sunset")
+                        desc: I18n.tr("And end this long after sunrise")
+                        value: String(pg.nightMargin)
+                        unit: "min"
                         controlWidth: 58
                         Step {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             from: 0; to: 180; stepBy: 15
                             value: pg.nightMargin
                             onModified: (v) => pg.setNightMargin(v)
+                        }
+                    }
+                }
+
+                SettingCard {
+                    width: ctlCol.width
+                    title: I18n.tr("BRIGHT SCREENS")
+                    SettingRow {
+                        anchors.left: parent.left; anchors.right: parent.right
+                        label: I18n.tr("Dim bright screens")
+                        desc: I18n.tr("Darkens very bright windows a little so a white page does not dazzle at night")
+                        controlWidth: 54
+                        Sw {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            on: pg.desk["light.antiFlashbang.enable"] === true
+                            onToggled: (v) => { if (pg.hub) pg.hub.desktop.edit("light.antiFlashbang.enable", v); }
                         }
                     }
                 }

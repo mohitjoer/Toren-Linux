@@ -742,8 +742,8 @@ Item {
             }
         }
         Text {
-            text: I18n.tr("Keybinds"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            text: I18n.tr("Shortcuts"); color: Tokens.ink
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)
@@ -892,7 +892,7 @@ Item {
                 Text {
                     width: appsCol.width
                     wrapMode: Text.WordWrap
-                    text: I18n.tr("Pick what each launcher key opens, and rebind the key itself. The key runs the app through toren-app, so a swap takes effect on the next press, with no reload.")
+                    text: I18n.tr("Pick what each key opens, or change the key. It works from the next press.")
                     color: Tokens.inkMuted; font.family: Tokens.ui
                     font.pixelSize: Tokens.fSmall; lineHeight: 1.3
                 }
@@ -1007,15 +1007,15 @@ Item {
                                     implicitWidth: chLbl.implicitWidth + Tokens.s4
                                     implicitHeight: 28
                                     radius: Tokens.radius
-                                    color: chip.sel ? Tokens.ink : (chHov.hovered ? Tokens.tint10 : "transparent")
+                                    color: chip.sel ? (Tokens.cards ? Tokens.sun : Tokens.ink) : (chHov.hovered ? Tokens.tint10 : "transparent")
                                     border.width: Tokens.border
-                                    border.color: chip.sel ? Tokens.ink : (chHov.hovered ? Tokens.lineStrong : Tokens.line)
+                                    border.color: chip.sel ? (Tokens.cards ? Tokens.sun : Tokens.ink) : (chHov.hovered ? Tokens.lineStrong : Tokens.line)
                                     Behavior on color { ColorAnimation { duration: Tokens.snap } }
                                     Text {
                                         id: chLbl
                                         anchors.centerIn: parent
                                         text: I18n.tr(chip.modelData.label)
-                                        color: chip.sel ? Tokens.paper : Tokens.inkDim
+                                        color: chip.sel ? (Tokens.cards ? Tokens.inkOnSun : Tokens.paper) : Tokens.inkDim
                                         font.family: Tokens.ui; font.pixelSize: Tokens.fSmall
                                     }
                                     HoverHandler { id: chHov; cursorShape: Qt.PointingHandCursor }
@@ -1079,14 +1079,14 @@ Item {
                                         implicitHeight: 28
                                         radius: Tokens.radius
                                         opacity: shellChip.modelData.installed && !pg.shellBusy ? 1 : 0.35
-                                        color: shellChip.selected ? Tokens.ink : (shellHover.hovered ? Tokens.tint10 : "transparent")
+                                        color: shellChip.selected ? (Tokens.cards ? Tokens.sun : Tokens.ink) : (shellHover.hovered ? Tokens.tint10 : "transparent")
                                         border.width: Tokens.border
-                                        border.color: shellChip.selected ? Tokens.ink : Tokens.line
+                                        border.color: shellChip.selected ? (Tokens.cards ? Tokens.sun : Tokens.ink) : Tokens.line
                                         Text {
                                             id: shellLabel
                                             anchors.centerIn: parent
                                             text: I18n.tr(shellChip.modelData.label)
-                                            color: shellChip.selected ? Tokens.paper : Tokens.inkDim
+                                            color: shellChip.selected ? (Tokens.cards ? Tokens.inkOnSun : Tokens.paper) : Tokens.inkDim
                                             font.family: Tokens.ui
                                             font.pixelSize: Tokens.fSmall
                                         }
@@ -1139,14 +1139,14 @@ Item {
                                         implicitHeight: 28
                                         radius: Tokens.radius
                                         opacity: pg.shellBusy ? 0.35 : 1
-                                        color: promptChip.selected ? Tokens.ink : (promptHover.hovered ? Tokens.tint10 : "transparent")
+                                        color: promptChip.selected ? (Tokens.cards ? Tokens.sun : Tokens.ink) : (promptHover.hovered ? Tokens.tint10 : "transparent")
                                         border.width: Tokens.border
-                                        border.color: promptChip.selected ? Tokens.ink : Tokens.line
+                                        border.color: promptChip.selected ? (Tokens.cards ? Tokens.sun : Tokens.ink) : Tokens.line
                                         Text {
                                             id: promptLabel
                                             anchors.centerIn: parent
                                             text: I18n.tr(promptChip.modelData.label)
-                                            color: promptChip.selected ? Tokens.paper : Tokens.inkDim
+                                            color: promptChip.selected ? (Tokens.cards ? Tokens.inkOnSun : Tokens.paper) : Tokens.inkDim
                                             font.family: Tokens.ui
                                             font.pixelSize: Tokens.fSmall
                                         }

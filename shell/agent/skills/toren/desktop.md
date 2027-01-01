@@ -24,7 +24,7 @@ The desktop is Toren's Quickshell desktop, shipped at
 
 Each workspace has its own layout: `tile` (dwindle), `scroll`, `master`,
 `monocle` or `float`; a workspace with none follows the default (Settings →
-Window Manager → Layout). Change it with `toren layout set NAME` (or
+Windows → Layout). Change it with `toren layout set NAME` (or
 `next`/`prev`), from the power menu's layout row, or by clicking the layout mark
 after the bar's workspaces. The choice is kept in
 `~/.config/toren/layouts.json` and written to
@@ -33,18 +33,17 @@ and switching away tiles back the ones it floated. The quick settings'
 layout row passes `--workspace all`, so its pick sets the layout for every
 workspace.
 
-## The settings windows
+## The settings window
 
 **Settings** (Super+,, the quick settings' gear, or `toren-shell hub open
-[SECTION]`) is for the machine; **Toren Tweaks** (`toren-shell hub open
-appearance`, or the launcher) is for how the desktop looks: theme, bar and dock,
-side panels, fonts, clock. [`settings.md`](settings.md) lists every page. Changes
+[SECTION]`) is for the machine and for how the desktop looks: theme, bar and
+dock, side panels, fonts, clock. [`settings.md`](settings.md) lists every page. Changes
 preview live; Save writes them, Revert drops them.
 
 ## Changing it
 
 **User settings** live in `~/.config/toren/desktop/config.json`, which the
-desktop watches and reloads. Settings (General) and Toren Tweaks edit the
+desktop watches and reloads. Settings edits the
 same file. Useful keys:
 
 | Key                           | What it does                                                             |

@@ -47,7 +47,7 @@ Item {
         return n;
     }
     readonly property int columns: Math.max(1, Math.min(capacity, blocks))
-    readonly property real colWidth: Math.min(Tokens.cardWide,
+    readonly property real colWidth: Math.min(Tokens.cards ? Tokens.px(860) : Tokens.cardWide,
         Math.max(200, Math.floor((width - (columns - 1) * columnSpacing) / columns)))
 
     implicitHeight: layoutHeight

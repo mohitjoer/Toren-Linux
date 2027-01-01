@@ -89,7 +89,7 @@ Item {
         width: sheet.sheetWidth
         // the register row sits off the title: a rule over a 32px
         // title needs more than the gap between two lines of body text
-        spacing: Tokens.s3
+        spacing: Tokens.cards ? Tokens.px(4) : Tokens.s3
 
         Item {
             width: parent.width
@@ -125,24 +125,24 @@ Item {
             text: page.title
             color: Tokens.ink
             font.family: Tokens.display
-            font.pixelSize: Tokens.cards ? Tokens.px(22) : Tokens.fTitle
-            font.weight: Tokens.cards ? Font.Bold : Font.Normal
+            font.pixelSize: Tokens.cards ? Tokens.px(18) : Tokens.fTitle
+            font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             visible: page.blurb !== ""
-            width: Math.min(parent.width, 720)
+            width: Math.min(parent.width - Tokens.px(40), 720)
             text: I18n.tr(page.blurb)
             color: Tokens.inkMuted
             font.family: Tokens.ui
             font.pixelSize: Tokens.cards ? Tokens.fSmall : Tokens.fBody
             wrapMode: Text.WordWrap
         }
-        Item { width: 1; height: Tokens.s1 }
+        Item { width: 1; height: Tokens.cards ? Tokens.s2 : Tokens.s1 }
 
-        // a page with one tab does not need a tab bar; in the card look the
-        // tabs are rows in the sidebar, under the page's own row
+        // a page with one tab does not need a tab bar
         Tabs {
-            visible: !Tokens.cards && page.tabs.length > 1
+            visible: page.tabs.length > 1
+            width: parent.width
             options: page.tabs
             current: sheet.tab
             onChose: (label) => sheet.tab = label
@@ -155,7 +155,7 @@ Item {
             left: parent.left; right: parent.right
             top: head.bottom
             bottom: parent.bottom
-            topMargin: Tokens.s5
+            topMargin: Tokens.cards ? Tokens.s3 : Tokens.s5
         }
         schema: page.capsSchema
         draft: page.draft

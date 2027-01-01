@@ -1,5 +1,5 @@
 .pragma library
-// Two windows, Settings and Tweaks, edit parts of one file.
+// Settings and other programs edit parts of one file.
 
 function isMap(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }

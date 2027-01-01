@@ -18,6 +18,7 @@ Item {
 
     property var people: []
     property string open: ""        // the person whose settings are unfolded
+    property string picFor: ""      // whose picture is being chosen
     property bool removing: false
     property bool newAdmin: false
     property int shot: 0            // forces a changed picture to be read again
@@ -26,6 +27,7 @@ Item {
 
     function refresh() { list.running = true; }
     Component.onCompleted: refresh()
+    function choosePicture(name) { if (task.busy) return; pg.picFor = name; picDlg.open(); }
     function show(name) { pg.open = pg.open === name ? "" : name; pg.removing = false; task.error = ""; task.note = ""; }
 
     // Ana María Díaz -> ana
@@ -63,7 +65,7 @@ Item {
         onDone: (ok, out, was) => {
             if (was === "crop") {
                 // made smaller as this user; only the small copy is read as root
-                if (ok) task.run(["pkexec", "toren", "user", "picture", pg.open, out], "", "picture");
+                if (ok) task.run(["pkexec", "toren", "user", "picture", pg.picFor, out], "", "picture");
                 return;
             }
             if (ok && was === "add") {
@@ -76,6 +78,7 @@ Item {
             if (ok && was === "remove") pg.open = "";
             pg.removing = false;
             pg.refresh();
+            if (ok && (was === "picture" || was === "name") && pg.hub) pg.hub.refreshPerson();
         }
     }
 
@@ -88,7 +91,7 @@ Item {
         spacing: Tokens.s3
         Text {
             text: I18n.tr("Users"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)
@@ -169,6 +172,21 @@ Item {
                                     sourceSize: Qt.size(128, 128)
                                     fillMode: Image.PreserveAspectCrop
                                 }
+                                // the picture is the button that changes it
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: faceHover.hovered && !task.busy
+                                    color: Qt.rgba(0, 0, 0, 0.55)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "photo_camera"; color: "white"
+                                        font.family: "Material Symbols Rounded"; font.pixelSize: Tokens.px(18)
+                                    }
+                                }
+                                HoverHandler { id: faceHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: pg.choosePicture(person.modelData.name) }
+                                Accessible.role: Accessible.Button
+                                Accessible.name: I18n.tr("Choose a picture")
                             }
                             Column {
                                 anchors { left: face.right; leftMargin: Tokens.s3; right: edit.left; rightMargin: Tokens.s3; verticalCenter: parent.verticalCenter }
@@ -204,14 +222,14 @@ Item {
                                     anchors.left: parent.left; anchors.right: parent.right
                                     divider: true
                                     label: I18n.tr("Picture")
-                                    desc: I18n.tr("Shown on the login screen and the desktop.")
+                                    desc: I18n.tr("Shown on the login screen, the lock screen and in Settings.")
                                     controlWidth: picBtns.width
                                     Row {
                                         id: picBtns
                                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                                         spacing: Tokens.s2
                                         Btn { visible: person.modelData.picture !== ""; text: I18n.tr("Remove"); armed: !task.busy; onAct: task.run(["pkexec", "toren", "user", "picture", person.modelData.name, "--remove"], "", "picture") }
-                                        Btn { text: I18n.tr("Choose"); armed: !task.busy; onAct: picDlg.open() }
+                                        Btn { text: I18n.tr("Choose"); armed: !task.busy; onAct: pg.choosePicture(person.modelData.name) }
                                     }
                                 }
                                 SettingRow {

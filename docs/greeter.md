@@ -96,7 +96,8 @@ that, so `toren greeter ipc` is a transparent bridge between greetd's framing
 and one JSON object per line on stdin/stdout. It does not interpret the
 messages; `shell.qml` sends `create_session`, `post_auth_message_response`,
 `start_session` and `cancel_session` itself. That keeps the protocol in QML,
-where the conversation is, and the framing in Go, where a byte reader belongs.
+where the conversation is, and the framing in Rust (`desktop/cmd/toren/src/greeter.rs`),
+where a byte reader belongs.
 
 `Main.qml` is plain QtQuick and has no greetd knowledge at all. The shell owns
 the conversation, the lists and the battery, and hands the form properties
@@ -111,12 +112,18 @@ The battery percentage comes from `/sys/class/power_supply` (the first of
 read once every 15 seconds. A refused read, or no battery, leaves the indicator
 hidden. A status of `Charging` draws a bolt beside the percentage.
 
-`session/toren-greeter` is greetd's `default_session` command. It generates
-`weston.ini` with `shell=kiosk-shell.so`, then starts Weston with a per-process
-`--socket` and `-- /usr/bin/quickshell -p /usr/share/toren/greeter/shell.qml`.
+`session/toren-greeter` is greetd's `default_session` command. It uses a private
+`XDG_RUNTIME_DIR` under `TMPDIR` (avoiding `/run/user`) and rotates its log at
+`/var/lib/_greeter/greeter.log` (up to `.5`). It generates `weston.ini` with
+`shell=kiosk-shell.so` and `numlock-on=true`, waits for DRM devices and picks an
+integrated GPU with `--drm-device=` when multiple cards exist, then starts Weston
+with a per-process `--socket` and
+`-- /usr/bin/quickshell -p /usr/share/toren/greeter/shell.qml`.
 Weston exports `WAYLAND_DISPLAY` to that program and exits when it exits, so
-greetd notices a quit or crash and restarts the login screen. The image's
-`/etc/environment` sets `LIBSEAT_BACKEND=seatd`, and the installer adds
+greetd notices a quit or crash and restarts the login screen. If Weston exits
+with an error, the wrapper retries with `--use-pixman` and
+`QT_QUICK_BACKEND=software`, then falls back to `agreety` (or plain Weston). The
+image's `/etc/environment` sets `LIBSEAT_BACKEND=seatd`, and the installer adds
 `_greeter` to `_seatd` so the greeter's Weston can use the same seat daemon as
 a user's compositor. On a machine where that group membership is missing, and
 elogind is running, or `/run/elogind` or `/run/systemd/seats` exists, the
@@ -178,7 +185,7 @@ instead of looping back into the desktop. An unencrypted install has no
 
 On a machine where that copy has not been made:
 
-1. `sudo xbps-install -S greetd quickshell weston`. Keep the current display
+1. `sudo tpm install greetd quickshell weston`. Keep the current display
    manager until the later steps have worked.
 2. `toren greeter test` draws the screen inside your session for a minute, with
    logging in switched off. Esc leaves sooner.
@@ -222,9 +229,9 @@ unreadable.
 
 The form has been driven with plain properties under `qmltestrunner` and
 rendered offscreen (`session/greeter/theme_test.qml`, from
-`session/greeter_test.sh`). The greetd conversation and the IPC bridge are
-tested in `desktop/cmd/toren/greeter_test.go`; the bridge is tested against a
-fake socket that speaks greetd's framing.
+`session/greeter_test.sh`). The Rust greeter module is in
+`desktop/cmd/toren/src/greeter.rs`, which includes a unit test for refusing
+swapped wallpaper files.
 
 A clean installation from the CI-built ISO was booted on a blank disk in QEMU
 and driven over its serial console and QMP. Plymouth left the screen, greetd

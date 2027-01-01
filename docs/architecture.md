@@ -21,16 +21,18 @@ Toren Linux is powered by a Void Linux x86_64 (glibc) base layer with runit serv
 | Disk Encryption & /boot Layout    | LUKS2 (argon2id) with unencrypted /boot                                                                                                                                                                                                                                        | Standardized LUKS2 container unlocked during early boot via dracut crypt module. A dedicated unencrypted 1 GiB /boot partition prevents dual-passphrase prompts and allows GRUB to load kernel/initramfs without Argon2 limitations. Snapshot boot entries (`40_toren_snapshots`) boot the active kernel against the restored root snapshot. If a rollback is necessitated by a broken kernel update, the previous kernel package must be held or selected. |
 | Compositor                        | Hyprland                                                                                                                                                                                                                                                                       | Toren draws its own shell and does not need a stock one.                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Desktop shell                     | Quickshell (QML) — bar, dock, launcher, popouts, widgets; the lock screen is Toren Lock (its Quickshell `WlSessionLock` surface, with the desktop shell's own surface and then `hyprlock` as fallbacks) and the login screen a Quickshell surface on greetd. The **engine** is built by Toren; the **surfaces** are QML, much of it inherited code Toren maintains as its own | Compositor-agnostic, proven, and the design language already lives in QML/CSS. See [the shell](#the-shell) and [the desktops' inherited code](#the-desktops-inherited-code).                                                                                                                                                                                                                      |
-| Control plane & State             | Go — `toren`; `toren-sysd` (root daemon at `/run/toren/sysd.sock`); `toren-userd` (user session daemon); `toren-shell`; `toren-hubd`; `toren-wallpaper`                                                                                                                 | Static binaries, cross-compiles cleanly, fast startup, with strong typing and no CGo dependencies.                                                                                                                                                                                                                                                                                                                                                          |
-| GPU & Power                       | `toren gpu` + `prime-run` offload; `toren power` for CPU governor and NVIDIA RTX 3050 D3cold power management                                                                                                                                                                  | Low power drain on Intel Iris Xe graphics while unlocking high performance discrete NVIDIA GPU on demand.                                                                                                                                                                                                                                                                                                                                                   |
+| Control plane & State             | Rust — `toren`; `toren-sysd` (root daemon at `/run/toren/sysd.sock`); `toren-userd` (user session daemon); `toren-shell`; `toren-hubd`; `toren-wallpaper`; `toren-agent`; plus standalone Rust apps (`toren-store`, `toren-prowl`, `tpm`, `toren-yazi`, `toren-viewer`, `toren-connect`, `toren-assistant`) | Compiled native binaries built from the root Cargo workspace (`Cargo.toml`) and standalone repositories. |
+| GPU & Power                       | `toren gpu` + `prime-run` offload; `toren power` for CPU governor and discrete GPU D3cold power management                                                                                                                                                                  | Low power drain on integrated graphics while enabling the discrete GPU on demand.                                                                                                                                                                                                                                                                                                                                                             |
 | Terminal                          | Ghostty (shipped default, configured by Toren), with support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals                                                                                                                                                               | GPU-accelerated and client-side rendered by default, while `toren-app` and `Settings > Default Apps` honor any terminal the user prefers.                                                                                                                                                                                                                                                                                                                     |
-| User shell                        | zsh + starship                                                                                                                                                                                                                                                                 | fish ships alongside as an alternative.                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Editor                            | Zed                                                                                                                                                                                                                                                                            | High-performance, GPU-accelerated code editor.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| File manager                      | Toren Files (`toren-yazi`, from `Toren-Linux/Toren-yazi`)                                                                                                                                                                                                                                                    | Default handler for `inode/directory` (`apps/mimeapps/toren-mimeapps.list`) and the only file manager shipped in the ISO (`installation/build-iso-void.sh`).                                                                                                                                                                                                                                                                                  |
+| Browser                           | Brave (`brave-browser`, packaged by `packaging/xbps/build-brave.sh`)                                                                                                                                                                                                                                         | Default handler for HTTP/HTTPS links (`apps/mimeapps/toren-mimeapps.list`).                                                                                                                                                                                                                                                                                                                                                                   |
+| User shell                        | zsh + starship                                                                                                                                                                                                                                                                 | Default interactive shell (`system/packages-void.yaml`).                                                                                                                                                                                                                                                                                                                                                                                      |
+| Editor                            | Neovim (`nvim`)                                                                                                                                                                                                                                                                            | Default terminal and desktop text editor (`system/packages-void.yaml`, `installation/build-iso-void.sh`).                                                                                                                                                                                                                                                                                                                                     |
 | Boot chain                        | GRUB EFI                                                                                                                                                                                                                                                                       | Reliable UEFI boot chain across NVMe/SATA drives.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Login manager                     | `greetd` / tty1 autologin in Live ISO                                                                                                                                                                                                                                          | A PAM-speaking daemon that owns the VT and starts Toren's own Quickshell greeter; encrypted installs autologin once per boot through `[initial_session]`.                                                                                                                                                                                                                                                                                                      |
 | Desktop services                  | pipewire + wireplumber, tlp, NetworkManager, seatd                                                                                                                                                                                                                             | Modern Wayland audio/video routing, power tuning, and network management.                                                                                                                                                                                                                                                                                                                                                                                   |
-| Portals                           | `xdg-desktop-portal-hyprland` + `-gtk`, `-lxqt` for Secret interface                                                                                                                                                                                                           | Hyprland-native portal backend with GTK fallback.                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Package manager                   | [`tpm`](https://github.com/Toren-Linux/tpm), over XBPS and Flatpak, with first-party repository (`toren-xbps-repo`)                                                                                                                                                                                      | Ultra-fast native packaging via `xbps-create` and `xbps-rindex`.                                                                                                                                                                                                                                                                                                                                                                                            |
+| Portals                           | `xdg-desktop-portal-hyprland` + `-gtk`, `gnome-keyring` for Secret interface                                                                                                                                                                                                   | Hyprland-native portal backend with GTK fallback; `session/toren-portals.conf` names `gnome-keyring` for `Secret`.                                                                                                                                                                                                                                                                                                                            |
+| Package manager                   | [`tpm`](https://github.com/Toren-Linux/tpm), over XBPS and Flatpak, with first-party repository (`toren-xbps-repo`)                                                                                                                                                                                      | Native packaging via `xbps-create` and `xbps-rindex`.                                                                                                                                                                                                                                                                                                                                                                                         |
 | Agent layer                       | Resident OS agent with a local knowledge vault                                                                                                                                                                                                                                 | Provides durable knowledge, self-diagnosis, and contextual assistance.                                                                                                                                                                                                                                                                                                                                                                                      |
 | Support model                     | Tiered, not universal                                                                                                                                                                                                                                                          | No distro supports every laptop; claiming otherwise is dishonest.                                                                                                                                                                                                                                                                                                                                                                                           |
 | Scope                             | Open source, all laptops                                                                                                                                                                                                                                                       | Hardware reach is the product.                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -47,8 +49,8 @@ Toren Linux is powered by a Void Linux x86_64 (glibc) base layer with runit serv
   are archived in [`../agents/gnome-shell-notes.md`](../agents/gnome-shell-notes.md).
 - **Multi-release ISO matrix.** Void rolling is the only base, for now. There is no
   second base release.
-- **snap.** The overlay model gives better rollback, and dropping snapd off the boot path is
-  free performance.
+- **snap.** The overlay model gives better rollback, and leaving snapd off the boot path avoids
+  running an extra daemon at startup.
 - **Building the terminal.** Toren used to build and pin Ghostty from source, and no longer
   does. The archive carries Ghostty a version behind, and a version behind is a gap the user can
   see and the archive can close; a source pin is a liability that compounds every release cycle —
@@ -58,7 +60,8 @@ Toren Linux is powered by a Void Linux x86_64 (glibc) base layer with runit serv
   [terminal: Ghostty](#terminal-ghostty).
 - **A unified version manager (mise and friends) for all three languages.** Each language's
   own official tool is what its ecosystem expects; Toren should not put its own opinion in the
-  way. See [runtime stack](#runtime-stack).
+  way. See [runtime stack](#runtime-stack). (`system/packages-void.yaml` currently lists `mise`
+  under `terminal-and-shell`.)
 - **Claiming to be 100% free software.** Toren's own code and its own repository are free. The
   _image_ for a given machine may need firmware that is not. See
   [firmware and free software](#firmware-and-free-software).
@@ -133,7 +136,7 @@ violation until it is added:
 | `/etc/runit/shutdown.d/00-plymouth.sh` | The shutdown splash | runit's stage 3 sources its hooks from this directory and nowhere else |
 | `/etc/udev/rules.d/80-nvidia-pm.rules`, `/etc/udev/rules.d/99-battery-threshold.rules`                                                                                                                                                                                       | Hardware power management and battery udev rules                                                                                                                                                                                                                       | `udevd` reads hardware event and power management rules from `/etc/udev/rules.d/`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `/etc/modprobe.d/nvidia-optimus.conf`                                                                                                                                                                                                                                        | Kernel module options for NVIDIA power management                                                                                                                                                                                                                      | `modprobe` / `kmod` parses module configuration parameters from `/etc/modprobe.d/`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `/etc/sysctl.d/99-toren-power.rules`                                                                                                                                                                                                                                         | Kernel sysctl runtime power and responsiveness parameters                                                                                                                                                                                                              | `sysctl` reads system tuning directives from `/etc/sysctl.d/`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `/etc/sysctl.d/99-toren-performance.conf`, `99-toren-coredump.conf`, `99-toren-hardening.conf`                                                                                                                                                                                  | Kernel sysctl tuning, coredump handling, and hardening parameters                                                                                                                                                                                                       | `sysctl` reads system tuning directives from `/etc/sysctl.d/`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `/etc/ananicy.d/00-toren-rules.rules`                                                                                                                                                                                                                                        | Process nice/scheduling autogroup rules for ananicy-cpp                                                                                                                                                                                                                | `ananicy-cpp` reads process priority rules from `/etc/ananicy.d/`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `/etc/crypttab`                                                                                                                                                                                                                                                              | LUKS disk mapping                                                                                                                                                                                                                                                      | The early-boot crypt module reads mapped container UUIDs from `/etc/crypttab`                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `/etc/dracut.conf.d/40-toren-crypt.conf`                                                                                                                                                                                                                                     | Dracut crypt module configuration                                                                                                                                                                                                                                      | dracut reads initramfs module inclusion drop-ins from `/etc/dracut.conf.d/`                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -150,7 +153,7 @@ The list used to carry `/usr/bin/toren-shell` and dropped it, because no such ex
 existed: the shell is a QML configuration read by Quickshell, started by the user-level
 runit supervisor as `quickshell -p /usr/share/toren/shell-desktop`, and the binary that runs
 it is Quickshell's. The name has since been given to something real. `/usr/bin/toren-shell` is
-the shell's Go daemon and its command line, covered by the `toren-*` entry above; it is not
+the shell's Rust daemon and its command line, covered by the `toren-*` entry above; it is not
 the executable that runs the QML. See [the shell](#the-shell).
 
 **Runtime state is not a package file.** The daemon's socket lives at
@@ -174,14 +177,14 @@ Toren's layers, from bottom up.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Kernel, firmware, boot        | `system/kernel/`, installer                                                                             | Pinned fleet, not a single kernel                                                                                                                                                                                                                                                                                               |
 | Base system                   | Void packages                                                                                           | Unmodified; Toren adds only what it needs                                                                                                                                                                                                                                                                                       |
-| Desktop services              | Toren + non-GNOME system services                                                                       | power-profiles-daemon, pipewire, wireplumber, iwd                                                                                                                                                                                                                                                                               |
+| Desktop services              | Toren + non-GNOME system services                                                                       | pipewire, wireplumber, tlp, NetworkManager, iwd, seatd                                                                                                                                                                                                                                                                          |
 | Display                       | Hyprland                                                                                                | Behind a `toren wm` seam so it can be swapped                                                                                                                                                                                                                                                                                   |
 | Shell surfaces                | Quickshell, over a ported shell tree and inherited code                                                 | Bar, dock, launcher, popouts, widgets, notifications, global shortcuts. The ported components are from the prior project ([`NOTICE.md`](../NOTICE.md)); the inherited ones are Toren's to maintain. See [the desktops' inherited code](#the-desktops-inherited-code) |
-| Shell state & session daemons | `toren-userd` (`~/.config/service/toren-userd`), `torend` (`~/.config/service/torend`, runs `toren-shell daemon`) | The user session daemons. `toren-userd` acts as the unprivileged state authority, watching `shell.json` to synchronize GTK/Qt/GSettings/Hyprland themes and bridging calls to root; `torend` provides streaming shell telemetry                                                                                                                     |
-| System daemon & root control  | `toren-sysd` (`/etc/sv/toren-sysd`, socket at `/run/toren/sysd.sock`)                                   | The privileged root daemon. One Unix socket, line-framed JSON: handles hardware profiles, power states, battery charging thresholds, backlight fallback, and XBPS package transactions without sudo                                                                                                                             |
+| Shell state & session daemons | `toren-userd` (`~/.config/service/toren-userd`), `torend` (`~/.config/service/torend`, runs `toren-shell daemon`) | The user session daemons. `toren-userd` watches `shell.json` to write GTK3/GTK4 `settings.ini` and `org.gnome.desktop.interface` GSettings, and forwards `sys_hardware` and `sys_power` calls to `toren-sysd`; `torend` provides streaming shell telemetry |
+| System daemon & root control  | `toren-sysd` (`/etc/sv/toren-sysd`, socket at `/run/toren/sysd.sock`)                                   | The privileged root daemon. One Unix socket, line-framed JSON: handles `ping`, `hardware_scan`, and `set_power_profile` (it deliberately rejects package install/update actions) |
 | Settings store                | GSettings / dconf, and `shell.json`                                                                     | One writer per setting (`toren config set`, `toren-userd`, `toren-shell`)                                                                                                                                                                                                                                                       |
 | Control tools                 | `toren`, `toren-shell`, `toren-hubd`, `toren-userd`, `toren-sysd`                                       | The only writers                                                                                                                                                                                                                                                                                                                |
-| Portals                       | `xdg-desktop-portal-hyprland` + `-gtk` + `-lxqt` (Secret). Preference file `toren-portals.conf` (`XDG_CURRENT_DESKTOP=Toren`) | See below                                                                                                                                                                                                                                                                                                                       |
+| Portals                       | `xdg-desktop-portal-hyprland` + `-gtk` + `gnome-keyring` (Secret). Preference file `toren-portals.conf` (`XDG_CURRENT_DESKTOP=Toren`) | See below                                                                                                                                                                                                                                                                                                                       |
 | Updates                       | `toren update` · `rollback` · `doctor`                                                                  | Overlay model                                                                                                                                                                                                                                                                                                                   |
 
 ---
@@ -213,30 +216,16 @@ the problem instead of working around it.
 
 ### The Secret interface is a real gap
 
-**No backend in the stack implements `org.freedesktop.portal.Secret`, and `gnome-keyring` does
-not fix this.** `gnome-keyring` exposes `org.freedesktop.Secret.Service` on the session bus,
-but `xdg-desktop-portal` never asks it — the dispatcher looks for a _portal backend_ that
-declares the interface, finds none, and returns success without exporting the portal at all.
-No error, no warning, no fallback.
+Earlier, no backend in the stack configured `org.freedesktop.portal.Secret`, so Flatpaks that
+used the Secret interface (Firefox, Thunderbird, Evolution, VS Code) had nowhere to store a
+password.
 
-The consequence is concrete: every Flatpak that uses the Secret interface — Firefox,
-Thunderbird, Evolution, VS Code — has nowhere to store a password on Toren. This is the single
-worst portal gap and it is not cosmetic.
-
-**This is closed.** `xdg-desktop-portal-lxqt` is installed and named for Secret in
-`portals.conf`, and it implements the interface.
-
-The obvious choice was the KDE backend. It is in the archive, it implements
-Secret, and keeping the no-GNOME rule was one of the three options. It is the
-wrong one: it depends on `libkf6notifications6`, so carrying it would put a
-second notification daemon on a desktop whose shell owns
-`org.freedesktop.Notifications` — a race for a bus name, decided by which
-process started second. It also pulls in `kio-fuse`, `kio6` and a dozen KF6
-libraries for one interface.
-
-`xdg-desktop-portal-lxqt` implements Secret and depends on `libfm-qt6`,
-`libkf6windowsystem6` and Qt6's core, dbus, gui and widgets. Nothing it pulls in
-competes with the shell.
+**Currently served by `gnome-keyring`.** `session/toren-portals.conf` maps
+`org.freedesktop.impl.portal.Secret` to `gnome-keyring` (via
+`/usr/share/xdg-desktop-portal/portals/gnome-keyring.portal`), and `toren doctor`
+(`desktop/cmd/toren/src/portal_check.rs`) checks for that backend.
+`xdg-desktop-portal-lxqt` remains listed in `system/packages-void.yaml` as an
+alternative Secret backend that avoids pulling in KDE notification daemons.
 
 **The configuration had been quietly wrong the whole time.** `portals.conf` named
 `gtk` for Secret. gtk is installed, gtk's `.portal` file is present and readable,
@@ -266,8 +255,9 @@ Interfaces and portal capabilities:
 - **Notifications.** With no notification daemon in the image, the shell hosts the
   notification server.
 
-GlobalShortcuts and InputCapture _are_ compositor-backend work and are handled by the Hyprland
-backend, not by the shell.
+`xdg-desktop-portal-hyprland` implements GlobalShortcuts and InputCapture, though
+`session/toren-portals.conf` deliberately omits `GlobalShortcuts` because the shell owns global
+shortcuts directly.
 
 ### What the boot order and the permission store actually do
 
@@ -313,13 +303,13 @@ rule is what makes rollback possible.
 
 | Command                    | Does                                                                                                                                                                                                                                                |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `toren update`             | snapshot `~/.config` to git, pull `dev-unstable` and apply it with `installation/apply-repo.sh` (everything the ISO installs from the repo, the Go tools rebuilt, packages new in the manifest), update xbps packages, re-materialize base, repaint |
+| `toren update`             | snapshot `~/.config` to git, pull the configured branch (`main` by default, or `dev-unstable` with `--unstable`) and apply it with `installation/apply-repo.sh` (everything the ISO installs from the repo, control binaries fetched or rebuilt, packages new in the manifest), update packages via `tpm` (falling back to `xbps-install -Su`), re-materialize base, repaint |
 | `toren refresh`            | apply installed changes to the running session: re-sync user services, `hyprctl reload`, restart the shell and Toren's daemons (the last step of `toren update`)                                                                                    |
 | `toren migrate`            | run the one-time fixes (`migrations/`) this machine and user have not run yet; `toren update` runs it after applying Toren (see `docs/migrations.md`)                                                                                               |
 | `toren rollback`           | re-materialize the previous revision                                                                                                                                                                                                                |
 | `toren snapshot`           | list system (Btrfs) snapshots with their date, reason and Toren commit, or take one; taken automatically before system updates and before package installs (`toren-pkg-add`)                                                                        |
-| `toren enable` / `disable` | switch an optional service (docker, bluetooth, printing, ssh, libvirt, tailscale) on or off: package, runit link, group                                                                                                                             |
-| `toren channel set`        | pin what updates follow: `stable` (main) or `unstable` (dev-unstable, the default), in `/etc/toren/channel`, which updates keep                                                                                                                     |
+| `toren enable` / `disable` | switch an optional service (docker, bluetooth, printing, ssh, libvirt, tailscale, fingerprint) on or off: package, runit link, group                                                                                                                |
+| `toren channel set`        | pin what updates follow: `stable` (`main`, the default) or `unstable` (`dev-unstable`), in `/etc/toren/channel`, which updates keep                                                                                                                 |
 | `toren firmware` / `clean` | firmware updates through fwupd; remove orphaned packages and the package cache                                                                                                                                                                      |
 | `toren notify-updates`     | one check for the desktop notice (update available, reboot needed), run by the `toren-updates` user service every 6 hours                                                                                                                           |
 | `toren bundle`             | curated app sets in one command (gaming, dev, editors, apps, creative, office), with a snapshot first                                                                                                                                               |
@@ -364,21 +354,20 @@ and power mode.
 The session and system daemons form a clear division of responsibility:
 
 - **`toren-userd`** runs as the unprivileged user session daemon under `~/.config/service/toren-userd`.
-  It acts as the single state authority for desktop appearance: it watches `shell.json` for changes
-  and propagates styling synchronously to GTK3 (`~/.config/gtk-3.0/settings.ini`), GTK4
-  (`~/.config/gtk-4.0/settings.ini`), Qt6 (`~/.config/kdeglobals`), GSettings schemas, and Hyprland
-  appearance variables. It also serves as the IPC bridge between unprivileged shell components and
-  the root system daemon.
+  It watches `shell.json` for changes and writes GTK3 (`~/.config/gtk-3.0/settings.ini`), GTK4
+  (`~/.config/gtk-4.0/settings.ini`), and `org.gnome.desktop.interface` GSettings (`gtk-theme`,
+  `icon-theme`, `font-name`, `color-scheme`). It also forwards `sys_hardware` and `sys_power`
+  requests to `toren-sysd`. It does not write `~/.config/kdeglobals`, Hyprland gaps/corners, or
+  the power profile on unrelated config changes (`desktop/cmd/toren-userd/src/main.rs`).
 - **`toren-sysd`** runs as the privileged root daemon under `/etc/sv/toren-sysd`, supervised by runit.
-  It listens on the root Unix domain socket at `/run/toren/sysd.sock`. Whenever the user session
-  or the `toren` CLI requests privileged hardware operations (such as switching power profiles via
-  sysfs/TLP/EPP, setting battery charge thresholds, driving backlight adjustments, or triggering
-  package queries/transactions), the request is forwarded to `toren-sysd`. This allows secure,
-  deterministic root operations without invoking `sudo` or triggering interactive polkit prompts.
+  It listens on the root Unix domain socket at `/run/toren/sysd.sock`. It handles `ping`,
+  `hardware_scan`, and `set_power_profile` (CPU governor, EPP, ACPI platform profile, and TLP).
+  It deliberately rejects package install/update requests, and does not handle battery charge
+  thresholds or backlight writes (`desktop/cmd/toren-sysd/src/main.rs`).
 - **`toren-shell daemon`** runs under `~/.config/service/torend` and streams real-time desktop
   telemetry (volume, network status, battery, Bluetooth, workspaces) to Quickshell over
-  `$XDG_RUNTIME_DIR/toren-shell.sock`. The Hub and settings surfaces apply styling updates by
-  patching `shell.json`, which `toren-userd` immediately picks up and manifests across all toolkits.
+  `$XDG_RUNTIME_DIR/toren-shell.sock`. In Toren Settings (`shell/hub/Hub.qml`), the old `tweaks`
+  section is folded into `desktop-shell` (Appearance).
 
 ---
 
@@ -401,8 +390,8 @@ explains.
 
 The catalogue is read by the shell through `toren binds` rather than off the file, for the same
 reason the settings catalogue is read through `toren config export`: a file read twice is read
-by two pieces of code, and the two agree until the day one of them is changed. The Go side
-owns the format, and the shell asks it.
+by two pieces of code, and the two agree until the day one of them is changed. The Rust `toren`
+CLI owns the format, and the shell asks it.
 
 The compositor's configuration is not generated from the catalogue. Hyprland reads a plain
 configuration file and understands no JSON, so that file has to stay a file, with its own
@@ -448,8 +437,8 @@ inherited code under **GPL-3.0**. The composed shell is GPL-3.0. See
 [`LICENSING.md`](../LICENSING.md) for the obligations.
 
 Toren does not compile Quickshell, and it no longer compiles the terminal either — see
-[terminal: Ghostty](#terminal-ghostty). The Go tools (`toren`, `toren-shell`, `toren-sysd`)
-are Toren's own programs. The Hyprland stack is a separate build, because Void's repository
+[terminal: Ghostty](#terminal-ghostty). The Rust tools (`toren`, `toren-shell`, `toren-sysd`,
+and the other control binaries) are Toren's own programs. The Hyprland stack is a separate build, because Void's repository
 has no Hyprland package; see
 [where Hyprland comes from](#window-switching-is-the-shells-job-here-not-hyprlands).
 
@@ -461,7 +450,7 @@ so they do not change the base-layer rule, which is about what Toren compiles.
 **`toren-shell` is the daemon; the user service `torend` starts it as `toren-shell daemon`.**
 Two things in this project were called `toren-shell`, and they were not the same thing, which
 is the kind of collision that produces a bug report rather than a fix. The name now belongs
-to the shell's Go daemon. `/usr/bin/toren-shell` is that binary: `~/.config/service/torend`
+to the shell's Rust daemon. `/usr/bin/toren-shell` is that binary: `~/.config/service/torend`
 runs `toren-shell daemon`, and every other `toren-shell <verb>` (`lock`, `hub open`,
 `reload`, `icons`) is a client that sends one line to it. The default shell directory is
 `/usr/share/toren/shell-desktop/`, read by `quickshell -p /usr/share/toren/shell-desktop`
@@ -474,8 +463,8 @@ The wire protocol the daemon speaks keeps the name `toren-shell/1`, after the sh
 serves rather than after the process that implements it. A protocol name that changed with
 its implementation would break every client that had already learned it, and the shell is
 the thing that will still be there when the daemon is replaced. Its framing is the topic
-stream and the `call` of `desktop/cmd/toren-shell/CONTRACT.md`, over
-`$XDG_RUNTIME_DIR/toren-shell.sock`; [`shell-daemon.md`](shell-daemon.md) says how it runs.
+stream and the `call` protocol over `$XDG_RUNTIME_DIR/toren-shell.sock`;
+[`shell-daemon.md`](shell-daemon.md) says how it runs.
 
 The test matrix question stays open — see [open questions](#open-questions). A new Quickshell
 release is a new archive package to put through every kernel and every Hyprland in the
@@ -551,10 +540,11 @@ zsh is the shell, starship is the prompt, and Ghostty is where they meet.
   not error on the missing file
 - `starship` renders the prompt; its configuration lives under Toren's overlay like everything
   else, so `toren update` cannot clobber it
-- fish ships alongside zsh for users who prefer it; neither is the default
+- `fish` is not listed in `system/packages-void.yaml`
 - blesh does not ship, and this is a decision rather than an omission. It is absent from every
-  component of the base layer, and it belongs with mise, fnm and uv in the setup step's offer: an
-  alternative shell is something a user asks for at setup, not something every machine carries. See
+  component of the base layer, and it belongs with `fnm` and `uv` in the setup step's offer: an
+  alternative shell is something a user asks for at setup, not something every machine carries
+  (`mise` is listed in `system/packages-void.yaml`). See
   the manifest's `terminal-and-shell` group, which is the authority.
 
 Toren's overlay model gives the shell the same protection as the rest of the desktop: a change
@@ -562,14 +552,11 @@ to `~/.zshrc` is a user's change and survives every update.
 
 ### Languages
 
-|        | Ships                                              | Managed by  | Why                                                                                            |
-| ------ | -------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| Rust   | `rustup`, shared toolchain at `/opt/toren/rust`    | rustup      | The archive's `rustc` lags years behind. Never ship Rust via the archive.                      |
-| Node   | `nodejs` + `npm` pinned to LTS, `corepack` enabled | fnm         | System Node is the floor; per-project versions per repository.                                 |
-| Python | `python3`, `python3-venv`, `python3-devel`         | mise + `uv` | System Python stays pristine — it is an OS dependency and PEP 668 marks it externally managed. |
-
-Preinstalled Rust tooling, because they are near-universal wins:
-`stable` toolchain, `cargo-edit`, `just`, `sccache`, `mold`, `cargo-nextest`, `ripgrep`, `fd`.
+`system/packages-void.yaml` ships the tools needed to build Toren's control binaries and run scripts:
+`cargo`, `gcc`, `make`, `cmake`, `pkg-config`, `dbus-devel`, `gdk-pixbuf-devel`, `zlib-devel`,
+`python3`, `python3-yaml`, `git`, `github-cli`, and `mise` (for per-project language versions).
+`rustup`, `nodejs`, `npm`, `fnm`, `uv`, `python3-venv`, `python3-devel`, `cargo-edit`, `just`,
+`sccache`, `mold`, and `cargo-nextest` are not listed in `system/packages-void.yaml`.
 
 ---
 
@@ -729,8 +716,9 @@ rather than inherited from a draft.
   [`system-services.md`](system-services.md#secure-boot)).
 
 Package flow is an XBPS first-party repository (`packaging/xbps/build-repo.sh`:
-`xbps-create` + `xbps-rindex`). The built repository is currently unsigned and unpublished;
-a signing-key program is open. Releases are published with signed checksums.
+`xbps-create` + `xbps-rindex`), signed when `XBPS_SIGNING_KEY` is set.
+`.github/workflows/xbps-repo.yml` publishes only signed repositories. Releases are published
+with signed checksums.
 
 ---
 
@@ -791,55 +779,15 @@ display.
 
 ### The icon font
 
-The base layer ships a Nerd Font as part of its font set, and JetBrains Mono is
-bundled as a display face in `shell/assets/fonts/` (added in the Void switch). The
-devicon and powerline glyphs a shell's dock and status area want are covered by
-that bundle and by the archive font packages.
+`system/packages-void.yaml` (`fonts-and-icons`) installs `font-awesome`, `font-awesome6`,
+`font-material-design-icons-ttf`, and `nerd-fonts-symbols-ttf`, along with `font-inter`,
+`dejavu-fonts-ttf`, and Noto fonts. `fonts-powerline` is not in the manifest.
 
-`font-awesome` is the choice for the status area: Font Awesome 4.7 covers the entire status
-set — bluetooth U+F293, battery U+F240–F244, wifi U+F1EB, the volume pair at
-U+F026–U+F028, lock U+F023 — in 1.4 MB with **no dependencies at all**.
-
-This is also the honest answer rather than the comfortable one. A Nerd Font is a
-patched font plus a redistribution obligation, and this project already has a
-firmware group precisely so that it is not the distributor of blobs. An icon
-font from the archive has neither problem, and nothing about a shell's status
-area needs the several thousand devicon glyphs a Nerd Font exists to carry.
-
-Every glyph the shell draws is declared in one file, `Icons.qml`, as a `\uXXXX`
-escape with the family it comes from, and the shell check enforces three things
-about it: that no glyph is used outside that map, that each is written as an
-escape rather than as a raw character, and that each codepoint is inside its
-family's real range (Font Awesome 4.7 is F000–F2E0; Powerline is E0A0–E0D4).
-
-The last of those exists because it was violated. An earlier draft used U+F8FF
-for bluetooth and U+F8C0 for battery — real private use codepoints, in the same
-neighbourhood as the correct ones, and neither of them a Font Awesome 4.7 glyph.
-A codepoint a font does not contain renders as a hollow box: no error, nothing in
-the log, and a status area that reads as decorative rather than broken.
-
-**The vendored components expect a font the base layer does not carry.** This is the one
-place where the vendored tree's expectations and the base layer's inventory do not meet, and
-it is worth stating plainly rather than leaving to be discovered.
-
-Upstream names its icons the Material Symbols way — `battery_android_full`,
-`signal_wifi_4_bar`, `headphones` — and draws them through a `MaterialSymbol` widget that
-asks for the "Material Symbols Rounded" family. Toren bundles that family under
-`shell/assets/fonts/` (added in the Void switch). The desktop draws with the bundled faces
-and the archive's Font Awesome 4.7 and Powerline.
-
-The consequence is not that the icons look different. It is that they do not resolve. A
-Material Symbols _name_ is a ligature, and Font Awesome 4.7 is a codepoint font with no
-ligatures at all — so `battery_android_full` has nothing behind it in the font Toren
-carries, and the shell's own `Icons.qml` is the only place a codepoint may be declared.
-A vendored icon name that has no entry in that map is a hollow box, in exactly the way the
-U+F8FF draft was, and for the same reason: the font does not contain the glyph.
-
-Which makes it a finding about the component rather than a licence to add a font. Upstream's
-icon names are upstream's, the desktop's font is Toren's, and they do not match. What
-resolves it is a mapping from upstream's names onto the codepoints the desktop already has,
-and that mapping belongs in the bridge — the same place the palette and the settings are
-bridged — rather than in the component.
+Earlier drafts described a single `shell/Ui/Singletons/Icons.qml` map holding Font Awesome 4.7
+and Powerline escapes with a check forbidding other glyphs. That file is not present in the
+current tree. The inherited `shell-desktop/` components use Material Symbols ligature names
+through `MaterialSymbol`, and `system/packages-void.yaml` carries
+`font-material-design-icons-ttf` alongside Font Awesome and `nerd-fonts-symbols-ttf`.
 
 **Why Weston and not the Xorg server.** The obvious alternative was keeping `xorg-server` in the
 image purely so the greeter could draw on it. That keeps a display server Toren otherwise has
@@ -904,8 +852,8 @@ Toren specifies a strict, modern typographic hierarchy configured through fontco
 
 | Role                     | Font Family               | Purpose                                                        |
 | ------------------------ | ------------------------- | -------------------------------------------------------------- |
-| **Display / Headings**   | `Space Grotesk`           | Rail masthead, page headers, section eyebrows, hero metrics    |
-| **User Interface**       | `Inter`                   | Buttons, navigation labels, forms, dialogs, body text          |
+| **Display / Headings**   | `Space Grotesk`           | Default `display` and `ui` token in `shell/Ui/Singletons/Tokens.qml` |
+| **User Interface**       | `Inter`                   | Overridden by `shell/hub/HubWindow.qml` (or user `fontFamily`), and preferred in fontconfig |
 | **Monospace / Terminal** | `JetBrainsMono Nerd Font` | Ghostty terminal, CLI output, code listings, telemetry readout |
 
 Fontconfig explicitly prefers `Inter` and `Space Grotesk` for `sans-serif`/`sans`, and `JetBrainsMono Nerd Font` for `monospace`, avoiding legacy fallbacks to DejaVu.
@@ -920,14 +868,16 @@ laptop: `-rw-rw-r-- 1 root video`), and `brightnessctl` fails with
 `Can't modify brightness: Permission denied` for every user outside `video` without
 logind support. Reading works unprivileged, writing does not.
 
-**This is settled, and the answer is multi-tiered:**
-When `elogind` is active, it writes it directly: `org.freedesktop.login1.Session.SetBrightness(subsystem, name, value)`
-sets the value, as root, for the owner of the active session, for both `backlight` and `leds`.
-When running under pure `seatd` (without `elogind`), `toren brightness` probes `brightnessctl`, then direct sysfs
-writes if writable, and falls back seamlessly to `toren-sysd` via `/run/toren/sysd.sock`. `toren-sysd` runs as root
-under runit and writes to the appropriate `/sys/class/backlight/<device>/brightness` file on behalf of the user session.
-The keys, the daemon, and the sliders all go through it as `toren-cmd-brightness`. It needs no group membership,
-no fragile desktop udev hacks, and no interactive authentication prompts on every brightness change. See [`hardware-keys.md`](hardware-keys.md).
+**This is settled, and the answer is a fallback chain:**
+`toren brightness` uses `default_chain()` in `desktop/internal/backlight/src/set.rs`:
+1. `elogind` (`org.freedesktop.login1.Session.SetBrightness(subsystem, name, value)`), which writes
+   as root for the owner of the active session without joining `video`.
+2. `brightnessctl`, when installed.
+3. Direct sysfs write, only when writable by the current user.
+4. `ddcutil`, for external DDC/CI monitors only.
+
+`toren-sysd` does not write `/sys/class/backlight`. The keys, the daemon, and the sliders call
+`toren-cmd-brightness`, which runs `toren brightness set`. See [`hardware-keys.md`](hardware-keys.md).
 
 ## Window switching is the shell's job here, not Hyprland's
 
@@ -989,7 +939,7 @@ event-driven and they push changes; this pulled and re-ran five subprocesses eve
 two seconds.
 
 It does not any more. The daemon is `toren-shell daemon`, run under `~/.config/service/torend`: a streaming
-Go daemon that speaks `toren-shell/1` — line-framed JSON over a Unix socket at
+Rust daemon that speaks `toren-shell/1` — line-framed JSON over a Unix socket at
 `$XDG_RUNTIME_DIR/toren-shell.sock` — and the shell subscribes to the topics it publishes.
 The daemon runs its collectors on a schedule it owns and pushes a frame when something
 changes. The live shell no longer polls: the two-second timer was in the old sidebar
@@ -1003,13 +953,12 @@ The argument underneath the change is the one that was already true and is still
    `bluetoothctl` exits 0 while printing an error, and blocks forever when
    `bluetoothd` is down. Those are tests over real captured output, and they
    would have to be written again against an unverified API.
-2. **The parsing stays in Go.** A daemon is not a licence to move the parsers into QML. The
+2. **The parsing stays in Rust.** A daemon is not a licence to move the parsers into QML. The
    collectors and their fixtures are the daemon's, and the shell reads a frame rather than
    interpreting a tool's output.
 3. **`toren state` survives as a CLI.** It is a command, it is useful at a terminal, in a
    script, and to anything that is not Quickshell. It still probes its five tools through
-   `desktop/internal/desktopstate`, which the daemon does not use: the daemon is a port of
-   the prior project's and has collectors of its own, so the two are separate implementations.
+   `desktop/internal/desktopstate`, which the daemon does not use.
 
 What should not happen is the other migration — hand-written QML parsing to avoid running a
 tested binary, in either direction. The daemon is where the tested code lives; the shell is
@@ -1020,9 +969,9 @@ where the document is drawn.
 | Question                            | Why it matters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ~~**What draws the login screen**~~ | **Settled** — greetd, with a Weston kiosk compositor hosting Toren's Quickshell login surface. Written up in [what draws the login screen](#what-draws-the-login-screen).                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ~~**The Secret portal**~~           | **Settled** — `xdg-desktop-portal-lxqt`, named for Secret only. Password storage works in Flatpaks. The KDE backend also implements it but drags in a second notification daemon. See [the portal seam](#the-portal-seam).                                                                                                                                                                                                                                                                                                                                                       |
+| ~~**The Secret portal**~~           | **Settled** — `gnome-keyring`, named for Secret in `session/toren-portals.conf`. Password storage works in Flatpaks. `xdg-desktop-portal-lxqt` is also listed in `system/packages-void.yaml`. See [the portal seam](#the-portal-seam). |
 | ~~**The Camera portal**~~           | **Settled** — and not the way it looked. No backend implements `org.freedesktop.portal.Camera`, which reads as "nobody wrote one". But Camera is not a backend interface: `desktop-portal/camera.c` is part of the `xdg-desktop-portal` binary, which implements it over PipeWire and asks an **Access** backend for consent first. Access was falling to `[default] use=hyprland`, and Hyprland does not implement Access, so the dispatcher's own Camera portal could never obtain consent. Naming `Access` → `gtk` is the whole fix. See [the portal seam](#the-portal-seam). |
-| ~~**The icon font**~~               | **Settled** — `font-awesome` (4.7, 1.4 MB, no dependencies) for the status area and settings surfaces, and `fonts-powerline` for bar separators. Both from the archive, so the boundary holds and Toren does not become the distributor of a font blob. No Nerd Font is involved. See the `fonts-and-icons` group in [`system/packages-void.yaml`](../system/packages-void.yaml).                                                                                                                                                                                                |
+| ~~**The icon font**~~               | **Settled** — `system/packages-void.yaml` installs `font-awesome`, `font-awesome6`, `font-material-design-icons-ttf`, and `nerd-fonts-symbols-ttf` (`fonts-powerline` is not in the manifest). See the `fonts-and-icons` group in [`system/packages-void.yaml`](../system/packages-void.yaml). |
 | Repository hosting                  | Toren's XBPS repository and ISO hosting need a home. GitHub Pages serves static files; a package repo wants object storage.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ~~**Plugin mechanism**~~            | **Settled** — a plugin is a folder with a `manifest.json`, a `service/Main.qml` for the logic and a `content/Widget.qml` for the one view, drawn through the `qs.PluginKit` kit. `toren plugin new`, `audit`, `install`, `enable`, `disable`, `remove` and `list` scaffold, check and place it, the plugin runtime in `shell/plugins/` loads it, and it lives in `~/.local/share/toren/plugins/`. See [`plugins.md`](plugins.md). A package index for plugins is not built.                                                                                                      |
 | Hardware report scope               | What `toren hardware report` captures, and how aggressively it strips PII before emitting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

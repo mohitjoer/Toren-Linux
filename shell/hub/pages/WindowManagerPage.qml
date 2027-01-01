@@ -19,7 +19,7 @@ Item {
     id: pg
     property var hub
 
-    readonly property string pTitle: I18n.tr("Window Manager")
+    readonly property string pTitle: I18n.tr("Look & layout")
     readonly property string pEyebrow: I18n.tr("COMPOSITOR")
     readonly property string pBlurb: I18n.tr("How windows look and behave. Changes preview live and are kept when you save.")
 

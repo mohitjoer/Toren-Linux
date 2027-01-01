@@ -19,8 +19,8 @@ Flow {
             width: row.width + 20
             height: 24
             radius: Tokens.radius
-            color: on ? Tokens.bone : (tap.pressed ? Tokens.tint16 : (mh.hovered ? Tokens.tint10 : "transparent"))
-            border.width: Tokens.border
+            color: on ? (Tokens.cards ? Tokens.sun : Tokens.bone) : (tap.pressed ? Tokens.tint16 : (mh.hovered ? Tokens.tint10 : (Tokens.cards ? Tokens.tint5 : "transparent")))
+            border.width: Tokens.cards ? 0 : Tokens.border
             border.color: mh.hovered && !on ? Tokens.lineStrong : Tokens.line
             Behavior on color { ColorAnimation { duration: Tokens.snap } }
             Row {
@@ -29,14 +29,14 @@ Flow {
                 spacing: 5
                 Text {
                     text: parent.parent.on ? "✓" : "+"
-                    color: parent.parent.on ? Tokens.inkOnBone : Tokens.inkFaint
+                    color: parent.parent.on ? (Tokens.cards ? Tokens.inkOnSun : Tokens.inkOnBone) : Tokens.inkFaint
                     font.family: Tokens.ui
                     font.pixelSize: 9
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
                     text: I18n.tr(parent.parent.modelData)
-                    color: parent.parent.on ? Tokens.inkOnBone : Tokens.inkDim
+                    color: parent.parent.on ? (Tokens.cards ? Tokens.inkOnSun : Tokens.inkOnBone) : Tokens.inkDim
                     font.family: Tokens.ui
                     font.pixelSize: 10
                     font.weight: Font.Medium

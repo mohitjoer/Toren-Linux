@@ -8,7 +8,9 @@
    safe-mode session), and the daemon logs to
    `~/.local/state/toren/torend.log`. System and kernel messages are kept
    by socklog under `/var/log/socklog/` (`kernel/current` and
-   `unix/current`), which `journalctl` reads on Toren.
+   `unix/current`); without `-u`, `journalctl` reads the first existing file
+   among `kernel/current`, `unix/current`, `/var/log/socklog/current`, and
+   `/var/log/messages`.
 3. **No graphical login at all**: switch to a text console with
    **Ctrl+Alt+F3**, log in, and run `toren recovery` — a guided TTY menu
    covering doctor, a desktop reset, reinstalling shipped files,
@@ -24,8 +26,9 @@
    configuration.
 5. **It broke after an update**: `toren snapshot` lists the system
    snapshots; `sudo toren rollback --system NAME` restores one, taking
-   effect at the next reboot. The current root is kept aside, and
-   `/boot` is not rolled back.
+   effect at the next reboot. The current root is kept aside. The kernel
+   comes back with it, except on an encrypted install, where `/boot` is its
+   own partition and is not rolled back.
 6. **Your settings are the problem**: `toren rollback` (the default,
    `--config` mode) restores the previous config overlay revision;
    `toren reset PATH` puts one file back to Toren's version; and

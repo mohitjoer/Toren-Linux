@@ -1,7 +1,7 @@
 # Toren Agent
 
 Toren Agent (`toren-agent`) connects local coding assistants and resident agents directly to the
-Toren Linux desktop and system state. It lives in `desktop/cmd/toren-agent` and provides both the
+Toren Linux desktop and system state. It lives in `desktop/cmd/toren-agent` (a Rust crate) and provides both the
 CLI wiring harness for local coding agents and the knowledge skill suite.
 
 ---
@@ -47,7 +47,7 @@ toren-agent diagnose-crash [--app NAME] [--summary TEXT] [--file PATH]
 skills into the assistants that are on PATH, so OpenCode (shipped in the ISO) knows Toren out of
 the box. Assistants that are not installed get no folders.
 
-`toren-session` then runs `toren-prowl wire --installed`, which registers prowl's MCP search
+`toren-session` also starts `toren-prowl wire --installed` in the background, which registers prowl's MCP search
 (`prowl_search`, `prowl_read`, `prowl_files`) in those same installed tools. It is idempotent,
 leaves tools that are not installed alone, and never starts a server: a tool starts
 `toren-prowl mcp` when it needs it and stops it with itself.
@@ -64,12 +64,15 @@ and the engine config at `~/.config/toren/agent/config.json`.
 
 `toren-agent ask QUESTION` opens the default assistant in a terminal with the question
 (`toren-app terminal -- opencode`, unless another is chosen) and prints `@answer {json}`, or
-`@error` and the reason.
+`@error` and the reason. When a prompt is given, it is passed through a private temp file via
+`toren-agent _run-prompt <file> <cmd>` (falling back to passing it as an argument if creating the
+file or finding the executable fails); for `opencode` the prompt is passed only when
+`opencode --help` lists `--prompt`. `ask --recent` prints `[]` and `ask --cancel` exits 0.
 
 ### The default assistant
 
 `ask`, `diagnose` and `diagnose-crash` open one tool: `engine.command` in
-`~/.config/toren/agent/config.json`, `opencode` unless changed in Settings (Agents, AI tools) or
+`~/.config/toren/agent/config.json`, `opencode` unless changed in Settings (AI, AI tools) or
 with `toren-agent agent use NAME`. `src/assistant.rs` holds how each known tool takes its
 opening prompt; any other installed command can be chosen by name and gets it as an argument.
 A chosen tool that is no longer installed falls back to OpenCode. Tools are looked up on PATH
@@ -81,7 +84,8 @@ links into `~/.grok` is Grok's, and is not counted as Cursor CLI.
 `toren-agent desktop` (`src/desktop.rs`) is the set of desktop actions an assistant may take:
 open an installed app by id, act on a window by address, change workspace, volume, brightness,
 look or layout. Everything but `status`, `log`, `enable` and `disable` exits 3 unless
-`desktop.enabled` is true in `~/.config/toren/agent/config.json`, which Settings (Agents, AI
+`desktop.enabled` is true in `~/.config/toren/agent/config.json` (including the read-only
+`state`, `apps` and `themes` actions), which Settings (AI, AI
 control) writes. Each action checks its target against the live desktop, is refused while the
 screen is locked, shows a notification, and is logged to
 `~/.local/state/toren/agent-actions.jsonl` (the last 200, without window titles). `close` asks
@@ -122,21 +126,26 @@ skills to it, `unwire` leaves it alone, and it is not listed as a tool.
 
 ## The Skill Suite
 
-The skills located in `shell/agent/skills/` (and staged to `/usr/share/toren/shell/agent/skills/` on
-installed systems) expose deep OS integration to coding agents:
+The skills located in `shell/agent/skills/` (looked up at `/usr/share/toren/shell/agent/skills/`,
+falling back to `/usr/share/toren/skills/`) expose deep OS integration to coding agents:
 
 - **`toren`**: the system skill. `SKILL.md` sets the rules (never edit shipped files, user files
   and commands instead) and routes to:
   - `desktop.md`: the default desktop: its settings file, Hyprland files, keybind functions,
     and the overlay rule for changing desktop code.
+  - `settings.md`: which page of Settings (`Super+,`) has a setting.
+  - `shortcuts.md`: the default keyboard shortcuts and adding one.
+  - `phone.md`: connecting an Android phone or iPhone with Toren Connect.
+  - `commands.md`: table of `toren` commands.
   - `update.md`: `toren update`, the CI gate, `--check`/`--wait`/`--force`, rollback.
   - `store.md`: installing apps, themes and plugins with `toren-store`.
   - `diagnostics.md`: `toren doctor --json`, logs, runit services, a desktop that will not load.
   - `control.md`: `toren-agent desktop`, the desktop actions the user can allow.
   - `prowl.md`: `toren-prowl` and the masked project search the session wires into coding tools.
+  - `create-skills.md`: creating apps, plugins, looks and skills (points to `toren-create` and `skill-creator`).
   - `plugins.md`: shell plugins; the desktop has a plugin host.
 - **`toren-create`**: making something new on the machine: a desktop app, a shell plugin, a look
-  (theme, colours, wallpaper) or an agent skill (through `skill-creator`).
+  (theme, colours, wallpaper), a Settings page (`toren page new <id>`) or an agent skill (through `skill-creator`).
 - **`skill-creator`**: Anthropic's skill for drafting, testing and improving skills; its
   `TOREN.md` says where a skill goes on Toren.
 - **`toren-prowl`**: The `toren-prowl` command and its MCP tools (`prowl_search`,

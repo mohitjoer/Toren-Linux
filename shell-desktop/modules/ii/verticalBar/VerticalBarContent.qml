@@ -1,8 +1,7 @@
 import QtQuick
+import Quickshell.Services.UPower
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Bluetooth
-import Quickshell.Services.UPower
 import qs
 import qs.services
 import qs.modules.common
@@ -16,10 +15,13 @@ Item { // Bar content region
     property var screen: root.QsWindow.window?.screen
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
 
-    component HorizontalBarSeparator: Rectangle {
-        Layout.leftMargin: Appearance.sizes.baseBarHeight / 3
-        Layout.rightMargin: Appearance.sizes.baseBarHeight / 3
-        Layout.fillWidth: true
+    readonly property var sections: Config.options.bar.sections
+
+    component Rule: Rectangle {
+        Layout.alignment: Qt.AlignHCenter
+        Layout.topMargin: 4
+        Layout.bottomMargin: 4
+        implicitWidth: 16
         implicitHeight: 1
         color: Appearance.colors.colOutlineVariant
     }
@@ -40,240 +42,217 @@ Item { // Bar content region
             fill: parent
             margins: Config.options.bar.cornerStyle === 1 ? (Appearance.sizes.hyprlandGapsOut) : 0 // idk why but +1 is needed
         }
-        color: Config.options.bar.showBackground ? Appearance.colors.colLayer0 : "transparent"
+        color: Config.options.bar.showBackground ? Appearance.barColor : "transparent"
         radius: Config.options.bar.cornerStyle === 1 ? Appearance.rounding.windowRounding : 0
         border.width: Config.options.bar.cornerStyle === 1 ? 1 : 0
         border.color: Appearance.colors.colLayer0Border
     }
 
-    FocusedScrollMouseArea { // Top section | scroll to change brightness
-        id: barTopSectionMouseArea
-        anchors.top: parent.top
-        implicitHeight: topSectionColumnLayout.implicitHeight
-        implicitWidth: Appearance.sizes.baseVerticalBarWidth
-        height: (root.height - middleSection.height) / 2
-        width: Appearance.sizes.verticalBarWidth
+    FocusedScrollMouseArea { // The top half | scroll to change brightness
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+        }
+        height: root.height / 2
 
         onScrollDown: Brightness.decreaseBrightness()
         onScrollUp: Brightness.increaseBrightness()
         onMovedAway: GlobalStates.osdBrightnessOpen = false
-
-        ColumnLayout { // Content
-            id: topSectionColumnLayout
-            anchors.fill: parent
-            spacing: 10
-
-            Item {
-                Layout.fillHeight: true
-            }
-            
-        }
     }
 
-    Column { // Middle section
-        id: middleSection
-        anchors.centerIn: parent
-        spacing: 4
+    FocusedScrollMouseArea { // The bottom half | scroll to change volume
+        anchors {
+            bottom: parent.bottom
+            left: parent.left
+            right: parent.right
+        }
+        height: root.height / 2
+
+        onScrollDown: Audio.decrementVolume()
+        onScrollUp: Audio.incrementVolume()
+        onMovedAway: GlobalStates.osdVolumeOpen = false
+    }
+
+    // From the top: where you are and what is open.
+    ColumnLayout {
+        anchors {
+            top: parent.top
+            topMargin: 8 + (barBackground.anchors.margins ?? 0)
+            horizontalCenter: parent.horizontalCenter
+        }
+        spacing: 6
 
         Bar.BarGroup {
             vertical: true
-            padding: 8
-            Resources {
-                Layout.fillWidth: true
-                Layout.fillHeight: false
+            padding: 2
+            visible: root.sections.launcher || root.sections.workspaces
+            Bar.Workspaces {
+                vertical: true
+                MouseArea { // Right-click to toggle overview
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onPressed: GlobalStates.overviewOpen = !GlobalStates.overviewOpen
+                }
             }
-            
-            HorizontalBarSeparator {}
+        }
 
+        Rule { visible: root.sections.apps && Appearance.barDesign !== "pills" }
+
+        Bar.BarGroup {
+            vertical: true
+            padding: 4
+            visible: root.sections.apps
+            Bar.BarApps {
+                vertical: true
+                Layout.alignment: Qt.AlignHCenter
+            }
+        }
+
+        Bar.BarGroup {
+            vertical: true
+            padding: 6
+            visible: root.sections.media && MprisController.hasMedia
             VerticalMedia {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
             }
         }
+    }
 
-        HorizontalBarSeparator {
-            visible: Config.options?.bar.borderless
+    // From the bottom: the computer's state.
+    ColumnLayout {
+        anchors {
+            bottom: parent.bottom
+            bottomMargin: 8 + (barBackground.anchors.margins ?? 0)
+            horizontalCenter: parent.horizontalCenter
+        }
+        spacing: 6
+
+        Bar.RecordMark {
+            vertical: true
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        Bar.SysTray {
+            visible: root.sections.tray
+            vertical: true
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: false
+            invertSide: Config.options.bar.bottom
         }
 
         Bar.BarGroup {
-            id: middleCenterGroup
             vertical: true
             padding: 6
-
-            Bar.Workspaces {
-                id: workspacesWidget
-                vertical: true
-                MouseArea {
-                    // Right-click to toggle overview
-                    anchors.fill: parent
-                    acceptedButtons: Qt.RightButton
-
-                    onPressed: event => {
-                        if (event.button === Qt.RightButton) {
-                            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
-                        }
-                    }
-                }
+            visible: root.sections.usage
+            Resources {
+                Layout.fillWidth: true
+                Layout.fillHeight: false
             }
         }
 
-        HorizontalBarSeparator {
-            visible: Config.options?.bar.borderless
-        }
-
         Bar.BarGroup {
             vertical: true
-            padding: 8
-            
+            padding: 4
+            visible: root.sections.clock
             VerticalClockWidget {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
             }
-
-            HorizontalBarSeparator {
-                visible: Battery.available
-            }
-
-            BatteryIndicator {
-                visible: Battery.available
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-            }
-            
-        }
-    }
-
-    FocusedScrollMouseArea { // Bottom section | scroll to change volume
-        id: barBottomSectionMouseArea
-
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-        implicitWidth: Appearance.sizes.baseVerticalBarWidth
-        implicitHeight: bottomSectionColumnLayout.implicitHeight
-        
-        onScrollDown: Audio.decrementVolume();
-        onScrollUp: Audio.incrementVolume();
-        onMovedAway: GlobalStates.osdVolumeOpen = false;
-        onPressed: event => {
-            if (event.button === Qt.LeftButton) {
-                GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
-            }
         }
 
-        ColumnLayout {
-            id: bottomSectionColumnLayout
-            anchors.fill: parent
-            spacing: 4
+        Rule { visible: root.sections.clock && root.sections.status && Appearance.barDesign !== "pills" }
 
-            Item { 
-                Layout.fillWidth: true
-                Layout.fillHeight: true 
-            }
+        Bar.BarGroup {
+            vertical: true
+            padding: 4
+            visible: root.sections.status || (root.sections.battery && Battery.available) || root.sections.power
 
-            Bar.SysTray {
-                vertical: true
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-                invertSide: Config?.options.bar.bottom
-            }
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
 
-            RippleButton { // Right sidebar button
-                id: rightSidebarButton
-
-                Layout.alignment: Qt.AlignBottom | Qt.AlignHCenter
-                Layout.bottomMargin: Appearance.rounding.screenRounding
-                Layout.fillHeight: false
-
-                implicitHeight: indicatorsColumnLayout.implicitHeight + 4 * 2
-                implicitWidth: indicatorsColumnLayout.implicitWidth + 6 * 2
-
-                buttonRadius: Appearance.rounding.full
-                colBackground: barBottomSectionMouseArea.hovered ? Appearance.colors.colLayer1Hover : ColorUtils.transparentize(Appearance.colors.colLayer1Hover, 1)
-                colBackgroundHover: Appearance.colors.colLayer1Hover
-                colRipple: Appearance.colors.colLayer1Active
-                colBackgroundToggled: Appearance.colors.colSecondaryContainer
-                colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
-                colRippleToggled: Appearance.colors.colSecondaryContainerActive
-                toggled: GlobalStates.sidebarRightOpen
-                property color colText: toggled ? Appearance.m3colors.m3onSecondaryContainer : Appearance.colors.colOnLayer0
-
-                Behavior on colText {
-                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                // These open the control panel, where each of them is set.
+                component StatusIcon: Bar.BarIcon {
+                    on: GlobalStates.sidebarRightOpen
+                    onClicked: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
                 }
 
-                onPressed: {
-                    GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
+                Bar.HyprlandXkbIndicator {
+                    vertical: true
+                    visible: root.sections.status
+                    Layout.alignment: Qt.AlignHCenter
+                    color: Appearance.colors.colOnLayer0
                 }
-
-                ColumnLayout {
-                    id: indicatorsColumnLayout
-                    anchors.centerIn: parent
-                    property real realSpacing: 6
-                    spacing: 0
-
-                    Revealer {
-                        vertical: true
-                        reveal: Audio.sink?.audio?.muted ?? false
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: reveal ? indicatorsColumnLayout.realSpacing : 0
-                        Behavior on Layout.bottomMargin {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        MaterialSymbol {
-                            text: "volume_off"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: rightSidebarButton.colText
+                StatusIcon {
+                    visible: root.sections.status
+                    symbol: Network.materialSymbol
+                    tip: Network.networkName || Translation.tr("Network")
+                }
+                StatusIcon {
+                    visible: root.sections.status && BluetoothStatus.available
+                    symbol: BluetoothStatus.connected ? "bluetooth_connected" : BluetoothStatus.enabled ? "bluetooth" : "bluetooth_disabled"
+                    tip: Translation.tr("Bluetooth")
+                }
+                Bar.BarIcon { // only while it is muted, as on the lying bar
+                    visible: root.sections.status && (Audio.sink?.audio?.muted ?? false)
+                    symbol: "volume_off"
+                    tint: Appearance.colors.colError
+                    tip: Translation.tr("Muted")
+                    onClicked: Audio.toggleMute()
+                }
+                Bar.BarIcon {
+                    visible: root.sections.status && (Audio.source?.audio?.muted ?? false)
+                    symbol: "mic_off"
+                    tint: Appearance.colors.colError
+                    tip: Translation.tr("Microphone off")
+                    onClicked: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
+                }
+                MouseArea { // Notifications: only while there are some, or they are silenced
+                    visible: root.sections.status && (Notifications.silent || Notifications.unread > 0)
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 28
+                    implicitHeight: 26
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
+                    Bar.NotificationUnreadCount { anchors.centerIn: parent; color: Appearance.colors.colOnLayer0 }
+                }
+                Bar.BarIcon { // Power profile: click for the next one
+                    visible: root.sections.status
+                    readonly property int profile: PowerProfileService.profile
+                    symbol: profile === PowerProfile.PowerSaver ? "energy_savings_leaf"
+                        : profile === PowerProfile.Performance ? "local_fire_department" : "airwave"
+                    tint: profile === PowerProfile.Performance ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer0
+                    tip: Translation.tr("Power mode")
+                    onClicked: PowerProfileService.cycle()
+                }
+                MouseArea {
+                    id: battery
+                    visible: root.sections.battery && Battery.available
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 28
+                    implicitHeight: batteryColumn.implicitHeight + 6
+                    hoverEnabled: !Config.options.bar.tooltips.clickToShow
+                    Column {
+                        id: batteryColumn
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Bar.BatteryRing { anchors.horizontalCenter: parent.horizontalCenter }
+                        StyledText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Math.round(Battery.percentage * 100)
+                            font.pixelSize: Appearance.font.pixelSize.smallest
+                            color: Appearance.colors.colSubtext
                         }
                     }
-                    Revealer {
-                        vertical: true
-                        reveal: Audio.source?.audio?.muted ?? false
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: reveal ? indicatorsColumnLayout.realSpacing : 0
-                        Behavior on Layout.topMargin {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        MaterialSymbol {
-                            text: "mic_off"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: rightSidebarButton.colText
-                        }
-                    }
-                    Bar.HyprlandXkbIndicator {
-                        vertical: true
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: indicatorsColumnLayout.realSpacing
-                        color: rightSidebarButton.colText
-                    }
-                    Revealer {
-                        vertical: true
-                        reveal: Notifications.silent || Notifications.unread > 0
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: reveal ? indicatorsColumnLayout.realSpacing : 0
-                        implicitHeight: reveal ? notificationUnreadCount.implicitHeight : 0
-                        implicitWidth: reveal ? notificationUnreadCount.implicitWidth : 0
-                        Behavior on Layout.bottomMargin {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        Bar.NotificationUnreadCount {
-                            id: notificationUnreadCount
-                        }
-                    }
-                    MaterialSymbol {
-                        text: Network.materialSymbol
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: rightSidebarButton.colText
-                    }
-                    MaterialSymbol {
-                        Layout.topMargin: indicatorsColumnLayout.realSpacing
-                        visible: BluetoothStatus.available
-                        text: BluetoothStatus.connected ? "bluetooth_connected" : BluetoothStatus.enabled ? "bluetooth" : "bluetooth_disabled"
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: rightSidebarButton.colText
-                    }
+                    Bar.BatteryPopup { hoverTarget: battery }
+                }
+                Bar.BarIcon {
+                    visible: root.sections.power
+                    symbol: "power_settings_new"
+                    tip: Translation.tr("Power")
+                    onClicked: GlobalStates.sessionOpen = !GlobalStates.sessionOpen
                 }
             }
         }

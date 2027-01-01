@@ -2,7 +2,7 @@
 
 ## What `toren adopt` actually does
 
-The command that ships is `toren adopt` in `desktop/cmd/toren/adopt.go`. It converts an existing
+The command that ships is `toren adopt` in `desktop/cmd/toren/src/adopt.rs`. It converts an existing
 Void Linux glibc x86_64 system in place. It does not repartition and it does not replace the
 kernel. The same behavior is summarized in [`installation.md`](installation.md).
 
@@ -12,15 +12,19 @@ at least 5120 MiB free on `/`, and `xbps-install` on `PATH`. `--json` prints tha
 status is 0 when the check passes and 1 when it does not. It does not need root.
 
 `sudo toren adopt` copies any of these that already exist into
-`/etc/toren/adopt/backup/<timestamp>/`: `/etc/sddm.conf`, `/etc/pam.d/sddm`, `/etc/environment`,
-`/etc/issue`, `/etc/motd`, `/usr/share/wayland-sessions/toren.desktop`, and
-`/usr/share/xdg-desktop-portal/toren-portals.conf`. It writes `restore.sh` in that directory,
-then installs a session file named Toren (`DesktopNames=Toren:Hyprland`,
-`Exec=/usr/share/toren/session/toren-session`) and the portal file above. If
+`/etc/toren/adopt/backup/<timestamp>/`: `/etc/sddm.conf`, `/etc/pam.d/sddm`,
+`/etc/greetd/config.toml`, `/etc/pam.d/greetd`, `/etc/environment`, `/etc/issue`, `/etc/motd`,
+`/usr/share/wayland-sessions/toren.desktop`, and
+`/usr/share/xdg-desktop-portal/toren-portals.conf`. Re-running keeps the earlier backup directory
+if `state.json` already points to one. It writes `restore.sh` in that directory, then installs a
+session file named Toren (`DesktopNames=Toren:Hyprland`,
+`Exec=/usr/share/toren/session/toren-session`) and a portal preference file (`default=hyprland;gtk`,
+`Screenshot=hyprland`, `ScreenCast=hyprland`). If
 `/usr/share/toren/installation/apply-repo.sh` or `./installation/apply-repo.sh` is present, it
-runs that script. It records `/etc/toren/adopt/state.json`.
+runs that script (which installs `session/toren-portals.conf` and `session/toren.desktop` over
+them). It records `/etc/toren/adopt/state.json`.
 
-`toren adopt --verify` checks that every path in `state.json` still exists. `toren adopt --prune`
+`toren adopt --verify` (accepts `--json`) checks that every path in `state.json` still exists. `toren adopt --prune`
 only reports `/etc/gdm`, `/etc/lightdm`, and `/usr/share/xsessions` when they are present. It
 does not remove packages. `sudo toren adopt --undo` (alias `--rollback`) deletes the created
 files, restores the backup, and removes `state.json`. `restore.sh` does that without the
@@ -33,7 +37,7 @@ These flags are not accepted: `--display-manager`, `--apply`, `--status`, `--for
 
 Everything below this heading is an older design for adopting a GNOME desktop with APT. It was
 not implemented. `desktop/internal/adopt/` is not in this tree. Do not treat the flags, package
-names, systemd units, or sample output below as the behavior of `desktop/cmd/toren/adopt.go`.
+names, systemd units, or sample output below as the behavior of `desktop/cmd/toren/src/adopt.rs`.
 The Void session that a Toren install actually runs is described in [`session.md`](session.md).
 
 Read [`architecture.md`](architecture.md) for the decisions this design was written against.
@@ -1301,7 +1305,7 @@ login back, and the missing packages can be reinstalled afterwards from any netw
 
 ## Command surface
 
-> These flags are the unimplemented Ubuntu design. `desktop/cmd/toren/adopt.go` accepts
+> These flags are the unimplemented Ubuntu design. `desktop/cmd/toren/src/adopt.rs` accepts
 > `--check`, `--plan`, `--verify`, `--undo`, `--rollback`, `--prune`, `--json`, and `--help`.
 
 Consistent with `toren update | rollback | materialize | reset | doctor` from

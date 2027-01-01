@@ -30,8 +30,8 @@ The daemon (`toren-shell`) runs this on every wallpaper change, in matugen's ord
 | `~/.config/toren/theme.json` | `followWallpaper` (default true), `themeApps`                                                                                                                                                                          | the Hub                                          | the singletons above; the daemon                                               |
 | `~/.config/toren/shell.json` | `themePalette`, the fixed named scheme that outranks the wallpaper                                                                                                                                                     | the daemon                                       | the singletons above                                                           |
 
-`colors.json` is a flat string map on purpose: the shell parses it from raw text and the daemon's
-tests unmarshal it into `map[string]string`. Nothing else goes in it. The old Toren shape
+`colors.json` is a flat string map on purpose: the shell parses it from raw text and tests
+load it as a flat JSON object of string values. Nothing else goes in it. The old Toren shape
 (`background`, `surface`, `text`, `accent`, ...) is gone; nothing reads it.
 
 ## Where hue is allowed
@@ -48,9 +48,9 @@ canonical.
 - A grey wallpaper has no hue to take, so no scheme invents one.
 
 The daemon passes `--scheme` from `matugen.json` (`schemeType`); with no `schemeType` there it
-falls back to `scheme-monochrome` (`desktop/cmd/toren-shell/matugen.go`, `matugenSchemeType` /
-`defaultMatugenKnobs`). `toren-hubd`'s own persisted-knob default is instead `scheme-tonal-spot`
-(`desktop/cmd/toren-hubd/matugen.go`, `defaultMatugenConfig`), so a Hub save that omits
+falls back to `scheme-monochrome` (`desktop/internal/shell-p2b-core/src/matugen.rs`, `MATUGEN_SCHEME_TYPE` /
+`default_matugen_knobs`). `toren-hubd`'s own persisted-knob default is instead `scheme-tonal-spot`
+(`desktop/cmd/toren-hubd/src/matugen.rs`, `MatugenConfig` / `default_scheme`), so a Hub save that omits
 `schemeType` writes that value and overrides the monochrome default.
 
 ## Generating
@@ -78,8 +78,8 @@ accent (a 5-bit histogram scored by saturation and mid-tone), one candidate per 
 `--source-color-index` takes the nth. Vibrant and expressive use one hue rotation where matugen
 reads a table, and fidelity and content approximate the complement and the analogous hue.
 
-PNG, JPEG and GIF decode in the standard library. Other formats (webp, avif) go through `ffmpeg`
-when it is installed and fail with a message saying so when it is not.
+PNG decodes directly (`png` crate). Other formats go through `gdk_pixbuf` first, then `ffmpeg`
+when it is installed, and fail with a message saying so when `ffmpeg` is missing.
 
 ## Rendering
 
@@ -118,11 +118,11 @@ Each block prints `wrote`, `unchanged`, `left alone: <why>` or `error: <why>`.
 
 `config.toml` holds `ghostty`, `ghostty_user`, `btop` and `qt6ct` and renders regardless of the
 "Theme apps" toggle; `apps.toml` holds the GTK pair and `kde` and renders only while it is on.
-The daemon filters both files by the roster (`desktop/cmd/toren-shell/matugen.go`,
-`matugenRenderTemplates`). The shipped `apps/ghostty/colors` is a static default; a render
+The daemon filters both files by the roster (`desktop/internal/shell-p2b-core/src/matugen.rs`).
+The shipped `apps/ghostty/colors` is a static default; a render
 replaces it, and `toren materialize` puts the static one back until the next render.
 
-Dropped, because Toren does not ship the app: kitty, fish, yazi, cava, zathura, tmux, micro,
+Omitted from `config.toml` and `apps.toml` (not rendered by this pipeline): kitty, fish, yazi, cava, zathura, tmux, micro,
 alacritty, OBS, Zed, Discord (vesktop, equibop), Steam, Telegram, Heroic, Obsidian, Sidra and
 toren-tunes. Papirus folders are gone too (the package is excluded, `papirus-folders` is not in the
 archive). Two more blocks of the upstream set have no reader here: the Hyprland border file (the daemon recolours the

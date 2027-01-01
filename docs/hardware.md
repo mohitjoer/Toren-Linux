@@ -1,6 +1,6 @@
 # Hardware Compatibility & Support Matrix
 
-Toren Linux is built on Void Linux x86_64, runit, Hyprland, and a customized Quickshell desktop.
+Toren Linux is a desktop operating system built over a Void Linux x86_64 base layer, with runit service supervision, Hyprland, and a Quickshell desktop.
 Hardware support is managed through a layered engine (`generic` &rarr; `vendor` &rarr; `family` &rarr; `model` &rarr; `component`). Fixes are applied narrowly using DMI strings, PCI/USB vendor:device IDs, and loaded kernel modules so that every fix is safe on machines that do not need it.
 
 ---
@@ -145,7 +145,7 @@ In addition to maker and family profiles, Toren matches modular components:
 ### Power & Battery
 
 - **Charge Thresholds**: Per-driver battery longevity limits (ThinkPad, ASUS, Dell, Huawei, LG, Samsung, MSI) via `toren power threshold [percentage]`.
-- **Platform Profiles**: `toren power profile [balanced | performance | battery]` (`desktop/cmd/toren/power.go`). `battery` writes the ACPI platform profile `quiet`; `balanced` and `performance` write those names. `quiet` is not a command argument.
+- **Platform Profiles**: `toren power profile [balanced | performance | battery]` (`desktop/cmd/toren/src/power.rs`). `battery` (aliases `bat`, `powersave`, `power-saver`, `eco`) writes the ACPI platform profile `quiet`; `balanced` (alias `balance`) and `performance` write those names. `quiet` is not a command argument.
 - **Sleep Optimization**: `s2idle` vs `deep` sleep selection via `toren power sleep [s2idle | deep]`.
 
 ### Input & Sensors

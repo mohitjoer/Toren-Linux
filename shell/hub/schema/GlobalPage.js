@@ -44,8 +44,8 @@ var rows = [
         "ctl": "location",
         "src": "shell"
     }, {
-        "tab": "Basics",
-        "group": "TIME",
+        "tab": "Time & date",
+        "group": "TIME ZONE",
         "key": "timezone",
         "label": "Time zone",
         "desc": "The system clock's time zone; applied live.",

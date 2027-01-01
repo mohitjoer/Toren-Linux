@@ -195,7 +195,7 @@ Item {
                         cache: true
                         fillMode: Image.PreserveAspectCrop
                         sourceSize: Qt.size(Math.ceil(parent.width * 1.4), Math.ceil(parent.height * 1.4))
-                        source: fpTile.fileIsDir ? "" : fpTile.fileUrl
+                        source: fpTile.fileIsDir || !fpTile.isImg ? "" : fpTile.fileUrl
                     }
                     Rectangle {
                         visible: !fpTile.fileIsDir && tHov.hovered

@@ -270,10 +270,6 @@ jobs:
         shell: sh
         run: sh tests/contract/load.sh shell/hub.qml
 
-      - name: Tweaks window loads (shell/tweaks.qml)
-        shell: sh
-        run: sh tests/contract/load.sh shell/tweaks.qml
-
       - name: A damaged settings file is kept before it is written over
         shell: sh
         run: sh tests/contract/damaged.sh

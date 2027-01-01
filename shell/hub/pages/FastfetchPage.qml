@@ -692,7 +692,7 @@ Item {
                 id: title
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 text: I18n.tr("Fastfetch"); color: Tokens.ink
-                font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+                font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
             }
         }
 
@@ -721,7 +721,7 @@ Item {
                     id: editTip
                     visible: editHov.hovered
                     delay: 300
-                    text: I18n.tr("Opens the fastfetch readout config (config.jsonc) directly. Yours; the Hub writes your changes here too.")
+                    text: I18n.tr("Opens the fastfetch readout config (config.jsonc) directly. Changes you make here are written to it too.")
                     contentItem: Text {
                         width: 260
                         text: editTip.text

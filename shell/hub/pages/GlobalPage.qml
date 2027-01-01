@@ -5,22 +5,17 @@ import qs.Ui.Singletons
 import ".."
 import "../schema/PageRows.js" as PageRows
 
-// General: the everyday settings. The wallpaper, the time zone, where
-// notifications show, the microphone, volume limits, the battery, input and search. All but the time zone are
-// the desktop's own settings (DesktopStore.qml). Everything applies at once.
+// General: the time and date, what search does, and screenshots. All but the
+// time zone are the desktop's own settings (DesktopStore.qml). Everything
+// applies at once.
 Item {
     id: pg
     property var hub
 
     readonly property string pTitle: I18n.tr("General")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
-    readonly property string pBlurb: I18n.tr("The wallpaper, time zone, notifications, sound, battery, input and search. Changes apply at once.")
-    function focusKey(k) {
-        // these cards are not rows; search finds them by these names
-        if (k === "batteryCard") sp.tab = "Battery";
-        else if (k === "micCard") sp.tab = "Alerts & sound";
-        else sp.focusKey(k);
-    }
+    readonly property string pBlurb: I18n.tr("Time and date, search and screenshots")
+    function focusKey(k) { sp.focusKey(k) }
 
     // the live system time zone, read via timedatectl and injected into the
     // timezone row; refreshed after an apply.
@@ -28,7 +23,6 @@ Item {
     property string tzError: ""
     readonly property var schema: PageRows.general.map(function (r) {
         if (r.key === "timezone") return Object.assign({}, r, { tzCurrent: pg.currentTimezone, error: pg.tzError });
-        if (r.key === "toren.chargeLimit" && pg.hub) return Object.assign({}, r, { error: pg.hub.desktop.chargeError });
         return r;
     })
 
@@ -90,22 +84,6 @@ Item {
         onEdited: (k, v) => { if (pg.hub) pg.hub.desktop.edit(k, v); }
         onPickRequested: (r) => { if (pg.hub) pg.hub.openPick(r); }
         onTimezonePickRequested: (r) => tzMap.open()
-
-        BatteryCard {
-            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-            width: sp.cardWidth
-            active: sp.tab === "Battery"
-            visible: active && present && (pg.hub ? pg.hub.query : "") === ""
-            twelveHour: pg.hub ? pg.hub.desktop.draft["time.format"] === "12-hour" : false
-        }
-        // loaded only where it shows, as it follows the sound devices
-        Loader {
-            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-            width: sp.cardWidth
-            active: sp.tab === "Alerts & sound" && (pg.hub ? pg.hub.query : "") === ""
-            visible: active
-            sourceComponent: MicCard {}
-        }
     }
 
     TimezoneMap {

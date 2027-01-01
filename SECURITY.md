@@ -36,8 +36,8 @@ something happen that the user's consent does not cover.
 
 ### The updater and rollback
 
-`toren update` updates XBPS system packages as root (`xbps-install -Su`, directly or through
-`toren-sysd`), then fetches Toren code from its selected branch — `main` by default, or
+`toren update` updates system packages as root via `tpm update -y --from void --no-snapshot`
+(falling back to `xbps-install -Su -y` if `tpm` is missing or older and exits with 2), then fetches Toren code from its selected branch — `main` by default, or
 `dev-unstable` with `--unstable` or the unstable channel — taking the newest commit whose CI
 passed on the official repository, applies it with `installation/apply-repo.sh`, and
 re-materialises the base and overlay. `toren rollback` by default (`--config`) reverts the
@@ -77,7 +77,7 @@ Anything running as root or through a privileged daemon. `toren update`,
 `toren rollback --system`, `toren firmware check|update` (device firmware through fwupd),
 `toren-sysd`, materialisation into `/usr/share/toren/` and `/etc/toren/`, and any future
 privileged action. There is no shipped `toren-firmware` executable; the command in the tree
-is `toren firmware` (`desktop/cmd/toren/upkeep.go`).
+is `toren firmware` (`desktop/cmd/toren/src/upkeep.rs`).
 
 - Command injection from a filename, profile field, device label, or package metadata.
 - Path traversal — a relative path or symlink resolving outside the directory the helper is
@@ -145,5 +145,5 @@ CI has passed on it. When a later
 release line starts, the previous one moves to security fixes only.
 
 **Base layer: Void Linux (rolling).** Security updates for the substrate arrive through Void Linux's
-own repository and reach users through `xbps-install -Su` or `toren update`. When a fix is present in Void Linux's repository
+own repository and reach users through `tpm update` (or `xbps-install -Su`) or `toren update`. When a fix is present in Void Linux's repository
 and absent from an up-to-date Toren installation, that is a Toren bug — report it here.

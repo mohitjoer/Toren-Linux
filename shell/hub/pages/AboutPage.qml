@@ -65,7 +65,7 @@ Item {
 
         Text {
             text: I18n.tr("About Toren Linux"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
 
         Text {

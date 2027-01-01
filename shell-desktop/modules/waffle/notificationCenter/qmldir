@@ -1,7 +1,6 @@
 module qs.modules.waffle.notificationCenter
 CalendarWidget 1.0 CalendarWidget.qml
 DateHeader 1.0 DateHeader.qml
-FocusFooter 1.0 FocusFooter.qml
 NotificationCenterContent 1.0 NotificationCenterContent.qml
 NotificationHeaderButton 1.0 NotificationHeaderButton.qml
 NotificationPaneContent 1.0 NotificationPaneContent.qml

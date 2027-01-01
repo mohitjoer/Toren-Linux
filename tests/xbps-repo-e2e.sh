@@ -68,6 +68,7 @@ printf '#!/bin/sh\necho "toren-yazi $0"\n' > "$STAGE/usr/bin/toren-yazi"
 printf '#!/bin/sh\necho "toren-viewer $0"\n' > "$STAGE/usr/bin/toren-viewer"
 printf '#!/bin/sh\necho "toren-connect $0"\n' > "$STAGE/usr/bin/toren-connect"
 printf '#!/bin/sh\necho "toren-assistant $0"\n' > "$STAGE/usr/bin/toren-assistant"
+printf '#!/bin/sh\necho "tpm $0"\n' > "$STAGE/usr/bin/tpm"
 printf '#!/bin/sh\necho activated\n' > "$STAGE/usr/share/toren/session/toren-activate"
 chmod +x "$STAGE/usr/bin/toren" "$STAGE/usr/bin/toren-session" \
 	"$STAGE/usr/bin/toren-prowl" \
@@ -75,6 +76,7 @@ chmod +x "$STAGE/usr/bin/toren" "$STAGE/usr/bin/toren-session" \
 	"$STAGE/usr/bin/toren-viewer" \
 	"$STAGE/usr/bin/toren-connect" \
 	"$STAGE/usr/bin/toren-assistant" \
+	"$STAGE/usr/bin/tpm" \
 	"$STAGE/usr/share/toren/session/toren-activate"
 printf 'Window { }\n' > "$STAGE/usr/share/toren/shell-desktop/shell.qml"
 printf 'exec=hyprland\n' > "$STAGE/usr/share/toren/hyprland/hyprland.conf"
@@ -85,7 +87,8 @@ printf '# hyprland.lua\n' > "$STAGE/usr/share/toren/hyprland/hyprland.lua"
 
 # --- 3. build and sign the repository --------------------------------------
 log "building and signing the repository (XBPS_SIGNING_KEY set)"
-XBPS_SIGNING_KEY="$KEY" sh "$BUILD_REPO" "$REPO" "$STAGE" >"$WORK/build.log" 2>&1
+XBPS_SIGNING_KEY="$KEY" sh "$BUILD_REPO" "$REPO" "$STAGE" >"$WORK/build.log" 2>&1 ||
+	{ cat "$WORK/build.log"; fail "build-repo.sh failed"; }
 
 PKG=$(ls "$REPO"/toren-*.xbps 2>/dev/null | head -n1)
 [ -n "$PKG" ] || { log "no toren package built:"; cat "$WORK/build.log"; fail "build-repo.sh produced no package"; }

@@ -19,6 +19,8 @@ import qs.Ui.Singletons
 // firmware governs them on this hardware.
 Item {
     id: pg
+    // The page is two: Graphics, and with this on Power mode (PowerPage.qml).
+    property bool power: false
 
     property var hub
     readonly property bool fullBleed: true
@@ -82,7 +84,7 @@ Item {
     readonly property var unavailReasons: {
         var seen = {}, out = [];
         for (var k in pg.unavail) {
-            if (pg.unlistedUnavail.indexOf(k) >= 0)
+            if (pg.unlistedUnavail.indexOf(k) >= 0 || (k.indexOf("cpu") === 0) !== pg.power)
                 continue;
             var r = pg.unavail[k];
             if (r && !seen[r]) { seen[r] = true; out.push(r); }
@@ -116,7 +118,6 @@ Item {
     readonly property var safeTune: (pg.tune || []).filter(t => t.risk === "safe")
     readonly property var advTune: (pg.tune || []).filter(t => t.risk === "advanced")
     readonly property var cpuTune: (pg.cpu || []).filter(t => t.gpu === "cpu")
-    readonly property var batteryTune: (pg.cpu || []).filter(t => t.gpu === "battery")
     readonly property string thermalNow: {
         var t = (pg.tune || []).find(x => x.id === "thermal");
         return t ? t.value : "";
@@ -604,17 +605,18 @@ done
             }
         }
         Text {
-            text: I18n.tr("Graphics & Power"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            text: pg.power ? I18n.tr("Power mode") : I18n.tr("Graphics"); color: Tokens.ink
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)
-            text: I18n.tr("Power profiles, graphics tuning, and which GPU renders the desktop.")
+            text: pg.power ? I18n.tr("Trade speed for battery life, and change what each processor profile does") : I18n.tr("The graphics driver, which card draws the desktop, and tuning")
             color: Tokens.inkMuted; font.family: Tokens.ui
             font.pixelSize: Tokens.fBody; wrapMode: Text.WordWrap
         }
         // live status line: one glance at what is happening right now.
         Text {
+            visible: !pg.power
             text: pg.statusLine
             color: Tokens.inkDim; font.family: Tokens.ui
             font.pixelSize: Tokens.fSmall; font.weight: Font.Medium
@@ -652,7 +654,7 @@ done
                 // gpu caps failed: surface it up top; the sections below still
                 // render from whatever partial payload arrived.
                 Column {
-                    visible: pg.capsError !== ""
+                    visible: !pg.power && pg.capsError !== ""
                     width: gfxCol.colWidth; spacing: Tokens.s3
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
@@ -692,7 +694,7 @@ done
                 // ── GRAPHICS DRIVER ──
                 SettingCard {
                     width: gfxCol.colWidth
-                    visible: pg.drvState !== "" && pg.drvState !== "none"
+                    visible: !pg.power && pg.drvState !== "" && pg.drvState !== "none"
                     title: I18n.tr("GRAPHICS DRIVER")
 
                     Column {
@@ -744,6 +746,7 @@ done
                 // ── POWER MODE ──
                 SettingCard {
                     width: gfxCol.colWidth
+                    visible: pg.power
                     title: I18n.tr("POWER MODE")
 
                     SettingRow {
@@ -773,11 +776,11 @@ done
                 // ── Toren RENDERS ON ──
                 SettingCard {
                     width: gfxCol.colWidth
-                    title: I18n.tr("TOREN RENDERS ON")
+                    title: I18n.tr("WHICH CARD DRAWS THE DESKTOP")
                     // Hybrid/Performance/Passthrough only mean something with a
                     // second GPU to switch between; a single-GPU box always renders
                     // on its one GPU, so hide the switcher rather than lock it.
-                    visible: !!(pg.caps && pg.caps.host && pg.caps.passthrough)
+                    visible: !pg.power && !!(pg.caps && pg.caps.host && pg.caps.passthrough)
 
                     SettingRow {
                         anchors.left: parent.left; anchors.right: parent.right
@@ -870,8 +873,8 @@ done
                 // ── CPU POWER PROFILES ──
                 SettingCard {
                     width: gfxCol.colWidth
-                    visible: pg.cpuTune.length > 0
-                    title: I18n.tr("CPU POWER PROFILES")
+                    visible: pg.power && pg.cpuTune.length > 0
+                    title: I18n.tr("PROCESSOR PROFILES")
 
                     // switch which profile is LIVE, through the shell daemon (the
                     // one owner of the pick: it banks it across reboots and keeps
@@ -954,7 +957,7 @@ done
                 SettingCard {
                     width: gfxCol.colWidth
                     title: I18n.tr("TUNING · THIS SESSION")
-                    visible: (pg.tune || []).length > 0
+                    visible: !pg.power && (pg.tune || []).length > 0
 
                     // the per-session promise, said plainly and kept in view.
                     Text {
@@ -972,7 +975,7 @@ done
                         anchors.leftMargin: Tokens.s4; anchors.rightMargin: Tokens.s4
                         topPadding: Tokens.s2; bottomPadding: Tokens.s2
                         spacing: Tokens.s2
-                        visible: (pg.tune || []).length > 0
+                        visible: !pg.power && (pg.tune || []).length > 0
                         Text {
                             text: I18n.tr("PRESETS")
                             color: Tokens.inkMuted; font.family: Tokens.ui
@@ -1140,23 +1143,7 @@ done
                     }
                 }
 
-                // ── BATTERY ──
-                SettingCard {
-                    width: gfxCol.colWidth
-                    visible: pg.batteryTune.length > 0
-                    title: I18n.tr("BATTERY")
-
-                    Repeater {
-                        model: pg.batteryTune
-                        delegate: TuneCell {
-                            required property var modelData
-                            tunable: modelData
-                            scope: "battery"
-                            divider: true
-                        }
-                    }
-                }
-
+                // The charge limit is on the Battery page.
                 // Idle timers (dim, lock, screen off) live on the Lockscreen page.
 
             }

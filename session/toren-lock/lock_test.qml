@@ -121,6 +121,24 @@ Item {
             compare(spy.signalArguments[0][0], "reboot")
         }
 
+        // The clock follows the desktop's format; the am or pm is drawn apart.
+        function test_the_clock_follows_the_format() {
+            loader.item.timeFormat = "h:mm ap"
+            verify(/^\d{1,2}:\d\d$/.test(named(loader.item, "clockTime").text))
+            verify(/^[ap]m$/i.test(named(loader.item, "clockHalf").text))
+            loader.item.timeFormat = "hh:mm"
+            verify(/^\d\d:\d\d$/.test(named(loader.item, "clockTime").text))
+            compare(named(loader.item, "clockHalf").text, "")
+        }
+
+        // Without a picture of their own, a person is their first letter.
+        function test_a_person_has_a_picture_or_a_letter() {
+            loader.item.userName = "ana"
+            compare(named(loader.item, "faceInitial").text, "A")
+            loader.item.face = "/usr/share/toren/backgrounds/forest.png"
+            compare(named(loader.item, "facePicture").source.toString(), "file:///usr/share/toren/backgrounds/forest.png")
+        }
+
         // Quickshell reports which power actions this machine can do; the
         // surface must not offer one it cannot.
         function test_unavailable_power_actions_are_hidden() {

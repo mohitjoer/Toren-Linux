@@ -32,14 +32,14 @@ changing anything about the bar, dock or panels.
 
 1. **Never edit shipped files.** `/usr/share/toren/` is replaced on every
    `toren update`. Change things through the user's files:
-   - the desktop settings: `~/.config/toren/desktop/config.json` (or Toren Tweaks
+   - the desktop settings: `~/.config/toren/desktop/config.json` (or Settings
      and Settings, see [`settings.md`](settings.md); the desktop reloads the file on change),
    - Hyprland: `~/.config/toren/hyprland/user.lua` (loaded after Toren's
      config, so it wins; `user.conf` only on a Hyprland older than 0.57),
    - Toren's settings: `toren config get|set SCHEMA KEY [VALUE]`.
 2. **Keybindings are Toren's** (`/usr/share/toren/hyprland/binds.lua`) and
    reach the desktop through `toren ipc call toren <function>`. Do not change
-   the user's shortcuts unless they ask; a rebind made in Toren Tweaks → Keybinds
+   the user's shortcuts unless they ask; a rebind made in Settings → Shortcuts
    is written to `~/.config/toren/hyprland/rebinds.lua`.
 3. **One writer per setting.** A setting has one owning tool; do not hand-edit
    the stores the daemons write (`shell.json`, `plugins.json`).
@@ -59,7 +59,7 @@ changing anything about the bar, dock or panels.
 | Guide                                                              | Read it for                                                                                                                                       |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`desktop.md`](desktop.md)                                         | The default desktop: bar, dock, workspaces, sidebars, overview, settings, Hyprland look, keybind functions, and how Toren manages overlays.       |
-| [`settings.md`](settings.md)                                       | Which page of Settings (Super+,) or Toren Tweaks has a setting. |
+| [`settings.md`](settings.md)                                       | Which page of Settings (Super+,) has a setting. |
 | [`shortcuts.md`](shortcuts.md)                                     | The keyboard shortcuts, and adding one. |
 | [`phone.md`](phone.md)                                             | Toren Connect: connecting an Android phone or an iPhone, and when it does not work. |
 | [`commands.md`](commands.md)                                       | Every `toren` command in one table: layouts, power and charge limit, GPU, kernels, services, packages, repair. |

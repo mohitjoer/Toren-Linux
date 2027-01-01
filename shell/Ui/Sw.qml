@@ -16,12 +16,10 @@ Rectangle {
         }
     }
 
-    implicitWidth: Tokens.cards ? 44 : 54
-    implicitHeight: 24
-    // Settings (the card look) draws a pill. The window forces every other
-    // corner to 0, and a square track with a round knob reads as a broken
-    // switch. Other looks keep the shared corner radius.
-    radius: Tokens.cards ? height / 2 : Tokens.radius
+    implicitWidth: Tokens.cards ? 36 : 54
+    implicitHeight: Tokens.cards ? 20 : 24
+    // Follows the window's corners, track and knob both.
+    radius: Tokens.radius
     // off sits on a faint tint with a dim knob, on brightens the track and fills
     // the knob: two signals for one state, so it reads at a glance. The card
     // look's track fills with the accent when on.
@@ -34,12 +32,11 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: Tokens.snap } }
 
     Rectangle {
-        width: Tokens.cards ? 18 : 25
-        height: Tokens.cards ? 18 : 17
-        y: Tokens.cards ? 3 : 3
+        width: Tokens.cards ? 14 : 25
+        height: Tokens.cards ? 14 : 17
+        y: 3
         x: sw.on ? parent.width - width - 3 : 3
-        radius: Tokens.cards ? height / 2 : Tokens.radius
-        antialiasing: Tokens.cards
+        radius: Tokens.cards ? Math.max(0, Tokens.radius - 2) : Tokens.radius
         // off is a dim knob on a hairline track, not an empty outline: the state
         // has to be readable at a glance, which an outlined box is not.
         color: Tokens.cards ? (sw.on ? Tokens.inkOnSun : Tokens.inkDim) : (sw.on ? Tokens.ink : Tokens.inkDim)

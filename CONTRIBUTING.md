@@ -106,9 +106,10 @@ GPL-3.0 code, the base layer, and the firmware blobs each oblige you to.
 - **Nothing identifying in a profile.** No serial numbers, hardware addresses, usernames, hostnames
   or home directory paths. A profile containing them is rejected rather than sanitised.
 
-Run these from the repository root before you open the request. They are the checks CI runs
-in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and the same list is recorded in
-[`agents/agents.md`](agents/agents.md#verification-commands). The control binaries and libraries live in the Rust workspace (root `Cargo.toml`), with sources under `desktop/cmd/`, `desktop/internal/`, and `system/hardware/`.
+Run these from the repository root before you open the request. CI runs them too
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), except `glib-compile-schemas` and
+`session/idle_test.sh`. The control tools are one Rust workspace (root `Cargo.toml`);
+`desktop/cmd/toren-store` is a crate of its own, so it has its own line.
 
 ```bash
 glib-compile-schemas --strict --dry-run shell/
@@ -119,7 +120,8 @@ sh session/idle_test.sh
 sh installation/build-iso-void_test.sh
 sh installation/toren-installer_test.sh
 sh installation/apply-repo_test.sh
-cargo fmt --all --check && cargo test --workspace --locked
+cargo check --workspace --all-targets --locked && cargo test --workspace --locked
+cargo fmt --manifest-path desktop/cmd/toren-store/Cargo.toml --check && cargo test --manifest-path desktop/cmd/toren-store/Cargo.toml --locked
 ```
 
 `sh session/session_test.sh` also runs `session/scripts/workspace_test.sh` and
