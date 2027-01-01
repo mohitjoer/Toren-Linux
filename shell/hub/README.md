@@ -8,12 +8,10 @@ the compositor's window rule matches. `PAGE` is a navigation key (`displays`, `k
 and reaches the window as `TOREN_HUB_PAGE`. A running Hub is steered with
 `quickshell ipc -p .../hub.qml call nav open KEY` and closed with `call hub close`.
 
-How the desktop looks is a separate app, **Toren Tweaks** (`../tweaks.qml`): the same window
-(`HubWindow.qml`) with the Appearance page (`desktop-shell`) and those of the compositor
-(`windowmanager`, `windowrules`, `appoverrides`, `keybinds`).
-`toren-shell hub open appearance[:KEY]` opens it, and so do the other names of its pages.
-Settings' search lists its rows too and opens Tweaks on the one chosen. Both apps edit
-`desktop.json`: each follows the file and merges (`Merge.js`), so neither undoes the other.
+How the desktop looks is here too: Appearance (`desktop-shell`), Bar & panels (`panels`), and the
+compositor's pages (`windowmanager`, `windowrules`, `appoverrides`, `keybinds`).
+`toren-shell hub open appearance[:KEY]` opens one, on a setting if `KEY` names it. Other programs
+edit `desktop.json` as well: the window follows the file and merges (`Merge.js`).
 
 The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lock screen page; the old
 `toren` section, which showed only those, now opens it. The settings window is sharp-edged
@@ -21,7 +19,7 @@ throughout: `hub.qml` binds `Tokens.radiusOverride`/`radiusCardOverride` to 0 fo
 process (true circles — switch knobs, status dots — stay round).
 
 A Quickshell configuration's root is the directory of the file it is started on, so the entry file,
-`../hub.qml` (or `../tweaks.qml`), is at the shell's root, where `qs.*` resolves. Everything else is here.
+`../hub.qml`, is at the shell's root, where `qs.*` resolves. Everything else is here.
 
 | What                                            | Where                                                                                              |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |

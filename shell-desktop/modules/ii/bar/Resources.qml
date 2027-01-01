@@ -13,7 +13,7 @@ MouseArea {
     property bool borderless: Config.options.bar.borderless
     property bool alwaysShowAllResources: false
     property bool pinnedOpen: false
-    implicitWidth: rowLayout.implicitWidth + 12 * 2
+    implicitWidth: rowLayout.implicitWidth + (Appearance.barDesign === "pills" ? 10 : 0)
     implicitHeight: Appearance.sizes.barHeight
     hoverEnabled: !Config.options.bar.tooltips.clickToShow
     cursorShape: Qt.PointingHandCursor

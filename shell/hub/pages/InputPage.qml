@@ -5,7 +5,10 @@ import QtQuick.Controls
 import Quickshell.Io
 import qs.Ui
 import qs.Ui.Singletons
+import ".."
 import "../Singletons"
+import "../schema/PageRows.js" as PageRows
+import "../schema/InputPage.js" as InputRows
 
 // Input (DESIGN.md, SYSTEM). Keyboard layout and remaps, pointer and touchpad
 // behaviour, and key repeat for the Hyprland session. Rendered as rows off the
@@ -35,6 +38,18 @@ Item {
     id: pg
 
     property var hub
+
+    property string tab: "Keyboard"
+    readonly property var tabGroups: ({
+        "Mouse": ["POINTER", "CURSOR", "SCROLLING IN PANELS"],
+        "Touchpad": ["TOUCHPAD"]
+    })
+    // a search jump opens the tab that holds the setting
+    function focusKey(k) {
+        var row = InputRows.rows.concat(PageRows.input).find(r => r.key === k);
+        if (!row) return;
+        pg.tab = Object.keys(pg.tabGroups).find(t => pg.tabGroups[t].indexOf(row.group) >= 0) || "Keyboard";
+    }
 
     // gated so nothing paints stale before the first `hypr get` returns.
     readonly property bool ready: pg.hub ? pg.hub.wmLoaded === true : false
@@ -445,11 +460,13 @@ Item {
         }
         Component {
             id: swC
-            Sw {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                on: st.rawV === true
-                onToggled: (v) => pg.he(st.path, v)
+            Item { // the loader stretches its item, and a switch has one size
+                Sw {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    on: st.rawV === true
+                    onToggled: (v) => pg.he(st.path, v)
+                }
             }
         }
         Component {
@@ -530,11 +547,13 @@ Item {
         }
         Component {
             id: swCmp
-            Sw {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                on: oc.curKey === oc.onKey
-                onToggled: (v) => pg.setOption(oc.ids, v ? oc.onKey : "")
+            Item {
+                Sw {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    on: oc.curKey === oc.onKey
+                    onToggled: (v) => pg.setOption(oc.ids, v ? oc.onKey : "")
+                }
             }
         }
         Component {
@@ -629,15 +648,24 @@ Item {
             }
         }
         Text {
-            text: I18n.tr("Input"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            text: I18n.tr("Keyboard & mouse"); color: Tokens.ink
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)
-            text: I18n.tr("Keyboard, pointer and touchpad, and key repeat.")
+            text: I18n.tr("Keyboard layout, mouse, touchpad and the on-screen keyboard")
             color: Tokens.inkMuted; font.family: Tokens.ui
             font.pixelSize: Tokens.fBody; wrapMode: Text.WordWrap
         }
+    }
+
+    Tabs {
+        id: tabs
+        anchors { top: head.bottom; topMargin: Tokens.s4 }
+        width: parent.width - Tokens.s3
+        options: ["Keyboard", "Mouse", "Touchpad"]
+        current: pg.tab
+        onChose: (label) => pg.tab = label
     }
 
     // ── KEYBOARD MAP: pinned under the head so it stays in view while you edit,
@@ -647,7 +675,8 @@ Item {
     // instead of leaving half its width blank.
     Section {
         id: kbmSect
-        anchors { top: head.bottom; topMargin: Tokens.s5 }
+        visible: pg.tab === "Keyboard"
+        anchors { top: tabs.bottom; topMargin: Tokens.s5 }
         // the showcase spans the body: its rule runs the width of the cards
         // below and the diagram sits over the first column.
         width: parent.width - Tokens.s3
@@ -715,8 +744,8 @@ Item {
         id: flick
         anchors {
             left: parent.left; right: parent.right
-            top: kbmSect.bottom; bottom: parent.bottom
-            topMargin: Tokens.s5
+            top: kbmSect.visible ? kbmSect.bottom : tabs.bottom; bottom: parent.bottom
+            topMargin: kbmSect.visible ? Tokens.s5 : Tokens.s4
         }
         contentWidth: width
         contentHeight: Math.max(body.height, height)
@@ -736,6 +765,7 @@ Item {
 
             SettingCard {
                 width: body.colWidth
+                visible: pg.tab === "Keyboard"
                 title: I18n.tr("KEYBOARD")
 
                 PickCell {
@@ -784,6 +814,7 @@ Item {
 
             SettingCard {
                 width: body.colWidth
+                visible: pg.tab === "Mouse"
                 title: I18n.tr("POINTER")
 
                 Setting {
@@ -836,6 +867,7 @@ Item {
             SettingCard {
                 id: cursorSect
                 width: body.colWidth
+                visible: pg.tab === "Mouse"
                 title: I18n.tr("CURSOR")
 
                 PickCell {
@@ -872,6 +904,7 @@ Item {
 
             SettingCard {
                 width: body.colWidth
+                visible: pg.tab === "Keyboard"
                 title: I18n.tr("KEY REPEAT")
 
                 Setting {
@@ -893,6 +926,7 @@ Item {
             // layout, pointer and cursor. The summary says what the drawer holds.
             SettingCard {
                 width: body.colWidth
+                visible: pg.tab === "Keyboard"
                 title: I18n.tr("KEY REMAPS")
                 expanded: false
                 summary: I18n.tr("CAPS, COMPOSE, XKB")
@@ -990,9 +1024,8 @@ Item {
 
             SettingCard {
                 width: body.colWidth
+                visible: pg.tab === "Touchpad"
                 title: I18n.tr("TOUCHPAD")
-                expanded: false
-                summary: I18n.tr("TAP, SCROLL, SWIPE")
 
                 // The touchpad lock, the FN touchpad key's job, as a switch. A
                 // live seam action rather than a saved setting, so it applies at
@@ -1090,6 +1123,22 @@ Item {
                     label: I18n.tr("Swipe distance")
                     desc: I18n.tr("Finger travel for a full switch.")
                 }
+            }
+
+            // the desktop's own: these two apply at once, without Save
+            DesktopCard {
+                width: body.colWidth
+                hub: pg.hub
+                visible: pg.tab === "Mouse"
+                title: I18n.tr("SCROLLING IN PANELS")
+                rows: PageRows.group(PageRows.input, "SCROLLING IN PANELS")
+            }
+            DesktopCard {
+                width: body.colWidth
+                hub: pg.hub
+                visible: pg.tab === "Keyboard"
+                title: I18n.tr("ON-SCREEN KEYBOARD")
+                rows: PageRows.group(PageRows.input, "ON-SCREEN KEYBOARD")
             }
         }
     }

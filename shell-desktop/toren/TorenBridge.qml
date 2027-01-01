@@ -53,9 +53,6 @@ Item {
         function onReadyChanged(): void { bridge.firstRun(); }
     }
     Component.onCompleted: {
-        // A slim bar, like Ubuntu's and GNOME's: standard is 30 px. Every
-        // bar size the desktop derives (barHeight, the reserved zone) follows it.
-        Appearance.sizes.baseBarHeight = 30;
         bridge.firstRun();
     }
 

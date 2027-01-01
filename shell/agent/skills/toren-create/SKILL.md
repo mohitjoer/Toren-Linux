@@ -128,7 +128,7 @@ page:
     look, the user look wins).
 - **Check the result:**
   - `toren theme list` shows the merged catalogue (marking user looks `(yours)`).
-  - `toren theme set <name>` applies the look; Toren Tweaks -> **Theme**
+  - `toren theme set <name>` applies the look; Settings -> **Appearance** -> Theme
     lists it under **Named looks** with **Apply** and **Remove** buttons.
   - Share or back up looks with `toren theme export <name> <file.tar.gz>` and
     `toren theme import <file.tar.gz>`.
@@ -137,7 +137,7 @@ page:
   toren theme remove <name>
   ```
   (Refuses shipped looks; removes user looks only. Also available as **Remove**
-  in Toren Tweaks -> **Theme**.)
+  in Settings -> **Appearance** -> Theme.)
 
 ---
 

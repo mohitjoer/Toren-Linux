@@ -59,7 +59,7 @@ quickshell -p /usr/share/toren/shell/hub.qml   # start it by hand: its errors pr
 
 - Super + Shift + A (`toren-restart-audio`) restarts the sound services.
 - `wpctl status` lists outputs and inputs; the one with `*` is in use.
-- The microphone's volume and mute are in Settings, General, Alerts & sound.
+- The microphone's volume and mute are in Settings, Sound & notifications.
 
 ### Wi-Fi or the internet does not work
 

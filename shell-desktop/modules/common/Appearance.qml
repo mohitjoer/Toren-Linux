@@ -16,9 +16,15 @@ Singleton {
     property QtObject sizes
     property string syntaxHighlightingTheme
 
-    // Toren Tweaks -> Fonts -> System font, kept in shell.json. Empty: the fonts
+    // Settings -> Appearance -> System font, kept in shell.json. Empty: the fonts
     // in the desktop's own config.
     property string systemFont: ""
+    // The bar's own colour. With the screen frame on, the bar and the frame are solid:
+    // the compositor drops the blur behind strips this thin now and then, and a
+    // see-through frame flickers with what is under it.
+    readonly property color barColor: (Config.options?.bar.frame && Config.options?.bar.cornerStyle !== 1) ? colors.colLayer0Base : colors.colLayer0
+    // The line along the inside of the frame: a wallpaper as dark as the frame would hide its edge.
+    readonly property color frameLineColor: ColorUtils.mix(colors.colPrimary, colors.colLayer0Base, 0.5)
     FileView {
         path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/toren/shell.json"
         watchChanges: true
@@ -220,10 +226,13 @@ Singleton {
         property color colOnErrorContainer: m3colors.m3onErrorContainer
     }
 
-    // Toren Tweaks -> Style -> Rounded corners. The choice is the file the GTK
+    // Settings -> Appearance -> Style -> Rounded corners. The choice is the file the GTK
     // stylesheets import; Hyprland's decoration.lua reads the same one.
-    property bool square: true
+    property bool square: false
     function corner(size) { return root.square ? 0 : size }
+    // How the bar draws its items: "pills" groups them in boxes, "dock" leaves them
+    // bare with dots for workspaces, "line" and "blocks" number the workspaces.
+    readonly property string barDesign: (Config.options?.bar.design ?? "") || (Config.options?.bar.borderless ? "dock" : "pills")
     FileView {
         path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/gtk-4.0/toren-corners.css"
         blockLoading: true
@@ -430,7 +439,9 @@ Singleton {
     }
 
     sizes: QtObject {
-        property real baseBarHeight: 40
+        // The bar's own size, by the "Bar thickness" setting
+        readonly property real barThickness: Math.max(28, Math.min(60, Config.options?.bar.thickness ?? 31))
+        property real baseBarHeight: barThickness
         property real barHeight: Config.options.bar.cornerStyle === 1 ? 
             (baseBarHeight + root.sizes.hyprlandGapsOut * 2) : baseBarHeight
         property real barCenterSideModuleWidth: Config.options?.bar.verbose ? 360 : 140
@@ -450,7 +461,7 @@ Singleton {
         property real searchWidth: 360
         property real sidebarWidth: 460
         property real sidebarWidthExtended: 750
-        property real baseVerticalBarWidth: 46
+        property real baseVerticalBarWidth: Math.max(36, barThickness) // its icons need the room
         property real verticalBarWidth: Config.options.bar.cornerStyle === 1 ? 
             (baseVerticalBarWidth + root.sizes.hyprlandGapsOut * 2) : baseVerticalBarWidth
         property real wallpaperSelectorWidth: 1200

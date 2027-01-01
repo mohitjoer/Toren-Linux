@@ -6,7 +6,7 @@ import qs.Ui
 import qs.Ui.Singletons
 import "BatteryHistory.js" as History
 
-// The battery at a glance, on General's Battery tab: how full it is, how long
+// The battery at a glance, on the Battery page: how full it is, how long
 // it lasts, how much it still holds of what it held new, and where the charge
 // went. All of it is UPower's: its live readings and the week it keeps on
 // record. A computer without a battery shows no card.

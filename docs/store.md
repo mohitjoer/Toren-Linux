@@ -53,7 +53,7 @@ The Themes page holds the styles of the bar and of the dock:
 
 1. Each entry in `desktop/catalog/barstyles/` and `desktop/catalog/dockstyles/` names the desktop settings it stands for (`metadata.settings`).
 2. Apply (`toren-store install barstyles ID`) writes those, and only those, into `~/.config/toren/desktop/config.json`, which the desktop follows live.
-3. Styles are part of the desktop, so they cannot be removed. Wallpaper looks are not in the store: they are in Toren Tweaks and `toren theme`.
+3. Styles are part of the desktop, so they cannot be removed. Wallpaper looks are not in the store: they are in Settings (Appearance) and `toren theme`.
 
 ## CLI Commands
 

@@ -64,7 +64,7 @@ Item {
         spacing: Tokens.s3
         Text {
             text: I18n.tr("Firewall"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)

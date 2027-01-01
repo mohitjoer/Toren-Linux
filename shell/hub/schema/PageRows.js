@@ -2,9 +2,9 @@
 .import "DesktopShellPage.js" as Desktop
 .import "GlobalPage.js" as Global
 
-// What General and Appearance show: the desktop's own settings, split by their
-// `page`, with the few rows kept elsewhere put in place. The pages and the
-// Hub's search read the same lists, so search never finds a row a page hides.
+// The desktop's own settings, split by the page each is on, with the few rows
+// kept elsewhere put in place. The pages and the Hub's search read the same
+// lists, so search never finds a row a page hides.
 
 function globalRows(keys) {
     return Global.rows.filter(function (r) { return keys.indexOf(r.key) >= 0; });
@@ -19,7 +19,18 @@ function page(name) {
     return Desktop.rows.filter(function (r) { return r.page === name; });
 }
 
-var general = insertBefore(page("global"), globalRows(["timezone"]),
-    function (r) { return r.tab !== "Basics"; });
+// pages that are these rows and nothing else
+var general = globalRows(["timezone"]).concat(page("global"));
 var appearance = insertBefore(page("desktop-shell"), globalRows(["fontFamily", "fontSize"]),
-    function (r) { return r.tab === "Clock & light"; });
+    function (r) { return r.tab === "Desktop clock"; });
+var panels = page("panels");
+var sound = page("sound");
+var battery = page("battery");
+// rows that Displays, Keyboard & mouse and Default apps show beside their own
+var displays = page("displays");
+var input = page("input");
+var defaultApps = page("default-apps");
+
+function group(rows, name) {
+    return rows.filter(function (r) { return r.group === name; });
+}

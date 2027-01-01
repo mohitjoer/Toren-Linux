@@ -4,10 +4,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
-// The tabs are loaded by path; without these their own parts are not found.
 import qs.modules.ii.sidebarRight.calendar
-import qs.modules.ii.sidebarRight.todo
-import qs.modules.ii.sidebarRight.pomodoro
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -65,18 +62,16 @@ Scope {
         // The popup card itself
         Item {
             id: popupCardWrapper
-            readonly property real barGap: 6
-            anchors {
-                horizontalCenter: !Config.options.bar.vertical ? parent.horizontalCenter : undefined
-                left: Config.options.bar.vertical && !Config.options.bar.bottom ? parent.left : undefined
-                right: Config.options.bar.vertical && Config.options.bar.bottom ? parent.right : undefined
-                top: !Config.options.bar.bottom ? parent.top : undefined
-                bottom: Config.options.bar.bottom && !Config.options.bar.vertical ? parent.bottom : undefined
-                topMargin: !Config.options.bar.bottom ? (barGap - Appearance.sizes.elevationMargin) : 0
-                bottomMargin: (Config.options.bar.bottom && !Config.options.bar.vertical) ? (barGap - Appearance.sizes.elevationMargin) : 0
-                leftMargin: (Config.options.bar.vertical && !Config.options.bar.bottom) ? (barGap - Appearance.sizes.elevationMargin) : 0
-                rightMargin: (Config.options.bar.vertical && Config.options.bar.bottom) ? (barGap - Appearance.sizes.elevationMargin) : 0
-            }
+            // By x and y, not anchors: swapping anchors when the bar moves leaves the
+            // item with the height of a closed window, 0, half behind the bar.
+            readonly property real edge: 6 - Appearance.sizes.elevationMargin
+            readonly property bool vertical: Config.options.bar.vertical
+            readonly property bool atEnd: Config.options.bar.bottom
+            x: !vertical ? (parent.width - width) / 2 : atEnd ? parent.width - width - edge : edge
+            // a standing bar has its clock at the lower end
+            y: vertical || atEnd ? parent.height - height - edge : edge
+            width: implicitWidth
+            height: implicitHeight
             implicitWidth: popupCard.implicitWidth + Appearance.sizes.elevationMargin * 2
             implicitHeight: popupCard.implicitHeight + Appearance.sizes.elevationMargin * 2
 
@@ -159,75 +154,6 @@ Scope {
                         }
                     }
 
-                    // Segmented tab bar
-                    Rectangle {
-                        id: tabsRowLayout
-                        Layout.fillWidth: true
-                        implicitHeight: 40
-                        radius: Appearance.rounding.small
-                        color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
-
-                        property int selectedTab: 0
-                        property var tabs: [
-                            {
-                                "type": "calendar",
-                                "name": Translation.tr("Calendar"),
-                                "icon": "calendar_month",
-                                "widget": Quickshell.shellPath("modules/ii/sidebarRight/calendar/CalendarWidget.qml")
-                            },
-                            {
-                                "type": "todo",
-                                "name": Translation.tr("To Do"),
-                                "icon": "done_outline",
-                                "widget": Quickshell.shellPath("modules/ii/sidebarRight/todo/TodoWidget.qml")
-                            },
-                            {
-                                "type": "timer",
-                                "name": Translation.tr("Timer"),
-                                "icon": "schedule",
-                                "widget": Quickshell.shellPath("modules/ii/sidebarRight/pomodoro/PomodoroWidget.qml")
-                            }
-                        ]
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            spacing: 4
-
-                            Repeater {
-                                model: tabsRowLayout.tabs
-                                RippleButton {
-                                    required property int index
-                                    required property var modelData
-                                    readonly property bool active: tabsRowLayout.selectedTab === index
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    buttonRadius: Appearance.rounding.verysmall
-                                    colBackground: active ? Appearance.colors.colPrimary : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 1)
-                                    colBackgroundHover: active ? Appearance.colors.colPrimaryHover : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.92)
-                                    onClicked: tabsRowLayout.selectedTab = index
-
-                                    contentItem: Item { RowLayout {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        MaterialSymbol {
-                                            text: modelData.icon
-                                            iconSize: 16
-                                            fill: active ? 1 : 0
-                                            color: active ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
-                                        }
-                                        StyledText {
-                                            text: modelData.name
-                                            font.pixelSize: Appearance.font.pixelSize.smaller
-                                            font.weight: active ? Font.DemiBold : Font.Medium
-                                            color: active ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
-                                        }
-                                    } }
-                                }
-                            }
-                        }
-                    }
-
                     // Framed content card
                     Rectangle {
                         Layout.fillWidth: true
@@ -236,11 +162,9 @@ Scope {
                         color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.96)
                         clip: true
 
-                        Loader {
-                            id: widgetLoader
+                        CalendarWidget {
                             anchors.fill: parent
                             anchors.margins: 10
-                            source: tabsRowLayout.tabs[tabsRowLayout.selectedTab].widget
                         }
                     }
                 }

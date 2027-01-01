@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -72,7 +71,7 @@ Item { // Bar content region
             fill: parent
             margins: Config.options.bar.cornerStyle === 1 ? (Appearance.sizes.hyprlandGapsOut) : 0 // idk why but +1 is needed
         }
-        color: Config.options.bar.showBackground ? Appearance.colors.colLayer0 : "transparent"
+        color: Config.options.bar.showBackground ? Appearance.barColor : "transparent"
         radius: Config.options.bar.cornerStyle === 1 ? Appearance.rounding.windowRounding : 0
         border.width: Config.options.bar.cornerStyle === 1 ? 1 : 0
         border.color: Appearance.colors.colLayer0Border
@@ -123,10 +122,18 @@ Item { // Bar content region
                 }
             }
 
+            BarGroup {
+                visible: Config.options.bar.sections.apps
+                Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: 6
+                padding: 4
+                BarApps {}
+            }
+
             // Media, second from the start, while a player has a track or is playing
             BarGroup {
                 id: mediaGroup
-                visible: !!MprisController.activePlayer && (
+                visible: Config.options.bar.sections.media && !!MprisController.activePlayer && (
                     MprisController.activePlayer.isPlaying ||
                     (MprisController.activePlayer.trackTitle ?? "").trim() !== ""
                 )
@@ -156,6 +163,7 @@ Item { // Bar content region
 
         MouseArea {
             id: rightCenterGroup
+            visible: Config.options.bar.sections.clock
             anchors.verticalCenter: parent.verticalCenter
             implicitWidth: rightCenterGroupContent.implicitWidth
             implicitHeight: rightCenterGroupContent.implicitHeight
@@ -202,14 +210,24 @@ Item { // Bar content region
             spacing: 5
             layoutDirection: Qt.RightToLeft
 
+            BarIcon {
+                visible: Config.options.bar.sections.power
+                Layout.rightMargin: 8
+                symbol: "power_settings_new"
+                tip: Translation.tr("Power")
+                onClicked: GlobalStates.sessionOpen = !GlobalStates.sessionOpen
+            }
+
             RippleButton { // Unified quick settings & status capsule, at the very end of the bar
                 id: rightSidebarButton
+                visible: Config.options.bar.sections.status
 
                 Layout.alignment: Qt.AlignVCenter
-                Layout.rightMargin: 10
+                // the power button brings its own room
+                Layout.rightMargin: Config.options.bar.sections.power ? 0 : 10
                 Layout.fillWidth: false
 
-                implicitWidth: indicatorsRowLayout.implicitWidth + 24
+                implicitWidth: indicatorsRowLayout.implicitWidth + 12
                 implicitHeight: 24
 
                 buttonRadius: Appearance.rounding.full
@@ -247,9 +265,9 @@ Item { // Bar content region
                 RowLayout {
                     id: indicatorsRowLayout
                     anchors.left: parent.left
-                    anchors.leftMargin: 12
+                    anchors.leftMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 10
+                    spacing: 12
 
                     MaterialSymbol { // Network
                         Layout.alignment: Qt.AlignVCenter
@@ -330,67 +348,22 @@ Item { // Bar content region
 
                     RowLayout { // Battery: a ring, then the figure
                         id: batteryGroup
-                        visible: Battery.available
+                        visible: Battery.available && Config.options.bar.sections.battery
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.leftMargin: 2
                         spacing: 6
 
-                        readonly property bool isCharging: Battery.isCharging
-                        readonly property real percentage: Math.max(0, Math.min(1, Battery.percentage))
-                        readonly property bool isLow: !isCharging && percentage <= (Config.options?.battery?.low ?? 20) / 100
-                        readonly property color levelColor: isCharging ? Appearance.colors.colPrimary
-                            : isLow ? Appearance.colors.colError
-                            : rightSidebarButton.colText
-
-                        Item { // ring: the arc is the charge
+                        BatteryRing {
+                            id: batteryRing
                             Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: 18
-                            implicitHeight: 18
-
-                            Shape {
-                                anchors.fill: parent
-                                preferredRendererType: Shape.CurveRenderer
-
-                                ShapePath { // track
-                                    strokeWidth: 2.5
-                                    strokeColor: ColorUtils.transparentize(batteryGroup.levelColor, 0.78)
-                                    fillColor: "transparent"
-                                    PathAngleArc {
-                                        centerX: 9; centerY: 9
-                                        radiusX: 7.5; radiusY: 7.5
-                                        startAngle: -90
-                                        sweepAngle: 360
-                                    }
-                                }
-                                ShapePath { // charge
-                                    strokeWidth: 2.5
-                                    strokeColor: batteryGroup.levelColor
-                                    fillColor: "transparent"
-                                    capStyle: ShapePath.RoundCap
-                                    PathAngleArc {
-                                        centerX: 9; centerY: 9
-                                        radiusX: 7.5; radiusY: 7.5
-                                        startAngle: -90
-                                        sweepAngle: 360 * batteryGroup.percentage
-                                    }
-                                }
-                            }
-                            MaterialSymbol {
-                                anchors.centerIn: parent
-                                visible: batteryGroup.isCharging
-                                text: "bolt"
-                                fill: 1
-                                iconSize: 11
-                                color: batteryGroup.levelColor
-                            }
+                            ink: rightSidebarButton.colText
                         }
 
                         StyledText {
                             Layout.alignment: Qt.AlignVCenter
-                            text: `${Math.round(batteryGroup.percentage * 100)}%`
+                            text: `${Math.round(batteryRing.percentage * 100)}%`
                             font.pixelSize: Appearance.font.pixelSize.smallie
                             font.weight: Font.Medium
-                            color: batteryGroup.isLow ? batteryGroup.levelColor : rightSidebarButton.colText
+                            color: batteryRing.isLow ? batteryRing.levelColor : rightSidebarButton.colText
                         }
 
                         BatteryPopup {
@@ -402,8 +375,8 @@ Item { // Bar content region
             }
 
             BarGroup { // Resources, to the left of the status pill
+                visible: Config.options.bar.sections.usage
                 Layout.alignment: Qt.AlignVCenter
-                Layout.rightMargin: 4
                 Resources {
                     alwaysShowAllResources: root.useShortenedForm === 2
                 }
@@ -440,66 +413,10 @@ Item { // Bar content region
                 }
             }
 
-            // While the screen is recorded: a red timer, and a click stops it.
-            Rectangle {
-                id: recordMark
-                property int startedAt: 0
-                property int elapsed: 0
-                visible: startedAt > 0
-                implicitWidth: recordRow.implicitWidth + 16
-                implicitHeight: 24
-                radius: Appearance.corner(4)
-                color: recordMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
-                Accessible.role: Accessible.Button
-                Accessible.name: Translation.tr("Stop recording")
-
-                function tick() { elapsed = Math.max(0, Math.floor(Date.now() / 1000) - startedAt); }
-
-                FileView {
-                    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/toren-recording"
-                    watchChanges: true
-                    printErrors: false
-                    onFileChanged: reload()
-                    onLoaded: { recordMark.startedAt = parseInt(text()) || 0; recordMark.tick(); }
-                    onLoadFailed: recordMark.startedAt = 0
-                }
-                Timer {
-                    interval: 1000
-                    repeat: true
-                    running: recordMark.visible
-                    onTriggered: recordMark.tick()
-                }
-                RowLayout {
-                    id: recordRow
-                    anchors.centerIn: parent
-                    spacing: 6
-                    Rectangle {
-                        implicitWidth: 9
-                        implicitHeight: 9
-                        radius: width / 2
-                        color: "#e2342a"
-                    }
-                    StyledText {
-                        text: Math.floor(recordMark.elapsed / 60) + ":" + String(recordMark.elapsed % 60).padStart(2, "0")
-                        font.pixelSize: Appearance.font.pixelSize.small
-                        color: Appearance.colors.colOnLayer1
-                    }
-                }
-                MouseArea {
-                    id: recordMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached([Directories.recordScriptPath])
-                }
-                StyledToolTip {
-                    extraVisibleCondition: recordMouse.containsMouse
-                    text: Translation.tr("Stop recording")
-                }
-            }
+            RecordMark {}
 
             SysTray {
-                visible: root.useShortenedForm === 0
+                visible: root.useShortenedForm === 0 && Config.options.bar.sections.tray
                 Layout.fillWidth: false
                 Layout.fillHeight: true
                 invertSide: Config?.options.bar.bottom

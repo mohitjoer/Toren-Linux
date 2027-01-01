@@ -39,8 +39,8 @@ Item {
                 font.capitalization: Font.AllUppercase
             }
             StyledText {
-                // Fixed width and a monospace font, so the bar does not shift as numbers change.
-                Layout.preferredWidth: widest.width
+                // Two digits wide in a monospace font, so the bar does not shift as numbers change.
+                Layout.preferredWidth: Math.max(widest.width, implicitWidth)
                 horizontalAlignment: Text.AlignRight
                 text: `${Math.round(root.percentage * 100)}%`
                 color: root.warning ? Appearance.colors.colError : Appearance.colors.colOnLayer1
@@ -48,7 +48,7 @@ Item {
                 font.family: Appearance.font.family.monospace
                 TextMetrics {
                     id: widest
-                    text: "100%"
+                    text: "99%"
                     font.pixelSize: Appearance.font.pixelSize.small
                     font.family: Appearance.font.family.monospace
                 }

@@ -8,6 +8,7 @@ import qs.Ui
 import qs.Ui.Singletons
 import ".."
 import "../Singletons"
+import "../schema/PageRows.js" as PageRows
 
 // Default apps: which application opens links, pictures, music and so on.
 // `toren default-apps` knows the kinds, what is installed for each, and writes
@@ -77,7 +78,7 @@ Item {
 
         Text {
             text: I18n.tr("Default apps"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)
@@ -156,6 +157,14 @@ Item {
                         }
                     }
                 }
+            }
+
+            DesktopCard {
+                width: col.colWidth
+                hub: pg.hub
+                title: I18n.tr("TERMINAL")
+                collapsible: false
+                rows: PageRows.defaultApps
             }
         }
     }

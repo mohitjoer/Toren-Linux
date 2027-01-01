@@ -16,6 +16,7 @@ import qs.Ui.Singletons
 Item {
     id: row
 
+    readonly property bool isSettingRow: true
     property string label: ""
     property string desc: ""
     property bool refused: false    // desc says why a change was refused
@@ -75,8 +76,14 @@ Item {
     Rectangle {
         anchors.fill: parent
         anchors.margins: Tokens.cards ? 0 : 1
-        radius: Tokens.cards ? Tokens.radiusCard : Tokens.radius
-        color: Tokens.cards ? (hh.hovered ? Tokens.tint10 : Tokens.tint5)
+        radius: Tokens.cards ? 0 : Tokens.radius
+        // rows that close up into one panel are curved only at its ends
+        readonly property bool apart: !row.parent || (row.parent.spacing || 0) > 0
+        readonly property int headR: !Tokens.cards ? Tokens.radius : apart || row.y < 1 ? Tokens.radiusCard : 0
+        readonly property int endR: !Tokens.cards ? Tokens.radius : apart || row.y + row.height > row.parent.height - 1 ? Tokens.radiusCard : 0
+        topLeftRadius: headR; topRightRadius: headR
+        bottomLeftRadius: endR; bottomRightRadius: endR
+        color: Tokens.cards ? Qt.rgba(Tokens.ink.r, Tokens.ink.g, Tokens.ink.b, hh.hovered ? 0.07 : 0.045)
             : (hh.hovered ? Tokens.tint5 : "transparent")
         Behavior on color { ColorAnimation { duration: Tokens.snap } }
     }
@@ -84,22 +91,22 @@ Item {
 
     // the part between rows, inset so it reads as a rule not a box edge.
     Rectangle {
-        visible: row.divider && !Tokens.cards
+        visible: row.divider
         anchors { left: parent.left; right: parent.right; top: parent.top }
         anchors.leftMargin: row.padH; anchors.rightMargin: row.padH
         height: 1
-        color: Tokens.lineSoft
+        color: Tokens.cards ? Tokens.tint10 : Tokens.lineSoft
     }
 
-    // changed reads as a solid edge (the accent in the card look).
+    // changed reads as a solid edge; the card look says it on hover instead,
+    // with the value it came from and the way back
     Rectangle {
-        visible: row.changed
+        visible: row.changed && !Tokens.cards
         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-        anchors.leftMargin: Tokens.cards ? Tokens.px(3) : 0
-        width: Tokens.cards ? 3 : 2
-        radius: Tokens.cards ? 1.5 : 0
+        anchors.leftMargin: 0
+        width: 2
         height: parent.height - Tokens.s3
-        color: Tokens.cards ? Tokens.sun : Tokens.ink
+        color: Tokens.ink
     }
 
     // affordances at the top-right, used only for BANDED rows: the control sits
@@ -155,7 +162,7 @@ Item {
             text: Tokens.sentence(I18n.tr(row.label))
             color: Tokens.ink
             font.family: Tokens.ui
-            font.pixelSize: Tokens.fRow
+            font.pixelSize: Tokens.cards ? Tokens.px(13) : Tokens.fRow
             font.weight: Font.Medium
             elide: Text.ElideRight
         }
@@ -165,7 +172,7 @@ Item {
             text: I18n.tr(row.desc)
             color: row.refused ? Tokens.err : Tokens.inkMuted
             font.family: Tokens.ui
-            font.pixelSize: Tokens.fSmall
+            font.pixelSize: Tokens.cards ? Tokens.px(11.5) : Tokens.fSmall
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight

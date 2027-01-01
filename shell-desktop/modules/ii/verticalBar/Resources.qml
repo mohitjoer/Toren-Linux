@@ -18,25 +18,23 @@ MouseArea {
 
         Resource {
             Layout.alignment: Qt.AlignHCenter
-            iconName: "memory"
-            percentage: ResourceUsage.memoryUsedPercentage
-            warningThreshold: Config.options.bar.resources.memoryWarningThreshold
-        }
-
-        Resource {
-            Layout.alignment: Qt.AlignHCenter
-            iconName: "swap_horiz"
-            percentage: ResourceUsage.swapUsedPercentage
-            warningThreshold: Config.options.bar.resources.swapWarningThreshold
-        }
-
-        Resource {
-            Layout.alignment: Qt.AlignHCenter
-            iconName: "planner_review"
+            label: "CPU"
             percentage: ResourceUsage.cpuUsage
             warningThreshold: Config.options.bar.resources.cpuWarningThreshold
         }
-
+        Resource {
+            Layout.alignment: Qt.AlignHCenter
+            label: "RAM"
+            percentage: ResourceUsage.memoryUsedPercentage
+            warningThreshold: Config.options.bar.resources.memoryWarningThreshold
+        }
+        Resource { // only while it is in use
+            Layout.alignment: Qt.AlignHCenter
+            visible: percentage > 0.005 || root.alwaysShowAllResources
+            label: "SWAP"
+            percentage: ResourceUsage.swapUsedPercentage
+            warningThreshold: Config.options.bar.resources.swapWarningThreshold
+        }
     }
 
     Bar.ResourcesPopup {

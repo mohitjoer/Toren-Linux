@@ -57,29 +57,28 @@ impl Daemon {
 
     pub fn hub_raise(&self) {
         if let Some(wmc) = &self.wmc {
-            let _ = wmc.act(ACTION_WINDOW_SUMMON, &["Toren Settings"]);
+            let _ = wmc.act(ACTION_WINDOW_SUMMON, &[HUB_TITLE]);
         }
     }
 
     pub fn hub(&self, sub: &str, section: &str) -> String {
         match sub {
             "open" => {
-                let app = hub_app(section);
                 let section = section.to_string();
                 let wmc = self.wmc.clone();
                 thread::spawn(move || {
-                    if hub_alive(app) {
+                    if hub_alive() {
                         if !section.is_empty() {
-                            hub_nav(app, &section);
+                            hub_nav(&section);
                         }
                         if let Some(wmc) = wmc {
-                            let _ = wmc.act(ACTION_WINDOW_SUMMON, &[app.title]);
+                            let _ = wmc.act(ACTION_WINDOW_SUMMON, &[HUB_TITLE]);
                         }
                         return;
                     }
-                    let hub_entry = PathBuf::from(shell_root()).join(app.entry);
+                    let hub_entry = PathBuf::from(shell_root()).join(HUB_ENTRY);
                     let lock = PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap_or_default())
-                        .join(app.lock);
+                        .join("toren-hub.lock");
                     let mut cmd = Command::new("flock");
                     cmd.args([
                         "-n",
@@ -106,7 +105,7 @@ impl Daemon {
                     if !section.is_empty() {
                         for _ in 0..40 {
                             thread::sleep(Duration::from_millis(250));
-                            if hub_nav(app, &section) {
+                            if hub_nav(&section) {
                                 break;
                             }
                         }
@@ -117,7 +116,7 @@ impl Daemon {
             }
             "close" => {
                 thread::spawn(|| {
-                    let _ = hub_ipc(&SETTINGS, &["hub", "close"]);
+                    let _ = hub_ipc(&["hub", "close"]);
                 });
                 "ok".into()
             }
@@ -126,38 +125,13 @@ impl Daemon {
     }
 }
 
-/// One of the two apps `hub open` starts: the same window on another entry file.
-struct HubApp {
-    entry: &'static str,
-    title: &'static str,
-    lock: &'static str,
-}
+/// The settings window. Every section opens in it; which page an older name or
+/// "SECTION:KEY" means is the window's to know (hub/Hub.qml, canonicalSection).
+const HUB_ENTRY: &str = "hub.qml";
+const HUB_TITLE: &str = "Toren Settings";
 
-static SETTINGS: HubApp = HubApp {
-    entry: "hub.qml",
-    title: "Toren Settings",
-    lock: "toren-hub.lock",
-};
-static TWEAKS: HubApp = HubApp {
-    entry: "tweaks.qml",
-    title: "Toren Tweaks",
-    lock: "toren-tweaks.lock",
-};
-
-/// The app a section is in. Appearance and the pages of the compositor are in
-/// Toren Tweaks; "desktop-shell", "windows" and the others are older names, which
-/// links and scripts still use. A section may carry the setting to land on, as
-/// "appearance:KEY". Settings sends its own links to them as "tweaks:SECTION".
-fn hub_app(section: &str) -> &'static HubApp {
-    match section.split(':').next().unwrap_or("") {
-        "appearance" | "tweaks" | "desktop-shell" | "desktop" | "bar" => &TWEAKS,
-        "windowmanager" | "windows" | "windowrules" | "appoverrides" | "keybinds" => &TWEAKS,
-        _ => &SETTINGS,
-    }
-}
-
-fn hub_ipc(app: &HubApp, args: &[&str]) -> bool {
-    let path = PathBuf::from(shell_root()).join(app.entry);
+fn hub_ipc(args: &[&str]) -> bool {
+    let path = PathBuf::from(shell_root()).join(HUB_ENTRY);
     let mut cmd = Command::new("quickshell");
     cmd.arg("ipc").arg("-p").arg(path).arg("call");
     cmd.args(args);
@@ -168,12 +142,12 @@ fn hub_ipc(app: &HubApp, args: &[&str]) -> bool {
     cmd.status().map(|s| s.success()).unwrap_or(false)
 }
 
-fn hub_nav(app: &HubApp, section: &str) -> bool {
-    hub_ipc(app, &["nav", "open", section])
+fn hub_nav(section: &str) -> bool {
+    hub_ipc(&["nav", "open", section])
 }
 
-fn hub_alive(app: &HubApp) -> bool {
-    hub_ipc(app, &["nav", "section"])
+fn hub_alive() -> bool {
+    hub_ipc(&["nav", "section"])
 }
 
 #[cfg(test)]
@@ -183,26 +157,6 @@ mod tests {
     use crate::hooks::{self, LockTiming};
     use crate::testutil::test_lock;
     use std::sync::{Arc, Mutex};
-
-    #[test]
-    fn sections_open_in_their_app() {
-        for section in [
-            "appearance",
-            "appearance:fontSize",
-            "desktop-shell",
-            "tweaks",
-            "tweaks:keybinds",
-            "windowmanager:desktop.appearance.gapsIn",
-            "windowrules",
-            "appoverrides",
-            "keybinds",
-        ] {
-            assert_eq!(hub_app(section).title, "Toren Tweaks", "{section}");
-        }
-        for section in ["", "global", "lockscreen", "kernel"] {
-            assert_eq!(hub_app(section).title, "Toren Settings", "{section}");
-        }
-    }
 
     #[test]
     fn audio_argv_table() {

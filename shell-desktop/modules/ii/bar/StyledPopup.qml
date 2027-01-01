@@ -26,6 +26,7 @@ LazyLoader {
     property bool bridgeHovered: false
     readonly property bool popupHovered: backgroundHovered || bridgeHovered
     property bool hoverGrace: false
+    property bool visited: false // the pointer has been on the pop-up
     // A pop-up held open (forceOpen, e.g. pinned by a click) closes on a click
     // anywhere outside it and its bar: the owner clears forceOpen on this.
     signal dismissed()
@@ -47,6 +48,7 @@ LazyLoader {
         if (targetHovered || popupHovered) {
             hoverGraceTimer.stop();
             hoverGrace = true;
+            visited = popupHovered;
         } else if (active && !forceOpen) {
             hoverGraceTimer.restart();
         }
@@ -63,9 +65,9 @@ LazyLoader {
     // component, so a bare Timer child is never created in this scope and
     // every hoverGraceTimer reference above threw a ReferenceError.
     property Timer hoverGraceTimer: Timer {
-        // room to move from the bar onto the pop-up; 260ms closed it on a
-        // slow or diagonal move
-        interval: 450
+        // Off the bar item: room to move onto the pop-up. Off the pop-up itself:
+        // the pointer is done with it, so only long enough to cross to the bar.
+        interval: root.visited ? 70 : 250
         onTriggered: {
             if (!root.targetHovered && !root.popupHovered)
                 root.hoverGrace = false;

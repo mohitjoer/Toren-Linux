@@ -811,7 +811,7 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width, wifi.colMax)
+            width: Tokens.cards ? parent.width : Math.min(parent.width, wifi.colMax)
 
             // header row: "WI-FI" label + hairline + scan button.
             Item {
@@ -986,7 +986,7 @@ Item {
                                 height: 46
                                 radius: Tokens.radius
                                 color: netItem.isActive
-                                    ? Tokens.bone
+                                    ? (Tokens.cards ? Qt.rgba(Tokens.sun.r, Tokens.sun.g, Tokens.sun.b, 0.2) : Tokens.bone)
                                     : (rowHover.hovered ? Tokens.tint5 : "transparent")
                                 Behavior on color { ColorAnimation { duration: Tokens.snap } }
 
@@ -999,7 +999,7 @@ Item {
                                     anchors.leftMargin: Tokens.s4
                                     anchors.verticalCenter: parent.verticalCenter
                                     strength: netItem.strength
-                                    onBone: netItem.isActive
+                                    onBone: netItem.isActive && !Tokens.cards
                                 }
 
                                 Column {
@@ -1013,7 +1013,7 @@ Item {
                                     Text {
                                         width: parent.width
                                         text: netItem.ssid
-                                        color: netItem.isActive ? Tokens.inkOnBone : Tokens.ink
+                                        color: netItem.isActive && !Tokens.cards ? Tokens.inkOnBone : Tokens.ink
                                         font.family: Tokens.ui
                                         font.pixelSize: Tokens.fBody
                                         font.weight: netItem.isActive ? Font.DemiBold : Font.Medium
@@ -1027,7 +1027,7 @@ Item {
                                             : (netItem.known
                                                 ? (netItem.secured ? I18n.tr("Saved \u00b7 Secured") : I18n.tr("Saved \u00b7 Open"))
                                                 : (netItem.secured ? I18n.tr("Secured") : I18n.tr("Open")))
-                                        color: netItem.isActive ? Tokens.inkOnBoneDim : Tokens.inkMuted
+                                        color: netItem.isActive && !Tokens.cards ? Tokens.inkOnBoneDim : Tokens.inkMuted
                                         font.family: Tokens.ui
                                         font.pixelSize: Tokens.fMicro
                                         font.weight: Font.Medium
@@ -1045,13 +1045,13 @@ Item {
                                     Lock {
                                         anchors.verticalCenter: parent.verticalCenter
                                         visible: netItem.secured
-                                        tint: netItem.isActive ? Tokens.inkOnBone : Tokens.inkMuted
+                                        tint: netItem.isActive && !Tokens.cards ? Tokens.inkOnBone : Tokens.inkMuted
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: netItem.strength + "%"
-                                        color: netItem.isActive ? Tokens.inkOnBoneDim : Tokens.inkMuted
+                                        color: netItem.isActive && !Tokens.cards ? Tokens.inkOnBoneDim : Tokens.inkMuted
                                         font.family: Tokens.ui
                                         font.pixelSize: Tokens.fMicro
                                         font.weight: Font.Medium
@@ -1499,7 +1499,7 @@ Item {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            width: Math.min(parent.width, 720)
+            width: Tokens.cards ? parent.width : Math.min(parent.width, 720)
 
             Item {
                 id: btHeader
@@ -1651,7 +1651,7 @@ Item {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width, 640)
+                    width: Tokens.cards ? parent.width : Math.min(parent.width, 640)
                     contentWidth: width
                     contentHeight: devCol.implicitHeight + 8
                     clip: true
@@ -1967,7 +1967,7 @@ Item {
             anchors.left: parent.left
             anchors.top: hsHead.bottom
             anchors.topMargin: Tokens.s6
-            width: Math.min(parent.width, 600)
+            width: Tokens.cards ? parent.width : Math.min(parent.width, 600)
             spacing: Tokens.s5
 
             // big toggle card: glyph, label, live status, switch. active is a
@@ -2149,7 +2149,7 @@ Item {
             }
             Text {
                 text: I18n.tr("Connections"); color: Tokens.ink
-                font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+                font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
             }
             Text {
                 width: Math.min(parent.width, 720)

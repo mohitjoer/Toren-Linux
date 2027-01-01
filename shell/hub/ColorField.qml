@@ -253,14 +253,14 @@ Rectangle {
                     width: Math.max(64, txt.implicitWidth + Tokens.s4)
                     height: 28
                     radius: Tokens.radius
-                    color: pb.primary ? Tokens.bone : (ph.hovered ? Tokens.tint10 : "transparent")
+                    color: pb.primary ? (Tokens.cards ? Tokens.sun : Tokens.bone) : (ph.hovered ? Tokens.tint10 : "transparent")
                     border.width: Tokens.border
-                    border.color: pb.primary ? Tokens.bone : Tokens.line
+                    border.color: pb.primary ? (Tokens.cards ? Tokens.sun : Tokens.bone) : Tokens.line
                     Text {
                         id: txt
                         anchors.centerIn: parent
                         text: I18n.tr(pb.label)
-                        color: pb.primary ? Tokens.inkOnBone : Tokens.ink
+                        color: pb.primary ? (Tokens.cards ? Tokens.inkOnSun : Tokens.inkOnBone) : Tokens.ink
                         font.family: Tokens.ui
                         font.pixelSize: Tokens.fSmall
                         font.weight: Font.DemiBold

@@ -26,12 +26,12 @@ Item {
     // Rounded corners: kept outside config.json, in the file the GTK
     // stylesheets import (~/.config/gtk-N.0/toren-corners.css). It imports
     // Toren's square-corner rules, or holds a comment when the user wants
-    // rounded corners. The desktop's panels and decoration.lua read it too. toren-session writes the square one at login
-    // when the file is missing, so square is the default.
-    property bool gtkRounded: false
+    // rounded corners. The desktop's panels and decoration.lua read it too. toren-session writes the rounded one at login
+    // when the file is missing, so rounded is the default.
+    property bool gtkRounded: true
     function cornersCss(v, rounded) {
         return rounded
-            ? "/* Toren: rounded corners are on (Toren Tweaks -> Style). */\n"
+            ? "/* Toren: rounded corners are on (Settings -> Appearance -> Style). */\n"
             : "@import url(\"file:///usr/share/toren/apps/gtk/sharp-gtk" + v + ".css\");\n";
     }
     function setGtkRounded(rounded) {
@@ -102,6 +102,7 @@ Item {
             var r = DesktopShellSchema.rows[i];
             if (r.store === "gtk-corners") { view[r.key] = store.gtkRounded; continue; }
             if (r.store === "action") continue;
+            if (r.store === "bar-position" || r.store === "bar-design") { view[r.key] = store.barShown(r.store, d); continue; }
             if (r.store === "charge-limit") { view[r.key] = store.chargeLimit; continue; }
             if (r.store === "widgets") { view[r.key] = store.widgetShown(r); continue; }
             var v = store.getPath(d, r.key);
@@ -125,10 +126,34 @@ Item {
             setCharge.running = true;
             return;
         }
+        if (r.store === "bar-position") {
+            store.write(key, v, { "bar.vertical": v === "Left" || v === "Right", "bar.bottom": v === "Right" || v === "Bottom" });
+            return;
+        }
+        if (r.store === "bar-design") {
+            store.write(key, v, { "bar.design": v.toLowerCase() });
+            return;
+        }
+        var values = {};
+        values[key] = store.stored(r, v);
+        store.write(key, v, values);
+    }
+    // The bar's position is two switches in the file, and a design that was never
+    // picked follows the older "no boxes" one.
+    function barShown(what, d) {
+        if (what === "bar-design") {
+            var design = store.getPath(d, "bar.design") || (store.getPath(d, "bar.borderless") ? "dock" : "pills");
+            return design.charAt(0).toUpperCase() + design.slice(1);
+        }
+        var end = store.getPath(d, "bar.bottom") === true;
+        return store.getPath(d, "bar.vertical") === true ? (end ? "Right" : "Left") : (end ? "Bottom" : "Top");
+    }
+    // Puts `values` (dotted key: stored value) in the file, and shows `v` on the row `key`.
+    function write(key, v, values) {
         if (!cfgCopy.safe) return;
         Quickshell.execDetached(["mkdir", "-p", store.configHome + "/toren/desktop"]);
         var d = JSON.parse(JSON.stringify(store.doc));
-        store.setPath(d, key, store.stored(r, v));
+        for (var path in values) store.setPath(d, path, values[path]);
         store.doc = d;
         var view = Object.assign({}, store.draft);
         view[key] = v;

@@ -198,7 +198,7 @@ Item {
 
         { "tab": "", "group": I18n.tr("EFFECTS"), "key": "lowPowerMode", "ctl": "sw", "src": "performance", "caps": "liveConfigEval",
           "label": I18n.tr("Low power mode"),
-          "desc": I18n.tr("Turns blur and shadows off until you turn this off again; the Window Manager page keeps your settings.") },
+          "desc": I18n.tr("Turns blur and shadows off until you turn this off again; the Look & layout page keeps your settings.") },
     ]
 
     // Some effect switches are read by the compositor at config parse time, so
@@ -268,7 +268,7 @@ Item {
         }
         Text {
             text: I18n.tr("Performance"); color: Tokens.ink
-            font.family: Tokens.display; font.pixelSize: Tokens.fTitle
+            font.family: Tokens.display; font.pixelSize: Tokens.fTitle; font.weight: Tokens.cards ? Font.DemiBold : Font.Normal
         }
         Text {
             width: Math.min(parent.width, 720)
@@ -395,15 +395,10 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, bar.width - actions.width - dot.width - Tokens.s6 * 2 - Tokens.s3 * 2)
                 elide: Text.ElideRight
-                text: pg.dirtyCount > 0
-                    ? (pg.dirtyCount === 1
-                        ? I18n.tr("%1 CHANGE · NOT SAVED").arg(pg.dirtyCount)
-                        : I18n.tr("%1 CHANGES · NOT SAVED").arg(pg.dirtyCount))
-                    : I18n.tr("SAVED · LIVE ON YOUR DESKTOP")
+                text: pg.dirtyCount > 0 ? I18n.tr("Unsaved changes") : I18n.tr("Saved")
                 color: pg.dirtyCount > 0 ? Tokens.ink : Tokens.inkMuted
                 font.family: Tokens.ui; font.pixelSize: Tokens.fMicro
-                font.weight: Font.Medium; font.letterSpacing: Tokens.trackLabel
-                font.capitalization: Font.AllUppercase
+                font.weight: Font.Medium
             }
         }
 

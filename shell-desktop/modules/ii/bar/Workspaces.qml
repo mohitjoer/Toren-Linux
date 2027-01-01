@@ -34,6 +34,9 @@ ButtonMouseArea {
     // Position in the row of the dot under the pointer, -1 for none
     property int hoveredIndex: -1
     property real iconSize: workspaceButtonWidth * 0.69
+    // "line" and "blocks" show each workspace's number instead of a dot
+    readonly property string design: Appearance.barDesign
+    readonly property bool numbered: design === "line" || design === "blocks"
 
     // Per-workspace layouts moved to the right side of BarContent.qml.
 
@@ -80,6 +83,7 @@ ButtonMouseArea {
         // Toren Logo Button
         Rectangle {
             id: torenLogoBtn
+            visible: Config.options.bar.sections.launcher
             readonly property bool hovered: logoMouse.containsMouse
             implicitWidth: root.workspaceButtonWidth + 2
             implicitHeight: root.workspaceButtonWidth
@@ -126,7 +130,7 @@ ButtonMouseArea {
         }
 
         Repeater {
-            model: root.shownIds
+            model: Config.options.bar.sections.workspaces ? root.shownIds : []
 
             delegate: Item {
                 id: ws
@@ -151,10 +155,37 @@ ButtonMouseArea {
                     NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
                 }
 
-                implicitWidth: root.vertical ? root.workspaceButtonWidth : ws.length + 8
-                implicitHeight: root.vertical ? ws.length + 8 : root.workspaceButtonWidth
+                implicitWidth: root.numbered || root.vertical ? root.workspaceButtonWidth : ws.length + 8
+                implicitHeight: root.numbered || !root.vertical ? root.workspaceButtonWidth : ws.length + 8
+
+                Rectangle { // the number's plate: filled for the active one in "blocks"
+                    visible: root.numbered
+                    anchors.centerIn: parent
+                    width: 22
+                    height: 22
+                    radius: Appearance.corner(4)
+                    color: ws.active && root.design === "blocks" ? Appearance.colors.colPrimary
+                        : ColorUtils.transparentize(Appearance.colors.colOnLayer0, ws.hovered ? 0.88 : 1)
+                    StyledText {
+                        anchors.centerIn: parent
+                        text: ws.modelData
+                        font.pixelSize: Appearance.font.pixelSize.smallie
+                        font.weight: ws.active ? Font.DemiBold : Font.Normal
+                        color: !ws.active ? Appearance.colors.colSubtext
+                            : root.design === "blocks" ? Appearance.colors.colOnPrimary : Appearance.colors.colPrimary
+                    }
+                }
+                Rectangle { // "line": a mark at the bar's edge beside the active number
+                    visible: root.design === "line" && ws.active
+                    width: root.vertical ? 2 : 14
+                    height: root.vertical ? 14 : 2
+                    color: Appearance.colors.colPrimary
+                    x: root.vertical ? (Config.options.bar.bottom ? parent.width + 2 : -4) : (parent.width - width) / 2
+                    y: root.vertical ? (parent.height - height) / 2 : (Config.options.bar.bottom ? parent.height : -2)
+                }
 
                 Rectangle { // glow
+                    visible: !root.numbered
                     anchors.centerIn: parent
                     width: root.vertical ? ws.thickness + 8 : ws.length + 8
                     height: root.vertical ? ws.length + 8 : ws.thickness + 8
@@ -171,6 +202,7 @@ ButtonMouseArea {
                 }
 
                 Rectangle {
+                    visible: !root.numbered
                     anchors.centerIn: parent
                     width: root.vertical ? ws.thickness : ws.length
                     height: root.vertical ? ws.length : ws.thickness

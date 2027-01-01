@@ -16,7 +16,7 @@ Item {
 
     readonly property string pTitle: I18n.tr("Appearance")
     readonly property string pEyebrow: I18n.tr("DESKTOP")
-    readonly property string pBlurb: I18n.tr("Colours, corners, the bar and dock, side panels, fonts, clocks, popups and sounds.")
+    readonly property string pBlurb: I18n.tr("Wallpaper, colours, corners, fonts and the clock on the desktop")
     function focusKey(k) { sp.focusKey(k) }
 
     readonly property var fontKeys: ["fontFamily", "fontSize"]

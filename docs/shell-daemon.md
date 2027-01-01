@@ -23,7 +23,7 @@ start or supervise Quickshell. The quickshell run script
 starts `quickshell -p /usr/share/toren/shell-desktop` unless `TOREN_SHELL_DIR` or
 `TOREN_SHELL_DIR` names another directory. There is no other desktop shell to choose. The
 daemon asks the desktop there (`TOREN_DESKTOP_SHELL_DIR`, or that same directory) to lock, and whether
-it is back after a reload; Settings and Toren Tweaks are in `/usr/share/toren/shell` (`shell_root` in
+it is back after a reload; Settings is in `/usr/share/toren/shell` (`shell_root` in
 `desktop/cmd/toren-shell/src/paths.rs`).
 
 The daemon also keeps the logs in `~/.local/state/toren` small: one that passes 2 MB is cut to its

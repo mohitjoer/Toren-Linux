@@ -32,8 +32,8 @@ Item {
     property var defaults: ({})      // factory values, for the struck default
     property string tab: ""
     property string query: ""
-    // progressive disclosure: rows tagged `adv: true` are the deep knobs.
-    // Kept permanently enabled so all settings are always accessible.
+    // progressive disclosure: rows tagged `adv: true` are rarely needed, and
+    // wait behind their card's "Show more" line. A search shows them all.
     property bool advanced: true
     // the row a search jump lands on: switched to, scrolled into view, and
     // flashed. Cleared shortly after so the wash is a pulse, not a highlight.
@@ -60,6 +60,19 @@ Item {
         for (var k in r.when)
             if (r.when[k].indexOf(draft[k]) < 0) return false;
         return true;
+    }
+
+    // Cards whose "Show more" is open, by tab and group.
+    property var opened: ({})
+    function openKey(r) { return r.tab + "/" + r.group; }
+    function setOpened(r, on) {
+        var o = Object.assign({}, sheet.opened);
+        o[sheet.openKey(r)] = on;
+        sheet.opened = o;
+    }
+    // `more` is how many of its card's rows would fold: one is just shown
+    function onShow(r, more) {
+        return sheet.passes(r) && (!r.adv || more < 2 || sheet.query !== "" || !!sheet.opened[sheet.openKey(r)]);
     }
 
     // Keep row/group models independent of `draft` (`passes(r)`), so toggling a
@@ -161,7 +174,7 @@ Item {
         if (r.ctl === "list") return "";
         if (r.ctl === "sw") return v ? "ON" : "OFF";
         if (r.ctl === "slid" && r.pct) return String(Math.round(v * 100));
-        if (r.ctl === "multi") return String((v || []).length);
+        if ((r.ctl === "multi" || r.ctl === "words")) return String((v || []).length);
         if (r.ctl === "color") return String(v).toUpperCase();
         return String(v);
     }
@@ -172,7 +185,7 @@ Item {
         if (d === undefined) return "";
         if (r.ctl === "sw") return d ? "ON" : "OFF";
         if (r.ctl === "slid" && r.pct) return String(Math.round(d * 100));
-        if (r.ctl === "multi") return String((d || []).length);
+        if ((r.ctl === "multi" || r.ctl === "words")) return String((d || []).length);
         return String(d);
     }
     function isChanged(r) {
@@ -180,7 +193,7 @@ Item {
         if (r.ctl === "reload-cover")
             return JSON.stringify(ReloadCoverModel.normalize(v)) !== JSON.stringify(ReloadCoverModel.normalize(d));
         if (d === undefined) return false;
-        if (r.ctl === "multi" || r.ctl === "list") return JSON.stringify(v || []) !== JSON.stringify(d || []);
+        if ((r.ctl === "multi" || r.ctl === "words") || r.ctl === "list") return JSON.stringify(v || []) !== JSON.stringify(d || []);
         return v !== d;
     }
     // A row's range, however the schema spells it: most rows write lo/hi, the
@@ -290,13 +303,13 @@ Item {
     // band; everything else sits inline at the row's right.
     function ctlBlock(r) {
         var c = r.ctl, n = sheet.optsFor(r).length;
-        if (c === "chips" || c === "multi" || c === "gallery" || c === "layoutdemo" || c === "reload-cover" || c === "list") return true;
+        if (c === "pictures" || c === "chips" || c === "multi" || c === "gallery" || c === "layoutdemo" || c === "reload-cover" || c === "list") return true;
         if (c === "seg" && n >= 3) return true;
         return false;
     }
     function ctlFoot(r) {
         var c = r.ctl;
-        if (c === "pick" || c === "text" || c === "color" || c === "location" || c === "image" || c === "action" || c === "app" || c === "timezone") return 32;
+        if (c === "pick" || c === "text" || c === "words" || c === "color" || c === "location" || c === "image" || c === "action" || c === "app" || c === "timezone") return 32;
         return 0;
     }
     function ctlWidth(r, w) {
@@ -324,6 +337,7 @@ Item {
         for (var i = 0; i < schema.length; i++) if (schema[i].key === key) { r = schema[i]; break; }
         if (!r) return;
         if (r.tab && r.tab !== sheet.tab) sheet.tab = r.tab;
+        if (r.adv) sheet.setOpened(r, true);
         sheet.spotlightKey = "";
         scrollPending.key = key;
         scrollPending.tries = 0;
@@ -432,6 +446,7 @@ Item {
 
                             readonly property var allGroupRows: sheet.structRows.filter(function (r) { return r.group === card.modelData })
                             readonly property var groupRows: card.allGroupRows.filter(function (r) { return sheet.passes(r) })
+                            readonly property var moreRows: card.groupRows.filter(function (r) { return !!r.adv })
 
                                         Repeater {
                                             model: card.allGroupRows
@@ -440,11 +455,11 @@ Item {
                                     required property var modelData
                                     required property int index
                                     readonly property var r: modelData
-                                    visible: sheet.passes(r)
+                                    visible: sheet.onShow(r, card.moreRows.length)
 
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    divider: index > 0 && card.allGroupRows.slice(0, index).some(function (prev) { return sheet.passes(prev) })
+                                    divider: index > 0 && card.allGroupRows.slice(0, index).some(function (prev) { return sheet.onShow(prev, card.moreRows.length) })
 
                                     label: I18n.tr(r.label)
                                     desc: r.error || I18n.tr(r.desc || "")
@@ -476,7 +491,9 @@ Item {
                                             case "slid": return slidC;
                                             case "seg": return segC;
                                             case "chips": return chipsC;
+                                            case "pictures": return picturesC;
                                             case "multi": return multiC;
+                                            case "words": return wordsC;
                                             case "list": return listC;
                                             case "pick": return pickC;
                                             case "gallery": return galleryC;
@@ -598,11 +615,15 @@ Item {
                                     }
                                     Component {
                                         id: swC
-                                        Sw {
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            on: !!sheet.val(srow.r)
-                                            onToggled: (v) => sheet.edited(srow.r.key, v)
+                                        Item { // the loader stretches its item, and a switch has one size
+                                            Sw {
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: implicitWidth
+                                                height: implicitHeight
+                                                on: !!sheet.val(srow.r)
+                                                onToggled: (v) => sheet.edited(srow.r.key, v)
+                                            }
                                         }
                                     }
                                     Component {
@@ -623,7 +644,20 @@ Item {
                                             value: Number(sheet.val(srow.r)) || 0
                                             from: sheet.rowLo(srow.r)
                                             to: sheet.rowHi(srow.r, 1)
+                                            step: srow.r.step || 0.01
                                             onModified: (v) => sheet.edited(srow.r.key, v)
+                                        }
+                                    }
+                                    Component {
+                                        id: picturesC
+                                        BarPictures {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            position: String(sheet.draft ? sheet.draft["toren.barPosition"] : "Top")
+                                            options: srow.r.opts
+                                            designs: srow.r.store === "bar-design"
+                                            current: String(sheet.val(srow.r))
+                                            onChose: (k) => sheet.edited(srow.r.key, k)
                                         }
                                     }
                                     Component {
@@ -900,6 +934,34 @@ Item {
                                             }
                                         }
                                     }
+                                    // a short list, typed with commas between
+                                    Component {
+                                        id: wordsC
+                                        Rectangle {
+                                            color: "transparent"
+                                            radius: Tokens.radius
+                                            border.width: words.activeFocus ? 2 : Tokens.border
+                                            border.color: words.activeFocus ? Tokens.ink : Tokens.line
+                                            TextInput {
+                                                id: words
+                                                anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                                                verticalAlignment: Text.AlignVCenter
+                                                clip: true
+                                                color: Tokens.ink
+                                                font.family: Tokens.ui
+                                                font.pixelSize: 12
+                                                selectByMouse: true
+                                                onTextEdited: sheet.edited(srow.r.key, text.split(",").map(w => w.trim()).filter(w => w !== ""))
+                                                Binding {
+                                                    target: words
+                                                    property: "text"
+                                                    value: Array.from(sheet.val(srow.r) || []).join(", ")
+                                                    when: !words.activeFocus
+                                                    restoreMode: Binding.RestoreNone
+                                                }
+                                            }
+                                        }
+                                    }
                                     Component {
                                         id: colorC
                                         ColorField {
@@ -1125,6 +1187,43 @@ Item {
                                     }
                                 }
                             }
+
+                                        // the rarely needed settings of this card, folded away
+                                        Item {
+                                            id: moreLine
+                                            readonly property bool isSettingRow: true
+                                            readonly property bool open: card.moreRows.length > 0 && !!sheet.opened[sheet.openKey(card.moreRows[0])]
+                                            visible: card.moreRows.length > 1 && sheet.query === ""
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            height: Tokens.px(36)
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                bottomLeftRadius: Tokens.cards ? Tokens.radiusCard : 0
+                                                bottomRightRadius: bottomLeftRadius
+                                                color: Qt.rgba(Tokens.ink.r, Tokens.ink.g, Tokens.ink.b, moreHover.hovered ? 0.07 : 0.045)
+                                                Rectangle {
+                                                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                                                    anchors.leftMargin: Tokens.s4; anchors.rightMargin: Tokens.s4
+                                                    height: 1
+                                                    color: Tokens.tint10
+                                                }
+                                            }
+                                            Text {
+                                                anchors { left: parent.left; leftMargin: Tokens.s4; verticalCenter: parent.verticalCenter }
+                                                text: moreLine.open ? I18n.tr("Show less") : I18n.tr("Show %1 more").arg(card.moreRows.length)
+                                                color: moreHover.hovered ? Tokens.ink : Tokens.inkMuted
+                                                font.family: Tokens.ui; font.pixelSize: Tokens.fSmall; font.weight: Font.Medium
+                                            }
+                                            Text {
+                                                anchors { right: parent.right; rightMargin: Tokens.s4; verticalCenter: parent.verticalCenter }
+                                                text: moreLine.open ? "expand_less" : "expand_more"
+                                                color: Tokens.inkMuted
+                                                font.family: "Material Symbols Rounded"; font.pixelSize: Tokens.px(18)
+                                            }
+                                            HoverHandler { id: moreHover; cursorShape: Qt.PointingHandCursor }
+                                            TapHandler { onTapped: sheet.setOpened(card.moreRows[0], !moreLine.open) }
+                                        }
                         }
                      }
                  }

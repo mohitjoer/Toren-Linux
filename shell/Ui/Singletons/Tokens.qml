@@ -63,7 +63,12 @@ Singleton {
     readonly property color defaultPaperLift: "#0a0a0a"
 
     // ── paper ────────────────────────────────────────────────────────────
-    readonly property color paper: role("surface", defaultPaper)
+    readonly property color surface: role("surface", defaultPaper)
+    // How much of the accent is mixed in. The settings window sets it, to have the
+    // very colour of the desktop's bar (Appearance.colors.colLayer0Base).
+    property real paperTrace: 0
+    readonly property color paper: paperTrace <= 0 ? surface : Qt.rgba(
+        surface.r + (sun.r - surface.r) * paperTrace, surface.g + (sun.g - surface.g) * paperTrace, surface.b + (sun.b - surface.b) * paperTrace, 1)
 
     // ── mode flag ────────────────────────────────────────────────────────
     // True when the resolved surface is light. Decoration authored for a dark
@@ -136,7 +141,7 @@ Singleton {
     // the oversized display title) is gone, and with it the `hubDecor` switch
     // that used to trade it on, so a page reads as a printed instrument sheet
     // and the ornament question does not exist.
-    readonly property int fTitle: cards ? px(24) : px(32)    // page title
+    readonly property int fTitle: cards ? px(18) : px(32)    // page title
     readonly property int fHero: px(34)     // a headline readout
     readonly property int fValue: px(26)    // a cell's value
     readonly property int fRow: px(15)      // a row name

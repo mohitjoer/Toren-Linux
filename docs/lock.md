@@ -1,7 +1,8 @@
 # The lock screen
 
 **Toren Lock is the default lock screen.** `toren-shell lock` starts it first: one
-still wallpaper, a clock and a password field, authenticating through PAM. When it
+still wallpaper, a clock in the desktop's format and colour, the person's picture and
+a password field, authenticating through PAM. When it
 is not installed or does not take the lock, the desktop shell's own `WlSessionLock`
 surface (which shares Toren Lock's `Wallpaper.qml`) is asked next, and `hyprlock`
 is the last resort. `hypridle` only decides when a lock is asked for.

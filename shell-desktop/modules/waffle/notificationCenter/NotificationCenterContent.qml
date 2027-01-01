@@ -89,10 +89,6 @@ WBarAttachedPanelContent {
                 }
 
                 WPanelSeparator {}
-
-                FocusFooter {
-                    Layout.fillWidth: true
-                }
             }
         }
     }

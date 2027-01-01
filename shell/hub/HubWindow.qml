@@ -2,15 +2,12 @@ import QtQuick
 import Quickshell
 import qs.Ui.Singletons
 
-// The window Toren Settings (hub.qml) and Toren Tweaks (tweaks.qml) share: the
-// title bar and the Hub under it. A normal floating window, not a layer-shell
+// The window of Toren Settings (hub.qml): the title bar and the Hub under it. A normal floating window, not a layer-shell
 // surface.
 FloatingWindow {
     id: win
 
-    // "settings" or "tweaks": which of the two apps this window is.
-    property string app: "settings"
-    property string name: "Toren Settings"
+    readonly property string name: "Toren Settings"
     property alias hub: hubItem
 
     // The literal, not I18n.tr: the compositor's window rule matches this
@@ -28,27 +25,29 @@ FloatingWindow {
     // region (click-dead), while qs keeps running and pins the single-instance
     // lock so reopening no-ops.
     readonly property int barH: 33
+    // The font picked in Appearance, or Inter, which Toren ships
+    readonly property string face: (hubItem.committed.fontFamily || "Inter")
     readonly property int fitW: (win.screen && win.screen.width > 0) ? win.screen.width : 1200
     readonly property int fitH: (win.screen && win.screen.height > 0) ? (win.screen.height - barH) : 760
-    implicitWidth: Math.max(Math.min(560, win.fitW), Math.min(1360, Math.round(win.fitW * 0.80)))
-    implicitHeight: Math.max(Math.min(400, win.fitH), Math.min(860, Math.round(win.fitH * 0.85)))
+    implicitWidth: Math.max(Math.min(560, win.fitW), Math.min(1120, Math.round(win.fitW * 0.56)))
+    implicitHeight: Math.max(Math.min(400, win.fitH), Math.min(860, Math.round(win.fitH * 0.76)))
     minimumSize: Qt.size(Math.min(560, win.fitW), Math.min(400, win.fitH))
     color: Tokens.paper
 
     // Honour this monitor's Interface scale (Displays page): scale the whole
     // settings UI via Tokens. The window fills its screen, so a smaller scale
     // packs the chrome tighter rather than leaving a margin.
-    // The settings window's own look: card rows and one monospace font
-    // throughout (Tokens.cards); only this process, not the shell.
+    // The settings window's own look: rows in panels (Tokens.cards) and one
+    // plain font throughout; only this process, not the shell.
     Binding { target: Tokens; property: "cards"; value: true }
-    Binding { target: Tokens; property: "ui"; value: Tokens.mono }
-    Binding { target: Tokens; property: "display"; value: Tokens.mono }
-    // Sharp edges throughout the settings window: cards, fields, buttons
-    // and chrome all square. Switches stay pills, and status dots stay
-    // round. Scoped to this process via the radius overrides; the shell's
-    // own surfaces keep the scaled defaults.
-    Binding { target: Tokens; property: "radiusOverride"; value: 0 }
-    Binding { target: Tokens; property: "radiusCardOverride"; value: 0 }
+    Binding { target: Tokens; property: "paperTrace"; value: hubItem.desktop.draft["appearance.extraBackgroundTint"] === false ? 0 : 0.01 }
+    Binding { target: Tokens; property: "ui"; value: win.face }
+    Binding { target: Tokens; property: "display"; value: win.face }
+    // The window follows the Rounded corners setting, like the desktop: the
+    // scaled radii (-1), or square throughout (0).
+    readonly property int corners: hubItem.desktop.gtkRounded ? -1 : 0
+    Binding { target: Tokens; property: "radiusOverride"; value: win.corners }
+    Binding { target: Tokens; property: "radiusCardOverride"; value: win.corners }
 
     Binding {
         target: Tokens
@@ -65,61 +64,31 @@ FloatingWindow {
     // unsaved live Bar Studio edits are walked back off the desktop first.
     onClosed: hubItem.requestQuit()
 
-    // Window chrome: a thin top bar with the close button in the
-    // top-right corner, the Settings title centred, and a hairline along
-    // the bottom edge.
+    // Close: a quiet X that turns red under the pointer.
     Rectangle {
-        id: titlebar
-        anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: Tokens.px(36)
-        color: Tokens.tint5
-
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 1
-            color: Tokens.line
-        }
-
+        id: exitBtn
+        z: 100
+        anchors { right: parent.right; top: parent.top; margins: Tokens.px(12) }
+        width: Tokens.px(28); height: width
+        radius: Tokens.radius
+        color: exitTap.pressed ? Qt.darker(Tokens.alert, 1.18)
+            : (exitHover.hovered ? Tokens.alert : Tokens.tint5)
+        Behavior on color { ColorAnimation { duration: Tokens.snap } }
+        Accessible.role: Accessible.Button
+        Accessible.name: I18n.tr("Exit")
         Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, parent.width - Tokens.px(96))
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: I18n.tr(win.name)
-            color: Tokens.inkDim
-            font.family: Tokens.ui
-            font.pixelSize: Tokens.px(12)
-            font.weight: Font.Medium
+            anchors.centerIn: parent
+            text: "close"
+            color: Tokens.ink
+            font.family: "Material Symbols Rounded"
+            font.pixelSize: Tokens.px(18)
         }
-
-        // Close: a quiet X that turns red under the pointer.
-        Rectangle {
-            id: exitBtn
-            anchors { right: parent.right; rightMargin: Tokens.px(4); verticalCenter: parent.verticalCenter }
-            width: Tokens.px(28); height: width
-            radius: Tokens.radius
-            color: exitTap.pressed ? Qt.darker(Tokens.alert, 1.18)
-                : (exitHover.hovered ? Tokens.alert : "transparent")
-            Behavior on color { ColorAnimation { duration: Tokens.snap } }
-            Accessible.role: Accessible.Button
-            Accessible.name: I18n.tr("Exit")
-            Text {
-                anchors.centerIn: parent
-                text: "close"
-                color: Tokens.ink
-                font.family: "Material Symbols Rounded"
-                font.pixelSize: Tokens.px(18)
-            }
-            HoverHandler { id: exitHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { id: exitTap; onTapped: hubItem.requestQuit() }
-        }
+        HoverHandler { id: exitHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: exitTap; onTapped: hubItem.requestQuit() }
     }
-
     Hub {
         id: hubItem
-        app: win.app
-        anchors { left: parent.left; right: parent.right; top: titlebar.bottom; bottom: parent.bottom }
+        anchors.fill: parent
         // Right-to-left languages (Arabic, Hebrew, Persian) mirror the whole
         // settings UI from here: Qt flips anchors, rows, layouts and text
         // alignment for every descendant, so this is the one place that has

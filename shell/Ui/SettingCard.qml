@@ -21,10 +21,8 @@ Item {
 
     default property alias content: body.data
 
-    readonly property int headerH: Tokens.cards ? Tokens.px(36) : 46
-    // the card look writes a group's name in sentence case ("Dock", not "DOCK")
-    readonly property string shownTitle: (Tokens.cards && !preserveTitleCase && title.length)
-        ? title.charAt(0).toUpperCase() + title.slice(1).toLowerCase() : title
+    readonly property int headerH: Tokens.cards ? Tokens.px(30) : 46
+    readonly property string shownTitle: Tokens.cards && !preserveTitleCase ? title.toUpperCase() : title
     implicitHeight: headerH + bodyWrap.height
     height: implicitHeight
 
@@ -50,9 +48,9 @@ Item {
             Text {
                 text: card.shownTitle
                 color: Tokens.cards ? Tokens.inkMuted : Tokens.inkDim
-                font.family: Tokens.ui; font.pixelSize: Tokens.cards ? Tokens.fSmall : Tokens.fBody
+                font.family: Tokens.ui; font.pixelSize: Tokens.cards ? Tokens.px(10) : Tokens.fBody
                 font.weight: Tokens.cards ? Font.DemiBold : Font.Medium
-                font.letterSpacing: Tokens.cards ? 0 : Tokens.trackLabel
+                font.letterSpacing: Tokens.trackLabel
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
@@ -117,7 +115,9 @@ Item {
         Column {
             id: body
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            spacing: Tokens.cards ? Tokens.px(6) : 0
+            // setting rows close up into one panel; anything else keeps its distance
+            readonly property bool panel: Array.from(children).every(c => c.isSettingRow === true || c.model !== undefined)
+            spacing: Tokens.cards && !body.panel ? Tokens.px(6) : 0
         }
     }
 }

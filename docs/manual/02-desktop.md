@@ -80,5 +80,5 @@ The quick settings layout row passes `--workspace all`, so picking one of
 its layouts sets it for every workspace, not just the current one.
 
 A workspace set to Default follows the tiling layout chosen in Settings ->
-Window Manager -> Layout. Choices are kept across logins
+Windows -> Layout. Choices are kept across logins
 (`~/.config/toren/layouts.json`).

@@ -28,6 +28,12 @@ ShellRoot {
     property bool locked: true
     property string password: ""
     property bool canSuspend: true
+    property string fullName: ""
+    property string face: ""
+    property string accent: ""
+    property string timeFormat: ""
+    property int battery: -1
+    property bool charging: false
 
     function submit(password) {
         if (busy)
@@ -152,6 +158,56 @@ ShellRoot {
                     root.wallpaper = p;
             }
         }
+    }
+
+    // Who is signed in and how the desktop looks: the picture and name from
+    // Settings -> Users, the clock's format and the colour from the wallpaper.
+    // Each is one "key=value" line; what is missing keeps the surface's default.
+    Process {
+        running: true
+        command: ["sh", "-c",
+            "u=$(id -un)\n"
+            + "for f in \"/var/lib/AccountsService/icons/$u\" \"$HOME/.face\" \"$HOME/.face.icon\"; do\n"
+            + "  [ -r \"$f\" ] && { echo \"face=$f\"; break; }\n"
+            + "done\n"
+            + "echo \"name=$(getent passwd \"$u\" | cut -d: -f5 | cut -d, -f1)\"\n"
+            + "command -v jq >/dev/null 2>&1 || exit 0\n"
+            + "echo \"time=$(jq -r '.time.format // empty' \"${XDG_CONFIG_HOME:-$HOME/.config}/toren/desktop/config.json\" 2>/dev/null)\"\n"
+            + "echo \"accent=$(jq -r '.primary_fixed // .primary // empty' \"${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/user/generated/colors.json\" 2>/dev/null)\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                (text || "").split("\n").forEach(function (line) {
+                    var at = line.indexOf("="), value = line.slice(at + 1).trim();
+                    if (at < 0 || value === "")
+                        return;
+                    switch (line.slice(0, at)) {
+                    case "face": root.face = value; break;
+                    case "name": root.fullName = value; break;
+                    case "time": root.timeFormat = value; break;
+                    case "accent": if (/^#[0-9a-f]{6}$/i.test(value)) root.accent = value; break;
+                    }
+                });
+            }
+        }
+    }
+
+    Process {
+        id: batteryProc
+        running: true
+        command: ["sh", "-c", "for b in /sys/class/power_supply/BAT*; do [ -r \"$b/capacity\" ] && { cat \"$b/capacity\" \"$b/status\"; break; }; done"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var said = (text || "").trim().split("\n"), level = parseInt(said[0], 10);
+                root.battery = isNaN(level) ? -1 : Math.min(100, level);
+                root.charging = said[1] === "Charging" || said[1] === "Full";
+            }
+        }
+    }
+    Timer {
+        interval: 30000
+        running: root.battery >= 0
+        repeat: true
+        onTriggered: batteryProc.running = true
     }
 
     // Suspend is offered only when the kernel names a state logind can enter.
@@ -282,7 +338,12 @@ ShellRoot {
                     id: surface
                     anchors.fill: parent
                     wallpaper: root.wallpaper
-                    userName: root.userName
+                    userName: root.fullName || root.userName
+                    face: root.face
+                    accent: root.accent || "#ffffff"
+                    timeFormat: root.timeFormat || "hh:mm"
+                    battery: root.battery
+                    charging: root.charging
                     message: root.message
                     failed: root.failed
                     busy: root.busy

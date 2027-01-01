@@ -59,7 +59,7 @@ Item {
         anchors.fill: parent
         implicitHeight: parent.height - Appearance.sizes.hyprlandGapsOut * 2
         implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
-        // Solid, unless Toren Tweaks -> Style -> Transparency is on.
+        // Solid, unless Settings -> Appearance -> Style -> Transparency is on.
         color: Appearance.colors.colLayer0
         border.width: 1
         border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.84)
