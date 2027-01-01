@@ -112,7 +112,7 @@ Item { // Bar content region
         Bar.BarGroup {
             vertical: true
             padding: 6
-            visible: root.sections.media && MprisController.activePlayer !== null
+            visible: root.sections.media && MprisController.hasMedia
             VerticalMedia {
                 Layout.fillWidth: true
                 Layout.fillHeight: false

@@ -133,10 +133,7 @@ Item { // Bar content region
             // Media, second from the start, while a player has a track or is playing
             BarGroup {
                 id: mediaGroup
-                visible: Config.options.bar.sections.media && !!MprisController.activePlayer && (
-                    MprisController.activePlayer.isPlaying ||
-                    (MprisController.activePlayer.trackTitle ?? "").trim() !== ""
-                )
+                visible: Config.options.bar.sections.media && MprisController.hasMedia
                 Layout.alignment: Qt.AlignVCenter
                 Layout.leftMargin: 6
                 padding: 4
