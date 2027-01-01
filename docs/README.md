@@ -9,13 +9,13 @@ relative to this directory.
 ## Architecture & System Overview
 
 - [`architecture.md`](architecture.md): Master design document. Core technology choices (Void Linux, Hyprland, Quickshell, runit), layer boundaries, and rejected alternatives.
-- [`adopting-toren.md`](adopting-toren.md): In-place adoption design. The command in the tree is `toren adopt` (`desktop/cmd/toren/adopt.go`), which converts an existing Void Linux glibc install. A new machine uses the live ISO and `toren install` ([`installation.md`](installation.md)).
+- [`adopting-toren.md`](adopting-toren.md): In-place adoption design. The command in the tree is `toren adopt` (`desktop/cmd/toren/src/adopt.rs`), which converts an existing Void Linux glibc install. A new machine uses the live ISO and `toren install` ([`installation.md`](installation.md)).
 - [`roadmap.md`](roadmap.md): Milestone tracker, deliverables, and release status across development phases.
 - [`cli.md`](cli.md): Reference manual for the `toren` control CLI (`desktop/cmd/toren/`).
 - [`trouble.md`](trouble.md): Troubleshooting, TTY emergency login, desktop reset, reinstall, and recovery.
 - [`packaging.md`](packaging.md): Void Linux XBPS packaging templates under `packaging/xbps/`, repository layout, and build automation.
 - [`package-repo.md`](package-repo.md): The signed XBPS repositories a Toren machine installs from, and how `toren` is published.
-- [`installation.md`](installation.md): Live ISO (`installation/build-iso-void.sh`), the text installer (`toren install` / `installation/toren-installer.sh`), the graphical installer, alongside installs, and full-disk encryption.
+- [`installation.md`](installation.md): Live ISO (`installation/build-iso-void.sh`), the text installer (`toren install` / `installation/toren-installer.sh`), the graphical installer, alongside installs, reinstalls, and full-disk encryption.
 - [`migrations.md`](migrations.md): One-shot scripts in `migrations/` that `toren update` runs once on machines already installed.
 
 ---
@@ -72,7 +72,7 @@ Short pages for someone at the machine. The command is `toren manual`.
 - [`manual/06-settings.md`](manual/06-settings.md): Toren Settings and where the desktop config lives.
 - [`manual/07-services.md`](manual/07-services.md): Optional services, firmware, and downloads.
 - [`manual/08-hardware.md`](manual/08-hardware.md): Hardware report, graphics, and the compatibility matrix.
-- [`manual/09-assistant.md`](manual/09-assistant.md): The OpenCode assistant and Toren's skills.
+- [`manual/09-assistant.md`](manual/09-assistant.md): Toren Assistant, OpenCode, and Toren's skills.
 - [`manual/10-trouble.md`](manual/10-trouble.md): Doctor, logs, snapshots, and a broken desktop.
 
 ---

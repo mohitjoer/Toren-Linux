@@ -5,7 +5,8 @@ It lives in `desktop/cmd/toren/` and is installed at `/usr/bin/toren`.
 
 The command surface acts as the single source of truth for querying state, triggering updates,
 managing hardware profiles, reconfiguring themes, applying settings, and running diagnostics.
-`toren <command> --help` prints that command's own usage.
+`toren <command> --help` prints that command's own usage. For installing and managing packages
+directly, the package manager command is `tpm` (`/usr/bin/tpm`).
 
 ---
 
@@ -19,7 +20,7 @@ toren <command> [flags]
 
 | Command       | Usage                                                          | Description                                                                                                      |
 | ------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `update`      | `toren update [--check\|--wait\|--force\|--system\|--toren-only\|--channel NAME\|--dry-run]` | As a user, updates Toren packages, overlays, and git code. As root, also updates XBPS packages and takes a Btrfs snapshot, then Flatpaks and a desktop refresh. `--check` only reports whether a newer Toren is available. |
+| `update`      | `toren update [--root DIR\|--dry-run\|--no-snapshot\|--unstable\|--branch NAME\|--channel NAME\|--system\|--toren-only\|--check\|--force\|--wait]` | Updates Toren code, Toren's apps, overlays, Flatpaks, and refreshes the desktop. As root (or with `--system`), also takes a Btrfs snapshot, updates system packages through `tpm` (falling back to XBPS if `tpm` is missing or older), updates Brave, and rebuilds the GRUB menu on Btrfs. `--check` only reports whether a newer Toren is available (exits 3 if so). |
 | `rollback`    | `toren rollback [--config\|--system\|--list] [snapshot-name]`  | Restores the config overlay (`--config`, the default). `--system` restores a Btrfs root snapshot at the next reboot. `--list` lists revisions and snapshots. |
 | `snapshot`    | `toren snapshot [list \| create [--reason update\|install\|manual]]` | Lists or takes read-only Btrfs snapshots of `/` in `/.snapshots`. Restore one with `toren rollback --system`. |
 | `materialize` | `toren materialize [--root DIR]`                               | Re-lays the baseline configuration and assets, replacing shipped defaults while preserving user overrides.     |
@@ -30,6 +31,7 @@ toren <command> [flags]
 | `status`      | `toren status [--json] [--root DIR]`                          | Reports the current revision, system paths, configuration drift, and whether the shell and the daemon are up.   |
 | `doctor`      | `toren doctor [--json] [--fix] [--root DIR]`                  | Health check: config drift, package dependencies, runit user and system services, the desktop shell, and hardware power. `--fix` applies the renames the config section offers. |
 | `version`     | `toren version [--commit \| -v]`                               | Prints the edition. `--commit` prints the commit applied to this system; `-v` prints both.                      |
+| `manage`      | `toren manage`                                                 | Lists the machine-management commands (`materialize`, `reset`, `status`, `doctor`, `update`, `rollback`, `snapshot`, `migrate`, `recovery`). |
 | `manual`      | `toren manual [CHAPTER \| --all]`                              | Reads the user manual installed at `/usr/share/doc/toren/manual`.                                                |
 
 ---
@@ -38,18 +40,20 @@ toren <command> [flags]
 
 | Command       | Usage                                                          | Description                                                                                                               |
 | ------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `hardware`    | `toren hardware report\|match\|lint-profiles\|capture\|quirks` | Inspects hardware detection, matches profiles in `system/hardware/profiles` (installed at `/usr/share/toren/hardware/profiles`), captures sysfs fixtures, and applies model-specific quirks. |
+| `hardware`    | `toren hardware report\|match\|lint-profiles\|capture\|quirks` | Inspects hardware detection, searches for profiles in `/usr/share/toren/hardware/profiles` or `system/hardware/profiles`, captures sysfs fixtures, and applies model-specific quirks (`toren quirks` is an alias for `hardware quirks`). |
 | `gpu`         | `toren gpu status [--json] \| switch [hybrid\|integrated\|discrete] \| run CMD...` | Reports detected GPUs and drivers, switches GPU mode, or runs a command offloaded to the discrete GPU.          |
-| `power`       | `toren power [status \| profile [balanced\|performance\|battery] \| threshold [pct\|reset] \| sleep [s2idle\|deep] \| ac \| bat]` | Reads or sets the CPU governor and energy-performance preference, the battery charge limit, and the suspend sleep mode. Profiles are `balanced`, `performance`, and `battery` (`powersave` selects battery). |
+| `power`       | `toren power [status \| profile [balanced\|performance\|battery] \| threshold [pct\|reset] \| sleep [s2idle\|deep] \| ac \| bat]` | Reads or sets the CPU governor and energy-performance preference, the battery charge limit, and the suspend sleep mode. Profiles are `balanced`, `performance`, and `battery` (`bat`, `powersave`, `power-saver`, and `eco` select battery; `balance` selects balanced; `battery` is an alias for `bat`). |
 | `hibernate`   | `toren hibernate status\|setup\|remove`                        | Opt-in Btrfs swapfile (`@swap`) creation, resume offset calculation, and GRUB and dracut configuration for hibernation.  |
 | `fingerprint` | `toren fingerprint status\|enroll\|verify\|enable\|disable`    | Opt-in fingerprint authentication via fprintd; inserts `auth sufficient` into sudo, hyprlock, and polkit, and restores those files on disable. |
+| `passkey`     | `toren passkey [status \| list \| add \| remove <n\|all> \| enable \| disable] [--login]` | Opt-in FIDO2 security key authentication (`pam_u2f`). `--login` adds or removes `/etc/pam.d/greetd` as well. |
+| `pamblock`    | `toren pamblock`                                               | Prints help for the marked, reversible PAM blocks used by `fingerprint` and `passkey`. |
 | `kernel`      | `toren kernel list\|set\|remove`                               | Manage Void Linux kernel series (`linux`, `linux-lts`, `linux-mainline`), update the GRUB default, and refuse a switch when matching NVIDIA headers are missing. |
-| `hook`        | `toren hook run EVENT [KEY=VAL ...] \| list [EVENT]`           | Run or list user hooks in `~/.config/toren/hooks/<event>/` (`pre-update`, `post-update`, `post-theme`, `post-login`).     |
+| `hook`        | `toren hook run EVENT [KEY=VAL ...] \| list [EVENT]`           | Run or list user hooks in `~/.config/toren/hooks/<event>/` (`pre-update`, `post-update`, `post-theme`, `post-login`). Alias: `hooks`. |
 | `share`       | `toren share send FILE DEVICE \| receive \| devices`           | Tailscale Taildrop: send a file to a peer, receive into `~/Downloads`, or list devices.                                  |
-| `firewall`    | `toren firewall [list\|allow\|block]`                          | What the inbound firewall lets in: known services by name, or `PORT[-PORT][/tcp\|/udp]` (`--anywhere` for more than the local network). Kept in `/etc/toren/firewall.json`. `--json` for Settings. |
-| `printer`     | `toren printer [list\|discovery\|scan\|add\|default\|test\|cancel\|resume\|remove\|drivers]` | Finds, adds and looks after printers over CUPS. `discovery on` turns on finding them on the network. |
-| `user`        | `toren user [list\|add\|password\|full-name\|admin\|picture\|remove]` | The people who can sign in. Passwords are read from standard input. `remove` keeps their files unless `--delete-files`. |
-| `enable`      | `toren enable NAME \| --list`                                  | Enables an optional service (`fingerprint`, `docker`, `bluetooth`, `printing`, `ssh`, `libvirt`, `tailscale`): installs the package if needed and links its runit service. |
+| `firewall`    | `toren firewall [list] [--json] \| allow NAME \| allow PORT[-PORT][/tcp\|/udp] [--name TEXT] [--anywhere] \| block NAME \| PORT[-PORT][/tcp\|/udp]` | What the inbound firewall lets in: known services by name, or `PORT[-PORT][/tcp\|/udp]` (`--anywhere` for more than the local network, `--name TEXT` for a label). Kept in `/etc/toren/firewall.json`. |
+| `printer`     | `toren printer [list] [--json] \| discovery on\|off \| scan [--json] \| models TEXT \| add ADDRESS [--name TEXT] [--model MODEL] \| default NAME \| test NAME \| cancel NAME \| resume NAME \| remove NAME \| drivers` | Finds, adds and looks after printers over CUPS. `discovery on` turns on finding them on the network. |
+| `user`        | `toren user [list] [--json] \| add NAME [--full-name TEXT] [--admin] \| password NAME \| full-name NAME TEXT \| admin NAME on\|off \| picture NAME FILE \| --remove \| remove NAME [--delete-files]` | The people who can sign in. Passwords are read from standard input. `remove` keeps their files unless `--delete-files`. |
+| `enable`      | `toren enable NAME \| --list`                                  | Enables an optional service (`fingerprint`, `docker`, `bluetooth`, `printing`, `ssh`, `libvirt`, `tailscale`): installs the package if needed and links its runit service. Alias: `services` (lists them). |
 | `disable`     | `toren disable NAME`                                           | Stops an optional service and leaves its package installed. `fingerprint` also restores the PAM files it changed.        |
 | `brightness`  | `toren brightness get\|set\|up\|down\|list\|name [--device panel\|kbd\|external\|NAME]` | Backlight control for the panel, keyboard, and DDC/CI monitors.                                          |
 
@@ -59,7 +63,8 @@ toren <command> [flags]
 
 | Command   | Usage                                       | Description                                                                      |
 | --------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
-| `config`  | `toren config list\|get\|set\|reset\|pages\|export\|values` | Reads and writes Toren settings through GSettings. `get` and `set` take `SCHEMA KEY` (and `VALUE` for `set`). `export` prints the Hub page registry as JSON. |
+| `config`  | `toren config list [--page SLUG]\|get\|set\|reset\|pages\|export\|values` | Reads and writes Toren settings through GSettings. `get` and `set` take `SCHEMA KEY` (and `VALUE` for `set`). `export` prints the Hub page registry as JSON. |
+| `clipboard` | `toren clipboard list [--json]\|clear\|pin ID\|unpin ID\|delete ID` | Manages clipboard history through the shell daemon (`torend`). |
 | `state`   | `toren state`                               | Prints live desktop state as JSON for the sidebar: audio, network, Bluetooth, display, and media. |
 | `windows` | `toren windows`                             | Prints switchable windows as JSON, most recently focused first.                  |
 | `wm`      | `toren wm status\|caps\|act`                | Compositor seam: status, the capability manifest as JSON, and `act <id> [args]`. |
@@ -67,13 +72,13 @@ toren <command> [flags]
 | `refresh` | `toren refresh`                             | Applies installed desktop changes to the running session: re-syncs user runit services, reloads Hyprland, and restarts the desktop shell and user daemons. |
 | `reload`  | `toren reload`                              | Restarts the user runit services `quickshell` and `torend`.                      |
 | `menu`    | `toren menu`                                | Opens the desktop shell menu (`toren ipc call toren togglePopover menu`).        |
-| `layout`  | `toren layout [status \| set tile\|scroll\|master\|monocle\|float\|default \| next\|prev\|toggle-float]` | Sets the current workspace's layout and writes `~/.config/toren/hyprland/layouts.lua`. |
+| `layout`  | `toren layout [status \| set tile\|scroll\|master\|monocle\|float\|default \| next\|prev\|toggle-float] [--workspace ID\|all]` | Sets the current workspace's layout (or all workspaces with `--workspace all`) and writes `~/.config/toren/hyprland/layouts.lua`. |
 | `apps`    | `toren apps` / `toren apps defaults [--check]` | Lists launchable desktop applications as JSON. `defaults` makes Ghostty the default terminal for this user. |
 | `app`     | `toren app new <id> [--name N] [--icon I] [--terminal] [--exec CMD] [--lang sh\|python\|qml] [--force] [--dry-run]` / `remove <id>` | Scaffolds a user app under `~/.local/bin/<id>` and `~/.local/share/applications/<id>.desktop` (with state tracked under `~/.local/state/toren/apps/`), or removes only what `app new` created. |
 | `page`    | `toren page new <id> [--title T] [--icon I] [--for-plugin PLUGIN] [--dry-run]` / `list [--json]` / `remove <id>` / `audit <id\|dir>` | Scaffolds, lists, audits, and removes personal Settings pages under `~/.local/share/toren/hub/pages/<id>/` (shown under the **Yours** group in Settings). |
 | `icons`   | `toren icons`                               | Prints the icon index as JSON: the active theme, its inheritance chain, and each icon name mapped to a file. |
 | `binds`   | `toren binds [--root DIR]`                  | Prints the keybinding catalogue as JSON for the cheat sheet.                     |
-| `map`     | `toren map [--out DIR]`                     | Writes a Markdown map of this machine (hardware, software, local changes) to `~/.local/share/toren/machine/`. |
+| `map`     | `toren map [--out DIR]`                     | Writes a Markdown map of this machine (hardware, software, local changes) to `~/.local/share/toren/machine/`. Alias: `machinemap`. |
 
 ---
 
@@ -82,14 +87,15 @@ toren <command> [flags]
 | Command   | Usage                                              | Description                                                                                      |
 | --------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `theme`   | `toren theme set [NAME] \| new NAME --from IMG \| remove NAME \| export NAME FILE \| import FILE \| list [IMAGEDIR] \| generate IMAGE \| render \| current \| check` | Applies, lists (including user looks under `~/.config/toren/themes/` marked `(yours)`), creates, removes, exports, and imports named looks, or writes/renders matugen palettes. |
-| `plugin`  | `toren plugin new [--with-page]\|audit\|install\|enable\|disable\|remove\|list\|catalog\|clone\|update` | Manages shell plugins: scaffold (optionally with a Settings page under `hub/`), static audit, install, enable, disable, remove, list, catalog, clone and update. Plugins live in `~/.local/share/toren/plugins/`. |
+| `plugin`  | `toren plugin new [--bar\|--desktop\|--popout] [--with-page]\|audit\|install\|enable\|disable\|remove\|list\|catalog\|clone\|update` | Manages shell plugins: scaffold (optionally with a Settings page under `hub/`), static audit (alias `validate`), install (alias `add`), enable, disable, remove, list, catalog, clone and update. Plugins live in `~/.local/share/toren/plugins/`. |
 | `pkg`     | `toren pkg [-flatpak\|-mise] [-repo URL] install\|remove\|search\|update\|upgrade\|hold\|unhold [NAME...]` / `toren pkg catalog` | Routes packages across XBPS, Flatpak, and mise. A reverse-DNS application id goes to Flatpak. `catalog` lists curated aliases. `update` and `upgrade` take no package names. |
 | `bundle`  | `toren bundle [list \| show NAME \| install NAME...]` | Installs a curated set of apps (`gaming`, `dev`, `editors`, `apps`, `creative`, `office`). `install` takes a system snapshot first. |
 | `hold`    | `toren hold [package...]`                          | Holds packages back from XBPS updates, or lists held packages when given no names.              |
 | `unhold`  | `toren unhold PACKAGE...`                          | Releases held packages so updates can upgrade them.                                             |
 | `channel` | `toren channel get \| set stable\|unstable`        | Prints or sets the update channel. `stable` follows `main`; `unstable` follows `dev-unstable`.  |
 | `mirror`  | `toren mirror [list \| fastest \| set NAME\|URL \| reset]` | Chooses the Void mirror XBPS downloads from. The choice is `/etc/xbps.d/00-toren-mirror.conf`. |
-| `greeter` | `toren greeter enable\|disable\|test\|users\|sessions\|wallpaper` | Checks, turns on or off, previews, or sets the wallpaper for the greetd + Quickshell login screen. `enable` prints the commands that install `/etc/greetd/config.toml` and link the service; `wallpaper show\|sync\|set\|default` manages the still picture behind the login form; by default it follows the desktop wallpaper. |
+| `greeter` | `toren greeter enable\|disable\|test\|users\|sessions\|wallpaper` | Checks, turns on or off, previews, or sets the wallpaper for the greetd + Quickshell login screen. `enable` prints the commands that install `/etc/greetd/config.toml` and link the service; `wallpaper show\|sync\|set\|default\|follow` manages the still picture behind the login form; by default it follows the desktop wallpaper. (`ipc` and `remember` are internal subcommands.) |
+| `login-splash` | `toren login-splash [--off]` | Internal command used by `toren-session` and `toren-greeter` to show or clear the boot logo on the login VT. |
 | `install` | `toren install [target-disk]`                      | Launches the guided installer (`toren-installer`, from `installation/toren-installer.sh`) to partition and install onto a disk. The Quickshell installer window is `toren-installer-ui`. |
 | `role`    | `toren role gamer\|hacker\|dev\|list\|status`      | Enables a role: `gamer` (Steam, Gamemode, MangoHud, Gamescope), `hacker` (security tools and a container bridge), or `dev` (toolchain and a container bridge). `--enable-gamer`, `--enable-hacker`, and `--enable-dev` are the same roles. |
 | `firmware`| `toren firmware [check \| update]`                 | Checks or installs device firmware through fwupd.                                               |

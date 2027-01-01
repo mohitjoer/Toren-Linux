@@ -21,7 +21,7 @@ project's name in prose: "Toren Linux" or "Toren", never anything else.
 
 Toren Linux is a Linux distribution. Its **base layer** is Void Linux x86_64 (glibc); everything above that
 line is Toren's own. Hyprland is the compositor and a Quickshell-drawn shell is the desktop;
-Go binaries (`toren`, `toren-shell`, `toren-hubd`, `toren-sysd`, `toren-userd`) own the settings; GSettings schemas and dconf are
+Rust binaries (`toren`, `toren-agent`, `toren-hubd`, `toren-shell`, `toren-store`, `toren-sysd`, `toren-userd`, `toren-wallpaper`) own the settings; GSettings schemas and dconf are
 the store. **There is no GNOME in Toren** — no GNOME Shell, no GNOME daemons, no
 `xdg-desktop-portal-gnome`.
 
@@ -119,7 +119,7 @@ These are the traps. The linter will not catch them.
 ## Definition of Done
 
 - [ ] Lints pass (if configured). The inherited folders keep their own conventions, so
-      the shell checks skip them (`desktop/internal/shell/inherited.go`).
+      the shell checks skip them (`desktop/internal/shell/src/inherited.rs`).
 - [ ] Tests pass (if present)
 - [ ] Change maps back to a goal in [`docs/roadmap.md`](../docs/roadmap.md)
 - [ ] Any new rule or style pattern discovered this session was recorded in this file
@@ -146,12 +146,11 @@ sh session/greeter_test.sh
 sh installation/build-iso-void_test.sh
 sh installation/toren-installer_test.sh
 
-# gofmt / vet — the control tools are Go. There is no go.mod at the
-# repository root: `desktop/` is one module and `system/hardware/` is
-# another, so `go vet ./...` is run from inside a module and not from the
-# root, where it would find nothing to vet and say so.
-gofmt -l desktop/
-(cd desktop/ && go vet ./...)
+# The control tools are Rust. A single Cargo workspace at the repository root
+# (`Cargo.toml`) covers `desktop/cmd/*` (except `desktop/cmd/toren-store`,
+# excluded as its own crate), `desktop/internal/*`, and `system/hardware/`.
+cargo test --workspace --locked
+cargo test --manifest-path desktop/cmd/toren-store/Cargo.toml --locked
 
 # Every licence file must match the root LICENSE
 for f in $(find . -name LICENSE -not -path './.git/*'); do cmp -s LICENSE "$f" || echo "MISMATCH: $f"; done
@@ -164,9 +163,10 @@ read. It is the first thing to run when a session comes up wrong, and it answers
 questions the other checks cannot — they read the repository, and the failure
 is always in what was installed.
 
-These paths are the shape the tree has taken: `desktop/` is the control tools' module and
-`system/hardware/` is a module of its own, so a Go command has to be run from inside one of
-them rather than from the repository root, which has no `go.mod` and would find nothing.
+These paths are the shape the tree has taken: `Cargo.toml` at the repository root
+is the Rust workspace covering `desktop/cmd/*` (except `desktop/cmd/toren-store`,
+which is excluded with its own `Cargo.toml`), `desktop/internal/*`, and
+`system/hardware/`.
 The source tree is `desktop/`, never a directory named after a control tool — a `toren/`
 directory collides with the built binary and silently defeats the repository's own ignore
 rules.

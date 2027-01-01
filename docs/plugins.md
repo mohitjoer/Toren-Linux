@@ -121,7 +121,7 @@ desktop-piece host must also declare the matching interface version.
 
 Built-in desktop pieces ship as plugins under `shell-desktop/plugins/<id>/`
 (for example `toren-bar-ii`, `toren-bar-waffle`, `toren-lock-ii`,
-`toren-background`). The shell loads the enabled plugin for each slot from
+`toren-background-ii`). The shell loads the enabled plugin for each slot from
 `~/.config/toren/plugins.json`, or falls back to the built-in default when
 the state is empty, invalid or the plugin fails to load. The lock slot is
 never empty: if its plugin fails, the built-in lock is used and unlocking
@@ -131,7 +131,7 @@ The CLI covers the new commands:
 
 ```sh
 toren plugin catalog [--json] [--slot slot:bar]
-toren plugin clone <id|git-url> [--to DIR] [--id NEW]
+toren plugin clone <id|git-url> [--to DIR] [--id NEW] [--allow-findings]
 toren plugin enable <id> --slot slot:bar
 toren plugin update [<id>] | --all
 ```
@@ -139,10 +139,11 @@ toren plugin update [<id>] | --all
 `catalog` lists the built-in plugins and the third-party catalogue (the
 store's plugin index is reused). `clone` copies a built-in or git plugin to
 the user's `toren-plugins/` folder under a new id. `update` fetches
-the new version from the git address a plugin was installed from, and puts it in
-place only when it is the same plugin, passes the audit and asks for nothing
-new. A plugin installed before Toren kept that address has to be installed once
-more.
+the new version from the git address a plugin was installed from (or runs
+`git pull --ff-only` in a `.git` checkout), and puts it in place only when it
+is the same plugin, passes the audit and asks for nothing new (rolling back if
+a `.git` pull fails those checks). A plugin installed before Toren kept that
+address has to be installed once more.
 
 ## Write your own bar (slot:bar)
 
@@ -184,7 +185,7 @@ The same recipe works for `slot:background`, `slot:lock`, `slot:launcher`,
 Start to finish, a plugin is one command to scaffold, an edit loop, one command
 to check, and one to install:
 
-1. **Scaffold.** `toren plugin new <id> [--bar|--desktop|--popout] [--with-page]` writes R1's
+1. **Scaffold.** `toren plugin new <id> [--bar|--desktop|--popout] [--name NAME] [--author "Name <mail>"] [--to DIR] [--with-page] [--dry-run]` writes R1's
    folder from a working template (default `--bar`, which also adds
    `entryPoints.panel` and `content/Panel.qml`; `--with-page` adds `hub/Page.qml`,
    `hub/schema.js`, and `hub/manifest.json`): the manifest, `service/Main.qml`,
@@ -311,7 +312,7 @@ island.
 
 - Toren handles the **island pill, spacing, and the bar's width arithmetic**.
 - A bar glyph **is a layout entry**, the same kind of entry as a built-in widget:
-  it lives in `shell.json` `top.layout`, so a user drags it between lanes in QS
+  it lives in `shell.json` `qsbar.layout`, so a user drags it between lanes in QS
   Bar Settings' Layout route or moves it from a terminal with `toren-shell bar
 move <id> --section left|center|right`. It shows once it is enabled with
   `host: topbarGlyph` in `plugins.json`.
@@ -656,7 +657,7 @@ URL it finds.
 - **Install**: `toren plugin install <git-url|dir> [--bar]` (audited, then copied
   to `~/.local/share/toren/plugins/<id>`; `add` is an alias). A folder you drop
   there by hand loads too, but nothing audited it.
-- **Enable & place**: `toren plugin enable <id> [--bar|--desktop|--popout]` and
+- **Enable & place**: `toren plugin enable <id> [--bar|--desktop|--popout|--slot S|--panel|--overlay]` and
   `disable <id>`, or the bar's Community page. Placement saves to
   `~/.config/toren/plugins.json`, written only by `toren-plugins-place`; the
   shell watches that file and retunes live - no restart.

@@ -10,8 +10,8 @@ This directory is that mechanism.
 
 [`tiers.yaml`](tiers.yaml) is the definition of a tier in Toren, and there is exactly one of
 them. The matcher implements the rules recorded there — probe order, exact-then-narrowing,
-and the higher-tier tie-break — and does not open the file (`system/hardware/match` reads
-only the profile directory). The installer and `toren hardware report` do not parse it
+and the higher-tier tie-break — and does not open the file (`system/hardware/src/lint.rs` reads
+only the profile directory; `system/hardware/src/match.rs` receives the loaded profiles). The installer and `toren hardware report` do not parse it
 either. Everything in this section is a rendering of it for a human reader: where the two
 disagree, `tiers.yaml` is right and this file is stale.
 
@@ -146,10 +146,10 @@ cheapest. It needs one machine and no code.
 
 ## Detection order
 
-The probes now live in the Rust `toren-hardware` crate
-(`rust/crates/toren-hardware/src/probe/`: `dmi.rs`, `pci.rs`, `usb.rs`,
+The probes live in the Rust `toren-hardware` crate
+(`system/hardware/src/probe/`: `dmi.rs`, `pci.rs`, `usb.rs`,
 `acpi.rs`, `edid.rs`, and `devicetree.rs`). `toren hardware`
-(`rust/crates/toren/src/hardware.rs`) drives them and merges a present device tree onto
+(`desktop/cmd/toren/src/hardware.rs`) drives them and merges a present device tree onto
 empty match-key fields, so DMI wins where both answer. Device tree is not its own step in
 `matching.probe_order`. [`docs/hardware-detection.md`](../../docs/hardware-detection.md)
 is their implementation record. The order below is `matching.probe_order` in

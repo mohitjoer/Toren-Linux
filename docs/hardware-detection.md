@@ -73,14 +73,14 @@ Four rules apply to every probe, and they are what keeps the subsystem maintaina
 - **Read sysfs directly.** Detection walks `/sys` itself rather than shelling out to `lspci`,
   `lsusb`, `acpidump` and `edid-decode`. A shell-out costs a process spawn and a `pci.ids` parse
   to obtain data that is two `read()` calls away — `lspci -Dnn` and `lspci -tv` measured 70–200 ms
-  on the reference machine against a sysfs walk that is not metorenble beside them — and it
+  on the reference machine against a sysfs walk that is not measurable beside them — and it
   makes detection depend on four packages being present. Detection must assume none of them is:
   the ISO's package set is a reviewed artefact that can change without warning, and a subprocess
   design has four ways to return nothing that a sysfs walk does not. The report is rendered
   from those sysfs reads. `toren hardware report` does not invoke `lspci`, `lsusb`, `acpidump`,
   or `edid-decode`.
-- **One filesystem root per probe.** `probe.New(root)` opens one tree. Every reader takes that
-  `*probe.FS` and reads nothing outside it. That is what makes the whole subsystem testable
+- **One filesystem root per probe.** `Fs::new(root)` opens one tree. Every reader takes that
+  `&Fs` and reads nothing outside it. That is what makes the whole subsystem testable
   without a hardware lab; see [testing](#testing-without-a-hardware-lab).
 - **Absent is a result.** No DMI on an ARM board, no ACPI tables, no EDID on a disconnected
   connector, no bound driver on a device that needs one — these are recorded as
@@ -102,9 +102,9 @@ contains `product_uuid`, `product_serial`, `board_serial`, `chassis_serial`,
 `chassis_asset_tag`, `board_asset_tag` and `modalias`, all of which are handled by
 [redaction](#pii-stripping-for-toren-hardware-report) rather than by the reader.
 
-```go
-// system/hardware/probe/dmi.go
-func DMI(fs *FS) (Fields, error)
+```rust
+// system/hardware/src/probe/dmi.rs
+pub fn dmi(fs: &Fs) -> io::Result<Fields>
 ```
 
 The kernel already helps: on the reference machine `sys_vendor` is mode `0444` and
@@ -120,13 +120,13 @@ station, `13` all-in-one, `14` sub-notebook, `30` tablet, `31` convertible, `32`
 `34` embedded, `35` mini PC.
 
 `bios_date` is `MM/DD/YYYY` — the reference machine reports `12/03/2024`, which is 3 December —
-so the `bios_date` comparator in the profile schema needs a real parser. `ParseBIOSDate` in
-`system/hardware/probe/dmi.go` uses Go layout `01/02/2006`. A value whose length is not exactly
-that of `MM/DD/YYYY` is a validation error, never a guess. `01/02/2024` is 2 January.
+so the `bios_date` comparator in the profile schema needs a real parser. `parse_bios_date` in
+`system/hardware/src/probe/dmi.rs` accepts only exact `MM/DD/YYYY` (10 bytes, ASCII digits and
+`/` separators) and validates the calendar date including leap years. `01/02/2024` is 2 January.
 `toren hardware report --profile` writes the comparator as `>=2020-01-01`, not an equality.
 
-**Fallbacks.** The shipped probe does not call `dmidecode` or `dmi_decode`. `probe.DMI` reads
-`/sys/class/dmi/id/` through `probe.FS` and returns `Present: false` when that directory is empty.
+**Fallbacks.** The shipped probe does not call `dmidecode` or `dmi_decode`. `probe::dmi` reads
+`/sys/class/dmi/id/` through `Fs` and returns `present: false` when that directory is empty.
 
 **Cannot determine:**
 
@@ -189,9 +189,9 @@ basis instead of a hope.
 
 **Names** are not looked up in `pci.ids`. The probe keeps the raw vendor and device IDs.
 Candidate modules come from matching the device `modalias` against a `modules.alias` file
-passed in as `[]AliasRule` (`probe.AliasRules`, `probe.CandidateModules` in
-`system/hardware/probe/pci.go`). An absent alias file leaves `CandidateModules` empty; that is
-a result, not an error. `PCI` is `func PCI(fs *FS, rules []AliasRule) ([]Device, error)`.
+passed in as `&[AliasRule]` (`probe::alias_rules`, `probe::candidate_modules` in
+`system/hardware/src/probe/pci.rs`). An absent alias file leaves `candidate_modules` empty; that is
+a result, not an error. `pci` is `pub fn pci(fs: &Fs, rules: &[AliasRule]) -> io::Result<Vec<Device>>`.
 
 The class codes that matter:
 
@@ -235,7 +235,7 @@ is reconstructed from the device directory names themselves, which encode it —
 The devices a profile actually cares about are fingerprint readers, card readers, docks, WWAN
 modems, Bluetooth adapters, headsets and game controllers. The probe keeps `idVendor`,
 `idProduct`, `manufacturer`, and `product` from sysfs. It does not read `usb.ids`.
-`USB` is `func USB(fs *FS) ([]USBDevice, error)`.
+`usb` is `pub fn usb(fs: &Fs) -> io::Result<Vec<UsbDevice>>`.
 
 **Cannot determine:**
 
@@ -261,10 +261,10 @@ a mask such as `[s2idle] deep` — the brackets mark the default, and that is th
 machine will actually use. Wake sources are the `wakeup` attributes under
 `/sys/devices/platform/ACPI0003:00/wakeup/` and each device's `power/wakeup`.
 
-**`--deep` does not dump AML.** `probe.ACPI` (`func ACPI(fs *FS) (ACPIState, error)`) reads
+**`--deep` does not dump AML.** `probe::acpi` (`pub fn acpi(fs: &Fs) -> io::Result<AcpiState>`) reads
 table names, sleep masks, and the platform profile from sysfs and returns. It does not run
-`acpidump`, `acpixtract`, or `iasl`, and there is no `probe/acpi_aml.go`. `toren hardware report
---deep` only adds those table names to the report (`system/hardware/report/report.go`). Sleep
+`acpidump`, `acpixtract`, or `iasl`, and there is no `probe/acpi_aml.rs`. `toren hardware report
+--deep` only adds those table names to the report (`system/hardware/src/report.rs`). Sleep
 state *types* (`_CST`, `_PSR`, `_HID`, `_STA`) are not derived.
 
 **A trap worth stating plainly: an AML table dump must never appear in a report.** ACPI tables
@@ -307,7 +307,7 @@ the difference between "the panel dims" and "the panel does not dim at all".
    corroborated by the fact that exactly one connector has a backlight device. It is a naming
    convention, so it is recorded as a hint with its evidence, never as a bare fact.
 
-`probe.EDID` parses the block in-process (`func EDID(fs *FS) ([]Panel, error)`). It does not
+`probe::edid` parses the block in-process (`pub fn edid(fs: &Fs) -> io::Result<Vec<Panel>>`). It does not
 shell out to `edid-decode`. The report gets the manufacturer PNP ID (three characters, such
 as `NCP` for the reference panel), the product code, the monitor name string
 (`LM156LF-2F01` on the reference panel), detailed timings and therefore the native mode and
@@ -343,8 +343,8 @@ Fields absent from the block are unconstrained.
 Values are compared after **normalisation**, applied identically to the machine's values and the
 profile's:
 
-- Unicode NFC, then ASCII lowercase.
 - Runs of internal whitespace collapsed to one space; leading and trailing space trimmed.
+- Lowercased with `to_lowercase()` (Unicode NFC normalization is not performed).
 - Nothing else. No punctuation folding, no vendor-alias mapping, no fuzzy matching.
 
 Case folding is not cosmetic. Real DMI strings are inconsistently cased across the same vendor's
@@ -399,8 +399,8 @@ _this_ model and tier-1 checklist. The tier-1 recipe is the one with evidence be
 is the one that wins. Specificity is a proxy for evidence and loses to evidence.
 
 **Conflict.** Candidates that tie on tier _and_ on the whole specificity tuple, and that
-disagree on any actionable key — `kernel`, `gpu.*`, `hybrid_mux.*`, `network.wifi[*].driver`,
-`network.wifi[*].firmware`, `firmware.*` — are not a tie-break case. Detection does not choose:
+disagree on any actionable key — `kernel`, `gpu.discrete`, `gpu.integrated`, `gpu.hybrid_mux`,
+`firmware.packages`, `firmware.microcode` — are not a tie-break case. Detection does not choose:
 it reports a **conflict**, names both profile IDs and the keys they disagree on, and falls back
 to tier 3 with the conservative defaults. Silently picking one of two verified recipes is worse
 than picking neither, because the user cannot tell which one they got.
@@ -413,8 +413,8 @@ often turns into a conflict once someone adds a third.
 ### Resolution output
 
 `toren hardware match` does not read or write `/etc/toren/hardware/resolution.yaml`. It probes
-the live machine (or `--root`) and prints plain lines from `printResolution` in
-`desktop/cmd/toren/hardware.go`:
+the live machine (or `--root`) and prints plain lines from `print_resolution` in
+`desktop/cmd/toren/src/hardware.rs`:
 
 ```text
 profile:  asus-tuf-gaming-f15
@@ -499,9 +499,9 @@ the key — including a third party reading a public pull request, and including
 attempt over a plausible serial list.
 
 ```text
-key  = 32 bytes from getrandom(2), written 0600 to
-       $XDG_STATE_HOME/toren/hardware/report-salt   (default ~/.local/state/toren/hardware/)
-       or /etc/toren/hardware/report-salt when running as root from the installer
+key   = 32 bytes from /dev/urandom, written 0600 to
+        $XDG_STATE_HOME/toren/hardware/report-salt
+        (default ~/.local/state/toren/hardware/report-salt, or $TMPDIR/toren-report-salt)
 input = "toren/hardware-report/v1\0" || field_name || "\0" || raw_value
 token = "sha256:" || lowercase hex of the first 8 bytes of HMAC-SHA256(key, input)
 ```
@@ -510,8 +510,9 @@ Including `field_name` in the MAC input means a token cannot be lifted from one 
 another — the DMI UUID token and the EDID serial token for the same machine differ, which is
 correct, because they are different fields that happen to be equal.
 
-Both salt locations are ones Toren already owns: a user-state path from the ownership model, and
-`/etc/toren/`. Nothing is written to `~` by a package and nothing is written outside
+The salt location is a user-state path that Toren owns (`$XDG_STATE_HOME/toren/hardware/report-salt`,
+default `~/.local/state/toren/hardware/report-salt`, with `$TMPDIR/toren-report-salt` as fallback).
+Nothing is written to `~` by a package and nothing is written outside
 `/usr/share/toren/` and `/etc/toren/` by anything shipped.
 
 Two properties follow, and both belong in the report's own header so a reader knows them:
@@ -558,13 +559,13 @@ Two rules from the profile rules apply to the report's own output, because the r
 profile is written from:
 
 - **No kernel patch version in anything that becomes a profile.** The report prints the flavour
-  only — `generic`, `hwe`, or `oem` — or `unknown`. `currentKernelFlavour` in
-  `desktop/cmd/toren/hardware.go` reads `/proc/sys/kernel/osrelease` when the probe root is the
+  only — `generic`, `hwe`, or `oem` — or `unknown`. `current_kernel_flavour` in
+  `desktop/cmd/toren/src/hardware.rs` reads `/proc/sys/kernel/osrelease` when the probe root is the
   live sysfs tree, and keeps the trailing component only when it contains no digit. It does not
   read `/etc/toren/kernel`. A candidate profile containing `6.8.0-31-generic` is a validation
   failure, not a warning.
 - **No firmware file, ever.** A profile names firmware _packages_, never a blob, a path, or a
-  `modinfo` filename. `renderProfile` leaves `firmware.packages` empty: there is no
+  `modinfo` filename. `render_profile` leaves `firmware.packages` empty: there is no
   `firmware-set.yaml` in this tree, and the renderer says so in a comment. The Void packages
   the hardware components and `system/packages-void.yaml` actually name are `intel-ucode`,
   `linux-firmware-intel`, `linux-firmware-amd`, `linux-firmware-nvidia`,
@@ -586,7 +587,7 @@ a package, a firmware file, or a kernel flavour outside the reviewed set.
 | `toren hardware report --raw`         | Unredacted local dump for debugging                         | **Yes**          |
 
 `--raw` writes an unredacted DMI dump, mode `0600`, default name `toren.hardware.raw.yaml`
-(any `--out` path that does not already end in `.yaml` gets that suffix appended). It prints
+(any `--out` path that does not already end in `.yaml` gets `.hardware.raw.yaml` appended). It prints
 the absolute path and a warning that the file must not be attached to anything, and **refuses
 outright when `CI` is set**. [`.gitignore`](../.gitignore) does not currently ignore
 `*.hardware.raw.yaml` or `*-report-raw.yaml`.
@@ -906,35 +907,26 @@ puts every hardware-dependent byte behind a filesystem root.
 
 ```
 system/hardware/
-  probe/dmi.go          func DMI(fs *FS) (Fields, error)
-  probe/devicetree.go   func DeviceTree(fs *FS) (Tree, error)
-  probe/pci.go          func PCI(fs *FS, rules []AliasRule) ([]Device, error)
-  probe/usb.go          func USB(fs *FS) ([]USBDevice, error)
-  probe/acpi.go         func ACPI(fs *FS) (ACPIState, error)
-  probe/edid.go         func EDID(fs *FS) ([]Panel, error)
-  probe/modules.go      func Modules(fs *FS) ([]string, error)
-  redact/redact.go      func Verify(rendered []byte, context Context) []Findings
-  match/match.go        func Resolve(machine Machine, db []Profile) Resolution
+  Cargo.toml
+  src/probe/root.rs        pub const ROOT_DEFAULT: &str = "/sys";
+  src/probe/dmi.rs         pub fn dmi(fs: &Fs) -> io::Result<Fields>
+  src/probe/devicetree.rs  pub fn device_tree(fs: &Fs) -> io::Result<Tree>
+  src/probe/pci.rs         pub fn pci(fs: &Fs, rules: &[AliasRule]) -> io::Result<Vec<Device>>
+  src/probe/usb.rs         pub fn usb(fs: &Fs) -> io::Result<Vec<UsbDevice>>
+  src/probe/acpi.rs        pub fn acpi(fs: &Fs) -> io::Result<AcpiState>
+  src/probe/edid.rs        pub fn edid(fs: &Fs) -> io::Result<Vec<Panel>>
+  src/probe/modules.rs     pub fn modules(fs: &Fs) -> io::Result<Vec<String>>
+  src/redact.rs            pub fn verify(rendered: &[u8], context: &Context) -> Vec<Finding>
+  src/match.rs             pub fn resolve(machine: &Machine, db: &[Profile]) -> Resolution
+  src/report.rs            pub fn render(input: &Input, opts: Options) -> Result<Vec<u8>, String>
+  src/lint.rs              // every rule in "what a profile must not contain"
+  src/quirks.rs            // layered hardware quirks matching
   profiles/*.yaml
-  lint/lint.go          // every rule in "what a profile must not contain"
 ```
 
-Readers in `probe/` take a `*FS` opened by `probe.New(root)`. `probe.RootDefault` is `/sys`,
-and `TestNoAbsoluteSysfsPath` fails if another `/sys` or `/proc` string literal appears in
-non-test probe code. `AliasRules` is the exception: it reads a `modules.alias` path the caller
-passes in, which is outside sysfs.
-
-```go
-// probe/root_test.go — the property that makes the rest of this section possible
-func TestNoAbsoluteSysfsPath(t *testing.T) {
-	// Walks the AST of every file in package probe and fails if any string
-	// literal beginning "/sys" or "/proc" appears outside RootDefault.
-	// A new hard-coded path is a test failure, not a review comment.
-}
-```
-
-Without that test the split decays on the first convenience, and with it the whole subsystem
-is testable against a directory tree on disk.
+Readers in `src/probe/` take an `&Fs` opened by `Fs::new(root)`. `ROOT_DEFAULT` is `"/sys"`.
+`alias_rules` is the exception: it reads a `modules.alias` path the caller passes in, which is
+outside sysfs. (The earlier Go `TestNoAbsoluteSysfsPath` AST test is no longer in this tree.)
 
 ### Fixtures are machines
 
@@ -988,9 +980,9 @@ Each one asserts that detection degrades to `unknown` and still reaches a total 
 _Never a crash and never a wrong profile_ is the bar, and the "never a wrong profile" half is
 what the negative fixtures exist for.
 
-Four parsers in the `toren/hardware` module (`system/hardware/go.mod`) take untrusted input
-and are fuzzed. There is no `FuzzParseModalias` and no `FuzzLoadProfile`. From the repository
-root:
+`system/hardware/` is now the Rust `toren-hardware` crate (`system/hardware/Cargo.toml`); the
+former Go module (`system/hardware/go.mod`) and its Go fuzz targets have been removed. From the
+repository root:
 
 ```bash
 cargo test -p toren-hardware --locked

@@ -1,7 +1,8 @@
 # Welcome to Toren Linux
 
-Toren Linux is Void Linux with the Hyprland compositor and a custom Quickshell desktop, set
-up for you and kept up to date by Toren's own tools. Windows tile next to each
+Toren Linux is a desktop operating system built on a Void Linux base, with the Hyprland
+compositor and a custom Quickshell desktop, set up for you and kept up to date by Toren's
+own tools. Windows tile next to each
 other instead of overlapping, and almost everything has a keyboard shortcut.
 
 ## Your first five minutes

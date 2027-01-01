@@ -25,7 +25,7 @@ load until it is rebuilt against the new headers. Toren does not build plugins i
 (see below), so a packaged plugin is only usable while its package is pinned to the
 installed Hyprland build.
 
-Toren's compositor-plugin subsystem lives in `desktop/cmd/toren-hubd/internal/wm/plugins.go`:
+Toren's compositor-plugin subsystem lives in `desktop/internal/hubd-wm/src/plugins.rs`:
 
 1. **The Hub Backend (`toren-hubd`)**: `toren-hubd desktop plugins list` builds a roster of
    the bundled plugins it knows about. Each row reports `installed`, `loaded`, `enabled`,
@@ -45,7 +45,7 @@ Toren's compositor-plugin subsystem lives in `desktop/cmd/toren-hubd/internal/wm
 
 ## Included & Curated Plugins
 
-The roster in `plugins.go` knows exactly three bundled plugins, each expected as a
+The roster in `plugins.rs` knows exactly three bundled plugins, each expected as a
 packaged `.so` (the `Package` column is the name the code looks up; no such package is
 in `system/packages-void.yaml` yet, so all three currently report `missing`):
 
@@ -74,7 +74,7 @@ Compositor plugin settings ride Toren's compositor store (`desktop.json`):
    for a plugin whose `.so` actually exists on disk — a switched-on but uninstalled
    plugin becomes an explanatory comment instead of a load error.
 3. Applying the store reloads the compositor config when a session is live and syncs the
-   plugin set (`syncPlugins` loads or unloads plugins through `hyprctl plugin load|unload`
+   plugin set (`sync_plugins` loads or unloads plugins through `hyprctl plugin load|unload`
    and pushes their options), so enabled, installed plugins take effect without
    restarting the session. With no live compositor socket, every `hyprctl` call is skipped.
 
@@ -93,4 +93,4 @@ Adding a plugin from git is not supported on Toren:
 Supporting a new compositor plugin means shipping a Void package that installs its `.so`
 into the directories the roster searches (`/usr/lib/*/hyprland/plugins/`,
 `/usr/lib/hyprland/plugins/`, `/usr/local/lib/hyprland/plugins/`) and adding it to the
-bundled roster in `plugins.go` — until then it will report as `missing`.
+bundled roster in `plugins.rs` — until then it will report as `missing`.

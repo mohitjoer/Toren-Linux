@@ -5,7 +5,8 @@ reference desktop's screenshot tool: a Quickshell layer surface on the Overlay l
 (namespace `toren-shot`) that freezes each output with the compositor's screencopy and
 draws the editor over the frozen frame. `session/toren-shot` is a wrapper that runs
 `quickshell -p /usr/share/toren/shell/shot.qml` under a lock, so a second key press
-while the overlay is open does nothing.
+while the overlay is open does nothing. If `wf-recorder` is running, `toren-shot` sends it
+`SIGINT` to stop the recording and exits.
 
 | Key                  | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
@@ -16,11 +17,15 @@ while the overlay is open does nothing.
 | Ctrl+C, Ctrl+S       | Copy only, save only                                                                             |
 | Ctrl+R               | Open the recording bar for the area: Start, the sound of the laptop, the microphone. Print stops it; the video goes to Videos |
 | Ctrl+P, Ctrl+U       | Pin to the desktop; upload (below)                                                               |
+| Ctrl+L               | Search the shot with Google Lens via a private local page opened in the browser                  |
 | `?`                  | List every key; the tool keys are single letters                                                 |
 
-By default, shots are written to `$XDG_PICTURES_DIR/Screenshots` (else `~/Pictures/Screenshots`) as
+By default, shots are written to `saveDir` in `~/.config/toren/toren-shot.json`, else
+`screenSnip.savePath` in `~/.config/toren/desktop/config.json`, else `$XDG_PICTURES_DIR/Screenshots`
+(fallback `~/Pictures/Screenshots`) as
 `YYYY_MM_DD_HH_MM_SS_screenshot.png`, in UTC. The tool's own settings (tool styles, blur
-radius, copy on save, save folder) live in `~/.config/toren/toren-shot.json`, which only
+radius, mosaic block, zoom factor, copy on save, save folder, recording audio) live in
+`~/.config/toren/toren-shot.json`, which only
 the tool writes. Upload sends the shot to litterbox.catbox.moe, a public host, and copies
 the 72-hour link; nothing is sent until the button or Ctrl+U is used.
 
@@ -37,7 +42,9 @@ same way.
 | `ImageMagick` (`magick`)    | the eyedropper, the redaction palette, shots that span monitors              | those three do nothing                          |
 | `toren-cmd-ocr` (`tesseract-ocr`) | the Copy text tool                                                     | the script says what is missing                 |
 | `toren-pin`                 | Ctrl+P                                                                       | a toast says pinning is not available           |
-| `zenity`, else `kdialog`    | choosing the save folder                                                     | the button does nothing                         |
+
+The save folder picker is drawn inside the overlay (`PickFile` in `shell/shot.qml`), so no
+external dialog tool is required.
 
 Window snapping reads window boxes from the shell daemon's `wm` feed; without the daemon
 the tool still works on regions and monitors.

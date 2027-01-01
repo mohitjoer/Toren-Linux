@@ -14,9 +14,9 @@ compositor's pages (`windowmanager`, `windowrules`, `appoverrides`, `keybinds`).
 edit `desktop.json` as well: the window follows the file and merges (`Merge.js`).
 
 The idle timeouts (`org.toren.desktop.idle-*`) are edited on the Lock screen page; the old
-`toren` section, which showed only those, now opens it. The settings window is sharp-edged
-throughout: `hub.qml` binds `Tokens.radiusOverride`/`radiusCardOverride` to 0 for its own
-process (true circles — switch knobs, status dots — stay round).
+`toren` section, which showed only those, now opens it. The settings window follows the
+**Rounded corners** setting: `HubWindow.qml` binds `Tokens.radiusOverride`/`radiusCardOverride`
+to `-1` (scaled radii) when rounded corners are on, or `0` (square) when off (true circles — switch knobs, status dots — stay round).
 
 A Quickshell configuration's root is the directory of the file it is started on, so the entry file,
 `../hub.qml`, is at the shell's root, where `qs.*` resolves. Everything else is here.
@@ -65,7 +65,7 @@ is a radio button, a field is an editable text, and the buttons are buttons.
 sh shell/shell_test.sh
 ```
 
-loads both configurations, each named by its entry file: the shell's `shell/shell.qml` and the Hub's
+loads both configurations, each named by its entry file: the shell's `shell-desktop/shell.qml` and the Hub's
 `shell/hub.qml`. `toren doctor` reads the same tree for the things reading can see — that nothing names a
 colour of its own, that every import is on the closed list, and that every command the tree runs is a
 command the tool has.

@@ -16,9 +16,9 @@ The launcher _is_ the overview's search; there is no separate launcher window.
 
 Typed first, a prefix sends the query to one kind of result. They live in
 `~/.config/toren/desktop/config.json`. **Settings → General → Search**
-edits every row below except quick actions: `search.prefix.action` defaults to `/` in
-`shell-desktop/modules/common/Config.qml` and is not a row in
-`shell/hub/schema/DesktopShellPage.js`.
+edits every row below (defaults come from
+`shell-desktop/modules/common/Config.qml`, and the rows are defined in
+`shell/hub/schema/DesktopShellPage.js`).
 
 | Prefix | Searches        | Setting                     |
 | ------ | --------------- | --------------------------- |

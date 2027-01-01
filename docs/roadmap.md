@@ -5,7 +5,7 @@ on a developer machine is finished — and none of them depends on work that has
 The order is deliberate: hardware reach comes early because it decides whether Toren is
 usable by anyone but its author.
 
-The product today is the Toren session on the Void Linux Live ISO (M4): the installer is
+The product today is the Toren Linux live ISO (M4): the installer is
 `toren install`, and `toren update` snapshots `~/.config` to git and creates a Btrfs root
 snapshot before updating packages.
 
@@ -39,7 +39,8 @@ _Status: complete. The exit criterion is met — `toren update` lays down a base
 overlay, a user edit survives the next update, and `toren rollback` restores the previous
 revision._
 
-The first working code. Go, because the tools must be static binaries that start instantly.
+The first working code was written in Go; the control tools have since been ported to Rust
+(see [`rust-cutover.md`](rust-cutover.md)).
 
 - [x] `toren update` / `rollback` / `materialize` / `reset` / `doctor` — the command surface
       `docs/architecture.md` defines
@@ -47,8 +48,8 @@ The first working code. Go, because the tools must be static binaries that start
       this milestone; the command table in `docs/architecture.md` has no row for it yet
 - [x] The overlay model: base in `/usr/share/toren/`, user overlay in `~/.config/toren/user_edits/`
 - [x] A git snapshot of `~/.config` before every update
-- [x] A Btrfs root snapshot before every update (`desktop/cmd/toren/update.go`:
-      `createBtrfsSnapshot()` runs during `toren update`)
+- [x] A Btrfs root snapshot before every update (`desktop/cmd/toren/src/update.rs`:
+      `create_btrfs_snapshot()` runs during `toren update`)
 
 The invariant the whole model rests on is that a user's override wins at its mirrored path and
 no update can clobber it. That means the user's content is _written_ to
@@ -107,17 +108,17 @@ confirm.
 
 ## M4 — Bootable ISO & Guided Installer
 
-_Status: complete in `dev-unstable`. The Void Linux Live ISO builder (`installation/build-iso-void.sh`) compiles and generates bootable hybrid UEFI/BIOS ISOs in CI (`toren-os-void-beta-001.iso`). The live ISO features automated tty1 login directly into the Wayland session with Hyprland and Quickshell, seat management via seatd, user-level runit supervision, and the guided desktop installer (`toren install` / `toren-installer.desktop`)._
+_Status: complete in `dev-unstable`. The live ISO builder (`installation/build-iso-void.sh`) compiles and generates bootable hybrid UEFI/BIOS ISOs in CI (`toren-linux-x86_64.iso`, or `toren-linux-<version>-x86_64.iso` when `TOREN_VERSION` is set). The live ISO features automated tty1 login directly into the Wayland session with Hyprland and Quickshell, seat management via seatd, user-level runit supervision, and the guided desktop installer (`toren install` / `toren-installer.desktop`)._
 
 - [x] `installation/build-iso-void.sh` — Void Linux live ISO builder via `void-mklive`, package extraction from `system/packages-void.yaml`, user autologin (`agetty-tty1`), and user group membership (`_seatd`, `video`, `audio`, `input`)
 - [x] `installation/build-iso-void_test.sh` — validation suite asserting required packages, runit services, and postsetup hooks
 - [x] `installation/toren-installer.sh` — guided disk partitioner, rootfs installer, fstab generator, and GRUB EFI bootloader config
-- [x] Fast offline install pipeline: optional pre-built `rootfs.btrfs.zst` block-image deploy (`zstd -dc` + `btrfstune -u` + `btrfs filesystem resize max`), background page-cache pre-warming & Argon2id calibration, pre-built `crypt`+`btrfs` initramfs reuse, parallel `grub-install`, and `toren.console=1` quick-install boot mode
+- [x] Offline install pipeline: optional pre-built `rootfs.btrfs.zst` block-image deploy (`zstd -dc` + `btrfstune -u` + `btrfs filesystem resize max`), background page-cache pre-warming & Argon2id calibration, pre-built `crypt`+`btrfs` initramfs reuse, parallel `grub-install`, and `toren.console=1` quick-install boot mode
 - [x] Full-disk encryption (LUKS2 + argon2id) in `installation/toren-installer.sh` with dedicated `/boot` partition, dracut crypt module, Plymouth password prompt integration, and encrypted-boot tty1 autologin into the Wayland session
-- [x] `desktop/cmd/toren/install.go` and `session/applications/toren-installer.desktop` — CLI and desktop entry launcher for the installer
+- [x] `desktop/cmd/toren/src/install.rs` and `session/applications/toren-installer.desktop` — CLI and desktop entry launcher for the installer
 - [x] `packaging/xbps/build-repo.sh` and `.github/workflows/xbps-repo.yml` — automated XBPS binary package creation via `xbps-create` and repository indexing via `xbps-rindex`
 - [x] CI automation in `.github/workflows/ci.yml` producing verified ISO artifacts and sha256 checksums
-- [x] Hybrid GPU management: `toren gpu`, `system/helpers/prime-run`, and `toren power` for NVIDIA RTX 3050 D3cold power management
+- [x] Hybrid GPU management: `toren gpu`, `system/helpers/prime-run`, and `toren power` for discrete GPU D3cold power management
 - [x] Daily-driver services ([`docs/system-services.md`](system-services.md)): clock sync (`chrony`), a default inbound firewall (`nftables`, `system/nftables/nftables.conf`), removable-media mounting (`udisks2`), firmware updates (`fwupd`) and printing (`cups`), installed and enabled on the live ISO and on installed systems
 - [x] Installer end to end in CI (`installation/ci/installer-e2e.sh`, the `installer-e2e` job): install the freshly built ISO onto a disk image, verify crypttab, fstab and GRUB for LUKS2, then boot both plain and encrypted installs in QEMU to runit stage 2 with the encrypted passphrase supplied over serial
 - [x] ~~Zed updates~~: Zed was removed from the ISO (Neovim is the default editor), so there is nothing to carry. Was: the ISO installs Zed's prebuilt release (`ZED_VERSION` in `build-iso-void.sh`) into `/usr/lib/zed`. Void has no Zed package, `toren update` does not touch it, and Zed's own updater cannot write to `/usr/lib/zed`, so an install keeps the Zed it shipped with. Repackage the release as an XBPS package in Toren's repository, so `toren update` carries new versions
@@ -147,7 +148,7 @@ Before any shell work, because it validates the base-layer bet.
 - [x] `toren-portals.conf` (`session/toren-portals.conf`, packaged to
       `/usr/share/xdg-desktop-portal/toren-portals.conf`) — the backend preference,
       with `GlobalShortcuts` deliberately absent and `Secret` served by
-      `xdg-desktop-portal-lxqt`
+      `gnome-keyring`
 - [x] The Secret portal, which was the worst gap in the project: every Flatpak
       that stores a password had nowhere to store one. `toren doctor` reads each
       named backend's `.portal` file, so an interface pointed at a backend that
@@ -195,7 +196,7 @@ Before any shell work, because it validates the base-layer bet.
 - [x] Encrypted boot authentication flows directly into the user session without a passwordless sudo rule; the shell lock surface handles session locking, with hyprlock as fallback
 
 M6 owns the shell. The `quickshell` runit service reads
-`/usr/share/toren/shell` with `quickshell -p`.
+`/usr/share/toren/shell-desktop` with `quickshell -p`.
 
 **The portal assertion is the point of this milestone.** `xdg-desktop-portal`
 derives its per-desktop configuration file name from `XDG_CURRENT_DESKTOP`,
@@ -247,7 +248,10 @@ the shell owns the Wayland session._
       The keys adoption imports into — `wallpaper-path`, `wallpaper-path-dark` —
       keep the names and types [adopting-toren.md](adopting-toren.md) already uses;
       the same two schemas also carry the idle keys
-- [x] The Toren "do everything" menu (`toren menu`, `SUPER ALT, Space`), built directly into the launcher as a native mode coordinating apps, keybindings cheatsheet, styling, settings deep-links, package management, updates, screenshots, and session controls. Documented in [`docs/menu.md`](menu.md).
+- [x] `toren menu` (`desktop/cmd/toren/src/menu.rs`), which sends
+      `toren ipc call toren togglePopover menu` (on `shell-desktop/`, that opens the
+      overview). `SUPER + ALT + Space` is not bound in `session/hyprland/binds.lua`
+      or `binds.conf`. Documented in [`docs/menu.md`](menu.md).
 - [x] The bar, the dock, the launcher and the popover surfaces, taken from a
       vendored upstream component at a pinned commit and re-themed, rather than
       written from nothing. Since the port the running shell draws ported
@@ -297,15 +301,14 @@ the shell owns the Wayland session._
       not, and the body is `Text.PlainText` to match; persistence is not advertised,
       because there is no notification centre yet and a client that believes it need
       not show its own reminder is a client with no reminder and no history
-- [x] Idle policy in `org.toren.desktop` — dim, blank and lock timeouts, each
-      independent, 0 meaning never — run by hypridle through the `toren-idle` runit
-      service; `Idle.qml` draws the dim scrim
-- [x] The lock itself, by `hyprlock` rather than by the shell — since superseded: the
-      shell's `WlSessionLock` surface is now the lock, with `hyprlock` as the fallback when
-      no shell is running. That earlier choice was a decision,
-      not a platform limit: Quickshell here links libpam and has `Quickshell.Services.Pam`.
-      `hyprlock` is mature, runs as a process of its own, and is in the archive,
-      so rule 2 settles it; every competing locker is now excluded, so the image has exactly one
+- [x] Idle policy in `org.toren.desktop` — dim, screensaver, blank, lock and
+      suspend timeouts, each independent, 0 meaning never — run by hypridle
+      through the `toren-idle` runit service (`session/hyprland/hypridle.conf`
+      dims with `brightnessctl -s set 30%`, not an `Idle.qml` scrim)
+- [x] The lock itself, by `hyprlock` rather than by the shell — since superseded:
+      `toren-shell lock` starts Toren Lock (`session/toren-lock/shell.qml`) first,
+      then asks the running shell's `lock` IPC surface, and falls back to `hyprlock`
+      (`desktop/cmd/toren-shell/src/actions.rs`).
 - [x] The idle screen, as a scrim. It answers the question rather than deferring
       it: the gap between idle and lock is exactly the window where someone walks
       past, so the shell dims what is on screen. It does not blank the display and
@@ -332,7 +335,7 @@ desktop), drawn with the shell's own component kit, and the settings catalogue i
   is well-formed GVariant and outside a declared range is accepted by GSettings,
   committed to dconf, and then read by the shell, which does something nobody
   asked for
-- A typed catalogue of all 7 keys in the two shipped schemas
+- A typed catalogue of all 8 keys in the two shipped schemas
       (`shell/org.toren.shell.gschema.xml`, `shell/org.toren.desktop.gschema.xml`),
       read from the shipped `.gschema.xml`
   rather than from `gschemas.compiled` — the compiled file answers "what is this
@@ -391,7 +394,7 @@ the origin of.
 
 _Status: the eleven-check preflight below is the legacy Ubuntu/APT design in
 [`adopting-toren.md`](adopting-toren.md). The shipped `toren adopt`
-(`desktop/cmd/toren/adopt.go`) is a separate Void/glibc implementation: its
+(`desktop/cmd/toren/src/adopt.rs`) is a separate Void/glibc implementation: its
 preflight checks architecture, Void Linux, glibc (not musl), at least 5 GB free
 and `xbps-install`, and it does implement execute, `--verify`, `--undo` and
 `--prune` (covered by `TestAdoptLifecycleExecuteVerifyUndo`). It has still not
@@ -429,7 +432,7 @@ before they commit to installing it. That is worth more than a landing page.
 - [x] The undo script, generated from the same plan and written _before_ the first write, so
       it exists even if adoption dies half way through. A plain file rather than a subcommand,
       because the moment it is needed there may be no working desktop to run one from
-- [x] `toren adopt` — execute (`desktop/cmd/toren/adopt.go`, `runAdoptExecute`:
+- [x] `toren adopt` — execute (`desktop/cmd/toren/src/adopt.rs`, `run_adopt_execute`:
       preflight, timestamped backup under `/etc/toren/adopt/backup/`, a generated
       restore script written before the first write, session and portal
       registrations, and a state record at `/etc/toren/adopt/state.json`). This is
@@ -440,8 +443,8 @@ before they commit to installing it. That is worth more than a landing page.
       with its reason; its transitive closure was verified by hand — 199 packages, no desktop
       component among them. `gsettings` is deliberately not treated as a GNOME tool: it is
       GLib's, it reads the same dconf the shell reads, and it is the interface GLib documents
-- [x] `toren adopt --verify`, `--prune`, `--undo` (`runAdoptVerify`,
-      `runAdoptPrune`, `runAdoptUndo` in `desktop/cmd/toren/adopt.go`)
+- [x] `toren adopt --verify`, `--prune`, `--undo` (`run_adopt_verify`,
+      `run_adopt_prune`, `run_adopt_undo` in `desktop/cmd/toren/src/adopt.rs`)
 
 Two decisions in the preflight are worth recording because they are counterintuitive.
 
@@ -525,20 +528,16 @@ it is the answer.
       An exception for one component is how a desktop ends up with two design systems,
       one of which is a coincidence.
 - [x] **The shell daemon.** `toren-shell daemon` (run by the `torend` runit service) replaces the
-      shell's two-second poll of `toren state` with a subscription to a streaming Go daemon
-      speaking `toren-shell/1` over a Unix socket. The decision is where the parsing lives: it
-      stays in Go, where it is tested against real captured output of tools that do not
+      shell's two-second poll of `toren state` with a subscription to a streaming daemon
+      (now Rust, `desktop/cmd/toren-shell`) speaking `toren-shell/1` over a Unix socket. The decision is where the parsing lives: it
+      stays in the daemon, where it is tested against real captured output of tools that do not
       behave, and the shell reads a frame rather than interpreting a tool's output
       itself. `toren state` survives as a CLI of its own, so a terminal, a script and
       anything that is not Quickshell keep a way in; it probes its tools through
-      `desktop/internal/desktopstate`, which the daemon, a port of the prior project's, does not use.
-- [x] **Theming.** A wallpaper that recolours the desktop, with no matugen on the machine:
-      `toren theme generate` makes the scheme and `toren theme render` fills the app
-      templates, both in Go (`desktop/internal/theme`). The daemon runs them on every wallpaper
-      change and writes `colors.json` and `tones.json` under `$XDG_CACHE_HOME/toren/`, and the
-      shell reads them, so picking a wallpaper repaints the system and nothing restarts. The
-      default scheme is `scheme-monochrome`: the wallpaper drives tone and not hue, unless a
-      person picks a coloured scheme. See [`theming.md`](theming.md)
+      `desktop/internal/desktopstate`, which the daemon does not use.
+- [x] **Theming.** `toren theme generate` makes the scheme and `toren theme render` fills the app
+      templates, both in Rust (`desktop/internal/theme`); `shell-desktop/scripts/colors/switchwall.sh`
+      still calls `matugen` when installed (`system/packages-void.yaml`). See [`theming.md`](theming.md)
 - [x] **The sidebar.** A slide-in panel for audio, network, bluetooth, display
       and media, on the right edge. Quick settings are a popover; this is the surface
       that belongs to the edge rather than to a keybinding. `toren state` probes all
@@ -553,8 +552,8 @@ it is the answer.
       over its socket rather than from a two-second poll of the CLI, and a closed
       panel costs nothing because the daemon decides when to push. It opens through
       `togglePopover("sidebar")`, alongside the launcher and quick settings, and it
-      now has a keybinding: Super+N runs `toren ipc call toren togglePopover sidebar`
-      (`session/hyprland/binds.lua`, `session/binds.json`)
+      now has a keybinding: Super+N runs `toren ipc call toren togglePopover quick`
+      (`session/hyprland/binds.lua`, `session/binds.json`; `TorenBridge.qml` maps both `quick` and `sidebar` to the right sidebar)
 - [x] **Notifications in the sidebar.** The default desktop's right sidebar center
       is the notification list
       (`shell-desktop/modules/ii/sidebarRight/notifications/NotificationList.qml`),
@@ -567,7 +566,7 @@ it is the answer.
       history vector is oldest-first and the id is `size - index - 1`, so **lower is
       more recent** and zero is the window you are already in. Sorting descending,
       the obvious thing, is least-recently-used. That is the whole feature, so it is
-      sorted in Go with tests rather than in QML. Also gotcha-shaped and worth
+      sorted in Rust (`desktop/internal/hypr/src/windows.rs`) with tests rather than in QML. Also gotcha-shaped and worth
       writing down: scratchpad workspaces are `-99..-2`, so `id < 0` is _wrong_ — it
       also catches name-based normal workspaces, which start at -1337
 - [x] **The binds.** The compositor configuration is in the repository now
@@ -581,14 +580,14 @@ it is the answer.
       widgets addable by anyone: `toren plugin`, the plugin runtime in `shell/plugins/` and
       the `qs.PluginKit` kit. See [`plugins.md`](plugins.md)
 - [x] **Rollback.** Btrfs snapshots around every update. `toren update` creates
-      a Btrfs root snapshot (`.snapshots/pre-update-<timestamp>`) before updating
+      a Btrfs root snapshot (`/.snapshots/pre-update-<timestamp>`) before updating
       packages, and `toren rollback --system` lists and restores them.
 - [ ] **The agent.** M10: a local knowledge vault, an index over the machine, and
       a dashboard. The daemon, the vault and the dashboard are built as Toren Agent
       (`toren-agent`, off until the user switches it on; [`agent.md`](agent.md)), but no
       engine ships, so this stays open until one is wired to its `engine.command` seam
 - [x] **The installer.** Done in M4: `installation/toren-installer.sh`, launched
-      by `toren install` (`desktop/cmd/toren/install.go`) and the
+      by `toren install` (`desktop/cmd/toren/src/install.rs`) and the
       `toren-installer.desktop` entry, with CI end-to-end coverage in
       `installation/ci/installer-e2e.sh`
 

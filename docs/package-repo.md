@@ -1,7 +1,7 @@
 # Toren's package repository
 
 Toren is built into one XBPS package, `toren`, holding everything
-`installation/apply-repo.sh` installs: the Go tools, the desktop, the session,
+`installation/apply-repo.sh` installs: the Rust tools, the desktop, the session,
 the migrations and the system configuration. The `xbps-repo` workflow builds it
 and publishes a signed repository.
 
@@ -44,11 +44,11 @@ adds the stack repository to machines installed before it existed.
 
 1. `installation/apply-repo.sh --no-packages . build/stage` fills a staging
    tree. The control binaries, `toren-store` and `toren-prowl` are built from
-   their Rust sources (the workspace, the mirrored store crate at
+   their Rust sources (the root workspace, the standalone/mirror store crate at
    `desktop/cmd/toren-store/`, and Toren-prowl's own repository), and `toren-yazi`,
-   `toren-viewer`, `toren-connect` and `toren-assistant` are downloaded as the binaries their
-   repositories publish. All must be in the stage for the package build to
-   proceed.
+   `toren-viewer`, `toren-connect`, `toren-assistant`, and `tpm` are downloaded as the
+   binaries their repositories publish. All must be in the stage for the package
+   build to proceed.
 2. `packaging/xbps/build-repo.sh OUT STAGE` (in a Void container) checks the
    stage holds the essentials, makes `toren-0.1.<commits>_1`, indexes `OUT`,
    and signs both when `XBPS_SIGNING_KEY` names a private key.

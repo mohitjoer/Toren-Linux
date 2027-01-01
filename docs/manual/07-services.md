@@ -52,7 +52,7 @@ Environment variables passed: `TOREN_EVENT`, `TOREN_HOOK_DIR`, `TOREN_USER`.
 
 Incoming connections are blocked; everything you start (browsing, updates)
 works. To let something in, such as file sharing, LocalSend, SSH or a game
-server, switch it on in Settings > Firewall, or:
+server, switch it on in Settings > Network & devices > Firewall, or:
 
 ```sh
 toren firewall                            # what is allowed
@@ -65,7 +65,7 @@ Only your own network can connect, unless you add `--anywhere`.
 
 ## Printers
 
-Settings > Printers finds and adds printers, prints a test page and removes
+Settings > Network & devices > Printers finds and adds printers, prints a test page and removes
 them. Turn on *Find printers on your network* there first, or plug the printer
 in by USB. Most printers made since 2015 need no driver; *Drivers for older
 printers* on the same page installs the rest.
@@ -78,7 +78,7 @@ sudo toren printer add 192.168.1.50 --name Office
 
 ## People
 
-Settings > Users adds someone to this computer, and changes names, pictures,
+Settings > Lock & login > Users adds someone to this computer, and changes names, pictures,
 passwords and who is an administrator. In a terminal, `toren user --help`.
 
 ## Firmware

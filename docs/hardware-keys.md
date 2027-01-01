@@ -7,7 +7,7 @@ the ASUS TUF Gaming F15 (FX507ZC4) they were checked against.
 ## Brightness and the keyboard backlight
 
 `/sys/class/backlight/*/brightness` is group `video` and mode `0664`. `toren brightness`
-writes through `DefaultChain` in `desktop/internal/backlight/set.go`, and stops at the
+writes through `default_chain` in `desktop/internal/backlight/src/set.rs`, and stops at the
 first route that succeeds:
 
 1. **logind**: `org.freedesktop.login1.Session.SetBrightness(subsystem, name, value)`. On Void that bus name is `elogind`. The session owner needs no extra group.
@@ -15,7 +15,7 @@ first route that succeeds:
 3. **Direct sysfs write**: only when this user can write the brightness file.
 4. **`ddcutil` (DDC/CI monitors only)**: an external monitor has no sysfs brightness file. `toren brightness` finds it with `ddcutil detect --brief` and writes VCP 10 with `ddcutil -b N setvcp 10 VALUE --noverify`. A read is `ddcutil -b N getvcp 10 --brief`. The other three routes refuse a DDC device, and `ddcutil` refuses a sysfs backlight.
 
-`toren-sysd` (`/run/toren/sysd.sock`, runit service `/etc/sv/toren-sysd`) is the fallback for `toren power profile`, not for backlight writes. It does not touch `/sys/class/backlight`.
+`toren-sysd` (`/run/toren/sysd.sock`, runit service `/etc/sv/toren-sysd`) handles `toren power profile`, not backlight writes. It does not touch `/sys/class/backlight`.
 
 `toren brightness list` prints which route each device has, including external
 monitors.
@@ -27,8 +27,8 @@ monitors.
 | `toren brightness ... --device external\|ddc-N\|NAME` | controls a DDC/CI monitor (see below)                        |
 | `toren-hw-backlight`                                 | prints the screen's backlight, for readers that need the name |
 
-Steps are five points of _perceived_ brightness (a cube-root curve, `Gamma` 3 in
-`desktop/internal/backlight/backlight.go`), about seventeen presses from full to the
+Steps are five points of _perceived_ brightness (a cube-root curve, `GAMMA` 3.0 in
+`desktop/internal/backlight/src/sysfs.rs`), about seventeen presses from full to the
 floor, and a screen never goes below 1%. A held key is
 serialised so presses are not lost. The screen is the backlight whose connector is a
 connected internal panel (eDP, LVDS, DSI); a name list is the fallback when the DRM
@@ -72,12 +72,12 @@ from the keys and scripts.
 ## Touchpad
 
 `toren-touchpad on|off|toggle|status|restore` (`system/helpers/input/toren-touchpad`)
-runs `hyprctl -r keyword device[NAME]:enabled` for every pointer in `hyprctl devices -j`
-whose name contains `touchpad`. Hyprland cannot say whether a device is enabled and
-enables every pad again when it rereads its config, so the intent is the flag file
-`$XDG_RUNTIME_DIR/toren/touchpad-off` (or `/tmp/toren/touchpad-off` when the runtime
-directory is unset). `session/hyprland/input.conf` runs `toren-touchpad restore` when
-the config loads. Nothing outlives the session.
+runs `hyprctl eval "hl.device({ name = \"NAME\", enabled = true|false })"` for every
+pointer under `"mice"` in `hyprctl devices -j` whose name contains `touchpad`. Hyprland
+cannot say whether a device is enabled and enables every pad again when it rereads its
+config, so the intent is the flag file `$XDG_RUNTIME_DIR/toren/touchpad-off` (or
+`/tmp/toren/touchpad-off` when the runtime directory is unset). `session/hyprland/input.conf`
+runs `toren-touchpad restore` when the config loads. Nothing outlives the session.
 
 ## This machine
 
@@ -92,7 +92,7 @@ the config loads. Nothing outlives the session.
 
 ## Charge limit
 
-`toren power threshold [percentage]` (`desktop/cmd/toren/power.go`) accepts 20–100,
+`toren power threshold [percentage]` (`desktop/cmd/toren/src/power.rs`) accepts 20–100,
 writes that end threshold to whichever of these nodes exists, and stores the number
 in `/etc/toren/charge-limit`:
 

@@ -1,13 +1,15 @@
 # The desktop
 
 - **The bar** (top): workspaces on the left, with media next to them while
-  something is playing, the clock in the middle, and on the right the CPU
-  and memory, then the status icons and battery. Click the status icons
-  for the control centre; click the clock for the calendar.
+  something is playing, the clock in the middle, and on the right the system
+  tray, CPU and memory, the status pill (network, Bluetooth, muted sound or
+  mic, keyboard layout, notifications, power profile and battery), and the
+  power button. Click the status pill for the control centre; click the clock
+  for the calendar.
 - **The dock** (bottom): pinned and running apps. It hides while a window
   is focused, and comes back on an empty workspace or when you move the
   pointer to the bottom edge.
-- **The control centre** (**Super + N**; the panel is titled Quick settings):
+- **The control centre** (**Super + Escape** or **Super + N**; the panel is titled Quick settings):
   quick toggles (Wi-Fi, Bluetooth, night light...), volume and brightness,
   and notifications. A button on the notification list silences them.
 - **The launcher** (**Super + Space**): apps, commands and calculations.
@@ -20,7 +22,7 @@
 | Super + Space | launcher |
 | Super + Tab | overview |
 | Alt + Tab | switch windows |
-| Super + N | control centre |
+| Super + Escape, Super + N | control centre |
 | Super + K | all shortcuts |
 | Super + Shift + C, Super + Ctrl + V | clipboard history |
 | Super + C / V / X / A | copy, paste, cut, select all |
@@ -51,7 +53,7 @@
 | Ctrl + Alt + Delete | lock, sleep, log out, shut down, restart, or reboot into firmware |
 | Ctrl + Shift + Escape | system monitor (btop) |
 | Super + Shift + A | restart audio |
-| Super + comma | Toren settings (the Hub) |
+| Super + comma | Toren Settings |
 
 ## Layouts per workspace
 
@@ -66,9 +68,10 @@ change the others:
 | Monocle | one window fills the screen at a time |
 | Floating | windows float freely and overlap |
 
-Pick one in the control centre (**Super + N**, under "Window layout" for the
-current workspace), or click the layout mark in the bar (shown when the
-workspace has its own layout) to step to the next one. From a terminal:
+Pick one in the control centre (**Super + Escape** or **Super + N**, under
+"Layout" — this sets it for every workspace), or click the layout mark in the
+bar (shown when the workspace has its own layout) to step to the next one.
+From a terminal:
 
 ```sh
 toren layout                 # the current workspace's layout
@@ -79,6 +82,6 @@ toren layout next            # step to the next one
 The quick settings layout row passes `--workspace all`, so picking one of
 its layouts sets it for every workspace, not just the current one.
 
-A workspace set to Default follows the tiling layout chosen in Settings ->
-Windows -> Layout. Choices are kept across logins
+A workspace set to Default follows the tiling layout chosen in Settings >
+Windows > Look & layout (Layout tab). Choices are kept across logins
 (`~/.config/toren/layouts.json`).

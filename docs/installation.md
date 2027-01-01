@@ -48,6 +48,10 @@ Options:
   --probe DISK               Describe DISK as JSON and change nothing: boot mode, partition
                              table, largest free gap, other systems (os-prober), and how far
                              each NTFS/ext4 partition could be shrunk
+  --inspect-toren PART       Describe the Toren install on PART as JSON and change nothing
+                             (passphrase for an encrypted partition is read from input)
+  --fetch-kernel             Download the newest kernel into /var/cache/toren-kernel
+                             so an install that selects it does not wait
   -h, --help                 Show help information
 ```
 
@@ -166,7 +170,7 @@ shadow strings (`$6$...`) or plain strings. Passwords and passphrases are **neve
 
 ```yaml
 disk: /dev/sda
-mode: alongside # "alongside" (dual-boot) or "wipe" (clean)
+mode: alongside # "alongside" ("dual-boot"), "wipe" ("clean"), or "reinstall"
 filesystem: btrfs # "btrfs" or "ext4"
 encryption: yes # "yes" or "no"
 luks_password: SuperSecureLuksPass123!
@@ -176,7 +180,15 @@ password_hash: $6$rounds=4096$saltsalt$fakehashvalueforunattended123
 timezone: UTC
 locale: en_US.UTF-8
 keyboard: us # an XKB layout name (us, gb, de, fr, in, jp, ...)
+kernel: standard # "standard" ("linux") or "newest" ("linux-mainline")
 ```
+
+Additional answer-file keys: `luks_password_b64` and `password_b64` (base64 passwords, used by
+the graphical installer), `luks_passphrase_file`, `username` (alias for `user`), `password`,
+`root_password`, `lock_root`, `keymap` (alias for `keyboard`), `time_format` (`12h` or `24h`),
+and `date_format` (`dmy`, `mdy`, or `ymd`). For `mode: reinstall` on a Btrfs install (which
+replaces `@` while keeping `@home`, saving the old system as `@before-reinstall-<time>` for
+30 days), set `toren_partition`, and optionally `keep_apps: no` or `skip_apps: a b`.
 
 `keyboard` is the layout the desktop uses (XKB). The installer writes it to the user's desktop
 settings and translates the few the text console names differently (`gb` → `uk`,
@@ -217,8 +229,10 @@ sudo toren install --config /path/to/toren-answer.yaml
   drivers this machine uses, so it builds and boots faster; kernel updates keep the setting.
   The root disk's driver modules are named explicitly. If no host-only image builds, the
   generic one is made instead.
-- **Copying the system**: The live system is copied in parallel, with the largest folders
-  (firmware, kernel modules, fonts, icons, translations) shared out across the workers.
+- **Copying the system**: When the Btrfs live image is present and `toren-image-write` and
+  `btrfstune` are available (and `filesystem` is Btrfs), the installer writes it directly to
+  the root partition (`toren-image-write write-squashfs`), resizes it, and creates `@home` and
+  `@snapshots`. Otherwise it streams `/` with `tar`, falling back to `rsync`.
 - **Timings**: Each step prints how long it took, and the end prints the total, so a slow
   install shows where the time went.
 
@@ -226,7 +240,7 @@ sudo toren install --config /path/to/toren-answer.yaml
 
 ## 6. Converting an Existing Void Linux Install (`toren adopt`)
 
-`toren adopt` (`desktop/cmd/toren/adopt.go`) turns an existing Void Linux glibc x86_64 system
+`toren adopt` (`desktop/cmd/toren/src/adopt.rs`) turns an existing Void Linux glibc x86_64 system
 into a Toren session in place. It does not repartition and it does not replace the kernel.
 It writes `/usr/share/wayland-sessions/toren.desktop` (`Name=Toren`, `DesktopNames=Toren:Hyprland`)
 and `/usr/share/xdg-desktop-portal/toren-portals.conf`, then runs `apply-repo.sh` when that
@@ -256,7 +270,7 @@ sudo toren adopt --undo
 
 - **Distribution Check**: Void Linux only. `/etc/os-release` must contain `ID=void`, `ID="void"`,
   `ID_LIKE=void`, or `ID_LIKE="void"`.
-- **Architecture Check**: `x86_64` (`runtime.GOARCH == amd64`).
+- **Architecture Check**: `x86_64` (`std::env::consts::ARCH == "x86_64"`).
 - **C Library Check**: Musl (`ld-musl*` under `/lib` or `/usr/lib`) is refused. Anything else is
   treated as glibc.
 - **Disk space**: At least 5120 MiB free on `/`.
@@ -274,9 +288,17 @@ sudo toren adopt --undo
 
 ## Fast Offline Install Pipeline
 
-`installation/build-iso-void.sh` prepares a few artifacts. `installation/toren-installer.sh` copies the live system with parallel workers and does not download packages during the copy.
+`installation/build-iso-void.sh` prepares the live image using `installation/image-write/build-live-image.sh`.
 
-- **Pre-built Btrfs image (ISO build only)**: When the ISO build runs as root with a loop device, `btrfs`, `zstd`, and `rsync`, it stages `/usr/share/toren/rootfs.btrfs.zst` (subvolumes `@`, `@home`, `@snapshots`) and `SHA256SUM`. The installer does not format the target by streaming that image. It always copies the live root with `deploy_rootfs_fast()` (parallel `cp`, then `rsync` if that copy fails).
+- **Pre-built Btrfs image**: The ISO build packs the live root subvolume `@` into a compressed
+  Btrfs image (`LiveOS/rootfs.img`) inside `LiveOS/squashfs.img`, sealed with per-block
+  checksums and a skip map by `toren-image-write`, plus a `b2sum` file (`squashfs.img.b2`).
+  For Btrfs installs (unless `TOREN_INSTALL_COPY=1`), `installation/toren-installer.sh` writes
+  that image directly to the target partition with `toren-image-write write-squashfs`, assigns
+  a new filesystem UUID with `btrfstune -f -u`, sets default subvolume 5, creates `@home` and
+  `@snapshots`, and copies live NetworkManager connections and Bluetooth state. If that path
+  cannot run or fails, it falls back to `deploy_rootfs_fast()` (a sequential `tar` stream), and
+  then to `rsync`.
 - **Initramfs reuse**: `initramfs_has_crypt_btrfs()` skips a synchronous `dracut --force --hostonly` when `/etc/toren/initramfs-crypt-btrfs` is present or the image already contains cryptsetup and btrfs. It leaves `/var/lib/toren/maintenance/hostonly-initramfs-pending` so `toren-maintenance` builds a host-only image after the first boot. If no image can be reused or built host-only, the installer drops the host-only dracut drop-in and builds a generic initramfs.
 - **Bootloader**: `grub-install` runs to completion, then `grub-mkconfig`. They are not overlapped. UEFI uses `--target=x86_64-efi --bootloader-id=Toren`. BIOS uses `--target=i386-pc` on the target disk.
-- **Console Quick-Install (`toren.console=1`)**: The ISO GRUB entry `Toren Linux (Console Quick-Install)` appends `toren.console=1`. On tty1 the live `/etc/profile.d/toren-autologin.sh` runs `exec sudo -n toren install` and does not start Hyprland or Quickshell.
+- **Console Quick-Install (`toren.console=1`)**: The ISO isolinux entry `Toren Linux (Console Quick-Install)` appends `toren.console=1`. On tty1 the live `/etc/profile.d/toren-autologin.sh` runs `exec sudo -n toren install` and does not start Hyprland or Quickshell.

@@ -13,7 +13,7 @@ CI parity is checked by `.github/workflows/store-sync.yml` on pushes and pull re
 
 | Component                     | Path                                                            | Function                                                                                   |
 | ----------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `toren-store` (`toren-store`) | `desktop/cmd/toren-store` (binary `/usr/bin/toren-store`)       | The Rust data plane: catalogue, search, check, install, remove, open, settings.            |
+| `toren-store` | `desktop/cmd/toren-store` (binary `/usr/bin/toren-store`) | The Rust data plane: catalogue, search, check, install, remove, open, settings. |
 | Store Window                  | `shell/store.qml`, `shell/store/` (`/usr/share/toren/shell/store.qml`, `/usr/share/toren/shell/store/`) | Quickshell showroom window: discover stage, search shelf, product overlays. The launcher and `toren-store open` both start `/usr/share/toren/shell/store.qml`. |
 | Catalog                       | `desktop/catalog/` (`/usr/share/toren/store/catalog/`)          | Local catalogue JSON (`plugins/`, `barstyles/`, `dockstyles/`). Updated without recompilation. |
 | Launcher                      | `session/toren-store` (`/usr/share/toren/session/toren-store`)  | Starts the store window under a single-instance lock.                                      |
@@ -32,11 +32,11 @@ A catalogue item may name the window manager it was written for (`requiredWindow
 
 The apps shelf mixes curated native packages with Flatpak application ids.
 
-1. Native packages are queried with `xbps-query` and changed with `xbps-install -y` or `xbps-remove -y`.
-2. Those transactions run through `pkexec`, which asks the desktop authentication agent (`toren-shell`'s polkit agent). This path is separate from `toren pkg` and `tpm`: they run `xbps-install` behind `sudo` in the terminal (`desktop/cmd/toren/pkg.go`).
+1. Native packages are queried with `xbps-query`. When `/usr/bin/tpm` is installed (and `tpm version` starts with `tpm `), packages are changed with `/usr/bin/tpm install -y --from void ID` or `/usr/bin/tpm remove -y --from void ID`; otherwise `toren-store` falls back to `xbps-install -y` or `xbps-remove -y`.
+2. Those transactions run through `pkexec`, which asks the desktop authentication agent (`toren-shell`'s polkit agent). This path is separate from `toren pkg`, which runs `xbps-install` or `xbps-remove` behind `sudo` in the terminal (`desktop/cmd/toren/src/pkg.rs`).
 3. A native install emits `AUTHORIZING`, then `INSTALLING`. A native removal emits `AUTHORIZING`, then `REMOVING`.
 4. When `pkexec` exits 126 or 127, the store reports that authorization was declined or that no authentication agent is running.
-5. An id with at least three dot-separated labels (the Flatpak application-id shape, such as `org.mozilla.firefox`) is installed or removed with `flatpak` for the current user. Install adds the `flathub` remote when it is missing (`flatpak remote-add --user --if-not-exists`), then runs `flatpak install --user -y --noninteractive flathub ID`. Install emits `AUTHORIZING` then `INSTALLING`; removal runs `flatpak uninstall --user -y` and emits `REMOVING`.
+5. An id with at least three dot-separated labels (the Flatpak application-id shape, such as `org.mozilla.firefox`) is installed or removed with `flatpak` for the current user. Install adds the `flathub` remote when it is missing (`flatpak remote-add --user --if-not-exists`), then runs `flatpak install --user -y --noninteractive flathub ID`. Install emits `AUTHORIZING` then `INSTALLING`; removal runs `flatpak uninstall --user -y --noninteractive ID` and emits `REMOVING`.
 6. `toren-store` ignores `SIGPIPE` and `SIGHUP` so a package transaction continues if the window closes. `SIGTERM` and `SIGINT` cancel it.
 
 ### 2. Plugins (`plugins`)
@@ -44,7 +44,7 @@ The apps shelf mixes curated native packages with Flatpak application ids.
 Plugins extend Toren Linux capabilities:
 
 1. The catalogue entry references the canonical upstream repository.
-2. The store runs `toren plugin install <upstream> --yes` (removal runs `toren plugin remove <id>`).
+2. The store runs `toren plugin install <upstream> --yes` (removal runs `toren plugin remove <id>`). If the repository has no `manifest.json` at its root, the store clones it to a temporary directory and installs from `metadata.path`, `plugins/<id>`, or `<id>`.
 3. Installed plugins reside in `~/.local/share/toren/plugins`.
 
 ### 3. Themes (`barstyles`, `dockstyles`)
@@ -79,14 +79,15 @@ toren-store --version                              the version the About page sh
 
 `details apps ID` is what a product page shows beyond the catalogue row:
 description, developer, licence, newest version and its date, sizes, pictures
-and links. It prints one JSON object at once from what is on disk, and the same
-object again, fuller, when Flathub has answered (the sizes of a flatpak; on a
-computer without Flathub's app list, that list is downloaded first). Flathub apps
-are described by the AppStream file flatpak keeps beside its icons. A Void
-package takes version, licence and sizes from `xbps-query -R --show`, and text
-and pictures from the same app's Flathub entry; command-line tools without one
-are described in `src/app_notes.rs`. Pictures are named by address and loaded by
-the window, which needs Qt's TLS plugin (`qt6-plugin-tls-openssl`).
+and links. It prints one JSON object at once from what is on disk. It prints
+it again after downloading Flathub's app list if that list was missing, and
+again when `flatpak remote-info --user flathub ID` returns sizes for a Flatpak.
+Flathub apps are described by the AppStream file flatpak keeps beside its
+icons. A Void package takes homepage, changelog, licence and sizes from
+`xbps-query -R --show` (falling back to `xbps-query --show`), and text and
+pictures from the same app's Flathub entry; command-line tools without one are
+described in `src/app_notes.rs`. Pictures are named by address and loaded by the
+window, which needs Qt's TLS plugin (`qt6-plugin-tls-openssl`).
 
 ## Revisions and Update Checks
 
@@ -103,7 +104,7 @@ Every freshly built catalog computes a deterministic revision hash (SHA-256 over
 ## Deep Links & Settings Navigation
 
 - `toren-store open SECTION` starts `session/toren-store` (the single-instance lock drops a second start) and then calls `quickshell ipc` `nav open` on that section. The section is required. Accepted names include `discover`, `library`, `apps`, `themes` (the bar and dock styles), and `plugins`.
-- `toren-store settings CATEGORY [ID]` runs `toren-shell hub open` on the Hub page for that category: `barstyles`, `dockstyles`, `themes` and `rices` open `appearance`, `plugins` and `bundles` open `addons`, and `fastfetch` opens `fastfetch`. The optional id is accepted and left unused. Any other category is rejected.
+- `toren-store settings CATEGORY [ID]` runs `toren-shell hub open` on the Hub page for that category: `barstyles`, `dockstyles`, `themes` and `rices` open `appearance` (which Settings maps to `desktop-shell`), `plugins` and `bundles` pass `addons` (Settings currently has no `addons` page), and `fastfetch` opens `fastfetch`. The optional id is accepted and left unused. Any other category is rejected.
 
 ## Test Suite
 

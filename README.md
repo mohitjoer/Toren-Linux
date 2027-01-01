@@ -22,7 +22,7 @@ Toren is a Linux distribution. Its **primary base layer** is Void Linux x86_64 (
 that line is Toren's own — its compositor configuration, its shell drawn in Quickshell, its
 control tools, its hardware matrix, its updater, and its supervised session daemons.
 
-Toren is not a Void spin. Void supplies the minimalist, lightning-fast substrate and nothing else. Toren is the
+Toren is not a Void spin. Void supplies the minimalist substrate and nothing else. Toren is the
 distribution; Void Linux is what Toren is built on top of.
 
 > **Status: Beta.** Live bootable ISO images (`toren-linux-<version>-x86_64.iso`, published on the [Releases](https://github.com/mohitjoer/Toren-Linux/releases) page) build cleanly in CI and run a fully functional live environment with automated Wayland desktop login. The guided desktop installer (`toren install` / `toren-installer.desktop`) partitions disks, installs rootfs, and configures GRUB.
@@ -171,11 +171,11 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Init System      | runit (system daemons) + user-level runit supervisor (`toren-user-services`)                                                                                                              |
 | Seat Management  | seatd (`LIBSEAT_BACKEND=seatd`) / elogind                                                                                                                                                 |
 | Compositor       | Hyprland (Wayland)                                                                                                                                                                        |
-| Desktop shell    | Quickshell (QML). The default desktop is `shell-desktop/` (bar, dock, launcher, overview, control centre). `shell/` is the optional Toren shell, plus Hub, Store, the installer window and other Quickshell surfaces. Toren builds the Quickshell engine and ships that binary unmodified (LGPL-3.0-only) |
-| Control tools    | Go, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-store`, and `toren-wallpaper` |
+| Desktop shell    | Quickshell (QML). The default desktop is `shell-desktop/` (bar, dock, launcher, overview, control centre). `shell/` holds Hub (Toren Settings), Store, the installer window, welcome and other Quickshell surfaces. Quickshell comes from Void's package (`quickshell`, LGPL-3.0-only); Toren does not build its own |
+| Control tools    | Rust, under `desktop/cmd/`: `toren`, `toren-sysd` (root daemon at `/run/toren/sysd.sock`), `toren-userd` (session daemon), `toren-shell`, `toren-hubd`, `toren-agent`, `toren-wallpaper`, and `toren-store` (excluded from the root workspace; own `Cargo.toml`) |
 | Settings store   | GSettings schemas + dconf, one writer per setting                                                                                                                                         |
 | GPU & Power      | `toren gpu` (PCI inspection, hybrid/integrated/discrete switch, `toren gpu run` offload) and `prime-run` (`system/helpers/prime-run`); `toren power` (profiles, charge limit, sleep mode, NVIDIA runtime D3cold) |
-| Terminal         | Ghostty (shipped default, configured by Toren), with full support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
+| Terminal         | Ghostty (shipped default, configured by Toren), with support for kitty, alacritty, wezterm, foot, konsole, gnome-terminal, and other terminals via `toren-app` |
 | User shell       | zsh + starship                                                                                                                                                                            |
 | Editor           | Neovim                                                                                                                                                                                    |
 | Boot chain       | GRUB: `x86_64-efi` on UEFI, `i386-pc` on legacy BIOS (`installation/toren-installer.sh`)                                                                                                  |
@@ -184,7 +184,7 @@ hardware profile for your specific machine, and an updater that can roll back.
 | Portals          | `xdg-desktop-portal-hyprland` + `-gtk`, and `-lxqt` for Secret interface                                                                                                                  |
 | Package manager  | [`tpm`](https://github.com/Toren-Linux/tpm), over XBPS and Flatpak, with first-party repository `toren-xbps-repo`                                                                                                  |
 | Software Store   | [Toren Store](https://github.com/Toren-Linux/toren-store) — Graphical showroom window & Rust data plane (`toren-store`), multi-provider XBPS/plugin/theme catalogue                         |
-| Login & lock     | [Toren Lock](session/toren-lock/) — the default lock screen: a static-wallpaper Quickshell surface in `session/toren-lock/`, also used by the login screen                                             |
+| Login & lock     | [Toren Lock](session/toren-lock/) — the default lock screen, a static-wallpaper Quickshell surface in `session/toren-lock/`. The login screen is `session/greeter/shell.qml`, run by `session/toren-greeter` on greetd and Weston |
 | Resource Monitor | `btop` — Real-time telemetry, process manager & task manager with Toren adaptive color theming                                                                                            |
 | Agent layer      | OpenCode with the Toren skills wired in (`toren-agent`)                                                                                                                                   |
 
@@ -193,8 +193,8 @@ hardware profile for your specific machine, and an updater that can roll back.
 Void Linux provides a clean, bloat-free foundation:
 
 1. **glibc x86_64**: Complete binary compatibility with NVIDIA proprietary drivers, Steam, Electron, and modern developer toolchains.
-2. **runit init system**: Fast, predictable service supervision, paired with Toren's user-level session supervisor (`session/runit/toren-user-services`).
-3. **XBPS package manager**: Fast package installation and native binary package generation (`xbps-create`, `xbps-rindex`).
+2. **runit init system**: Predictable service supervision, paired with Toren's user-level session supervisor (`session/runit/toren-user-services`).
+3. **XBPS package manager**: Package installation and native binary package generation (`xbps-create`, `xbps-rindex`).
 4. **Hardware reach**: Direct support for hybrid graphics offloading (`prime-run`) and fine-grained power management.
 
 ### Its own shell
@@ -241,8 +241,8 @@ into a union of working setups that grows without anyone owning a hardware lab.
 
 ```
 apps/                shipped app configuration (btop, ghostty, gtk, mimeapps, starship, wireplumber, zsh)
-desktop/             Go control tools under cmd/: toren, toren-sysd, toren-userd, toren-shell,
-                     toren-hubd, toren-agent, toren-store, toren-wallpaper
+desktop/             Rust control tools under cmd/: toren, toren-sysd, toren-userd, toren-shell,
+                     toren-hubd, toren-agent, toren-store (separate crate), toren-wallpaper
 system/hardware/     detection, matching, redaction, reports, profiles and tiers
 system/kernel/       pinned kernel fleet (fleet.yaml)
 installation/        text installer (toren-installer.sh) and ISO builder (build-iso-void.sh)
@@ -250,7 +250,7 @@ packaging/           XBPS templates and the binary repo generator (packaging/xbp
 plugins/             Quickshell widgets shipped with the desktop (sysmon-glance, media-hud)
 session/             session startup, Hyprland configs, binds, greetd config and login surface, GRUB snapshot script
 shell-desktop/       default Quickshell desktop (bar, dock, overview, launcher)
-shell/               optional Toren shell, plus Hub, Store, installer, welcome and other windows
+shell/               Hub (Toren Settings), Store, installer, welcome and other Quickshell windows
 system/              runit services, packages-void.yaml, hardware detection, kernel fleet
 migrations/          one-shot scripts toren update runs on machines already installed
 docs/                guides, the user manual, roadmap, and architecture records
@@ -272,28 +272,25 @@ Design documents, and what each one decides:
 | [`docs/hardware-detection.md`](docs/hardware-detection.md) | The subsystem that decides whether Toren works on someone else's laptop — probes, matching, PII stripping, tier assignment                               |
 | [`docs/session.md`](docs/session.md)                       | The boot and login chain — GRUB through runit to Hyprland, the session entry point, what starts in what order, and who owns logout, suspend and shutdown |
 | [`docs/menu.md`](docs/menu.md)                             | `toren menu`. On the default desktop that call opens the overview; the old categorized menu is not shipped there                      |
-| [`docs/adopting-toren.md`](docs/adopting-toren.md)         | In-place adoption. The command in the tree is `toren adopt` (`desktop/cmd/toren/adopt.go`) for an existing Void Linux glibc install. A new machine uses the live ISO and `toren install` |
+| [`docs/adopting-toren.md`](docs/adopting-toren.md)         | In-place adoption. The command in the tree is `toren adopt` (`desktop/cmd/toren/src/adopt.rs`) for an existing Void Linux glibc install. A new machine uses the live ISO and `toren install` |
 
 [`docs/roadmap.md`](docs/roadmap.md) orders the work.
 
 Detection is code, and it lives beside its data. `system/hardware/` holds both: the tiers and
-profiles the probes resolve against, and the Go that reads them —
+profiles the probes resolve against, and the Rust code that reads them —
 
 ```
 system/hardware/
-  probe/               sysfs readers rooted at one tree (match order: dmi, pci, usb, acpi, edid; also device tree and modules)
-  match/               pure resolution: candidates, tie-breaks, conflicts
-  redact/              the report redaction policy, two layers
+  src/                 Rust modules: probe, match, redact, report, lint, quirks
   tiers.yaml           the three support tiers, the authority
   profiles/            the machine database, one YAML per machine
 ```
 
 It lives there rather than under `desktop/` because every byte of hardware-dependent code is
 behind a filesystem root, which is what makes the whole subsystem testable without a hardware
-lab: `probe` readers take a root, so a captured directory tree is a machine. `TestNoAbsoluteSysfsPath`
-walks the AST of package `probe` and fails on any string literal beginning `/sys` or `/proc`, except the `RootDefault` declaration, so the
-property cannot decay into a review comment. `system/hardware/` is its own Go module and depends
-on nothing outside the standard library; `desktop/` is a second module that depends on it.
+lab: `probe` readers take an explicit filesystem root, so a captured directory tree is a
+machine. `system/hardware/` is its own Rust crate (`toren-hardware`, member of the root Cargo
+workspace) and depends on `serde` and `serde_json`; `desktop/cmd/toren` depends on it.
 
 The commands that reach it:
 
@@ -322,13 +319,13 @@ $ toren rollback        # re-materialize the previous revision
 `--root DIR`, so that surface runs against a temporary tree or a captured machine as happily
 as against the live one. `toren hardware lint-profiles` takes `--profiles DIR` and has no
 `--root`. Exit code 3 from `match` means no profile matched, or two profiles tie and disagree
-— an answer, not a failure (`desktop/cmd/toren/usage.go`).
+— an answer, not a failure (`desktop/cmd/toren/src/hardware.rs` and `EXIT_NO_MATCH` in `desktop/cmd/toren/src/helpers.rs`).
 
 The one rule the overlay model exists to keep: **a user's override wins at its mirrored path,
 and no update can clobber it.**
 
 A new machine is installed from the live ISO with `toren install`. `toren adopt`
-(`desktop/cmd/toren/adopt.go`) adopts an existing Void Linux glibc install in place, and
+(`desktop/cmd/toren/src/adopt.rs`) adopts an existing Void Linux glibc install in place, and
 `toren adopt --undo` reverses it. The design note is
 [`docs/adopting-toren.md`](docs/adopting-toren.md); the install paths are in
 [`docs/installation.md`](docs/installation.md).
